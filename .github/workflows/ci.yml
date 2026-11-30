@@ -315,12 +315,9 @@ jobs:
             # build step, but globals.css `@import`s its tokens.css into `next build`, and
             # it is the ONE token file both portals share — a token edit re-skins BOTH the
             # payer-web and admin-web images with zero app edits, so it re-runs both gates.
-            # @badabhai/icons (packages/icons) is shared the same way and for the same reason: TS
-            # SOURCE with no build step, compiled into BOTH apps by `next build`
-            # (`transpilePackages`), and its icons.css (the self-hosted Phosphor font) is
-            # `@import`ed by both globals.css files — an edit there changes both images.
-            # @badabhai/role-art (packages/role-art) is the same shape: TS source + role-art.css,
-            # compiled into payer-web by `next build` (`transpilePackages`) for the job-card art.
+            # @badabhai/icons and @badabhai/role-art are TS source + css with no
+            # build step, compiled into the apps by `next build`, so an edit
+            # re-skins the images with zero app edits (role-art: payer-web only).
             payer-web:
               - 'apps/payer-web/**'
               - 'packages/config/**'
@@ -350,12 +347,6 @@ jobs:
               - 'packages/design-tokens/**'
               - 'packages/icons/**'
               - '.github/workflows/ci.yml'
-            # apps/marketing-web (the public landing site) — same contract as the
-            # payer-web/admin-web filters, gating ONLY the marketing-web leg of
-            # `image-gate`. The workspace package it actually builds against is
-            # @badabhai/design-tokens (tokens.css `@import`ed by globals.css);
-            # a token edit re-skins the landing image with zero app edits, so it
-            # re-runs this gate too.
             marketing-web:
               - 'apps/marketing-web/**'
               - 'packages/design-tokens/**'
