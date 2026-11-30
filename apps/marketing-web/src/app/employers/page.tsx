@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { SiteHeader } from "../../components/site-header";
 import { SiteFooter } from "../../components/site-footer";
+import { PORTALS } from "../../site-config";
 
 export const metadata: Metadata = {
   title: "For employers — BadaBhai",
@@ -23,6 +24,7 @@ export default function EmployersPage() {
             </p>
             <h2>Start here</h2>
             <ul>
+              <li><a href={PORTALS.payerUrl}>Company login — open the live hiring portal</a>.</li>
               <li><a href="/pricing">Pricing</a> — contact packs from ₹2,000 + 18% GST; postings, boosts, capacity, managed hiring.</li>
               <li><a href="/terms">Terms</a>, <a href="/privacy">Privacy</a>, and <a href="/refund-policy">Refunds</a> — the audit pack, one click from every footer.</li>
               <li><a href="/contact">Contact us</a> — sales, billing, and support.</li>

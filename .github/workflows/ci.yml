@@ -187,6 +187,7 @@ jobs:
             echo "payer-app=true"
             echo "payer-web=true"
             echo "admin-web=true"
+            echo "marketing-web=true"
             echo "sast=true"
             echo "deps=true"
             echo "cost-regression=true"
@@ -314,12 +315,9 @@ jobs:
             # build step, but globals.css `@import`s its tokens.css into `next build`, and
             # it is the ONE token file both portals share — a token edit re-skins BOTH the
             # payer-web and admin-web images with zero app edits, so it re-runs both gates.
-            # @badabhai/icons (packages/icons) is shared the same way and for the same reason: TS
-            # SOURCE with no build step, compiled into BOTH apps by `next build`
-            # (`transpilePackages`), and its icons.css (the self-hosted Phosphor font) is
-            # `@import`ed by both globals.css files — an edit there changes both images.
-            # @badabhai/role-art (packages/role-art) is the same shape: TS source + role-art.css,
-            # compiled into payer-web by `next build` (`transpilePackages`) for the job-card art.
+            # @badabhai/icons and @badabhai/role-art are TS source + css with no
+            # build step, compiled into the apps by `next build`, so an edit
+            # re-skins the images with zero app edits (role-art: payer-web only).
             payer-web:
               - 'apps/payer-web/**'
               - 'packages/config/**'
@@ -348,6 +346,10 @@ jobs:
               - 'packages/types/**'
               - 'packages/design-tokens/**'
               - 'packages/icons/**'
+              - '.github/workflows/ci.yml'
+            marketing-web:
+              - 'apps/marketing-web/**'
+              - 'packages/design-tokens/**'
               - '.github/workflows/ci.yml'
             # SAST (#773). Mirrors the filter security-scan.yml used while the job lived
             # there, plus the two workflow files that now decide whether it runs at all —
@@ -443,7 +445,8 @@ jobs:
             {"app":"api","context":".","file":"apps/api/Dockerfile","image":"badabhai-api","cache-scope":"buildkit","next-public":false,"gate":""},
             {"app":"ai-service","context":"apps/ai-service","file":"apps/ai-service/Dockerfile","image":"badabhai-ai-service","cache-scope":"ai-service","next-public":false,"gate":"ai-service"},
             {"app":"payer-web","context":".","file":"apps/payer-web/Dockerfile","image":"badabhai-payer-web","cache-scope":"payer-web","next-public":true,"gate":"payer-web"},
-            {"app":"admin-web","context":".","file":"apps/admin-web/Dockerfile","image":"badabhai-admin-web","cache-scope":"admin-web","next-public":false,"gate":"admin-web"}
+            {"app":"admin-web","context":".","file":"apps/admin-web/Dockerfile","image":"badabhai-admin-web","cache-scope":"admin-web","next-public":false,"gate":"admin-web"},
+            {"app":"marketing-web","context":".","file":"apps/marketing-web/Dockerfile","image":"badabhai-marketing-web","cache-scope":"marketing-web","next-public":false,"gate":"marketing-web"}
           ]'
           # admin-web carries `"next-public":false` and that is the security-relevant field
           # in the row, not an omission: the two `build-args:` lines this switch controls
@@ -975,9 +978,13 @@ jobs:
           # never enters `next build`'s environment and cannot reach @badabhai/config's zod
           # schema. On a `pull_request` this is the MERGE commit's sha, not the head
           # commit's; the image is never pushed or deployed, so only the code path matters.
+          # marketing-web's two NEXT_PUBLIC_* portal URLs follow the same pattern, gated
+          # on matrix.app == 'marketing-web' so no other leg receives them.
           build-args: |
             ${{ matrix.next-public && format('NEXT_PUBLIC_API_URL={0}', secrets.PAYER_WEB_NEXT_PUBLIC_API_URL) || '' }}
             ${{ matrix.next-public && format('NEXT_PUBLIC_SITE_URL={0}', secrets.PAYER_WEB_NEXT_PUBLIC_SITE_URL) || '' }}
+            ${{ matrix.app == 'marketing-web' && format('NEXT_PUBLIC_PAYER_URL={0}', secrets.MARKETING_WEB_NEXT_PUBLIC_PAYER_URL) || '' }}
+            ${{ matrix.app == 'marketing-web' && format('NEXT_PUBLIC_ADMIN_URL={0}', secrets.MARKETING_WEB_NEXT_PUBLIC_ADMIN_URL) || '' }}
             GIT_COMMIT_SHA=${{ needs.changes.outputs.short-sha }}
           cache-from: type=gha,scope=${{ matrix.cache-scope }}
           cache-to: type=gha,mode=max,scope=${{ matrix.cache-scope }}
@@ -2086,9 +2093,13 @@ jobs:
           # a container's /health self-report and the `sha-<short7>` tag the deploy pins
           # can never disagree. NEVER pass a real secret as a build arg: build args are
           # readable in `docker history`. A commit sha and two public URLs are not.
+          # marketing-web's two NEXT_PUBLIC_* portal URLs follow the same pattern, gated
+          # on matrix.app == 'marketing-web' so no other leg receives them.
           build-args: |
             ${{ matrix.next-public && format('NEXT_PUBLIC_API_URL={0}', secrets.PAYER_WEB_NEXT_PUBLIC_API_URL) || '' }}
             ${{ matrix.next-public && format('NEXT_PUBLIC_SITE_URL={0}', secrets.PAYER_WEB_NEXT_PUBLIC_SITE_URL) || '' }}
+            ${{ matrix.app == 'marketing-web' && format('NEXT_PUBLIC_PAYER_URL={0}', secrets.MARKETING_WEB_NEXT_PUBLIC_PAYER_URL) || '' }}
+            ${{ matrix.app == 'marketing-web' && format('NEXT_PUBLIC_ADMIN_URL={0}', secrets.MARKETING_WEB_NEXT_PUBLIC_ADMIN_URL) || '' }}
             GIT_COMMIT_SHA=${{ needs.changes.outputs.short-sha }}
           # CD-5: GitHub Actions layer cache (needs the buildx docker-container driver set
           # up above), with a DISTINCT SCOPE PER APP so the images cannot evict each
@@ -2258,7 +2269,7 @@ jobs:
 
           # The services the remote script below actually deploys. KEEP IN STEP with its
           # `pull_image` / `image_present` blocks — that is what this step enforces.
-          DEPLOYS="api ai-service payer-web admin-web"
+          DEPLOYS="api ai-service payer-web admin-web marketing-web"
 
           # `tr -d '\r'` is defensive, not decorative. THIS CHECK CAN BLOCK EVERY DEPLOY,
           # so it must never fail for a reason unrelated to what it is asserting. Caught
@@ -2780,6 +2791,11 @@ jobs:
           # deploy script's health poll read ONE channel — otherwise creating the secret
           # later would move the published port while the poll still checked 3003.
           ADMIN_WEB_PORT: ${{ secrets.ADMIN_WEB_PORT }}
+          # marketing-web's box port — identical contract: OPTIONAL override only,
+          # `:-3334` defaulted in compose rather than fail-loud, for the same
+          # measured reason. Bridged so compose and the deploy health poll read
+          # ONE channel.
+          MARKETING_WEB_PORT: ${{ secrets.MARKETING_WEB_PORT }}
           # #994 — the four values scripts/deploy/staging-deploy.sh needs that are RUNNER-SIDE
           # GitHub context and therefore unknowable on the box. They used to be `${{ }}`
           # interpolated straight into the inline script; with the script in a file they must
@@ -2802,7 +2818,7 @@ jobs:
           # poll below can never be silently cut short by an upstream default change).
           timeout: 10m
           command_timeout: 10m
-          envs: JWT_SECRET,PII_ENCRYPTION_KEY,PII_HASH_PEPPER,PIN_PEPPER,ADMIN_JWT_SECRET,DATABASE_URL,REDIS_URL,INTERNAL_SERVICE_TOKEN,FAST2SMS_API_KEY,FAST2SMS_SENDER_ID,FAST2SMS_DLT_TEMPLATE_ID,ZEPTOMAIL_API_URL,ZEPTOMAIL_API_TOKEN,ZEPTOMAIL_MAIL_AGENT,EMAIL_FROM_ADDRESS,CORS_ALLOWED_ORIGINS,LANGFUSE_PUBLIC_KEY,LANGFUSE_SECRET_KEY,LANGFUSE_TRACING_ENVIRONMENT,LANGFUSE_BASE_URL,AI_ENABLE_REAL_CALLS,WORK_HISTORY_POLISH_ENABLED,RESUME_AUTOFILL_ENABLED,RESUME_OPTION_MAP_REQUIRES_AUTOFILL,PROFILING_TIERS_ENABLED,FORM_TYPED_TENURE_DERIVE_ENABLED,RESUME_SKINS_ENABLED,RESUME_QR_SCAN_ENABLED,RESUME_CHAT_UPDATE_OFFER_ENABLED,CHAT_COMPANION_ENABLED,CHAT_COMPANION_V2_ENABLED,CHAT_COMPANION_V2_EDIT_ENABLED,CHAT_COMPANION_V2_NEW_RESUME_ENABLED,CHAT_COMPANION_V2_FALTU_ENABLED,CHAT_COMPANION_V2_CAREER_ENABLED,CHAT_COMPANION_V2_ROUTE_PRECEDENCE_ENABLED,CHAT_GENERAL_ROAD_ENABLED,CHAT_TURN_UNDERSTANDING_ENABLED,PROFILE_EXTRACT_SKIP_CHAT_TURNS_ENABLED,CHAT_SIDE_MESSAGE_CITY_GUARD_ENABLED,CHAT_TRADE_OFFER_BEFORE_MODEL_ENABLED,CHAT_IDENTITY_INTAKE_ENABLED,CHAT_FREE_CHAT_DISABLED,GEMINI_FLASH_API_KEY,ANTHROPIC_API_KEY,DOMAIN_MATCH_ENABLED,SKILL_CANONICALIZE_ENABLED,SKILLS_INTERNAL_TOKEN,AI_INTERNAL_TOKEN,PAYER_WEB_PORT,ADMIN_WEB_PORT,AGENCY_PAYOUTS_ENABLED,GH_SHA,GH_ACTOR,GH_REPOSITORY,GHCR_TOKEN,TEST_IMMEDIATE_DELETE_ENABLED,TEST_IMMEDIATE_DELETE_WORKER_IDS,ADMIN_NAME_TOKEN_KEYS,ADMIN_NAME_TOKEN_ACTIVE_KID,AI_RAW_PII_ENABLED,MATCH_V1_ENABLED,FEED_POSTINGS_UNION_ENABLED,AGENCY_TWIN_SYNC_ENABLED,PAYER_APPLICANT_STAGES_ENABLED,LEVEL_NEEDED_SORT_ENABLED,ADMIN_ENGINE_VIEW_ALLOW_PHONES,PAYER_LOGIN_METHOD,PAYER_ORG_TENANCY_MODE,JOB_AUDIENCE_ROLLOUT,CAMPUS_DRIVE_REQUESTS_ROLLOUT,CAMPUS_LINK_ENABLED,CAMPUS_SERVICE_TOKEN_SHA256S,CAMPUS_SERVICE_ALLOWED_IPS,CAMPUS_SERVICE_MAX_PER_MINUTE,RVM_STUDENT_API_BASE_URL,RVM_STUDENT_API_TOKEN,RVM_STUDENT_API_TIMEOUT_MS,RVM_CONSENT_RECHECK_SECONDS,PAYER_SMS_OTP_ENABLED,FAST2SMS_PAYER_DLT_TEMPLATE_ID,PAYER_SMS_OTP_GLOBAL_MAX_SENDS_PER_DAY,PAYER_AUTH_MAX_PER_IP_PER_HOUR,SIGNUP_AGE_GATE_ENABLED,TRUST_PROXY_HOP_COUNT,AI_FALLBACK_ALERT_WINDOW_HOURS,AI_FALLBACK_ALERT_MIN_CALLS,AI_FALLBACK_ALERT_SHARE,AI_ALERT_EMAIL_ENABLED,AI_ALERT_EMAIL_TO,SEARCH_EXIT_ENABLED,REFERRAL_HELPER_NAME_ENABLED,AVAILABILITY_ANSWERS_V2_ENABLED,PAY_ON_JOINING_RECORDS_ENABLED,POJ_PARTNER_SHARE_PERCENT,WORKER_ACTIVITY_ENABLED,CAMPUS_DRIVE_MAX_OPEN_REQUESTS,APPLICANT_FACTS_ROLLOUT,CONTACT_RULES_ROLLOUT,OUTCOME_STAGES_ROLLOUT,OUTBOUND_SIGNALS_ROLLOUT,CREDIT_CHECKOUT_ROLLOUT,RETIRED_PRODUCTS_OFF_SALE,PAYMENTS_ENABLE_REAL,PAYMENTS_PROVIDER_KEY,PAYMENTS_PROVIDER_SECRET,RAZORPAY_WEBHOOK_SECRET,CREDIT_RULES_ROLLOUT,POSTING_CHOICE_ROLLOUT,MANAGED_HIRING_ROLLOUT,THEME_ROLLOUT,HIRE_RECORDS_ENABLED,UNLOCK_FOLLOWUP_ENABLED,UNLOCK_FOLLOWUP_AFTER_DAYS,STILL_LOOKING_CHECK_ENABLED,STILL_LOOKING_PUSH_ENABLED,STILL_LOOKING_EVERY_DAYS,ADMIN_NUMBERS_ENABLED,ADMIN_JOB_AUDIENCE_ENABLED,NUMBERS_FREEZE_AFTER_DAYS,CREDIT_BALANCE_AUDIT_ENABLED,FLOW_CHECK_ENABLED,FLOW_CHECK_THRESHOLDS,FLOW_SYNTHETIC_RUN_ENABLED,RAZORPAY_RECONCILE_ENABLED,RVM_WAIVER_END_DATES_ENABLED,STUDENT_MOVE_ENABLED,ADMIN_AI_TRACE_READ_ENABLED,FORM_TENURE_MONTHS_ENABLED,CONSENT_NOTICE_URL
+          envs: JWT_SECRET,PII_ENCRYPTION_KEY,PII_HASH_PEPPER,PIN_PEPPER,ADMIN_JWT_SECRET,DATABASE_URL,REDIS_URL,INTERNAL_SERVICE_TOKEN,FAST2SMS_API_KEY,FAST2SMS_SENDER_ID,FAST2SMS_DLT_TEMPLATE_ID,ZEPTOMAIL_API_URL,ZEPTOMAIL_API_TOKEN,ZEPTOMAIL_MAIL_AGENT,EMAIL_FROM_ADDRESS,CORS_ALLOWED_ORIGINS,LANGFUSE_PUBLIC_KEY,LANGFUSE_SECRET_KEY,LANGFUSE_TRACING_ENVIRONMENT,LANGFUSE_BASE_URL,AI_ENABLE_REAL_CALLS,WORK_HISTORY_POLISH_ENABLED,RESUME_AUTOFILL_ENABLED,RESUME_OPTION_MAP_REQUIRES_AUTOFILL,PROFILING_TIERS_ENABLED,FORM_TYPED_TENURE_DERIVE_ENABLED,RESUME_SKINS_ENABLED,RESUME_QR_SCAN_ENABLED,RESUME_CHAT_UPDATE_OFFER_ENABLED,CHAT_COMPANION_ENABLED,CHAT_COMPANION_V2_ENABLED,CHAT_COMPANION_V2_EDIT_ENABLED,CHAT_COMPANION_V2_NEW_RESUME_ENABLED,CHAT_COMPANION_V2_FALTU_ENABLED,CHAT_COMPANION_V2_CAREER_ENABLED,CHAT_COMPANION_V2_ROUTE_PRECEDENCE_ENABLED,CHAT_GENERAL_ROAD_ENABLED,CHAT_TURN_UNDERSTANDING_ENABLED,PROFILE_EXTRACT_SKIP_CHAT_TURNS_ENABLED,CHAT_SIDE_MESSAGE_CITY_GUARD_ENABLED,CHAT_TRADE_OFFER_BEFORE_MODEL_ENABLED,CHAT_IDENTITY_INTAKE_ENABLED,CHAT_FREE_CHAT_DISABLED,GEMINI_FLASH_API_KEY,ANTHROPIC_API_KEY,DOMAIN_MATCH_ENABLED,SKILL_CANONICALIZE_ENABLED,SKILLS_INTERNAL_TOKEN,AI_INTERNAL_TOKEN,PAYER_WEB_PORT,ADMIN_WEB_PORT,MARKETING_WEB_PORT,AGENCY_PAYOUTS_ENABLED,GH_SHA,GH_ACTOR,GH_REPOSITORY,GHCR_TOKEN,TEST_IMMEDIATE_DELETE_ENABLED,TEST_IMMEDIATE_DELETE_WORKER_IDS,ADMIN_NAME_TOKEN_KEYS,ADMIN_NAME_TOKEN_ACTIVE_KID,AI_RAW_PII_ENABLED,MATCH_V1_ENABLED,FEED_POSTINGS_UNION_ENABLED,AGENCY_TWIN_SYNC_ENABLED,PAYER_APPLICANT_STAGES_ENABLED,LEVEL_NEEDED_SORT_ENABLED,ADMIN_ENGINE_VIEW_ALLOW_PHONES,PAYER_LOGIN_METHOD,PAYER_ORG_TENANCY_MODE,JOB_AUDIENCE_ROLLOUT,CAMPUS_DRIVE_REQUESTS_ROLLOUT,CAMPUS_LINK_ENABLED,CAMPUS_SERVICE_TOKEN_SHA256S,CAMPUS_SERVICE_ALLOWED_IPS,CAMPUS_SERVICE_MAX_PER_MINUTE,RVM_STUDENT_API_BASE_URL,RVM_STUDENT_API_TOKEN,RVM_STUDENT_API_TIMEOUT_MS,RVM_CONSENT_RECHECK_SECONDS,PAYER_SMS_OTP_ENABLED,FAST2SMS_PAYER_DLT_TEMPLATE_ID,PAYER_SMS_OTP_GLOBAL_MAX_SENDS_PER_DAY,PAYER_AUTH_MAX_PER_IP_PER_HOUR,SIGNUP_AGE_GATE_ENABLED,TRUST_PROXY_HOP_COUNT,AI_FALLBACK_ALERT_WINDOW_HOURS,AI_FALLBACK_ALERT_MIN_CALLS,AI_FALLBACK_ALERT_SHARE,AI_ALERT_EMAIL_ENABLED,AI_ALERT_EMAIL_TO,SEARCH_EXIT_ENABLED,REFERRAL_HELPER_NAME_ENABLED,AVAILABILITY_ANSWERS_V2_ENABLED,PAY_ON_JOINING_RECORDS_ENABLED,POJ_PARTNER_SHARE_PERCENT,WORKER_ACTIVITY_ENABLED,CAMPUS_DRIVE_MAX_OPEN_REQUESTS,APPLICANT_FACTS_ROLLOUT,CONTACT_RULES_ROLLOUT,OUTCOME_STAGES_ROLLOUT,OUTBOUND_SIGNALS_ROLLOUT,CREDIT_CHECKOUT_ROLLOUT,RETIRED_PRODUCTS_OFF_SALE,PAYMENTS_ENABLE_REAL,PAYMENTS_PROVIDER_KEY,PAYMENTS_PROVIDER_SECRET,RAZORPAY_WEBHOOK_SECRET,CREDIT_RULES_ROLLOUT,POSTING_CHOICE_ROLLOUT,MANAGED_HIRING_ROLLOUT,THEME_ROLLOUT,HIRE_RECORDS_ENABLED,UNLOCK_FOLLOWUP_ENABLED,UNLOCK_FOLLOWUP_AFTER_DAYS,STILL_LOOKING_CHECK_ENABLED,STILL_LOOKING_PUSH_ENABLED,STILL_LOOKING_EVERY_DAYS,ADMIN_NUMBERS_ENABLED,ADMIN_JOB_AUDIENCE_ENABLED,NUMBERS_FREEZE_AFTER_DAYS,CREDIT_BALANCE_AUDIT_ENABLED,FLOW_CHECK_ENABLED,FLOW_CHECK_THRESHOLDS,FLOW_SYNTHETIC_RUN_ENABLED,RAZORPAY_RECONCILE_ENABLED,RVM_WAIVER_END_DATES_ENABLED,STUDENT_MOVE_ENABLED,ADMIN_AI_TRACE_READ_ENABLED,FORM_TENURE_MONTHS_ENABLED,CONSENT_NOTICE_URL
           #
           # ⚠ FIVE LINKS, AND A SECRET ONLY BUYS THE FIRST. A value reaches a container by:
           #   1. existing as a GitHub environment secret

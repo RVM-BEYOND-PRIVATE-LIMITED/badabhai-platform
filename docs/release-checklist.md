@@ -97,10 +97,11 @@ broken.
    instant) rather than waiting out the full poll budget.
 9. **Start `api`, health-gate it** (`GET http://localhost:3001/health`, 30 attempts × 2s ≈ 60s
    budget), same crash short-circuit logic.
-9b. **Start `payer-web`, then `admin-web`, health-gating each** (`GET
-    http://localhost:${PAYER_WEB_PORT:-3333}/health` and
-    `http://localhost:${ADMIN_WEB_PORT:-3003}/health`, 15 attempts × 2s ≈ 30s each). Both run
-    *after* the api's gate so a broken portal never delays the api, and neither has a
+9b. **Start `payer-web`, then `admin-web`, then `marketing-web`, health-gating each** (`GET
+    http://localhost:${PAYER_WEB_PORT:-3333}/health`,
+    `http://localhost:${ADMIN_WEB_PORT:-3003}/health` and
+    `http://localhost:${MARKETING_WEB_PORT:-3334}/health`, 15 attempts × 2s ≈ 30s each). All run
+    *after* the api's gate so a broken portal never delays the api, and none has a
     `depends_on` edge — the ordering here is the dependency. **`admin-web` is the internal
     admin portal and is NOT reachable from the internet**: it publishes on `127.0.0.1:3003`
     only and no nginx server block routes to it, so those loopback probes are the only traffic
@@ -113,8 +114,8 @@ broken.
 
 ## A compose change to a service the deploy does not start NEVER reaches the box
 
-The sequence above `up -d --no-deps`-es exactly five services: `redis`, `ai-service`, `api`,
-`payer-web`, `admin-web`. **`postgres` and `adminer` are never touched by a deploy.** Nothing
+The sequence above `up -d --no-deps`-es exactly six services: `redis`, `ai-service`, `api`,
+`payer-web`, `admin-web`, `marketing-web`. **`postgres` and `adminer` are never touched by a deploy.** Nothing
 in the pipeline creates, recreates or even stops them.
 
 The consequence is the trap: **editing a service's `ports:` (or any other create-time setting)

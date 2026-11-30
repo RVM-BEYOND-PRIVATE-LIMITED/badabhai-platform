@@ -1,4 +1,5 @@
 import { BadaBhaiLogo } from "./logo";
+import { PORTALS } from "../site-config";
 
 /** Public site header — brand kit lockup + anchor nav + pricing link. */
 export function SiteHeader() {
@@ -13,6 +14,7 @@ export function SiteHeader() {
           <a href="/#employers">For employers</a>
           <a href="/pricing">Pricing</a>
           <a href="/contact">Contact</a>
+          <a href={PORTALS.payerUrl}>Company login</a>
         </nav>
       </div>
     </header>

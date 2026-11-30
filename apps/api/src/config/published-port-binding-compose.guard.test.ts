@@ -169,6 +169,13 @@ describe("R38 — published-port bindings in the base compose file", () => {
     expect(STAGING).not.toContain('- "${PAYER_WEB_PORT:-3333}:3002"');
   });
 
+  it("keeps the staging marketing-web loopback-bound, defaults included", () => {
+    // marketing-web is the public landing site, reached only through the host
+    // nginx like payer-web. Same loopback discipline, same `:--default` shape.
+    expect(STAGING).toContain('- "127.0.0.1:${MARKETING_WEB_PORT:-3334}:3004"');
+    expect(STAGING).not.toContain('- "${MARKETING_WEB_PORT:-3334}:3004"');
+  });
+
   it("resolves an interpolated host port to the default the box actually gets", () => {
     expect(resolveHostPort("${PAYER_WEB_PORT:-3333}:3002")).toBe("3333");
     expect(resolveHostPort("127.0.0.1:${ADMIN_WEB_PORT:-3003}:3003")).toBe("3003");

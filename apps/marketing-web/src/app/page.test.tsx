@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import HomePage from "./page";
+import { PORTALS } from "../site-config";
 
 /**
  * HomePage is a pure Server Component (no hooks, no client state) — rendered here via
@@ -33,16 +34,29 @@ describe("HomePage", () => {
     expect(html).not.toMatch(/instant(ly)? (see|contact|call)/i);
   });
 
-  it("CTA links are real relative hrefs, never a dead '#' placeholder", () => {
+  it("CTA links are real hrefs (internal or live portal), never a dead '#' placeholder", () => {
     const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1] ?? "");
     const ctaHrefs = hrefs.filter((h) => h !== "#main-content" && h !== "/");
     expect(ctaHrefs.length).toBeGreaterThan(0);
     for (const href of ctaHrefs) {
       expect(href).not.toBe("#");
-      expect(href.startsWith("/") || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:")).toBe(true);
+      expect(
+        href.startsWith("/") ||
+          href.startsWith("#") ||
+          href.startsWith("mailto:") ||
+          href.startsWith("tel:") ||
+          href.startsWith("https://"),
+      ).toBe(true);
     }
     expect(hrefs).toContain("/workers");
-    expect(hrefs).toContain("/employers");
+  });
+
+  it("employer CTAs + header/footer route to the live Company and Admin portals", () => {
+    const html = renderToStaticMarkup(<HomePage />);
+    expect(html).toContain(PORTALS.payerUrl);
+    expect(html).toContain(PORTALS.adminLoginUrl);
+    expect(html).toContain("Company login");
+    expect(html).toContain("Admin login");
   });
 
   it("footer states the consent invariant and carries real support channels", () => {
