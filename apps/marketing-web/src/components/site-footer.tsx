@@ -1,5 +1,5 @@
 import { BadaBhaiLogo } from "./logo";
-import { COMPLIANCE_LINKS, SITE } from "../site-config";
+import { COMPLIANCE_LINKS, PORTALS, SITE } from "../site-config";
 
 /**
  * Global footer — rendered on EVERY public page (landing + all five
@@ -21,6 +21,10 @@ export function SiteFooter() {
               {l.label}
             </a>
           ))}
+        </nav>
+        <nav className="mkt-footer__links" aria-label="Portals">
+          <a href={PORTALS.payerUrl}>Company login</a>
+          <a href={PORTALS.adminLoginUrl}>Admin login</a>
         </nav>
         <address className="mkt-footer__contact">
           {SITE.legalName} · {SITE.registeredAddress.join(" ")} ·{" "}

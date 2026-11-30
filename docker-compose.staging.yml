@@ -1626,3 +1626,26 @@ services:
       # production build and is NOT changed here — the fix, when this portal is eventually
       # made reachable, is TLS in front of it (an owner decision, with an IP allowlist),
       # never relaxing the cookie. Same behaviour payer-web had before nginx fronted it.
+
+  # ---- apps/marketing-web — the PUBLIC landing site, ON THE BOX ----
+  #
+  # Loopback-bound like payer-web/admin-web (R38 guard enforced): host nginx
+  # is the only ingress (port 80/443), proxying the landing host
+  # (root 52-66-102-53.sslip.io for testing, badabhai.ai after DNS cutover)
+  # to 127.0.0.1:${MARKETING_WEB_PORT:-3334}. Never bind 0.0.0.0 here —
+  # `published-port-binding-compose.guard.test.ts` fails CI on a public bind.
+  #
+  # DEFINED ONLY HERE (no base-file counterpart): `profiles: ["api"]` is
+  # declared directly so `--profile api pull/up marketing-web` resolves.
+  # NO depends_on: this container serves static marketing content with zero
+  # upstream calls, so nothing must block it starting.
+  marketing-web:
+    profiles: ["api"]
+    image: ${MARKETING_WEB_IMAGE:?set the immutable ghcr sha tag, e.g. ghcr.io/<owner>/badabhai-platform/badabhai-marketing-web:sha-<short7> — exported by deploy-lightsail in .github/workflows/ci.yml}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MARKETING_WEB_PORT:-3334}:3004"
+    environment:
+      NODE_ENV: production
+      PORT: "3004"
+      HOSTNAME: "0.0.0.0"

@@ -1,24 +1,19 @@
 import { SiteHeader } from "../components/site-header";
 import { SiteFooter } from "../components/site-footer";
-import { PRICING, inr } from "../site-config";
+import { PORTALS, PRICING, inr } from "../site-config";
 
 /**
- * CTA DESTINATIONS — PLACEHOLDER, pending a product decision.
+ * CTA DESTINATIONS — interim Lightsail testing.
  *
- * The real destinations are one of two things this app cannot decide on its own:
- *   - Workers: an app-store / Play-Store listing, or a deep link into the worker app —
- *     neither is confirmed public yet.
- *   - Employers: the live payer portal (apps/payer-web) — currently reachable at
- *     `app.badabhai.in`, but the `.in` → `.ai` domain rename is explicitly blocked
- *     (issue #920 / GAP-XC-06) and DNS for `badabhai.ai` is not live. Hardcoding
- *     either domain here would ship a link this app cannot promise resolves.
+ *   - Workers: internal /workers info page (no worker web app exists).
+ *   - Employers: live Company portal (NEXT_PUBLIC_PAYER_URL, fallback payer sslip.io).
+ *   - Admin login lives in the footer only (PORTALS.adminLoginUrl), not as a hero CTA.
  *
- * Relative paths are used instead — they render as real, keyboard/screen-reader
- * reachable links today (no dead "#" href) and become the actual routes, or a
- * redirect to the chosen external destination, once that decision is made.
+ * Env-driven so the badabhai.ai DNS cutover is config-only (rebuild required —
+ * NEXT_PUBLIC_* bakes at `next build` time, same as payer-web).
  */
 const WORKER_CTA_HREF = "/workers";
-const EMPLOYER_CTA_HREF = "/employers";
+const EMPLOYER_CTA_HREF = PORTALS.payerUrl;
 
 export default function HomePage() {
   return (

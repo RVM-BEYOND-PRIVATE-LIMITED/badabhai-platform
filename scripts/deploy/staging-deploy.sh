@@ -549,10 +549,17 @@ export PAYER_WEB_IMAGE
 # the overlay would fail every command below, `pull api` included.
 ADMIN_WEB_IMAGE="$(echo "ghcr.io/$GH_REPOSITORY/badabhai-admin-web:sha-$(echo "$GH_SHA" | cut -c1-7)" | tr '[:upper:]' '[:lower:]')"
 export ADMIN_WEB_IMAGE
+# marketing-web (the PUBLIC landing site), same commit, same immutability rule,
+# and NOT optional either — `${MARKETING_WEB_IMAGE:?}` in the overlay would fail
+# every command below, `pull api` included, for the identical compose
+# pre-interpolation reason.
+MARKETING_WEB_IMAGE="$(echo "ghcr.io/$GH_REPOSITORY/badabhai-marketing-web:sha-$(echo "$GH_SHA" | cut -c1-7)" | tr '[:upper:]' '[:lower:]')"
+export MARKETING_WEB_IMAGE
 echo "Deploying image: $API_IMAGE"
 echo "Deploying image: $AI_SERVICE_IMAGE"
 echo "Deploying image: $PAYER_WEB_IMAGE"
 echo "Deploying image: $ADMIN_WEB_IMAGE"
+echo "Deploying image: $MARKETING_WEB_IMAGE"
 
 # CD-0: base + staging overlay. The overlay pins NODE_ENV=production and
 # makes every production-required secret a fail-loud ${VAR:?} — a box
@@ -756,6 +763,9 @@ pull_image payer-web "$PAYER_WEB_IMAGE" || true
 # admin-web, same `--profile api` reasoning: it declares `profiles: ["api"]`
 # on its own service block, having no base-file counterpart to inherit from.
 pull_image admin-web "$ADMIN_WEB_IMAGE" || true
+# marketing-web, same `--profile api` reasoning: it declares `profiles: ["api"]`
+# on its own service block, having no base-file counterpart to inherit from.
+pull_image marketing-web "$MARKETING_WEB_IMAGE" || true
 
 # CD-1a: Redis IS box-local (owner decision) — it runs as this compose
 # project's `redis` service, so unlike postgres it MUST start here. The
@@ -986,6 +996,23 @@ if image_present admin-web; then
   echo "Waiting for admin-web to become healthy..."
   wait_healthy admin-web "http://localhost:${ADMIN_WEB_PORT:-3003}/health" 15 || exit 1
   DEPLOYED_SERVICES="${DEPLOYED_SERVICES}${DEPLOYED_SERVICES:+ }admin-web"
+fi
+
+# apps/marketing-web, the PUBLIC landing site, started LAST (after admin-web).
+# Same no-depends_on reasoning: static content with zero upstream calls, so a
+# broken landing image must never precede or block the portals and api. A
+# marketing-web failure still turns the job red.
+#
+# `:-3334` must match the compose default EXACTLY, or an unset override leaves
+# this polling a port compose never published. ~30s budget (15 x 2s), same as
+# payer-web/admin-web — an identical Next.js standalone server. /health is
+# unauthenticated by design and reads no session, no cookie, no upstream.
+if image_present marketing-web; then
+  $COMPOSE up -d --no-deps marketing-web
+  $COMPOSE ps
+  echo "Waiting for marketing-web to become healthy..."
+  wait_healthy marketing-web "http://localhost:${MARKETING_WEB_PORT:-3334}/health" 15 || exit 1
+  DEPLOYED_SERVICES="${DEPLOYED_SERVICES}${DEPLOYED_SERVICES:+ }marketing-web"
 fi
 
 # ---- THE LOUD ENDING. This is the half of the design that makes the tolerance

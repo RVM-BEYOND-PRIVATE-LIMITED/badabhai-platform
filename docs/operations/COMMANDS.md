@@ -182,7 +182,7 @@ pnpm build            # turbo run build
 | `apps/payer-web`     | ✅ `apps/payer-web/Dockerfile` | ✅ `docker-compose.staging.yml` | ✅ [`ci.yml`](../../.github/workflows/ci.yml) | **deployed**     |
 | `apps/admin-web`     | ✅ `apps/admin-web/Dockerfile` | ✅ `docker-compose.staging.yml` | ✅ [`ci.yml`](../../.github/workflows/ci.yml) | **deployed**     |
 | `apps/web`           | ❌                             | ❌                                  | ❌                                                | **not deployed** |
-| `apps/marketing-web` | ❌                             | ❌                                  | ❌                                                | **not deployed** |
+| `apps/marketing-web` | ✅ `apps/marketing-web/Dockerfile` | ✅ `docker-compose.staging.yml` (`marketing-web`, loopback `127.0.0.1:${MARKETING_WEB_PORT:-3334}:3004`) | ✅ [`ci.yml`](../../.github/workflows/ci.yml) (`marketing-web` matrix row + `deploy-lightsail` block) | **deployed** (needs box nginx server block + TLS for the landing host — manual) |
 
 **`apps/admin-web` specifics** (GAP-XC-06 / #920):
 
