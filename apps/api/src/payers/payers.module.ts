@@ -22,6 +22,8 @@ import { PayerRoleGuard } from "./payer-role.guard";
 import { PayerOrgRoleGuard } from "./payer-org-role.guard";
 import { PayerAccountService } from "./payer-account.service";
 import { PayerAccountDeletionService } from "./payer-account-deletion.service";
+import { PayerCompanyProfileRepository } from "./payer-company-profile.repository";
+import { PayerCompanyProfileService } from "./payer-company-profile.service";
 import { PayerAccountController } from "./payer-account.controller";
 import { CampusDriveContactErasureRepository } from "../campus-drives/campus-drive-contact-erasure.repository";
 
@@ -79,6 +81,8 @@ import { CampusDriveContactErasureRepository } from "../campus-drives/campus-dri
     PayerOrgRoleGuard,
     PayerAccountService,
     PayerAccountDeletionService,
+    PayerCompanyProfileRepository,
+    PayerCompanyProfileService,
     // #2746 PR 6 — the account deletion erases the campus-drive contacts the login entered.
     // Provided here, not imported: CampusDrivesModule imports this module.
     CampusDriveContactErasureRepository,

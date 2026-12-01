@@ -912,7 +912,10 @@ const CONTRACT: ControllerContract[] = [
   {
     name: "PayerAccount",
     ctor: PayerAccountController,
-    routes: { me: [P], updateMe: [P] },
+    // Self-serve company profile (job-portal parity): the caller's own record only, same
+    // class-level PayerAuthGuard as me/updateMe (no role guard: employer and agent each
+    // get their own body shape, enforced in the service).
+    routes: { me: [P], updateMe: [P], completeCompanyProfile: [P], companyProfileMe: [P] },
   },
   // #2746 PR 6 — a company's campus-drive requests: employer-only on every route (the PayerRoleGuard
   // 403 for an agency), tenant-scoped in the service.

@@ -2053,11 +2053,26 @@ export const SCHEMA_REQUIREMENTS: readonly SchemaRequirement[] = [
   },
   ...(
     [
-      ["seller_tax_config", "the seller's GSTIN, PAN and address, and the prefixes every number uses; a write grant lets any PostgREST role re-point every future invoice"],
-      ["payer_billing_details", "every company's billing state and encrypted GSTIN, name and address; a write grant lets any role change where a company's tax is due"],
-      ["invoice_number_series", "the gap-free counters; a write grant lets any role skip or reuse invoice numbers"],
-      ["invoices", "every tax invoice and its encrypted buyer snapshot; a write grant lets any role forge or alter a tax record"],
-      ["credit_notes", "every credit note; a write grant lets any role forge one against any invoice"],
+      [
+        "seller_tax_config",
+        "the seller's GSTIN, PAN and address, and the prefixes every number uses; a write grant lets any PostgREST role re-point every future invoice",
+      ],
+      [
+        "payer_billing_details",
+        "every company's billing state and encrypted GSTIN, name and address; a write grant lets any role change where a company's tax is due",
+      ],
+      [
+        "invoice_number_series",
+        "the gap-free counters; a write grant lets any role skip or reuse invoice numbers",
+      ],
+      [
+        "invoices",
+        "every tax invoice and its encrypted buyer snapshot; a write grant lets any role forge or alter a tax record",
+      ],
+      [
+        "credit_notes",
+        "every credit note; a write grant lets any role forge one against any invoice",
+      ],
     ] as const
   ).map(
     ([table, holds]): SchemaRequirement => ({
@@ -2421,6 +2436,41 @@ export const SCHEMA_REQUIREMENTS: readonly SchemaRequirement[] = [
       "SILENT. The ledger keys finished profiles to spend-time test flags; without FORCE " +
       "the owner bypasses every policy and without the REVOKEs every PostgREST role can " +
       "read the spend split. Both surfaces keep working, so nothing reports it",
+  },
+  // 0200 (self-serve company profile, job-portal parity): HQ city/state on both profile
+  // tables, and the GSTIN hash btree becomes partial-unique. Unconditional — the new
+  // POST /payer/company-profile upsert names hq_city/hq_state on every write and relies
+  // on the 409 for duplicates. APPLY-BEFORE-DEPLOY.
+  {
+    id: "0200-company-profile-hq",
+    migration: "0200_company_profile_hq_gst",
+    kind: "column",
+    table: "employer_profiles",
+    object: "hq_city",
+    requiredBy:
+      "PayerCompanyProfileRepository.upsertProfile + findProfile on POST/GET " +
+      "/payer/company-profile, and AdminCompaniesRepository.findProfile on the admin " +
+      "company detail. `hq_state` and the agency_profiles pair ride the same migration",
+    failureMode:
+      "POST /payer/company-profile 500s (column does not exist) on every write; the " +
+      "admin company detail 500s. Old builds on a migrated database are fine (a " +
+      "superset); new builds on an unmigrated one are not, which is why this is " +
+      "APPLY-BEFORE-DEPLOY",
+  },
+  {
+    id: "0200-gst-unique",
+    migration: "0200_company_profile_hq_gst",
+    kind: "constraint",
+    table: "employer_profiles",
+    object: "employer_profiles_gst_number_hash_uq",
+    requiredBy:
+      "PayerCompanyProfileService.completeOwnProfile: the read check gives the 409 its " +
+      "message and this partial-unique index closes the two-companies-one-GSTIN race. " +
+      "The agency_profiles twin rides the same migration",
+    failureMode:
+      "SILENT RACE: two concurrent registrations with one GSTIN both pass the read " +
+      "check and both store it — one legal entity registered twice, and the 409 " +
+      "contract silently stops holding under concurrency",
   },
 ] as const;
 

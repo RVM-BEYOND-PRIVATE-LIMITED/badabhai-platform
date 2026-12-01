@@ -2112,6 +2112,14 @@ export const EVENT_REGISTRY = {
     domain: "app_version",
     payload: p.AppVersionPolicyChangedPayload,
   },
+  // Self-serve company registration (job-portal parity) — the payer completed their own
+  // company profile. The payer is the envelope actor (unlike `payer.company_updated`,
+  // which stays the admin's edit). KEYS ONLY, never a value. v1.
+  "payer.company_profile_completed": {
+    version: 1,
+    domain: "payer",
+    payload: p.PayerCompanyProfileCompletedPayload,
+  },
 } as const satisfies Record<string, EventDefinition>;
 
 /** Union of all known event names. */

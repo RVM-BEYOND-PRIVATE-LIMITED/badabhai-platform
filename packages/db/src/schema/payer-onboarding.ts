@@ -75,6 +75,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -106,8 +107,7 @@ export const PAYER_PROFILE_VERIFICATION_STATUSES = [
   "rejected",
   "suspended",
 ] as const;
-export type PayerProfileVerificationStatus =
-  (typeof PAYER_PROFILE_VERIFICATION_STATUSES)[number];
+export type PayerProfileVerificationStatus = (typeof PAYER_PROFILE_VERIFICATION_STATUSES)[number];
 
 // ---------------------------------------------------------------------------
 // agency_profiles — the agency-side extension of a payer. 1:1, PK = payer_id.
@@ -120,10 +120,7 @@ export const agencyProfiles = pgTable(
     agencyType: text("agency_type").$type<
       "placement_agency" | "contractor" | "training_partner" | "consultant"
     >(),
-    serviceLocations: jsonb("service_locations")
-      .$type<unknown[]>()
-      .notNull()
-      .default(jsonArray),
+    serviceLocations: jsonb("service_locations").$type<unknown[]>().notNull().default(jsonArray),
     operatingCities: jsonb("operating_cities").$type<unknown[]>().notNull().default(jsonArray),
     recruiterCount: integer("recruiter_count"),
     sourceChannels: jsonb("source_channels").$type<unknown[]>().notNull().default(jsonArray),
@@ -142,6 +139,9 @@ export const agencyProfiles = pgTable(
     gstNumberEnc: text("gst_number_enc"),
     gstNumberHash: text("gst_number_hash"),
     website: text("website"),
+    /** Self-serve company registration — head-office city/state (plaintext, coarse). */
+    hqCity: text("hq_city"),
+    hqState: text("hq_state"),
   },
   (t) => [
     foreignKey({
@@ -149,7 +149,9 @@ export const agencyProfiles = pgTable(
       foreignColumns: [payers.id],
       name: "agency_profiles_payer_id_fkey",
     }).onDelete("cascade"), // #2811: was NO ACTION; goes with the payers row
-    index("agency_profiles_gst_number_hash_idx").on(t.gstNumberHash),
+    uniqueIndex("agency_profiles_gst_number_hash_uq")
+      .on(t.gstNumberHash)
+      .where(sql`${t.gstNumberHash} IS NOT NULL`),
     check(
       "agency_profiles_agency_type_check",
       sql`${t.agencyType} IS NULL OR ${t.agencyType} IN ('placement_agency', 'contractor', 'training_partner', 'consultant')`,
@@ -195,6 +197,9 @@ export const employerProfiles = pgTable(
     contactPersonEnc: text("contact_person_enc"),
     /** #2564 — exact-match GSTIN search: `hashGstin(normalizeGstin(gst))`. Never the GSTIN. */
     gstNumberHash: text("gst_number_hash"),
+    /** Self-serve company registration — head-office city/state (plaintext, coarse). */
+    hqCity: text("hq_city"),
+    hqState: text("hq_state"),
   },
   (t) => [
     foreignKey({
@@ -202,7 +207,9 @@ export const employerProfiles = pgTable(
       foreignColumns: [payers.id],
       name: "employer_profiles_payer_id_fkey",
     }).onDelete("cascade"), // #2811: was NO ACTION; goes with the payers row
-    index("employer_profiles_gst_number_hash_idx").on(t.gstNumberHash),
+    uniqueIndex("employer_profiles_gst_number_hash_uq")
+      .on(t.gstNumberHash)
+      .where(sql`${t.gstNumberHash} IS NOT NULL`),
     check(
       "employer_profiles_verification_status_check",
       sql`${t.verificationStatus} IN ('pending', 'verified', 'rejected', 'suspended')`,

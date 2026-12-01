@@ -171,6 +171,8 @@ export class AdminCompaniesService {
       industry: profile?.industry ?? null,
       company_size: profile?.companySize ?? null,
       hiring_locations: AdminCompaniesService.strings(profile?.hiringLocations),
+      hq_city: profile?.hqCity ?? null,
+      hq_state: profile?.hqState ?? null,
       agency_type: profile?.agencyType ?? null,
       operating_cities: AdminCompaniesService.strings(profile?.operatingCities),
       recruiter_count: profile?.recruiterCount ?? null,
@@ -463,6 +465,8 @@ export class AdminCompaniesService {
     if (fields.email !== undefined) out.companyEmailEnc = enc(fields.email);
     if (fields.contact_person !== undefined) out.contactPersonEnc = enc(fields.contact_person);
     if (fields.website !== undefined) out.website = fields.website;
+    if (fields.hq_city !== undefined) out.hqCity = fields.hq_city;
+    if (fields.hq_state !== undefined) out.hqState = fields.hq_state;
     if (fields.verification_status !== undefined)
       out.verificationStatus = fields.verification_status;
     if (fields.industry !== undefined) out.industry = fields.industry;

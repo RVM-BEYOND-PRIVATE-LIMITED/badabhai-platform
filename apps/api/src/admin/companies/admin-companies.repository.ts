@@ -74,6 +74,8 @@ export interface CompanyProfileRow {
   industry: string | null;
   companySize: string | null;
   hiringLocations: unknown;
+  hqCity: string | null;
+  hqState: string | null;
   agencyType: string | null;
   operatingCities: unknown;
   recruiterCount: number | null;
@@ -95,6 +97,8 @@ export interface CompanyProfileColumns {
   companyEmailEnc?: string | null;
   contactPersonEnc?: string | null;
   website?: string | null;
+  hqCity?: string | null;
+  hqState?: string | null;
   verificationStatus?: PayerProfileVerificationStatus;
   industry?: string | null;
   companySize?: string | null;
@@ -285,6 +289,8 @@ export class AdminCompaniesRepository {
           industry: employerProfiles.industry,
           companySize: employerProfiles.companySize,
           hiringLocations: employerProfiles.hiringLocations,
+          hqCity: employerProfiles.hqCity,
+          hqState: employerProfiles.hqState,
           agencyType: sql<string | null>`NULL`,
           operatingCities: sql<unknown>`'[]'::jsonb`,
           recruiterCount: sql<number | null>`NULL`,
@@ -307,6 +313,8 @@ export class AdminCompaniesRepository {
         industry: sql<string | null>`NULL`,
         companySize: sql<string | null>`NULL`,
         hiringLocations: sql<unknown>`'[]'::jsonb`,
+        hqCity: agencyProfiles.hqCity,
+        hqState: agencyProfiles.hqState,
         agencyType: agencyProfiles.agencyType,
         operatingCities: agencyProfiles.operatingCities,
         recruiterCount: agencyProfiles.recruiterCount,
