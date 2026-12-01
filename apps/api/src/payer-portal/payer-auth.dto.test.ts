@@ -18,20 +18,20 @@ import {
 describe("payer auth contact-flexible DTOs (#2497)", () => {
   it("signup accepts email-only (unchanged), phone-only, or both — never neither", () => {
     expect(
-      PayerSignupSchema.safeParse({ role: "employer", email: "a@b.com", org_name: "X" }).success,
+      PayerSignupSchema.safeParse({ role: "employer", email: "a@b.com", org_name: "XY" }).success,
     ).toBe(true);
     expect(
-      PayerSignupSchema.safeParse({ role: "agent", org_name: "X", phone: "+919876543210" }).success,
+      PayerSignupSchema.safeParse({ role: "agent", org_name: "XY", phone: "+919876543210" }).success,
     ).toBe(true);
     expect(
       PayerSignupSchema.safeParse({
         role: "employer",
         email: "a@b.com",
-        org_name: "X",
+        org_name: "XY",
         phone: "+919876543210",
       }).success,
     ).toBe(true);
-    expect(PayerSignupSchema.safeParse({ role: "employer", org_name: "X" }).success).toBe(false);
+    expect(PayerSignupSchema.safeParse({ role: "employer", org_name: "XY" }).success).toBe(false);
   });
 
   it("email normalizes (trim + lowercase) and phone stays strict E.164", () => {
@@ -44,10 +44,10 @@ describe("payer auth contact-flexible DTOs (#2497)", () => {
     if (parsed.success) expect(parsed.data.email).toBe("boss@acme.com");
     // Non-E.164 phones are rejected, not normalized into shape.
     expect(
-      PayerSignupSchema.safeParse({ role: "agent", org_name: "X", phone: "9876543210" }).success,
+      PayerSignupSchema.safeParse({ role: "agent", org_name: "XY", phone: "9876543210" }).success,
     ).toBe(false);
     expect(
-      PayerSignupSchema.safeParse({ role: "agent", org_name: "X", phone: "+91 98765 43210" })
+      PayerSignupSchema.safeParse({ role: "agent", org_name: "XY", phone: "+91 98765 43210" })
         .success,
     ).toBe(false);
   });
