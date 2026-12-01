@@ -44,6 +44,12 @@ export interface SchemaRequirement {
   readonly table: string;
   /** Column name for `column`, constraint/index name otherwise. Unused for `table`. */
   readonly object?: string;
+  /**
+   * `kind: "index"` only — the shape the audit checks the indexdef against (see
+   * `indexShapeMatches`). A partial-unique index has no `pg_constraint` row, so
+   * existence alone is asked of `pg_indexes.indexdef`, never of `pg_constraint`.
+   */
+  readonly indexShape?: IndexShape;
   /** The code that names it unconditionally. */
   readonly requiredBy: string;
   /** What an operator would see if it is missing. */
@@ -242,6 +248,11 @@ export const SCHEMA_REQUIREMENTS: readonly SchemaRequirement[] = [
     kind: "index",
     table: "unresolved_phrase",
     object: "unresolved_phrase_scope_uq",
+    indexShape: {
+      unique: true,
+      columns: ["scope", "phrase", "domain_id", "job_domain_id", "lang"],
+      nullsNotDistinct: true,
+    },
     requiredBy:
       "SkillsRepository.recordUnresolved — ON CONFLICT (scope, phrase, domain_id, job_domain_id, lang)",
     failureMode:
@@ -581,6 +592,7 @@ export const SCHEMA_REQUIREMENTS: readonly SchemaRequirement[] = [
     kind: "index",
     table: "unlock_routing",
     object: "unlock_routing_relay_handle_uq",
+    indexShape: { unique: true, columns: ["relay_handle"] },
     requiredBy:
       "UnlocksRepository.findRoutingByHandle on every relay send — the handle is the payer's " +
       "only identifier. Without the index that read seq-scans `unlock_routing`",
@@ -709,6 +721,7 @@ export const SCHEMA_REQUIREMENTS: readonly SchemaRequirement[] = [
     kind: "index",
     table: "referral_links",
     object: "referral_links_resume_qr_owner_uq",
+    indexShape: { unique: true, columns: ["owner_worker_id"], partial: true },
     requiredBy:
       "ReferralLinkRepository.insertResumeQrLink — the render worker's get-or-create of a " +
       "worker's résumé-QR link, whose ON CONFLICT infers this partial unique index — and only " +
@@ -2460,9 +2473,13 @@ export const SCHEMA_REQUIREMENTS: readonly SchemaRequirement[] = [
   {
     id: "0200-gst-unique",
     migration: "0200_company_profile_hq_gst",
-    kind: "constraint",
+    kind: "index",
     table: "employer_profiles",
     object: "employer_profiles_gst_number_hash_uq",
+    // A partial-unique index has no `pg_constraint` row, so this is an `index` entry
+    // (shape-checked against the indexdef), never a `constraint` one. The agency twin
+    // rides the same migration and is covered by the same shape.
+    indexShape: { unique: true, columns: ["gst_number_hash"], partial: true },
     requiredBy:
       "PayerCompanyProfileService.completeOwnProfile: the read check gives the 409 its " +
       "message and this partial-unique index closes the two-companies-one-GSTIN race. " +
@@ -2720,11 +2737,44 @@ export function driftRemedy(drift: MigrationDrift): string[] {
  * The unique index must be present AND have the widened column list; an index of the right
  * name and the wrong shape is the more dangerous state, because `ON CONFLICT` fails loudly on
  * a mismatch but a silently-narrow key merges rows.
+ *
+ * Implemented over `indexShapeMatches` with the 0078 shape baked in (kept so its tests keep
+ * pinning that index); the audit evaluates every `kind: "index"` entry against the shape the
+ * entry declares.
  */
 export function uniqueIndexMatches(indexdef: string | null): boolean {
+  return indexShapeMatches(indexdef, {
+    unique: true,
+    columns: ["scope", "phrase", "domain_id", "job_domain_id", "lang"],
+    nullsNotDistinct: true,
+  });
+}
+
+/**
+ * Per-entry index shape check. A partial-unique index has no `pg_constraint` row, so
+ * existence alone is asked of `pg_indexes.indexdef`, never of `pg_constraint` — and
+ * shape (unique? which columns? partial?) is what the entry declares.
+ */
+export interface IndexShape {
+  /** indexdef must open with CREATE UNIQUE INDEX. */
+  readonly unique?: boolean;
+  /** Every name must appear in the index's column list (order-insensitive). */
+  readonly columns?: readonly string[];
+  /** indexdef must carry a WHERE predicate (partial index). */
+  readonly partial?: boolean;
+  /** indexdef must carry NULLS NOT DISTINCT. */
+  readonly nullsNotDistinct?: boolean;
+}
+
+export function indexShapeMatches(indexdef: string | null, shape: IndexShape = {}): boolean {
   if (indexdef === null) return false;
-  const cols = /\(([^)]*)\)/.exec(indexdef)?.[1] ?? "";
-  const wanted = ["scope", "phrase", "domain_id", "job_domain_id", "lang"];
-  const got = cols.split(",").map((c) => c.trim());
-  return wanted.every((w) => got.includes(w)) && /NULLS NOT DISTINCT/i.test(indexdef);
+  if (shape.unique === true && !/^CREATE UNIQUE INDEX\b/i.test(indexdef.trim())) return false;
+  if (shape.columns !== undefined) {
+    const cols = /\(([^)]*)\)/.exec(indexdef)?.[1] ?? "";
+    const got = cols.split(",").map((c) => c.trim());
+    if (!shape.columns.every((w) => got.includes(w))) return false;
+  }
+  if (shape.partial === true && !/\bWHERE\b/i.test(indexdef)) return false;
+  if (shape.nullsNotDistinct === true && !/NULLS NOT DISTINCT/i.test(indexdef)) return false;
+  return true;
 }

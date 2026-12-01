@@ -21,9 +21,9 @@ import {
   contractBlockReason,
   driftRemedy,
   evaluateContract,
+  indexShapeMatches,
   migrationDrift,
   rlsLocked,
-  uniqueIndexMatches,
   type JournalEntry,
   type PresenceMap,
   type RecordedState,
@@ -167,11 +167,12 @@ async function main(): Promise<void> {
         presence[r.id] = row?.ok === true;
       } else {
         // Shape, not just existence — a same-named index with the old column list is the
-        // quiet failure, so `EXISTS` would be the wrong question here.
+        // quiet failure, so `EXISTS` would be the wrong question here. Each entry declares
+        // the shape it needs (see `indexShapeMatches`).
         const [row] = (await db.execute(
           dsql`SELECT indexdef FROM pg_indexes WHERE indexname = ${r.object ?? ""}`,
         )) as unknown as { indexdef: string }[];
-        presence[r.id] = uniqueIndexMatches(row?.indexdef ?? null);
+        presence[r.id] = indexShapeMatches(row?.indexdef ?? null, r.indexShape);
       }
     }
 
