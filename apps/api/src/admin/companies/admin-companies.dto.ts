@@ -101,11 +101,13 @@ export const companyFieldsShape = {
     .max(200)
     .regex(/^https?:\/\//, "Website must be http(s)")
     .nullable(),
+  hq_city: z.string().trim().min(2).max(100).nullable(),
+  hq_state: z.string().trim().min(2).max(100).nullable(),
   phone: e164PhoneSchema.nullable(),
   email: z.string().trim().toLowerCase().email().max(254).nullable(),
   contact_person: z.string().trim().min(1).max(120).nullable(),
   verification_status: z.enum(PAYER_PROFILE_VERIFICATION_STATUSES),
-  industry: z.string().trim().min(1).max(80).nullable(),
+  industry: z.string().trim().min(1).max(100).nullable(),
   company_size: z.enum(ADMIN_COMPANY_SIZE_BANDS).nullable(),
   hiring_locations: cityList,
   agency_type: z.enum(ADMIN_AGENCY_TYPES).nullable(),
@@ -266,6 +268,8 @@ export interface AdminCompanyDetail extends AdminCompanyListItem {
   industry: string | null;
   company_size: string | null;
   hiring_locations: string[];
+  hq_city: string | null;
+  hq_state: string | null;
   agency_type: string | null;
   operating_cities: string[];
   recruiter_count: number | null;

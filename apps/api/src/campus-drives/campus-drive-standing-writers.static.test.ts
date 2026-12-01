@@ -59,6 +59,9 @@ const HELPER_IMPORTERS = [
   // verification and GSTIN) and re-stamps in the same transaction.
   "payers/campus-import/import-companies.ts",
   "payers/payers.repository.ts",
+  // Self-serve company registration — the payer's own GSTIN write re-stamps in the
+  // same transaction (the GSTIN is compulsory on this route, so every write moves it).
+  "payers/payer-company-profile.repository.ts",
 ];
 
 type Table = "payers" | "employerProfiles";

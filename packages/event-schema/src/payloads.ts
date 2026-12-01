@@ -2897,6 +2897,8 @@ export const COMPANY_CHANGED_FIELDS = [
   "industry",
   "company_size",
   "hiring_locations",
+  "hq_city",
+  "hq_state",
   "agency_type",
   "operating_cities",
   "recruiter_count",
@@ -2919,6 +2921,28 @@ export const PayerCompanyUpdatedPayload = z
   })
   .strict();
 export type PayerCompanyUpdatedPayload = z.infer<typeof PayerCompanyUpdatedPayload>;
+
+/**
+ * Self-serve company registration — the payer completed their OWN company profile
+ * (`POST /payer/company-profile`, job-portal parity). The payer is the envelope actor
+ * and the subject is their own root id (unlike `payer.company_updated`, which is an
+ * ADMIN's edit of a company record and keeps that meaning). KEYS ONLY, never a value:
+ * the GSTIN, address, phone, email, contact person and HQ values are B2B PII and live
+ * encrypted on the row. The `terms_accepted` gate is proven by this event's existence
+ * (the route refuses `false`/absent, so a completed profile implies accepted terms).
+ */
+export const PayerCompanyProfileCompletedPayload = z
+  .object({
+    payer_id: uuidSchema,
+    changed_fields: z
+      .array(z.enum(COMPANY_CHANGED_FIELDS))
+      .min(1)
+      .max(COMPANY_CHANGED_FIELDS.length),
+  })
+  .strict();
+export type PayerCompanyProfileCompletedPayload = z.infer<
+  typeof PayerCompanyProfileCompletedPayload
+>;
 
 /**
  * A payer deleted their OWN account via the QA-only immediate seam

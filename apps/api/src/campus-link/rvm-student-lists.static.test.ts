@@ -114,6 +114,7 @@ const COMPANY_ROUTES: Readonly<Record<string, RvmListClass>> = {
   "GET /payer/campus-drive-requests": NONE,
   "GET /payer/campus-drive-requests/:P": NONE,
   "GET /payer/capacity": NONE,
+  "GET /payer/company-profile": NONE, // the caller's own record (non-PII + presence flags)
   "GET /payer/credit-notes/:P/download": NONE,
   "GET /payer/credits": NONE,
   "GET /payer/credits/ledger": NONE,
@@ -153,6 +154,7 @@ const COMPANY_ROUTES: Readonly<Record<string, RvmListClass>> = {
   "POST /payer/campus-drive-requests": NONE,
   "POST /payer/campus-drive-requests/:P/cancel": NONE,
   "POST /payer/capacity": NONE,
+  "POST /payer/company-profile": NONE, // the caller's own record (non-PII + presence flags)
   "POST /payer/credits": NONE,
   "POST /payer/credits/order": NONE,
   "POST /payer/credits/verify": NONE,

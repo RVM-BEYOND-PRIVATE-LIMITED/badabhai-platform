@@ -24,6 +24,12 @@ import {
   type PayerMeDto,
   type PayerUpdateDto,
 } from "./payer-account.dto";
+import {
+  PayerCompanyProfileBodySchema,
+  type PayerCompanyProfileDto,
+  type PayerCompanyProfileResponse,
+} from "./payer-company-profile.dto";
+import { PayerCompanyProfileService } from "./payer-company-profile.service";
 
 /**
  * The FIRST payer-authenticated route group (ADR-0019 LC-1 / TD33, slice 1).
@@ -43,9 +49,11 @@ export class PayerAccountController {
   constructor(
     private readonly account: PayerAccountService,
     private readonly deletion: PayerAccountDeletionService = {} as PayerAccountDeletionService,
-    @Inject(SERVER_CONFIG) private readonly config: ServerConfig = {
+    @Inject(SERVER_CONFIG)
+    private readonly config: ServerConfig = {
       TEST_IMMEDIATE_DELETE_ENABLED: false,
     } as ServerConfig,
+    private readonly companyProfile: PayerCompanyProfileService = {} as PayerCompanyProfileService,
   ) {}
 
   /**
@@ -105,7 +113,40 @@ export class PayerAccountController {
   ): Promise<PayerDeleteImmediateResponse> {
     if (!this.config.TEST_IMMEDIATE_DELETE_ENABLED) throw new NotFoundException("Not found");
     await this.deletion.execute(payer.id, ctx);
-    this.logger.warn(`QA immediate delete payer=${payer.id.slice(0, 8)} via POST /payer/me/delete/immediate`);
+    this.logger.warn(
+      `QA immediate delete payer=${payer.id.slice(0, 8)} via POST /payer/me/delete/immediate`,
+    );
     return { ok: true };
+  }
+
+  /**
+   * Self-serve company registration (job-portal parity) — the caller's OWN company
+   * profile. Create-or-update (full replace per supplied field; nullable clears), then
+   * read back. `verification_status` is read-only here (admin-owned); GSTIN is
+   * compulsory and globally unique (409 on a duplicate).
+   *
+   * The id is ALWAYS the guard principal, never the body: the union body schema
+   * accepts exactly one role's shape, and the service re-checks it against the
+   * account's stored role, so no payer can write another company's record or the
+   * other kind's fields. `no-store`: the response names the caller's own company.
+   */
+  @Post("company-profile")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  completeCompanyProfile(
+    @CurrentPayer() payer: AuthenticatedPayer,
+    @Body(new ZodValidationPipe(PayerCompanyProfileBodySchema)) dto: PayerCompanyProfileDto,
+    @Ctx() ctx: RequestContext,
+  ): Promise<PayerCompanyProfileResponse & { is_new_profile: boolean }> {
+    return this.companyProfile.completeOwnProfile(payer.id, dto, ctx);
+  }
+
+  /** Read the caller's OWN company profile (non-PII + presence flags; never values). */
+  @Get("company-profile")
+  @Header("Cache-Control", "no-store")
+  companyProfileMe(
+    @CurrentPayer() payer: AuthenticatedPayer,
+  ): Promise<PayerCompanyProfileResponse> {
+    return this.companyProfile.getOwnProfile(payer.id);
   }
 }

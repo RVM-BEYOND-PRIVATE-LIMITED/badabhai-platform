@@ -19,7 +19,8 @@ export const PayerSignupSchema = z
     // #2497 — email OR phone (at least one, enforced below): phone-only signup has
     // no email. The stored login key is whichever contact is supplied.
     email: z.string().trim().toLowerCase().email().max(254).optional(),
-    org_name: z.string().trim().min(1).max(200),
+    // Portal parity: company names are 2-200 chars (matches the company-profile HQ rules).
+    org_name: z.string().trim().min(2).max(200),
     // Optional at signup; REQUIRED to later log in via the `whatsapp` channel.
     phone: e164PhoneSchema.optional(),
   })
