@@ -15,18 +15,20 @@
 # .dockerignore keeps node_modules/dist/.next/.git out of the context either way.
 #
 # ---------------------------------------------------------------------------------
-# THIS PORTAL IS NOT PUBLISHED TO THE INTERNET, AND THAT IS THE DESIGN.
+# REACHABILITY, AS OF 2026-12-01 (owner decision — this paragraph used to say
+# the opposite, and the old wording is preserved in git history for the audit
+# trail; see PR #3095 follow-up).
 #
-# Building and deploying this image does NOT expose it: the box's security group opens
-# ONLY 80/443 (measured — 3001/8000/3333 all refuse an external connection), and nginx
-# fronts nothing but the payer portal and the api. `docker-compose.staging.yml` publishes
-# this container on the box's own 3003 so the deploy's health gate can curl it over
-# loopback, exactly as it does for payer-web; that is the whole of its reachability.
-#
-# Exposing an admin portal is a SEPARATE owner decision requiring an IP allowlist (or a
-# VPN / SSH tunnel / mTLS equivalent) and is NOT authorized by this change. Do not add an
-# nginx server block, a DNS record, or a certbot step for admin-web here.
-#
+# The container itself is still loopback-only: the box's security group opens
+# ONLY 80/443, and this image publishes `127.0.0.1:3003` and nothing else, so a
+# bare container is reachable from the box itself and nowhere else. What changed
+# is that the host nginx now fronts it at `https://admin.52-66-102-53.sslip.io/`
+# with TLS (measured via `nginx -T`), so the portal IS reachable from the
+# internet behind its own login + ADMIN_MFA_REQUIRED. There is NO IP allowlist
+# on that server block as of this writing — tightening that is a separate owner
+# decision (VPN / allowlist / mTLS) and is still NOT authorized by this change.
+# Do not remove the loopback bind to "simplify": it is the cheap control that
+# survives a security-group misclick (see docker-compose.staging.yml).
 # ---------------------------------------------------------------------------------
 # NO `NEXT_PUBLIC_*` BUILD ARGS — AND THAT DIFFERENCE FROM payer-web IS DELIBERATE.
 #

@@ -979,11 +979,12 @@ fi
 # both of which are already deployed and health-gated by the time this runs. An
 # admin-web failure still turns the job red.
 #
-# DEPLOYING IT DOES NOT PUBLISH IT. Unlike payer-web, CD-1a DOES apply here: the
-# service publishes on `127.0.0.1:3003` only, and no nginx server block routes to
-# it, so this loopback poll is the only thing that can reach the container. Do
-# not add nginx, DNS or certbot for it — exposing an admin portal is a separate
-# owner decision needing an IP allowlist. See the service block in
+# The container publishes on `127.0.0.1:3003` only (R38); since 2026-12-01 the
+# host nginx fronts it at `https://admin.52-66-102-53.sslip.io/` with TLS
+# (owner decision — no IP allowlist as of that date), so this loopback poll is
+# one of the things that can reach the container, not the only thing. Do not
+# weaken the portal's own auth here: ADMIN_MFA_REQUIRED and the httpOnly
+# `bb_admin_token` cookie are untouched. See the service block in
 # docker-compose.staging.yml.
 #
 # `:-3003` must match that block's default EXACTLY, or an unset override leaves
