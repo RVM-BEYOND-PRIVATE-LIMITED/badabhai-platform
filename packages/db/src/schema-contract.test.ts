@@ -14,6 +14,7 @@ import {
   driftRemedy,
   evaluateContract,
   DATA_API_ROLES,
+  indexShapeMatches,
   migrationDrift,
   rlsLocked,
   uniqueIndexMatches,
@@ -48,6 +49,15 @@ describe("SCHEMA_REQUIREMENTS — the manifest itself", () => {
     for (const r of SCHEMA_REQUIREMENTS) {
       if (wholeTable.has(r.kind)) expect(r.object, r.id).toBeUndefined();
       else expect(r.object, r.id).toBeTruthy();
+    }
+  });
+
+  it("every index entry declares the shape the audit checks (a search path is not a shape)", () => {
+    // A partial-unique index has no `pg_constraint` row, so `kind: "constraint"` can never
+    // observe it — and an existence probe on `pg_indexes` cannot tell the 0159 plain btree
+    // from the 0200 partial-unique that replaced it. The declared shape is the check.
+    for (const r of SCHEMA_REQUIREMENTS) {
+      if (r.kind === "index") expect(r.indexShape, r.id).toBeTruthy();
     }
   });
 });
@@ -116,6 +126,38 @@ describe("uniqueIndexMatches — shape, not existence", () => {
   it("is insensitive to column order but not to column membership", () => {
     expect(uniqueIndexMatches(WIDE.replace("scope, phrase", "phrase, scope"))).toBe(true);
     expect(uniqueIndexMatches(WIDE.replace(", lang)", ")"))).toBe(false);
+  });
+});
+
+describe("indexShapeMatches — per-entry shapes", () => {
+  const PARTIAL_UQ =
+    "CREATE UNIQUE INDEX employer_profiles_gst_number_hash_uq ON public.employer_profiles " +
+    "USING btree (gst_number_hash) WHERE (gst_number_hash IS NOT NULL)";
+
+  it("accepts the GST partial-unique index", () => {
+    expect(
+      indexShapeMatches(PARTIAL_UQ, { unique: true, columns: ["gst_number_hash"], partial: true }),
+    ).toBe(true);
+  });
+
+  it("rejects a non-unique index of the same columns (the 0159 btree it replaces)", () => {
+    expect(
+      indexShapeMatches(
+        "CREATE INDEX employer_profiles_gst_number_hash_idx ON public.employer_profiles " +
+          "USING btree (gst_number_hash)",
+        { unique: true, columns: ["gst_number_hash"], partial: true },
+      ),
+    ).toBe(false);
+  });
+
+  it("a non-partial shape accepts the same index with or without a predicate", () => {
+    expect(indexShapeMatches(PARTIAL_UQ, { unique: true, columns: ["gst_number_hash"] })).toBe(
+      true,
+    );
+  });
+
+  it("rejects a missing index", () => {
+    expect(indexShapeMatches(null, { unique: true })).toBe(false);
   });
 });
 
