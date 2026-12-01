@@ -102,10 +102,11 @@ broken.
     `http://localhost:${ADMIN_WEB_PORT:-3003}/health` and
     `http://localhost:${MARKETING_WEB_PORT:-3334}/health`, 15 attempts × 2s ≈ 30s each). All run
     *after* the api's gate so a broken portal never delays the api, and none has a
-    `depends_on` edge — the ordering here is the dependency. **`admin-web` is the internal
-    admin portal and is NOT reachable from the internet**: it publishes on `127.0.0.1:3003`
-    only and no nginx server block routes to it, so those loopback probes are the only traffic
-    it receives. Exposing it is a separate owner decision requiring an IP allowlist.
+    `depends_on` edge — the ordering here is the dependency. **`admin-web` stays
+    loopback-bound at the container** (`127.0.0.1:3003`, R38), but since 2026-12-01 the
+    host nginx also fronts it at `https://admin.52-66-102-53.sslip.io/` with TLS (owner
+    decision; no IP allowlist as of that date — the portal login + `ADMIN_MFA_REQUIRED`
+    is the access control).
 10. On any health-gate failure, the job dumps the last 100 lines of that container's logs and
     exits red — the box is left on whatever it was running before (a failed `api up` does not
     tear down a working previous container).

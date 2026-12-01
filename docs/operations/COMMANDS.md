@@ -182,16 +182,18 @@ pnpm build            # turbo run build
 | `apps/payer-web`     | ✅ `apps/payer-web/Dockerfile` | ✅ `docker-compose.staging.yml` | ✅ [`ci.yml`](../../.github/workflows/ci.yml) | **deployed**     |
 | `apps/admin-web`     | ✅ `apps/admin-web/Dockerfile` | ✅ `docker-compose.staging.yml` | ✅ [`ci.yml`](../../.github/workflows/ci.yml) | **deployed**     |
 | `apps/web`           | ❌                             | ❌                                  | ❌                                                | **not deployed** |
-| `apps/marketing-web` | ✅ `apps/marketing-web/Dockerfile` | ✅ `docker-compose.staging.yml` (`marketing-web`, loopback `127.0.0.1:${MARKETING_WEB_PORT:-3334}:3004`) | ✅ [`ci.yml`](../../.github/workflows/ci.yml) (`marketing-web` matrix row + `deploy-lightsail` block) | **deployed** (needs box nginx server block + TLS for the landing host — manual) |
+| `apps/marketing-web` | ✅ `apps/marketing-web/Dockerfile` | ✅ `docker-compose.staging.yml` (`marketing-web`, loopback `127.0.0.1:${MARKETING_WEB_PORT:-3334}:3004`) | ✅ [`ci.yml`](../../.github/workflows/ci.yml) (`marketing-web` matrix row + `deploy-lightsail` block) | **deployed**, live at `https://www.52-66-102-53.sslip.io/` via host nginx → loopback (badabhai.ai cutover = DNS + rebuild with portal URLs) |
 
 **`apps/admin-web` specifics** (GAP-XC-06 / #920):
 
 - Image tag is the immutable per-commit `ghcr … badabhai-admin-web:sha-<short7>`, exported
   by [`scripts/deploy/staging-deploy.sh`](../../scripts/deploy/staging-deploy.sh).
 - **Loopback-bound on the box** — `127.0.0.1:${ADMIN_WEB_PORT:-3003}:3003`
-  (`docker-compose.staging.yml`). This is the one place the block deliberately does
-  _not_ copy `payer-web`, which binds every interface: the admin portal must **not** be
-  reachable from outside the box.
+  (`docker-compose.staging.yml`). The container itself never binds a public
+  interface (R38 guard-enforced) — but since 2026-12-01 the host nginx fronts it
+  at `https://admin.52-66-102-53.sslip.io/` with TLS (owner decision, measured
+  via `nginx -T`; no IP allowlist on that server block as of that date — the
+  portal's own login + `ADMIN_MFA_REQUIRED` is the access control).
 - In-container it talks to the API by compose service name:
   `ADMIN_API_BASE_URL: http://api:3001` (`docker-compose.staging.yml`) — not
   `localhost`, which inside that container would be the container itself.
@@ -203,9 +205,9 @@ pnpm build            # turbo run build
   security-relevant field. The admin bundle gets no `NEXT_PUBLIC_*` build args; its API
   origin is server-side only.
 
-**`apps/web` and `apps/marketing-web`** still have no hosting target. They build via the
-generic Turborepo CI step (`pnpm -w build`), so we know they compile — nothing more. When
-either is ready, update this table with the actual path rather than leaving a "not yet"
+**`apps/web`** still has no hosting target. It builds via the
+generic Turborepo CI step (`pnpm -w build`), so we know it compiles — nothing more. When
+it is ready, update this table with the actual path rather than leaving a "not yet"
 note; see `docs/rollback-guide.md`'s "What this guide does not cover" section, which points
 here.
 

@@ -1512,19 +1512,18 @@ services:
 
   # ---- apps/admin-web — the INTERNAL admin portal, ON THE BOX ----
   #
-  # UNEXPOSED, AND THAT IS THE ENTIRE POINT. Unlike payer-web above — whose v1 goal was
-  # reachability from a real browser — this service is deployed so that a push to main
-  # UPDATES it, not so anyone can reach it. The box's security group opens ONLY 80/443
-  # (measured: 3001 / 8000 / 3333 all refuse an external connection), and nginx fronts
-  # nothing but the payer portal and the api. Publishing 3003 below therefore makes this
-  # container reachable from THE BOX ITSELF and nowhere else, which is exactly what the
-  # deploy's health gate needs and nothing more.
-  #
-  # DO NOT add an nginx server block, a DNS record, or a certbot step for this service.
-  # Exposing an admin portal is a separate owner decision that needs an IP allowlist (or a
-  # VPN / SSH tunnel / mTLS equivalent) and it is NOT authorized. Nothing here weakens the
-  # portal's own auth either: ADMIN_MFA_REQUIRED is untouched, and admin-web keeps reading
-  # its httpOnly `bb_admin_token` cookie exactly as it does today.
+  # LOOPBACK-BOUND, AND THAT PART HAS NOT CHANGED (R38 guard-enforced). What
+  # changed on 2026-12-01 (owner decision; the old "unexposed" wording is in git
+  # history) is that the host nginx now fronts it at
+  # `https://admin.52-66-102-53.sslip.io/` with TLS (measured via `nginx -T`),
+  # so the portal IS reachable from the internet behind its own login. There is
+  # NO IP allowlist on that server block as of that date — tightening it (VPN /
+  # allowlist / mTLS) is still a separate, unauthorised-here owner decision.
+  # The loopback bind below stays regardless: it is the cheap control that
+  # survives a security-group misclick, and it is exactly what the deploy's
+  # health gate curls. Nothing here weakens the portal's own auth either:
+  # ADMIN_MFA_REQUIRED is untouched, and admin-web keeps reading its httpOnly
+  # `bb_admin_token` cookie exactly as it does today.
   #
   # DEFINED ONLY HERE, NOT in the base docker-compose.yml — same reasoning as payer-web:
   # admin-web is pure Next.js/Node, `pnpm dev` already runs it on any OS, so there is no
@@ -1562,8 +1561,10 @@ services:
       #
       # ---- LOOPBACK-BOUND (`127.0.0.1:`). payer-web above used to bind every interface for
       # direct browser traffic; since #2542 it is loopback too and reached only through the
-      # host nginx. admin-web has NO nginx server block at all (owner-confirmed `nginx -T`,
-      # 2026-11-04) — it is reachable over an SSH tunnel and nowhere else.
+      # host nginx. admin-web has an nginx server block since 2026-12-01
+      # (owner decision, `https://admin.52-66-102-53.sslip.io/` with TLS, measured
+      # via `nginx -T`) — and direct `http://<box>:3003` still serves the portal too,
+      # loopback-only.
       #
       # This follows the CD-1a precedent already in the BASE file rather than inventing
       # one: redis (`127.0.0.1:6379:6379`) and ai-service (`127.0.0.1:8000:8000`) are both
@@ -1578,10 +1579,10 @@ services:
       # control is load-bearing alone; this is the cheap one, and it costs nothing —
       # nothing outside the box legitimately dials this port today.
       #
-      # NOT A BLOCKER FOR EVER EXPOSING IT (an owner decision needing an IP allowlist): an
-      # nginx running on the host proxies to 127.0.0.1:3003 unchanged, and an nginx running
-      # as a compose service would reach `admin-web:3003` over the compose network without
-      # any published port at all.
+      # Host-nginx exposure needs no change here (and needed none on 2026-12-01):
+      # an nginx running on the host proxies to 127.0.0.1:3003 unchanged, and an
+      # nginx running as a compose service would reach `admin-web:3003` over the
+      # compose network without any published port at all.
       #
       # ADMIN_WEB_PORT survives as an OVERRIDE for a future box, so nothing has to be set
       # for this one. Unset arrives on the box as the empty string and `:-` substitutes on
@@ -1618,14 +1619,15 @@ services:
       # no NEXT_PUBLIC_* build args at all).
       ADMIN_API_BASE_URL: http://api:3001
       # ---- OPERATOR NOTE, stated because it will otherwise look like a bug the first time
-      # someone tunnels in: `NODE_ENV: production` above makes
+      # someone hits it over plain http: `NODE_ENV: production` above makes
       # `@badabhai/config/shared`'s `shouldUseSecureCookie()` return TRUE, so the
       # `bb_admin_token` cookie is set `Secure` and a browser will SILENTLY DROP it over
       # plain http. Signing in at `http://<box>:3003` will therefore appear to succeed and
       # then bounce straight back to the login page. That is the correct posture for a
-      # production build and is NOT changed here — the fix, when this portal is eventually
-      # made reachable, is TLS in front of it (an owner decision, with an IP allowlist),
-      # never relaxing the cookie. Same behaviour payer-web had before nginx fronted it.
+      # production build and is NOT changed here — the fix is TLS in front of it, which the
+      # `https://admin.52-66-102-53.sslip.io/` server block (owner decision, 2026-12-01)
+      # already provides; never relaxing the cookie. Same behaviour payer-web had before
+      # nginx fronted it.
 
   # ---- apps/marketing-web — the PUBLIC landing site, ON THE BOX ----
   #
