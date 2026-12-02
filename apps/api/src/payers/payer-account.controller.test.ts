@@ -27,6 +27,13 @@ function noopEvents(): EventsService {
   return { emit: vi.fn(async () => undefined) } as unknown as EventsService;
 }
 
+/** Company-profile stub: the tenant holds a record unless told otherwise. */
+function makeProfiles(hasProfile = true) {
+  return {
+    hasProfileFor: vi.fn(async () => hasProfile),
+  } as unknown as import("./payer-company-profile.repository").PayerCompanyProfileRepository;
+}
+
 const CTX: RequestContext = { requestId: "req-1", correlationId: "corr-1" };
 
 const ORG_ID = "33333333-3333-4333-8333-333333333333";
@@ -169,7 +176,7 @@ describe("PayerAccountController — horizontal-authz / IDOR (ADR-0019 C / LC-1)
 
     const { repo, findById } = makeRepo();
     const controller = new PayerAccountController(
-      new PayerAccountService(repo, noopEvents(), makeOrgs()),
+      new PayerAccountService(repo, noopEvents(), makeOrgs(), makeProfiles()),
     );
     const result = await controller.me(currentPayerOf(req));
 
@@ -185,7 +192,7 @@ describe("PayerAccountController — horizontal-authz / IDOR (ADR-0019 C / LC-1)
 
     const { repo, findById } = makeRepo();
     const controller = new PayerAccountController(
-      new PayerAccountService(repo, noopEvents(), makeOrgs()),
+      new PayerAccountService(repo, noopEvents(), makeOrgs(), makeProfiles()),
     );
     const result = await controller.me(currentPayerOf(req));
 
@@ -240,7 +247,7 @@ describe("PayerAccountController — horizontal-authz / IDOR (ADR-0019 C / LC-1)
   it("still 404s neutrally if the row vanishes after the guard admitted the request", async () => {
     const { repo } = makeRepo(); // findById returns undefined for the unknown id
     const controller = new PayerAccountController(
-      new PayerAccountService(repo, noopEvents(), makeOrgs()),
+      new PayerAccountService(repo, noopEvents(), makeOrgs(), makeProfiles()),
     );
     await expect(
       controller.me({ id: "99999999-9999-4999-8999-999999999999", sid: "s1", role: "employer" }),
@@ -273,7 +280,9 @@ describe("PayerAccountController — own contact on GET /payer/me (PROF-1)", () 
       };
     });
     const repo = { findById, findAuthFacts, decryptContact } as unknown as PayersRepository;
-    return new PayerAccountController(new PayerAccountService(repo, noopEvents(), makeOrgs()));
+    return new PayerAccountController(
+      new PayerAccountService(repo, noopEvents(), makeOrgs(), makeProfiles()),
+    );
   }
 
   it("returns the caller's OWN decrypted email and a MASKED phoneLast4", async () => {
@@ -283,6 +292,24 @@ describe("PayerAccountController — own contact on GET /payer/me (PROF-1)", () 
     }).me(SELF);
     expect(result.email).toBe("boss@acme.example");
     expect(result.phoneLast4).toBe("3210");
+  });
+
+  it("reports registration_complete from the TENANT's company record", async () => {
+    expect((await controllerWith({}).me(SELF)).registration_complete).toBe(true);
+    const findById = vi.fn(async () => rowFor(PAYER_A));
+    const decryptContact = vi.fn(() => ({
+      id: PAYER_A,
+      role: "employer" as const,
+      status: "active" as const,
+      email: "owner@self.example",
+      orgName: "Org",
+      phone: null,
+    }));
+    const repo = { findById, decryptContact } as unknown as PayersRepository;
+    const noProfile = new PayerAccountController(
+      new PayerAccountService(repo, noopEvents(), makeOrgs(), makeProfiles(false)),
+    );
+    expect((await noProfile.me(SELF)).registration_complete).toBe(false);
   });
 
   it("returns phoneLast4 = null when the payer has no phone on file", async () => {
@@ -347,7 +374,9 @@ describe("PayerAccountController — org role on GET /payer/me (#2079)", () => {
 
   function controllerWithOrgs(orgs: PayerTenantScopeService) {
     const { repo } = makeRepo();
-    return new PayerAccountController(new PayerAccountService(repo, noopEvents(), orgs));
+    return new PayerAccountController(
+      new PayerAccountService(repo, noopEvents(), orgs, makeProfiles()),
+    );
   }
 
   it("an OWNER reads orgRole:'owner' + their orgId", async () => {
@@ -392,6 +421,7 @@ describe("PayerAccountController — org role on GET /payer/me (#2079)", () => {
         "orgRole",
         "phoneLast4",
         "postingOrgName",
+        "registration_complete",
         "role",
         "status",
       ].sort(),
@@ -418,7 +448,9 @@ describe("PayerAccountController — postingOrgName on GET /payer/me (ADR-0053 O
     const { repo } = makeRepo();
     (repo as unknown as { findOrgName: unknown }).findOrgName = findOrgName;
     return {
-      controller: new PayerAccountController(new PayerAccountService(repo, noopEvents(), orgs)),
+      controller: new PayerAccountController(
+        new PayerAccountService(repo, noopEvents(), orgs, makeProfiles()),
+      ),
       findOrgName,
     };
   }
@@ -489,7 +521,7 @@ describe("PayerAccountController — postingOrgName on GET /payer/me (ADR-0053 O
       phone: null,
     }));
     const controller = new PayerAccountController(
-      new PayerAccountService(repo, noopEvents(), makeOrgs()),
+      new PayerAccountService(repo, noopEvents(), makeOrgs(), makeProfiles()),
     );
     const me = await controller.updateMe(SELF, { orgName: "Renamed Works" }, CTX);
     expect(me.postingOrgName).toBe("Renamed Works");
@@ -563,7 +595,7 @@ describe("PayerAccountController — self-edit on PATCH /payer/me (PROF-3)", () 
     const emit = vi.fn(async (_params: EmittedEvent) => undefined);
     const events = { emit } as unknown as EventsService;
     const controller = new PayerAccountController(
-      new PayerAccountService(repo, events, makeOrgs()),
+      new PayerAccountService(repo, events, makeOrgs(), makeProfiles()),
     );
     return { controller, emit };
   }
@@ -761,7 +793,9 @@ describe("#2754 item 3 — a phone change on PATCH /payer/me", () => {
     );
     const repo = { updateContact, decryptContact } as unknown as PayersRepository;
     const notify = vi.fn(async () => undefined);
-    const service = new PayerAccountService(repo, noopEvents(), makeOrgs(), { notify } as never);
+    const service = new PayerAccountService(repo, noopEvents(), makeOrgs(), makeProfiles(), {
+      notify,
+    } as never);
     return { controller: new PayerAccountController(service), updateContact, notify };
   }
 
@@ -798,7 +832,7 @@ describe("PayerAccountController — QA immediate delete (POST /payer/me/delete/
     return {
       execute,
       controller: new PayerAccountController(
-        new PayerAccountService(repo, noopEvents(), makeOrgs()),
+        new PayerAccountService(repo, noopEvents(), makeOrgs(), makeProfiles()),
         { execute } as never,
         { TEST_IMMEDIATE_DELETE_ENABLED: flag } as ServerConfig,
       ),

@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Post, UseGuards } from "@nestjs/common
 import { Ctx, type RequestContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { PayerAuthGuard, CurrentPayer, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PayerDisclosureRateLimit } from "../payers/payer-disclosure-rate-limit.service";
 import { ResumeDisclosureService } from "../disclosures/resume-disclosure.service";
 import {
@@ -34,7 +35,7 @@ import {
  * leaves the boundary; the real name is read once server-side at render only).
  */
 @Controller("payer/resume-disclosures")
-@UseGuards(PayerAuthGuard)
+@UseGuards(PayerAuthGuard, PayerCompanyProfileGuard)
 export class PayerDisclosureController {
   constructor(
     private readonly disclosures: ResumeDisclosureService,

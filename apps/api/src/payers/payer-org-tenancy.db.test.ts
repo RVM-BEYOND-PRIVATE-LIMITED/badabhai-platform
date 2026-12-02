@@ -54,6 +54,7 @@ import { PostingPlansRepository } from "../posting-plans/posting-plans.repositor
 import { PostingPlansService } from "../posting-plans/posting-plans.service";
 import { PayersRepository } from "./payers.repository";
 import { PayerAccountService } from "./payer-account.service";
+import { PayerCompanyProfileRepository } from "./payer-company-profile.repository";
 import { PayerOrgsRepository, type ResolvedOrg } from "./payer-orgs.repository";
 import { PayerTenantScopeService } from "./payer-tenant-scope.service";
 import { signCheckoutForTest } from "../unlocks/razorpay-signature";
@@ -283,7 +284,12 @@ describe.skipIf(!RUN)(
 
     it("O-10 (P3): GET /payer/me tells B to post under A's org name in `on`, and under B's own in `off`", async () => {
       const events = new EventsService(new EventsRepository(client.db), config);
-      const accountOn = new PayerAccountService(payers, events, tenancy);
+      const accountOn = new PayerAccountService(
+        payers,
+        events,
+        tenancy,
+        new PayerCompanyProfileRepository(client.db),
+      );
       // A renames their org through the real PATCH, so A's and B's names differ.
       await accountOn.updateOwnAccount(payerA, { orgName: "Anchor Works" }, CTX);
 
@@ -293,9 +299,12 @@ describe.skipIf(!RUN)(
 
       const offConfig = loadServerConfig({ NODE_ENV: "test", PAYER_ORG_TENANCY_MODE: "off" });
       const tenancyOff = new PayerTenantScopeService(offConfig, new PayerOrgsRepository(client.db));
-      const meBOff = await new PayerAccountService(payers, events, tenancyOff).getOwnAccount(
-        payerB,
-      );
+      const meBOff = await new PayerAccountService(
+        payers,
+        events,
+        tenancyOff,
+        new PayerCompanyProfileRepository(client.db),
+      ).getOwnAccount(payerB);
       expect(meBOff.postingOrgName).toBe(`Tenancy ${TAG}`);
     });
 

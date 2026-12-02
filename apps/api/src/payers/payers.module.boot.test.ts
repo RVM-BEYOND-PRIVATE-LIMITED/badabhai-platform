@@ -151,6 +151,9 @@ describe("PayersModule — the tenant resolver is wired wherever it is injected 
       "PayerApplicantsService",
       "PayerAuthGuard",
       "PayerAuthService",
+      // Self-serve company registration: the compulsory gate travels with auth on every
+      // payer route (mounted right after PayerAuthGuard) and resolves the tenant key.
+      "PayerCompanyProfileGuard",
       "PayerOrgRoleGuard",
       // PAY-DB-01 P2c: plans, boosts, capacity and coupons, and the payer posting seam.
       "PayerPostingPlansService",

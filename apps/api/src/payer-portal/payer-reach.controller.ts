@@ -4,6 +4,7 @@ import { SERVER_CONFIG } from "../config/config.module";
 import { Ctx, type RequestContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { PayerAuthGuard, CurrentPayer, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PayerDisclosureRateLimit } from "../payers/payer-disclosure-rate-limit.service";
 import { JobIdParamSchema } from "../reach/reach.dto";
 import { PayerApplicantsService, type PayerApplicantListDto } from "./payer-applicants.service";
@@ -30,7 +31,7 @@ import type { PayerApplicantFeedQueryDto } from "./payer-applicant-feed-query.dt
  * threat-model addendum) is required before merge. Mock + staging-only (ADR-0019 Phase 1).
  */
 @Controller("payer/reach")
-@UseGuards(PayerAuthGuard)
+@UseGuards(PayerAuthGuard, PayerCompanyProfileGuard)
 export class PayerReachController {
   constructor(
     private readonly applicantsService: PayerApplicantsService,

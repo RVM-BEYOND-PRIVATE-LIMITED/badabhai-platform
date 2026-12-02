@@ -12,6 +12,7 @@ import {
 import { Ctx, type RequestContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { PayerAuthGuard, CurrentPayer, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import {
   PayerOrgRoleGuard,
   OrgRoles,
@@ -31,7 +32,7 @@ import { InviteMemberSchema, type InviteMemberDto } from "./payer-org-members.dt
  * every event is PII-free. MOCK invites (no real send in B5.3).
  */
 @Controller("payer/org/members")
-@UseGuards(PayerAuthGuard, PayerOrgRoleGuard)
+@UseGuards(PayerAuthGuard, PayerOrgRoleGuard, PayerCompanyProfileGuard)
 export class PayerOrgMembersController {
   constructor(private readonly members: PayerOrgMembersService) {}
 

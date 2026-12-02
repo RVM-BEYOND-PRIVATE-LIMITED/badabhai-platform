@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Post, UseGuards } from "@nestjs/common";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { PayerAuthGuard } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PayerRoleGuard, PayerRoles } from "../payers/payer-role.guard";
 import { CurrentTenantScope, OrgRoles, PayerOrgRoleGuard } from "../payers/payer-org-role.guard";
 import type { PayerTenantScope } from "../payers/payer-tenant-scope";
@@ -35,7 +36,7 @@ import { SubmitAgencyKycSchema, type SubmitAgencyKycDto } from "./agency-kyc.dto
  * another org's KYC or accruals.
  */
 @Controller("payer/agency")
-@UseGuards(PayerAuthGuard, PayerRoleGuard, AgencyPayoutsEnabledGuard, PayerOrgRoleGuard)
+@UseGuards(PayerAuthGuard, PayerRoleGuard, AgencyPayoutsEnabledGuard, PayerOrgRoleGuard, PayerCompanyProfileGuard)
 @PayerRoles("agent")
 @OrgRoles("owner")
 export class AgencyPayoutsController {

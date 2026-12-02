@@ -19,6 +19,7 @@ import { ResumeDisclosureModule } from "../disclosures/resume-disclosure.module"
 import { JobPostingsModule } from "../job-postings/job-postings.module";
 import { PricingModule } from "../pricing/pricing.module";
 import { PayerAuthGuard } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import {
   PAYER_LOGIN_CHANNEL,
   WhatsAppLoginChannel,
@@ -141,6 +142,7 @@ describe("PayerPortalModule wiring (cross-module DI regression guard)", () => {
     expect(getMeta("__guards__", PayerApplicantStageController)).toEqual([
       PayerAuthGuard,
       PayerApplicantStagesEnabledGuard,
+      PayerCompanyProfileGuard,
     ]);
     expect(Reflect.getMetadata("__module:global__", EventsModule)).toBe(true);
     expect(getMeta("exports", EventsModule)).toContain(EventsService);

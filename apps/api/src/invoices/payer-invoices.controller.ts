@@ -12,6 +12,7 @@ import {
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { Ctx, type RequestContext } from "../common/request-context";
 import { CurrentPayer, PayerAuthGuard, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PutBillingDetailsSchema, type PutBillingDetailsDto } from "./invoices.dto";
 import { InvoicesService } from "./invoices.service";
 
@@ -28,7 +29,7 @@ import { InvoicesService } from "./invoices.service";
  * document. The signed URL is never logged or emitted.
  */
 @Controller("payer")
-@UseGuards(PayerAuthGuard)
+@UseGuards(PayerAuthGuard, PayerCompanyProfileGuard)
 export class PayerInvoicesController {
   constructor(private readonly invoices: InvoicesService) {}
 

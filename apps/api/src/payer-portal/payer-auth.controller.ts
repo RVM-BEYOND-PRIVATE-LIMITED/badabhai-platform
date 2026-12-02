@@ -6,6 +6,7 @@ import { Ctx, type RequestContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { IpRateLimit } from "../common/rate-limit/ip-rate-limit.service";
 import { PayerAuthGuard, CurrentPayer, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PayerTestLoginGuard } from "../payers/payer-test-login.guard";
 import { PayerAuthService } from "./payer-auth.service";
 import {
@@ -100,7 +101,7 @@ export class PayerAuthController {
    */
   @Post("password/set")
   @HttpCode(204)
-  @UseGuards(PayerAuthGuard)
+  @UseGuards(PayerAuthGuard, PayerCompanyProfileGuard)
   async setPassword(
     @CurrentPayer() payer: AuthenticatedPayer,
     @Body(new ZodValidationPipe(PayerPasswordSetSchema)) dto: PayerPasswordSetDto,
@@ -152,7 +153,7 @@ export class PayerAuthController {
   /** Mint a fresh rolling token for the current payer session. */
   @Post("refresh")
   @HttpCode(200)
-  @UseGuards(PayerAuthGuard)
+  @UseGuards(PayerAuthGuard, PayerCompanyProfileGuard)
   refresh(@CurrentPayer() payer: AuthenticatedPayer): Promise<PayerRefreshResponse> {
     return this.auth.refresh(payer.id, payer.sid);
   }
@@ -160,7 +161,7 @@ export class PayerAuthController {
   /** Revoke the current payer session (logout). */
   @Post("logout")
   @HttpCode(204)
-  @UseGuards(PayerAuthGuard)
+  @UseGuards(PayerAuthGuard, PayerCompanyProfileGuard)
   async logout(@CurrentPayer() payer: AuthenticatedPayer): Promise<void> {
     await this.auth.logout(payer.sid);
   }

@@ -22,10 +22,12 @@ import { PayerRoleGuard } from "./payer-role.guard";
 import { PayerOrgRoleGuard } from "./payer-org-role.guard";
 import { PayerAccountService } from "./payer-account.service";
 import { PayerAccountDeletionService } from "./payer-account-deletion.service";
+import { PayerCompanyProfileGuard } from "./payer-company-profile.guard";
 import { PayerCompanyProfileRepository } from "./payer-company-profile.repository";
 import { PayerCompanyProfileService } from "./payer-company-profile.service";
 import { PayerAccountController } from "./payer-account.controller";
 import { CampusDriveContactErasureRepository } from "../campus-drives/campus-drive-contact-erasure.repository";
+import { FeatureRolloutModule } from "../feature-rollout/feature-rollout.module";
 
 /**
  * Payer portal — IDENTITY + TENANCY FOUNDATION (ADR-0019 Phase 1, mock/staging-only).
@@ -51,6 +53,7 @@ import { CampusDriveContactErasureRepository } from "../campus-drives/campus-dri
 @Module({
   imports: [
     DatabaseModule,
+    FeatureRolloutModule,
     // Reuse BullMQ's Redis connection for the payer session store (client only).
     BullModule.registerQueue({ name: RESUME_RENDER_QUEUE }),
     JwtModule.registerAsync({
@@ -81,6 +84,7 @@ import { CampusDriveContactErasureRepository } from "../campus-drives/campus-dri
     PayerOrgRoleGuard,
     PayerAccountService,
     PayerAccountDeletionService,
+    PayerCompanyProfileGuard,
     PayerCompanyProfileRepository,
     PayerCompanyProfileService,
     // #2746 PR 6 — the account deletion erases the campus-drive contacts the login entered.
@@ -100,7 +104,15 @@ import { CampusDriveContactErasureRepository } from "../campus-drives/campus-dri
     PayerAuthGuard,
     PayerRoleGuard,
     PayerOrgRoleGuard,
+    PayerCompanyProfileGuard,
     PayerTenantScopeService,
+    // The gate guard is instantiated in EVERY module that mounts a payer controller, so its
+    // own dependencies must resolve there: the tenant resolver (above), the profile store it
+    // reads, and the switch service. Re-exporting the module republishes
+    // `FeatureRolloutService` to every importer, the same way `MatchModule` republishes its
+    // poll surface — without it the app fails to boot with a payer controller mounted.
+    PayerCompanyProfileRepository,
+    FeatureRolloutModule,
   ],
 })
 export class PayersModule {}

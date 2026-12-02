@@ -2,6 +2,7 @@ import { Controller, Get, Inject, UseGuards } from "@nestjs/common";
 import type { ServerConfig } from "@badabhai/config";
 import { SERVER_CONFIG } from "../config/config.module";
 import { PayerAuthGuard, CurrentPayer, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PayerRoleGuard, PayerRoles } from "../payers/payer-role.guard";
 import { PayerDisclosureRateLimit } from "../payers/payer-disclosure-rate-limit.service";
 import { AgencyWorkersService, type AgencyWorkerView } from "./agency-workers.service";
@@ -24,7 +25,7 @@ import { AgencyWorkersService, type AgencyWorkerView } from "./agency-workers.se
  * decisions are evented where they are taken.
  */
 @Controller("payer/agency")
-@UseGuards(PayerAuthGuard, PayerRoleGuard)
+@UseGuards(PayerAuthGuard, PayerRoleGuard, PayerCompanyProfileGuard)
 @PayerRoles("agent")
 export class AgencyWorkersController {
   constructor(

@@ -5,6 +5,7 @@ import { RequestIdempotency } from "../common/idempotency/request-idempotency.se
 import { inFlightConflict } from "../common/idempotency/in-flight-conflict";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { PayerAuthGuard, CurrentPayer, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PostingPlansService, type CapacityView } from "../posting-plans/posting-plans.service";
 import { BuyCapacitySchema, type BuyCapacityDto } from "../posting-plans/posting-plans.dto";
 
@@ -27,7 +28,7 @@ import { BuyCapacitySchema, type BuyCapacityDto } from "../posting-plans/posting
  * reuses UnlockService). Mock + staging-only; a `bb-security-review` PASS is the pre-merge gate.
  */
 @Controller("payer/capacity")
-@UseGuards(PayerAuthGuard)
+@UseGuards(PayerAuthGuard, PayerCompanyProfileGuard)
 export class PayerCapacityController {
   constructor(
     private readonly plans: PostingPlansService,

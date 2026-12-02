@@ -795,6 +795,10 @@ services:
       # Bridged from the `production` secret of the same name; `:-3` when unset or empty.
       CAMPUS_DRIVE_MAX_OPEN_REQUESTS: ${CAMPUS_DRIVE_MAX_OPEN_REQUESTS:-3}
       THEME_ROLLOUT: ${THEME_ROLLOUT:-off}
+      # The compulsory company-registration step (job-portal parity). Off = registration
+      # stays optional. On = a company without a company record is held at the
+      # registration step (403 company_profile_incomplete off the registration path).
+      COMPANY_PROFILE_GATE_ROLLOUT: ${COMPANY_PROFILE_GATE_ROLLOUT:-off}
       OUTCOME_STAGES_ROLLOUT: ${OUTCOME_STAGES_ROLLOUT:-off}
       OUTBOUND_SIGNALS_ROLLOUT: ${OUTBOUND_SIGNALS_ROLLOUT:-off}
       CREDIT_RULES_ROLLOUT: ${CREDIT_RULES_ROLLOUT:-off}

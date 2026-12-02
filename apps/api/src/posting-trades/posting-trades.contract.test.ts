@@ -16,6 +16,7 @@ import {
 import { LIVE_POSTING_TRADE_KINDS, TRADE_CATALOGUE } from "@badabhai/taxonomy";
 import { AllExceptionsFilter } from "../common/filters/all-exceptions.filter";
 import { PayerAuthGuard } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { toCorpusItem } from "../profiling/corpus-packs.fixture";
 import { PackRegistryService } from "../profiling/pack-registry.service";
 import { releaseServiceFor } from "../trade-release/trade-release.test-support";
@@ -129,8 +130,8 @@ const kindsOf = (body: Record<string, unknown>): string[] =>
   (body.trades as Array<{ role_kind: string }>).map((t) => t.role_kind);
 
 describe("guards", () => {
-  it("all three routes sit behind PayerAuthGuard (class-level, like the old route)", () => {
-    expect(REAL_GUARDS).toEqual([PayerAuthGuard]);
+  it("all three routes sit behind PayerAuthGuard + company-profile gate (class-level, like the old route)", () => {
+    expect(REAL_GUARDS).toEqual([PayerAuthGuard, PayerCompanyProfileGuard]);
   });
 });
 

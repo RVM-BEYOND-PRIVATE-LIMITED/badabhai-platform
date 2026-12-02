@@ -11,6 +11,7 @@ import { PayersRepository } from "./payers.repository";
 import { PayerSecurityNoticeService } from "./payer-security-notice.service";
 import { PayerTenantScopeService, type PayerSelfTenancy } from "./payer-tenant-scope.service";
 import { PayerMeSchema, type PayerMeDto, type PayerUpdateDto } from "./payer-account.dto";
+import { PayerCompanyProfileRepository } from "./payer-company-profile.repository";
 import type { TenantKey } from "./payer-tenant-scope";
 
 /**
@@ -35,6 +36,7 @@ export class PayerAccountService {
     private readonly payers: PayersRepository,
     private readonly events: EventsService,
     private readonly tenancy: PayerTenantScopeService,
+    private readonly profiles: PayerCompanyProfileRepository,
     // #2754 item 3 — the credential-change notice (best-effort, after commit) for a PHONE change:
     // the phone is a sign-in credential once proven. Provided by PayersModule beside this service;
     // optional only so the unit tests that never change a phone keep their three-argument form.
@@ -129,6 +131,11 @@ export class PayerAccountService {
     }
     const { org } = tenancy;
     const postingOrgName = await this.postingOrgName(row.id, contact.orgName, tenancy.tenantKey);
+    // Registration completeness is a COMPANY fact, read on the tenant (see
+    // `PayerCompanyProfileGuard`): a team member inherits the company's record. A
+    // refused tenancy (null key) has no company standing — least privilege reads false.
+    const registrationComplete =
+      tenancy.tenantKey !== null && (await this.profiles.hasProfileFor(tenancy.tenantKey));
 
     // Mask the phone to its last 4 digits (or null when none is set). Digits-only so any
     // formatting in the stored value can't shift it.
@@ -145,6 +152,7 @@ export class PayerAccountService {
       orgId: org?.orgId ?? null,
       orgRole: org?.orgRole ?? null,
       postingOrgName,
+      registration_complete: registrationComplete,
     });
   }
 

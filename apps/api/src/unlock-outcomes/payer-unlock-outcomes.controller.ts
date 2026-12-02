@@ -20,6 +20,7 @@ import { RequestIdempotency } from "../common/idempotency/request-idempotency.se
 import { inFlightConflict } from "../common/idempotency/in-flight-conflict";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { PayerAuthGuard, CurrentPayer, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PayerDisclosureRateLimit } from "../payers/payer-disclosure-rate-limit.service";
 import { UnlockFollowupEnabledGuard } from "./unlock-outcomes.flag";
 import { UnlockOutcomesService } from "./unlock-outcomes.service";
@@ -51,7 +52,7 @@ import {
  *    one delegation to {@link UnlockOutcomesService.recordCompanyOutcome}.
  */
 @Controller("payer")
-@UseGuards(PayerAuthGuard, UnlockFollowupEnabledGuard)
+@UseGuards(PayerAuthGuard, UnlockFollowupEnabledGuard, PayerCompanyProfileGuard)
 export class PayerUnlockOutcomesController {
   constructor(
     private readonly outcomes: UnlockOutcomesService,

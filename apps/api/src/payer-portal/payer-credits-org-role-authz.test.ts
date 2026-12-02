@@ -8,6 +8,7 @@ import type { ServerConfig } from "@badabhai/config";
 import type { OrgRole } from "@badabhai/db";
 import type { RequestContext } from "../common/request-context";
 import { PayerAuthGuard, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PayerOrgRoleGuard, ORG_ROLES_KEY } from "../payers/payer-org-role.guard";
 import type { ResolvedOrg } from "../payers/payer-orgs.repository";
 import type { PayerTenantScopeService } from "../payers/payer-tenant-scope.service";
@@ -189,6 +190,15 @@ async function runGuardChain(method: string, membership: Membership): Promise<Re
   const build = (guard: unknown): GuardInstance => {
     if (guard === PayerAuthGuard) return new PayerAuthGuard(session, CONFIG, payers, tenancy);
     if (guard === PayerOrgRoleGuard) return new PayerOrgRoleGuard(new Reflector(), tenancy);
+    // The registration gate is not under test here (see
+    // payer-company-profile-gate.static.test.ts): the switch reads off, so it passes
+    // without resolving anything.
+    if (guard === PayerCompanyProfileGuard)
+      return new PayerCompanyProfileGuard(
+        {} as never,
+        {} as never,
+        { stateForPayer: async () => "off" } as never,
+      );
     throw new Error(
       `unmodelled guard ${(guard as { name?: string }).name ?? String(guard)} on ${method}`,
     );
@@ -326,13 +336,13 @@ const CALLERS: ReadonlyArray<readonly [string, Membership]> = [
 describe("credit purchase is open to ANY authenticated payer (owner ruling 2026-10-07)", () => {
   for (const r of CREDIT_ROUTES) {
     describe(r.route, () => {
-      it("carries only the class-level PayerAuthGuard — no PayerOrgRoleGuard, no @OrgRoles", () => {
+      it("carries the class-level PayerAuthGuard + company-profile gate — no PayerOrgRoleGuard, no @OrgRoles", () => {
         const handler = handlerOf(PayerUnlocksController, r.method);
         const guards = [
           ...((Reflect.getMetadata(GUARDS_METADATA, PayerUnlocksController) ?? []) as Array<{ name: string }>),
           ...((Reflect.getMetadata(GUARDS_METADATA, handler) ?? []) as Array<{ name: string }>),
         ].map((g) => g.name);
-        expect(guards).toEqual(["PayerAuthGuard"]);
+        expect(guards).toEqual(["PayerAuthGuard", "PayerCompanyProfileGuard"]);
         expect(new Reflector().get<OrgRole[] | undefined>(ORG_ROLES_KEY, handler)).toBeUndefined();
       });
 

@@ -21,6 +21,7 @@ import type { ServerConfig } from "@badabhai/config";
 import type { RequestContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { PayerAuthGuard, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PayerApplicantStageController } from "./payer-applicant-stage.controller";
 import {
   PayerApplicantStagesEnabledGuard,
@@ -92,10 +93,11 @@ describe("PayerApplicantStageController — route, guards, cap, delegation", () 
     expect(Reflect.getMetadata(HTTP_CODE_METADATA, handler)).toBe(200);
   });
 
-  it("guards: PayerAuthGuard FIRST (401 before anything), then the flag guard (404 while off)", () => {
+  it("guards: PayerAuthGuard FIRST (401 before anything), then the flag guard (404 while off), then the company-profile gate", () => {
     expect(Reflect.getMetadata(GUARDS_METADATA, PayerApplicantStageController)).toEqual([
       PayerAuthGuard,
       PayerApplicantStagesEnabledGuard,
+      PayerCompanyProfileGuard,
     ]);
   });
 
@@ -250,10 +252,11 @@ describe("GET payer/reach/applicant-stages (#2747, #2852) — the board's option
     expect(Reflect.getMetadata(HEADERS_METADATA, handler)).toEqual([
       { name: "Cache-Control", value: "no-store" },
     ]);
-    // Class-level: 401 first, then 404 while the board is off.
+    // Class-level: 401 first, then 404 while the board is off, then the gate.
     expect(Reflect.getMetadata(GUARDS_METADATA, PayerApplicantStageController)).toEqual([
       PayerAuthGuard,
       PayerApplicantStagesEnabledGuard,
+      PayerCompanyProfileGuard,
     ]);
   });
 

@@ -3,6 +3,7 @@ import type { ServerConfig } from "@badabhai/config";
 import { SERVER_CONFIG } from "../config/config.module";
 import { Ctx, type RequestContext } from "../common/request-context";
 import { PayerAuthGuard, CurrentPayer, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PayerDisclosureRateLimit } from "../payers/payer-disclosure-rate-limit.service";
 import { PayerApplicantInboxService } from "./payer-applicant-inbox.service";
 import { PayerApplicantInboxQueryPipe } from "./payer-applicant-inbox-query.pipe";
@@ -31,7 +32,7 @@ import type {
  * PASS (reach threat-model addendum) is required before merge.
  */
 @Controller("payer/reach")
-@UseGuards(PayerAuthGuard)
+@UseGuards(PayerAuthGuard, PayerCompanyProfileGuard)
 export class PayerApplicantInboxController {
   constructor(
     private readonly inbox: PayerApplicantInboxService,

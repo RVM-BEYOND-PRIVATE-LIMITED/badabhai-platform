@@ -17,6 +17,7 @@ import { RequestIdempotency } from "../common/idempotency/request-idempotency.se
 import { inFlightConflict } from "../common/idempotency/in-flight-conflict";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { PayerAuthGuard, CurrentPayer, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PayerRoleGuard, PayerRoles } from "../payers/payer-role.guard";
 import { JobPostingsService } from "../job-postings/job-postings.service";
 import type { PostingStats } from "../posting-plans/posting-plans.service";
@@ -87,7 +88,7 @@ import { DraftJobDescriptionSchema } from "../job-postings/job-description.dto";
  * access to them (the guard is a no-op without metadata); every write on them is refused.
  */
 @Controller("payer/job-postings")
-@UseGuards(PayerAuthGuard, PayerRoleGuard)
+@UseGuards(PayerAuthGuard, PayerRoleGuard, PayerCompanyProfileGuard)
 export class PayerJobPostingsController {
   constructor(
     private readonly jobPostings: JobPostingsService,

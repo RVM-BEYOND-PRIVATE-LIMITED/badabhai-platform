@@ -732,6 +732,12 @@ export const serverEnvSchema = z.object({
   //     Off everywhere, the admin settings routes answer 404 and nothing reads the table; off for
   //     a company, it keeps one credit per open and the env caps. Needs the credit_rules_config
   //     migration applied first.
+  //   COMPANY_PROFILE_GATE_ROLLOUT (self-serve company registration) — the compulsory
+  //     registration step: while on for a company without a company record, every portal
+  //     route but the registration path itself (company-profile, me, logout, refresh,
+  //     password/set, phone-proof, theme, QA delete) answers 403
+  //     `company_profile_incomplete`. Off, the gate is open and registration stays optional.
+  //     Pilot lists by tenant key like every other switch; needs no migration (no new table).
   // Off, the new payer fields are ignored and the new routes answer 404. Campus's own routes
   // additionally need CAMPUS_LINK_ENABLED. A switch gates CAPABILITIES only: stored state (the
   // worker-path audience filter, the RVM review gate) is honoured whatever it says, so switching
@@ -751,6 +757,7 @@ export const serverEnvSchema = z.object({
   OUTBOUND_SIGNALS_ROLLOUT: featureRolloutMode,
   CREDIT_CHECKOUT_ROLLOUT: featureRolloutMode,
   CREDIT_RULES_ROLLOUT: featureRolloutMode,
+  COMPANY_PROFILE_GATE_ROLLOUT: featureRolloutMode,
   // #2751 items 1-3 - the posting choice record: which of the two posting buttons a company
   // tapped (`job_posting_choices`), GET /payer/job-postings/posting-options and the checkout
   // hint on the publish answer. Off, posting-options answers 404 and the publish ignores

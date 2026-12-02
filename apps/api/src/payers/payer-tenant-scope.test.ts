@@ -545,7 +545,9 @@ describe("ONE choice: the Team page guard, the session claim and GET /payer/me a
       // The founder's org name, read only for a team member's postingOrgName (O-10).
       findOrgName: vi.fn(async (id: string) => (id === TEAM_ANCHOR ? "Anchor Org" : undefined)),
     } as unknown as PayersRepository;
-    const me = await new PayerAccountService(payers, {} as never, svc).getOwnAccount(ACTOR);
+    const me = await new PayerAccountService(payers, {} as never, svc, {
+      hasProfileFor: vi.fn(async () => true),
+    } as never).getOwnAccount(ACTOR);
 
     return {
       guard: req.payerOrg,

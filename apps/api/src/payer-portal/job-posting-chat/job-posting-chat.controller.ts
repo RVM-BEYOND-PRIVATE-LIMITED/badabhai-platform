@@ -6,6 +6,7 @@ import {
   CurrentPayer,
   type AuthenticatedPayer,
 } from "../../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../../payers/payer-company-profile.guard";
 import { PayerRoleGuard, PayerRoles } from "../../payers/payer-role.guard";
 import { SubjectRateLimit } from "../../common/rate-limit/subject-rate-limit.service";
 import type { ServerConfig } from "@badabhai/config";
@@ -45,7 +46,7 @@ import {
  * other routes carry no role metadata, so the guard is a no-op on them.
  */
 @Controller("payer/job-posting-chat")
-@UseGuards(PayerAuthGuard, PayerRoleGuard)
+@UseGuards(PayerAuthGuard, PayerRoleGuard, PayerCompanyProfileGuard)
 export class JobPostingChatController {
   /**
    * PAY-SEC-07 — this surface SPENDS. Every `session` and `message` turn is a paid LLM call, so

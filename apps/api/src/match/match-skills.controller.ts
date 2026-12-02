@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Post, UseGuards } from "@nestjs/common";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { PayerAuthGuard } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { MatchSkillsService } from "./match-skills.service";
 import { ReachPreviewSchema, type ReachPreviewDto } from "./match.dto";
 
@@ -26,7 +27,7 @@ import { ReachPreviewSchema, type ReachPreviewDto } from "./match.dto";
  * PII-free: closed-set ids, checked-in labels, integer counts.
  */
 @Controller("payer/match")
-@UseGuards(PayerAuthGuard)
+@UseGuards(PayerAuthGuard, PayerCompanyProfileGuard)
 export class MatchSkillsController {
   constructor(private readonly skills: MatchSkillsService) {}
 

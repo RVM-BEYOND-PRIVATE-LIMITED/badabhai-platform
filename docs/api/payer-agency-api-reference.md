@@ -226,8 +226,9 @@ Conventions: request fields use the casing the endpoint expects (auth/unlock/pos
 #### `GET /payer/me`
 
 - **Auth:** `PayerAuthGuard` (Bearer).
-- **Response:** `{ id: UUID, role: 'employer'|'agent', status: 'pending'|'active'|'suspended', orgName: string, email: string, phoneLast4: string|null, orgId: UUID|null, orgRole: 'owner'|'recruiter'|null, postingOrgName: string|null }`.
+- **Response:** `{ id: UUID, role: 'employer'|'agent', status: 'pending'|'active'|'suspended', orgName: string, email: string, phoneLast4: string|null, orgId: UUID|null, orgRole: 'owner'|'recruiter'|null, postingOrgName: string|null, registration_complete: boolean }`.
 - **Org role (#2079, additive):** `orgId`/`orgRole` are the caller's CURRENT active org membership, read from `payer_members` on every call (never from the token). `null` = no active membership → treat as least privilege (`recruiter`). This is the authoritative read for UI owner affordances; the server enforces owner-only routes itself.
+- **`registration_complete` (compulsory registration, additive):** whether the caller's COMPANY has a company record (checked on the tenant, so a team member inherits the company's record). `false` means the portal holds the login at the registration step: while `COMPANY_PROFILE_GATE_ROLLOUT` is on for the company, every portal route but the registration path answers `403 { code: 'company_profile_incomplete' }`. Branch the post-login onboarding redirect on this field (see `POST /payer/company-profile`), not on `is_new_payer`.
 - **`postingOrgName` (ADR-0053 O-10, PAY-DB-01 P3, additive):** the organisation name a posting this payer publishes carries — their **tenant's**. For a team member, once org tenancy is `on`, it is the org founder's company name; for everyone else, and for every payer while tenancy is `off`, it equals `orgName`. **Prefill the posting form's `org_label` from `postingOrgName`, not from `orgName`** (`orgName` is the person's own account label; the AI chat publish already stamps the tenant's name). `null` only when tenancy refuses the payer (`on`, e.g. their org's founder is suspended), who can then publish nothing. Read in the same per-request resolution as `orgId`/`orgRole` (one membership read; one extra primary-key read of the founder's name for a team member). Never logged or evented.
 - **Events:** none.
 - **Mobile gotchas:** Self-scoped only. Phone is masked to last 4 (`phoneLast4`); raw E.164 never returned. `Cache-Control: no-store` — do not cache.
@@ -240,6 +241,16 @@ Conventions: request fields use the casing the endpoint expects (auth/unlock/pos
 - **Events:** `payer.account_updated` (carries `changed_fields` = field **keys** only, never values).
 - **A new phone starts unproven (#2754 item 3):** changing `phone` drops the account's phone proof in the same write, so the new number cannot sign in by SMS code until the company proves it again (`POST /payer/me/phone-proof`). Saving the same number again keeps the proof. A real change also emails the account's own address the security notice used for password changes ("The phone number on your BadaBhai account was changed"; no number in it); a phone-only account gets none.
 - **Mobile gotchas:** `email`/`role`/`status` are immutable. Empty patch → `400`. `no-store`.
+
+#### `POST /payer/company-profile` · `GET /payer/company-profile` (self-serve company registration, job-portal parity)
+
+The caller completes their OWN company record after signup (or edits it later). Employer writes `industry`/`company_size`/`hiring_locations`; agency writes `agency_type`/`operating_cities`/`recruiter_count`; both write GSTIN (compulsory), company phone (compulsory, E.164), contact person (compulsory), HQ city/state (compulsory), plus optional address/website/company email, and `terms_accepted: true` (gate, not stored — the completion event is the proof). `verification_status` is NOT accepted (stays `pending` until an admin verifies).
+
+- **Auth:** `PayerAuthGuard` (Bearer) + company-profile gate (always passes its own route — this IS the registration path). The id is the guard principal only; a valid employer body on an agency account (or vice versa) is `400`.
+- **GSTIN uniqueness:** `409` when the GSTIN is already registered (globally, across employer and agency records). GSTINs are public registry data, so no oracle is created.
+- **Response:** non-PII fields in full plus presence flags (`has_gstin`, `has_company_contact`) — GSTIN, address, phones, emails and contact names are never returned. `GET` returns `{ has_profile: false, ...nulls }` when no record exists yet (never 404 — a missing record is the normal pre-registration state).
+- **Events:** `payer.company_profile_completed` (actor = the payer; `changed_fields` keys only, never values), in the same transaction as the write.
+- **Compulsory step:** while `COMPANY_PROFILE_GATE_ROLLOUT` (`off`/`pilot`/`on`, default `off`) is on for the company, a company with NO record gets `403 { code: 'company_profile_incomplete', message }` on every portal route but the registration path itself (`company-profile`, `me`, `logout`, `refresh`, `password/set`, `phone-proof`, theme, `invites/accept`, QA delete). Completeness is read on the tenant: an invited recruiter passes as soon as the company they joined has a record. Branch the post-login redirect on `GET /payer/me` `registration_complete`, and bounce any `company_profile_incomplete` back to onboarding.
 
 #### `GET /payer/me/phone-proof` · `POST /payer/me/phone-proof` · `POST /payer/me/phone-proof/verify` (#2754 item 3)
 
@@ -803,6 +814,7 @@ So a screen can draw the Selected and Hired controls only when a move would be a
 - **Auth:** `PayerAuthGuard` (Bearer), either role, then the board flag: **`404` while `PAYER_APPLICANT_STAGES_ENABLED` is off**, exactly like the stage route. No write cap and no event. Sent with `Cache-Control: no-store`.
 - **Request:** no params, no query, no body. The company is the session payer's (its tenant key, the same key the stage route uses).
 - **Response `200`:**
+
   ```
   { stages: ('new'|'shortlist'|'passed'|'selected'|'hired')[], outcomeStages: boolean, rvmSignal: boolean }
   ```
@@ -810,6 +822,7 @@ So a screen can draw the Selected and Hired controls only when a move would be a
   - `stages` — the stages a move may target now, in board order: `['new','shortlist','passed']`, plus `'selected','hired'` while `OUTCOME_STAGES_ROLLOUT` is on for your company.
   - `outcomeStages` — `true` exactly when `stages` includes `selected` and `hired`.
   - `rvmSignal` — `true` when a move into `selected` or `hired` of an **RVM student** (a feed row with `source: 'rvm_student'`) is also sent to RVM: `OUTBOUND_SIGNALS_ROLLOUT` on for your company, and `outcomeStages` too. A BadaBhai worker's mark is never sent, whatever this says.
+
 - **Fails closed, never `5xx` for a switch:** a pilot list that cannot be read answers `false`. Both switches are read at each request, so the answer is a forecast: a move can still be refused (`400`) or answer `503` if a switch changes in between. Re-read on either.
 - **Web gotchas:** read it once per board load (and again after a `400` on an outcome move). While `outcomeStages` is `false`, keep today's board: a stored `selected` / `hired` row shows under Shortlist with its badge and no move buttons, and moving it back out still works. Show "RVM is told" only on an `rvm_student` row when `rvmSignal` is `true`; never mention a reward.
 
