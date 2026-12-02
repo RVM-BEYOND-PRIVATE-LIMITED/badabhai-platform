@@ -9779,6 +9779,19 @@ body:has(.invite-landing) .chrome-footer {
   gap: var(--space-4);
 }
 
+/* #3103 — compulsory company onboarding. The same auth shell, but the card holds a long form,
+   so it takes a wider reading measure than the 440px sign-in canvas while staying one column.
+   The topbar's reserved theme-toggle row is not needed here (no toggle on this route). */
+.onboarding-shell {
+  max-width: 720px;
+}
+.onboarding-shell .login-topbar {
+  padding-inline-end: 0;
+}
+.onboarding-card {
+  max-width: none;
+}
+
 /* Slim brand bar above the split card. */
 .login-topbar {
   display: flex;

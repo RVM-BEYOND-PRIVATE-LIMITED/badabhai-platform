@@ -1,8 +1,10 @@
 import "server-only";
+import { redirect } from "next/navigation";
 import type { z } from "zod";
 import { payerServerConfig } from "./server-config";
 import { readApiToken } from "./auth/session-cookie";
 import { visitorIpHeaders } from "./visitor-ip";
+import { COMPANY_PROFILE_ONBOARDING_PATH } from "./company-profile-gate";
 import {
   PayerBadRequestError,
   PayerConflictError,
@@ -10,6 +12,7 @@ import {
   PayerHttpError,
   PayerValidationError,
   PriceMismatchError,
+  isCompanyProfileIncomplete,
   type ApiFieldIssue,
 } from "./payer-errors";
 
@@ -118,7 +121,17 @@ export async function payerFetch<T>(path: string, opts: RequestOptions<T>): Prom
     // O-5). Surface it as a typed forbidden — no PII, no oracle — so a page can render
     // its neutral owner-only / agency-only state instead of a retryable error,
     // identical to the Flutter app's AgencyEarningsStatus.forbidden handling.
-    if (res.status === 403) throw await readForbidden(path, res);
+    //
+    // #3103 — ONE 403 is a NAVIGATION signal, not an error: the compulsory company-profile
+    // gate (`code: COMPANY_PROFILE_INCOMPLETE`). Bounce to onboarding HERE, in the one fetch
+    // layer, so no page or action has to special-case it. It is handled before the throw so a
+    // caller's error UI never sees it; the onboarding route is exempt server-side, so this
+    // cannot loop.
+    if (res.status === 403) {
+      const forbidden = await readForbidden(path, res);
+      if (isCompanyProfileIncomplete(forbidden)) redirect(COMPANY_PROFILE_ONBOARDING_PATH);
+      throw forbidden;
+    }
     // A 409 is read too (#2085): a `price_mismatch` must reach the payer as "the price
     // changed", and must never be read as a purchase seam's other 409s. Nothing from the
     // body is rendered except the API's current price.
@@ -178,8 +191,9 @@ async function readConflict(path: string, res: Response): Promise<Error> {
 
 /**
  * Read a 403 body ONCE, defensively. A campus-drive `company_not_verified` names its `reason` and
- * the `missing` steps, both closed tokens the app may show; every other 403 names neither and
- * keeps the historic class-only behaviour. Never echoes free text from the body.
+ * the `missing` steps, both closed tokens the app may show; the company-registration gate names a
+ * `code` (#3103). Every other 403 names neither and keeps the historic class-only behaviour. Never
+ * echoes free text from the body.
  */
 async function readForbidden(path: string, res: Response): Promise<PayerForbiddenError> {
   let fields: Record<string, unknown> = {};
@@ -191,7 +205,9 @@ async function readForbidden(path: string, res: Response): Promise<PayerForbidde
   const missing = Array.isArray(fields.missing)
     ? fields.missing.filter((m): m is string => typeof m === "string")
     : [];
-  return new PayerForbiddenError(path, reasonOf(fields), missing);
+  const code =
+    typeof fields.code === "string" && fields.code.length > 0 ? fields.code : null;
+  return new PayerForbiddenError(path, reasonOf(fields), missing, code);
 }
 
 /**

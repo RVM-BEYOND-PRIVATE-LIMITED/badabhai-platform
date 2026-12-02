@@ -15,6 +15,7 @@ import type { CompanyProfile } from "../../../lib/contracts";
 
 const saveCompanyProfileAction = vi.fn();
 const refresh = vi.hoisted(() => vi.fn());
+const navigate = vi.hoisted(() => vi.fn());
 const toastShow = vi.hoisted(() => vi.fn());
 
 let stateQueue: unknown[] = [];
@@ -35,6 +36,9 @@ vi.mock("react", async () => {
   };
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("../../../components/portal-navigation", () => ({
+  usePortalNavigation: () => ({ pending: false, navigate: (href: string, o: unknown) => navigate(href, o) }),
+}));
 vi.mock("../../../components/ds/toast-provider", () => ({
   useToast: () => ({ show: (t: unknown) => toastShow(t), dismiss: () => {} }),
 }));
@@ -114,7 +118,7 @@ const VALID: Values = {
 
 function render(
   values: Partial<Values>,
-  props: { kind: "employer" | "agent"; profile: CompanyProfile } = {
+  props: { kind: "employer" | "agent"; profile: CompanyProfile; successHref?: string } = {
     kind: "employer",
     profile: PROFILE,
   },
@@ -159,6 +163,7 @@ beforeEach(() => {
   useTransition.mockClear();
   saveCompanyProfileAction.mockReset().mockResolvedValue({ ok: true, profile: PROFILE });
   refresh.mockReset();
+  navigate.mockReset();
   toastShow.mockReset();
   (globalThis as { document?: unknown }).document = { getElementById: () => null };
 });
@@ -260,5 +265,18 @@ describe("CompanyProfileForm — validation + submit body", () => {
     await flush();
     expect(toastShow).toHaveBeenCalledWith({ tone: "success", message: COMPANY_PROFILE_SAVED });
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("#3103 — successes with a successHref continue through the cued navigation, not a bare refresh", async () => {
+    submit(
+      render({}, { kind: "employer", profile: PROFILE, successHref: "/dashboard" }),
+    );
+    await flush();
+    expect(navigate).toHaveBeenCalledWith("/dashboard", {
+      pendingLabel: "Dashboard",
+      replace: true,
+      refresh: true,
+    });
+    expect(refresh).not.toHaveBeenCalled();
   });
 });

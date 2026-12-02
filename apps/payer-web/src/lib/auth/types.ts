@@ -59,6 +59,12 @@ export interface PayerSession {
    * which fail closed on anything but an explicit `"owner"`.
    */
   readonly orgRole?: OrgRole | null;
+  /**
+   * #3103 — has this payer's COMPANY completed registration? `false` holds the payer at the
+   * compulsory onboarding step; `true`/absent (an older API) is the normal portal. Resolved from
+   * `GET /payer/me` on every authenticated read, so a completed profile is seen on the next load.
+   */
+  readonly registrationComplete?: boolean;
 }
 
 /**

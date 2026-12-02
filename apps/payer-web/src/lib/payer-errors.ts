@@ -100,16 +100,45 @@ export class PayerForbiddenError extends PayerHttpError {
    * (`admin_approval` | `gst_number`). Empty for every other 403, which names none.
    */
   readonly missing: readonly string[];
+  /**
+   * #3103 — the API's machine-readable `code` when the 403 names one. The compulsory
+   * company-registration gate answers `code: "COMPANY_PROFILE_INCOMPLETE"`; every other 403
+   * names none. Compared case-insensitively through {@link isCompanyProfileIncomplete}.
+   */
+  readonly code: string | null;
 
-  constructor(path: string, reason: string | null = null, missing: readonly string[] = []) {
+  constructor(
+    path: string,
+    reason: string | null = null,
+    missing: readonly string[] = [],
+    code: string | null = null,
+  ) {
     super(path, 403);
     this.reason = reason;
     this.missing = missing;
+    this.code = code;
   }
 }
 
 export function isPayerForbiddenError(e: unknown): e is PayerForbiddenError {
   return e instanceof PayerForbiddenError;
+}
+
+/**
+ * #3103 — the `code` the compulsory company-registration gate answers a gated route with. The
+ * API's guard throws `{ code: "COMPANY_PROFILE_INCOMPLETE" }`; the frontend compares
+ * case-insensitively so a lower-case variant (the issue's spelling) is read too.
+ */
+export const COMPANY_PROFILE_INCOMPLETE_CODE = "COMPANY_PROFILE_INCOMPLETE";
+
+/**
+ * Was this 403 the company-registration gate? A redirect signal, never a generic error: the
+ * fetch layer bounces the payer to onboarding, and no surface may render it as an outage.
+ */
+export function isCompanyProfileIncomplete(e: unknown): boolean {
+  if (!(e instanceof PayerForbiddenError)) return false;
+  const code = (e.code ?? e.reason ?? "").toUpperCase();
+  return code === COMPANY_PROFILE_INCOMPLETE_CODE;
 }
 
 export function isPayerValidationError(e: unknown): e is PayerValidationError {
