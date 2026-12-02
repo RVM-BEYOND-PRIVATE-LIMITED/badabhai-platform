@@ -91,11 +91,15 @@ describe("createInviteBatch — guards + tenancy (C7)", () => {
     expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
   });
 
-  it("declares the SAME guard pair as the singular mint (no method-level divergence)", () => {
+  it("declares the SAME guard triple as the singular mint (no method-level divergence)", () => {
     const clsGuards = (Reflect.getMetadata("__guards__", AgencyInvitesController) ?? []) as Array<{
       name: string;
     }>;
-    expect(clsGuards.map((g) => g.name).sort()).toEqual(["PayerAuthGuard", "PayerRoleGuard"]);
+    expect(clsGuards.map((g) => g.name).sort()).toEqual([
+      "PayerAuthGuard",
+      "PayerCompanyProfileGuard",
+      "PayerRoleGuard",
+    ]);
     // No method-level guard set that could REPLACE or weaken the class pair.
     expect(Reflect.getMetadata("__guards__", handler)).toBeUndefined();
   });

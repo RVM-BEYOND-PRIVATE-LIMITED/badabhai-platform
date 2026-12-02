@@ -43,7 +43,10 @@ export class PayerCompanyProfileGuard implements CanActivate {
     const payer = req.payer;
     // No authenticated payer (public auth routes, worker/admin routes): not ours to judge.
     if (!payer) return true;
-    if (COMPANY_PROFILE_GATE_EXEMPT.has(`${req.method} ${normalizePath(req.path)}`)) return true;
+    // Express always sets `path`; the fallback keeps direct-called unit tests (which build
+    // a minimal fake req) on the gated path instead of crashing — fail closed, never open.
+    const path = typeof req.path === "string" && req.path.length > 0 ? req.path : "/";
+    if (COMPANY_PROFILE_GATE_EXEMPT.has(`${req.method} ${normalizePath(path)}`)) return true;
 
     // Lazy per the rollout shape: off/on answer without resolving the tenant or reading
     // any list; only pilot resolves (tenant key) and reads feature_pilot_payers.

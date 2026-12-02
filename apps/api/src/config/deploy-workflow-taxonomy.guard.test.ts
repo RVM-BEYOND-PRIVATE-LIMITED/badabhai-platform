@@ -565,6 +565,13 @@ describe("the four Phase-9 flags, as they reach the box", () => {
       /CREDIT_RULES_ROLLOUT:\s*\$\{\{\s*secrets\.CREDIT_RULES_ROLLOUT\s*\}\}/,
       /envs:[^\n]*\bCREDIT_RULES_ROLLOUT\b/,
     ],
+    // Compulsory company registration (job-portal parity): off = optional, on = a company
+    // without a record is held at the registration step. Same grammar and arming path.
+    [
+      "COMPANY_PROFILE_GATE_ROLLOUT",
+      /COMPANY_PROFILE_GATE_ROLLOUT:\s*\$\{\{\s*secrets\.COMPANY_PROFILE_GATE_ROLLOUT\s*\}\}/,
+      /envs:[^\n]*\bCOMPANY_PROFILE_GATE_ROLLOUT\b/,
+    ],
     // #2751 items 1-3 — the posting choice record (its bridge was missing until #2751 items 4-13).
     [
       "POSTING_CHOICE_ROLLOUT",

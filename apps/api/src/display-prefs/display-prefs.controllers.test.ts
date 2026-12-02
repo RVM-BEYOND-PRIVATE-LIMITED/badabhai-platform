@@ -52,7 +52,7 @@ const CONTROLLERS = [
     name: "Payer",
     ctor: PayerDisplayPrefsController,
     path: "payer/me/display-prefs",
-    guards: ["PayerAuthGuard"],
+    guards: ["PayerAuthGuard", "PayerCompanyProfileGuard"],
   },
   {
     name: "Admin",

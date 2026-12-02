@@ -18,6 +18,7 @@ import {
 import { RequestMethod } from "@nestjs/common";
 import type { Request } from "express";
 import { PayerAuthGuard } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import type { ServerConfig } from "@badabhai/config";
 import { validateEvent } from "@badabhai/event-schema";
 import type { RequestContext } from "../common/request-context";
@@ -156,6 +157,7 @@ describe("GET /payer/me/phone-proof — is the account's CURRENT phone proven?",
     expect(Reflect.getMetadata(PATH_METADATA, PayerPhoneProofController)).toBe("payer");
     expect(Reflect.getMetadata(GUARDS_METADATA, PayerPhoneProofController)).toEqual([
       PayerAuthGuard,
+      PayerCompanyProfileGuard,
     ]);
   });
 });

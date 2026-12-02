@@ -15,6 +15,7 @@ import {
   type PayerProduct,
 } from "./payer-pricing.controller";
 import { PayerAuthGuard } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PricingService } from "../pricing/pricing.service";
 import { PaymentGateway } from "../unlocks/payment-gateway";
 
@@ -569,7 +570,10 @@ describe("GET /payer/pricing/catalog — credit packs on sale only, with GST (#2
     // The handler takes no argument — not the payer, not their role — and the route carries no
     // role guard, so every authenticated payer (employer or agent) gets the identical body.
     expect(PayerPricingController.prototype.getCatalog.length).toBe(0);
-    expect(Reflect.getMetadata("__guards__", PayerPricingController)).toEqual([PayerAuthGuard]);
+    expect(Reflect.getMetadata("__guards__", PayerPricingController)).toEqual([
+      PayerAuthGuard,
+      PayerCompanyProfileGuard,
+    ]);
     expect(
       Reflect.getMetadata("__guards__", PayerPricingController.prototype.getCatalog),
     ).toBeUndefined();

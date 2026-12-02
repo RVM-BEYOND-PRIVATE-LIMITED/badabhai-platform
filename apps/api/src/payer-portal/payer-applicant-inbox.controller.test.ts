@@ -5,6 +5,7 @@ import { GUARDS_METADATA, PATH_METADATA } from "@nestjs/common/constants";
 import type { ServerConfig } from "@badabhai/config";
 import type { RequestContext } from "../common/request-context";
 import { PayerAuthGuard, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PayerApplicantInboxController } from "./payer-applicant-inbox.controller";
 import { PayerApplicantInboxQuerySchema } from "./payer-applicant-inbox.dto";
 
@@ -47,6 +48,7 @@ describe("PayerApplicantInboxController — session identity, reach cap before a
     );
     expect(Reflect.getMetadata(GUARDS_METADATA, PayerApplicantInboxController)).toEqual([
       PayerAuthGuard,
+      PayerCompanyProfileGuard,
     ]);
   });
 

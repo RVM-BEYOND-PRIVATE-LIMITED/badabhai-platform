@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import { PATH_METADATA, METHOD_METADATA } from "@nestjs/common/constants";
 import { RequestMethod } from "@nestjs/common";
 import { PayerAuthGuard } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { MatchSkillsController } from "./match-skills.controller";
 
 /**
@@ -32,7 +33,10 @@ describe("MatchSkillsController — the supply counter is behind PayerAuthGuard"
     // Class-level `@UseGuards` means a route added tomorrow inherits it. Per-route
     // guards would make "someone forgot" a live possibility on a surface that leaks
     // supply data.
-    expect(meta("__guards__", MatchSkillsController)).toEqual([PayerAuthGuard]);
+    expect(meta("__guards__", MatchSkillsController)).toEqual([
+      PayerAuthGuard,
+      PayerCompanyProfileGuard,
+    ]);
   });
 
   it("mounts under payer/match with the two documented routes", () => {

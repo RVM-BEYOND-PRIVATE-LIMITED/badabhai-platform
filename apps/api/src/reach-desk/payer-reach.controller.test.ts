@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { describe, expect, it, vi } from "vitest";
 import { PayerAuthGuard } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { ReachDeskDeadlineProcessor, REACH_DEADLINE_SWEEP_BATCH } from "./reach-desk-deadline.processor";
 import { PayerReachController } from "./payer-reach.controller";
 
@@ -16,7 +17,7 @@ describe("PayerReachController", () => {
     const guards = (Reflect.getMetadata("__guards__", PayerReachController) ?? []) as {
       name: string;
     }[];
-    expect(guards.map((g) => g.name)).toEqual([PayerAuthGuard.name]);
+    expect(guards.map((g) => g.name)).toEqual([PayerAuthGuard.name, PayerCompanyProfileGuard.name]);
     const methods = Object.getOwnPropertyNames(PayerReachController.prototype).filter(
       (m) => m !== "constructor",
     );

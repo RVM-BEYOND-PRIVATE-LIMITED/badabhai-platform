@@ -17,10 +17,13 @@ import {
 import { DRIVE_DECISION_BODY_EXAMPLE } from "../campus-link/campus-link.examples";
 import { CampusServiceGuard } from "../campus-link/campus-service.guard";
 import { PayerAuthGuard } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
+import { PayerCompanyProfileRepository } from "../payers/payer-company-profile.repository";
 import { PAYER_ROLES_KEY, PayerRoleGuard } from "../payers/payer-role.guard";
 import { PayerSessionService } from "../payers/payer-session.service";
 import { PayersRepository } from "../payers/payers.repository";
 import { PayerTenantScopeService } from "../payers/payer-tenant-scope.service";
+import { FeatureRolloutService } from "../feature-rollout/feature-rollout.service";
 import { CampusDriveDecisionsService } from "./campus-drive-decisions.service";
 import { CampusDriveRequestsController } from "./campus-drive-requests.controller";
 import { CampusDriveRequestsService } from "./campus-drive-requests.service";
@@ -32,10 +35,11 @@ const getMeta = (key: string, target: unknown): unknown[] =>
 const PAYER_ROUTES = ["create", "list", "getOne", "cancel"] as const;
 
 describe("controller metadata", () => {
-  it("the company routes sit behind PayerAuthGuard then PayerRoleGuard, every one employer-only", () => {
+  it("the company routes sit behind PayerAuthGuard then PayerRoleGuard then the company-profile gate, every one employer-only", () => {
     expect(getMeta("__guards__", PayerCampusDriveRequestsController)).toEqual([
       PayerAuthGuard,
       PayerRoleGuard,
+      PayerCompanyProfileGuard,
     ]);
     for (const route of PAYER_ROUTES) {
       const handler = (
@@ -128,6 +132,14 @@ describe("company routes over HTTP", () => {
       PayerAuthGuard,
     );
     Reflect.defineMetadata("design:paramtypes", [Reflector], PayerRoleGuard);
+    // The registration gate travels with the auth guard (see
+    // payer-company-profile-gate.static.test.ts). Here it runs for real with the switch
+    // OFF, so it passes every request through without resolving a tenant.
+    Reflect.defineMetadata(
+      "design:paramtypes",
+      [PayerTenantScopeService, PayerCompanyProfileRepository, FeatureRolloutService],
+      PayerCompanyProfileGuard,
+    );
     Reflect.defineMetadata(
       "design:paramtypes",
       [CampusDriveRequestsService],
@@ -142,6 +154,8 @@ describe("company routes over HTTP", () => {
         { provide: PayersRepository, useValue: payers },
         { provide: PayerTenantScopeService, useValue: {} },
         { provide: CampusDriveRequestsService, useValue: drives },
+        { provide: PayerCompanyProfileRepository, useValue: {} },
+        { provide: FeatureRolloutService, useValue: { stateForPayer: async () => "off" } },
       ],
     })
     class HarnessModule {}

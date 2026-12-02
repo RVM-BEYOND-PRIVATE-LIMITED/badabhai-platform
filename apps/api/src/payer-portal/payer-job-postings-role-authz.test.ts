@@ -74,7 +74,11 @@ describe("PayerJobPostingsController — writes are employer-only (#1885)", () =
     const guards = (Reflect.getMetadata("__guards__", PayerJobPostingsController) ?? []) as Array<{
       name: string;
     }>;
-    expect(guards.map((g) => g.name)).toEqual(["PayerAuthGuard", "PayerRoleGuard"]);
+    expect(guards.map((g) => g.name)).toEqual([
+      "PayerAuthGuard",
+      "PayerRoleGuard",
+      "PayerCompanyProfileGuard",
+    ]);
   });
 
   for (const method of [...COMPANY_WRITES, ...EMPLOYER_ONLY_READS]) {
@@ -120,7 +124,11 @@ describe("JobPostingChatController — publish is employer-only (#1885)", () => 
     const guards = (Reflect.getMetadata("__guards__", JobPostingChatController) ?? []) as Array<{
       name: string;
     }>;
-    expect(guards.map((g) => g.name)).toEqual(["PayerAuthGuard", "PayerRoleGuard"]);
+    expect(guards.map((g) => g.name)).toEqual([
+      "PayerAuthGuard",
+      "PayerRoleGuard",
+      "PayerCompanyProfileGuard",
+    ]);
   });
 
   it("declares @PayerRoles('employer') on publish", () => {

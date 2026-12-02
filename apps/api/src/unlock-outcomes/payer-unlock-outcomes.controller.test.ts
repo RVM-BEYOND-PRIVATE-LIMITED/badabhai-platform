@@ -21,6 +21,7 @@ import type { ServerConfig } from "@badabhai/config";
 import type { RequestContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { PayerAuthGuard, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PayerUnlockOutcomesController } from "./payer-unlock-outcomes.controller";
 import { UnlockFollowupEnabledGuard, unlockFollowupEnabled } from "./unlock-outcomes.flag";
 import {
@@ -102,10 +103,11 @@ describe("PayerUnlockOutcomesController — routes and guards", () => {
     ]);
   });
 
-  it("guards: PayerAuthGuard FIRST (401 before anything), then the switch (404 while off)", () => {
+  it("guards: PayerAuthGuard FIRST (401 before anything), then the switch (404 while off), then the company-profile gate", () => {
     expect(Reflect.getMetadata(GUARDS_METADATA, PayerUnlockOutcomesController)).toEqual([
       PayerAuthGuard,
       UnlockFollowupEnabledGuard,
+      PayerCompanyProfileGuard,
     ]);
     // No method adds or replaces a guard.
     for (const m of ["recordOutcome", "listDue"] as const) {

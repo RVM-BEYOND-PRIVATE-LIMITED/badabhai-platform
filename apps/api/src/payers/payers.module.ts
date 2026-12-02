@@ -106,6 +106,13 @@ import { FeatureRolloutModule } from "../feature-rollout/feature-rollout.module"
     PayerOrgRoleGuard,
     PayerCompanyProfileGuard,
     PayerTenantScopeService,
+    // The gate guard is instantiated in EVERY module that mounts a payer controller, so its
+    // own dependencies must resolve there: the tenant resolver (above), the profile store it
+    // reads, and the switch service. Re-exporting the module republishes
+    // `FeatureRolloutService` to every importer, the same way `MatchModule` republishes its
+    // poll surface — without it the app fails to boot with a payer controller mounted.
+    PayerCompanyProfileRepository,
+    FeatureRolloutModule,
   ],
 })
 export class PayersModule {}
