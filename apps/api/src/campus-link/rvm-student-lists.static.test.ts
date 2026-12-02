@@ -114,7 +114,8 @@ const COMPANY_ROUTES: Readonly<Record<string, RvmListClass>> = {
   "GET /payer/campus-drive-requests": NONE,
   "GET /payer/campus-drive-requests/:P": NONE,
   "GET /payer/capacity": NONE,
-  "GET /payer/company-profile": NONE, // the caller's own record (non-PII + presence flags)
+  "GET /payer/company-profile": NONE, // the caller's own record (own details, phone masked)
+  "PATCH /payer/company-profile": NONE, // the caller's own record (partial edit)
   "GET /payer/credit-notes/:P/download": NONE,
   "GET /payer/credits": NONE,
   "GET /payer/credits/ledger": NONE,
@@ -222,7 +223,10 @@ function normalize(path: string): string {
     .join("/");
 }
 
-async function collectCompanyRoutes(): Promise<{ routes: Map<string, string>; unimportable: string[] }> {
+async function collectCompanyRoutes(): Promise<{
+  routes: Map<string, string>;
+  unimportable: string[];
+}> {
   const routes = new Map<string, string>();
   const unimportable: string[] = [];
   for (const file of findControllers(API_SRC)) {
@@ -232,7 +236,9 @@ async function collectCompanyRoutes(): Promise<{ routes: Map<string, string>; un
       mod = (await import(pathToFileURL(file).href)) as Record<string, unknown>;
     } catch (err) {
       // Reported, never skipped: a controller we cannot load is one we cannot classify.
-      unimportable.push(`${rel} — ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`);
+      unimportable.push(
+        `${rel} — ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`,
+      );
       continue;
     }
     for (const exported of Object.values(mod)) {
@@ -285,7 +291,10 @@ describe("#2772 every company route says how it keeps an RVM student out of list
       const missing = [...routes.entries()]
         .filter(([key]) => !(key in COMPANY_ROUTES))
         .map(([key, where]) => `${key}  (${where})`);
-      expect(missing, "classify each new company route in rvm-student-lists.static.test.ts").toEqual([]);
+      expect(
+        missing,
+        "classify each new company route in rvm-student-lists.static.test.ts",
+      ).toEqual([]);
     },
     DISCOVERY_TIMEOUT_MS,
   );
@@ -307,7 +316,10 @@ describe("#2772 every company route says how it keeps an RVM student out of list
       .map(([key]) => key);
     expect(promised.length).toBeGreaterThanOrEqual(4);
     const unproven = promised.filter((key) => !proof.includes(key));
-    expect(unproven, "name each route in the '#2772 the company lists' block of the DB test").toEqual([]);
+    expect(
+      unproven,
+      "name each route in the '#2772 the company lists' block of the DB test",
+    ).toEqual([]);
   });
 
   it("every known exception names its issue and why", () => {

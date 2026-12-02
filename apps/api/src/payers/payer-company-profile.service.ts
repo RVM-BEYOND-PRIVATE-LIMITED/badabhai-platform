@@ -17,25 +17,34 @@ import { PayerCompanyProfileRepository } from "./payer-company-profile.repositor
 import type {
   AgencyCompanyProfileDto,
   EmployerCompanyProfileDto,
+  PayerCompanyContact,
+  PayerCompanyProfilePatchDto,
   PayerCompanyProfileResponse,
 } from "./payer-company-profile.dto";
 
+/** The columns that belong to an AGENCY record — refused on an employer account, and vice versa. */
+const AGENCY_FIELDS = ["agency_type", "operating_cities", "recruiter_count"] as const;
+const EMPLOYER_FIELDS = ["industry", "company_size", "hiring_locations"] as const;
+
 /**
  * Self-serve company registration (job-portal parity) — the payer completes their OWN
- * company profile (`POST /payer/company-profile`), and reads it back (`GET`).
+ * company profile (`POST`), reads it back with its contact details (`GET`), and edits it
+ * partially (`PATCH`).
  *
  * The `payerId` arrives ONLY from the `PayerAuthGuard` principal (never the body), so
- * one company can never write another's record. `verification_status` is NOT writable
- * here — it stays `pending` until an admin verifies via the Companies surface (the
- * campus-drive gate is unchanged: verified + GSTIN on file).
+ * one company can never read or write another's record. `verification_status` is NOT
+ * writable here — it stays `pending` until an admin verifies via the Companies surface
+ * (the campus-drive gate is unchanged: verified + GSTIN on file).
  *
- * GSTIN is compulsory and globally unique: the read check gives the 409 its message
- * and the partial-unique `..._gst_number_hash_uq` index (migration 0200) closes the
- * race — a 23505 escaping the write maps to the same 409.
+ * GSTIN is compulsory at REGISTRATION and globally unique: the read check gives the 409
+ * its message and the partial-unique `..._gst_number_hash_uq` index (migration 0200)
+ * closes the race. On PATCH it is checked only when it is actually sent.
  *
- * PII: contact fields are encrypted before the write and never echoed (response and
- * event carry non-PII fields and presence flags only). The write + event commit in ONE
- * transaction (must-fix H3); the drive-request re-stamp lands last inside it.
+ * PII: contact fields are accepted here, encrypted at rest, and never echoed into an
+ * event or a log. `GET` returns them to the OWNER of the record (`contact`, company phone
+ * masked to its last four digits) so the Account screen can show what is on file instead
+ * of asking the company to re-type details it already gave. The write + event commit in
+ * ONE transaction (must-fix H3); the drive-request re-stamp lands last inside it.
  */
 @Injectable()
 export class PayerCompanyProfileService {
@@ -46,7 +55,7 @@ export class PayerCompanyProfileService {
     private readonly events: EventsService,
   ) {}
 
-  /** The caller's own company profile (non-PII + presence flags; never ciphertext). */
+  /** The caller's own company profile, including its own contact details (phone masked). */
   async getOwnProfile(payerId: string): Promise<PayerCompanyProfileResponse> {
     const row = await this.payers.findById(payerId);
     if (!row) throw new NotFoundException("Payer account not found");
@@ -67,9 +76,11 @@ export class PayerCompanyProfileService {
         recruiter_count: null,
         has_gstin: false,
         has_company_contact: false,
+        contact: null,
         profile_updated_at: null,
       };
     }
+    const contact = this.decryptContact(profile);
     return {
       has_profile: true,
       kind: row.role,
@@ -84,8 +95,9 @@ export class PayerCompanyProfileService {
       agency_type: profile.agencyType,
       operating_cities: strings(profile.operatingCities),
       recruiter_count: profile.recruiterCount,
-      has_gstin: profile.hasGst,
-      has_company_contact: profile.hasContact,
+      has_gstin: contact.gst_number !== null,
+      has_company_contact: contact.contact_person !== null,
+      contact,
       profile_updated_at: profile.updatedAt.toISOString(),
     };
   }
@@ -183,6 +195,164 @@ export class PayerCompanyProfileService {
     const profile = await this.getOwnProfile(payerId);
     return { ...profile, is_new_profile: existing === undefined };
   }
+
+  /**
+   * EDIT the caller's company record (`PATCH /payer/company-profile`). Partial by
+   * construction: only the fields present in the body are written, so correcting the HQ
+   * city no longer means re-typing the GSTIN, the phone and the contact person.
+   *
+   * Refusals: an archived/suspended account (403), a field belonging to the other kind
+   * (400), a GSTIN already held by another company (409), and no record at all (409 —
+   * registration comes first; a partial row would be a company missing its compulsory
+   * fields). Emits the same completion event with the changed KEYS only.
+   */
+  async updateOwnProfile(
+    payerId: string,
+    dto: PayerCompanyProfilePatchDto,
+    ctx: RequestContext,
+  ): Promise<PayerCompanyProfileResponse> {
+    const row = await this.payers.findById(payerId);
+    if (!row) throw new NotFoundException("Payer account not found");
+    if (isBarredPayerStatus(row.status)) {
+      throw new ForbiddenException(barredPayerMessage(row.status));
+    }
+    const existing = await this.profiles.findProfile(row.role, payerId);
+    if (!existing) {
+      throw new ConflictException("Complete your company profile before editing it");
+    }
+
+    // Kind gate, on the KEYS the caller sent (mirrors the admin Companies edit).
+    const wrongKind =
+      row.role === "employer"
+        ? AGENCY_FIELDS.filter((f) => dto[f] !== undefined)
+        : EMPLOYER_FIELDS.filter((f) => dto[f] !== undefined);
+    if (wrongKind.length > 0) {
+      throw new BadRequestException(
+        `${wrongKind.join(", ")} cannot be set on ${row.role === "employer" ? "a company" : "an agency"}`,
+      );
+    }
+
+    let gstHash: string | undefined;
+    if (dto.gst_number !== undefined) {
+      gstHash = this.pii.hashGstin(dto.gst_number);
+      if (await this.profiles.gstHashTaken(gstHash, payerId)) {
+        throw new ConflictException("This GSTIN is already registered");
+      }
+    }
+
+    const enc = (v: string | undefined): string | undefined =>
+      v === undefined ? undefined : this.pii.encrypt(v);
+    // Undefined = "not sent" = leave the stored value alone (the whole point of the edit).
+    const columns = stripUndefined({
+      gstNumberEnc: dto.gst_number === undefined ? undefined : this.pii.encrypt(dto.gst_number),
+      gstNumberHash: gstHash,
+      addressEnc: dto.address === null ? null : enc(dto.address),
+      website: dto.website,
+      hqCity: dto.hq_city,
+      hqState: dto.hq_state,
+      companyPhoneEnc: enc(dto.phone),
+      companyEmailEnc: dto.email === null ? null : enc(dto.email),
+      contactPersonEnc: enc(dto.contact_person),
+      industry: dto.industry,
+      companySize: dto.company_size,
+      hiringLocations: dto.hiring_locations,
+      agencyType: dto.agency_type,
+      operatingCities: dto.operating_cities,
+      recruiterCount: dto.recruiter_count,
+    });
+
+    const changedFields = changedKeysOf(dto);
+    try {
+      await this.payers.withTransaction(async (tx: Database) => {
+        await this.profiles.upsertProfile(row.role, payerId, columns, tx);
+        await this.events.emit({
+          event_name: "payer.company_profile_completed",
+          actor: { actor_type: "payer", actor_id: payerId },
+          subject: { subject_type: "payer", subject_id: payerId },
+          payload: { payer_id: payerId, changed_fields: changedFields },
+          correlationId: ctx.correlationId,
+          requestId: ctx.requestId,
+          tx,
+        });
+      });
+    } catch (err) {
+      if (sqlStateOf(err) === "23505") {
+        throw new ConflictException("This GSTIN is already registered");
+      }
+      throw err;
+    }
+
+    return this.getOwnProfile(payerId);
+  }
+
+  /**
+   * Decrypt the company's own contact fields for the OWNER of the record. A ciphertext
+   * that does not decrypt is a real incident, so it fails CLOSED with a generic 500 (the
+   * same posture as `GET /payer/me`); the phone is masked to its last four digits and the
+   * full number never leaves this method.
+   */
+  private decryptContact(profile: {
+    gstNumberEnc: string | null;
+    addressEnc: string | null;
+    companyPhoneEnc: string | null;
+    companyEmailEnc: string | null;
+    contactPersonEnc: string | null;
+  }): PayerCompanyContact {
+    const dec = (cipher: string | null): string | null =>
+      cipher === null ? null : this.pii.decrypt(cipher);
+    let phone: string | null = null;
+    try {
+      phone = dec(profile.companyPhoneEnc);
+    } catch {
+      throw new NotFoundException("Company profile unavailable");
+    }
+    const digits = phone?.replace(/\D/g, "") ?? "";
+    let gst: string | null = null;
+    let address: string | null = null;
+    let email: string | null = null;
+    let contactPerson: string | null = null;
+    try {
+      gst = dec(profile.gstNumberEnc);
+      address = dec(profile.addressEnc);
+      email = dec(profile.companyEmailEnc);
+      contactPerson = dec(profile.contactPersonEnc);
+    } catch {
+      throw new NotFoundException("Company profile unavailable");
+    }
+    return {
+      gst_number: gst,
+      company_phone_last4: digits.length >= 4 ? digits.slice(-4) : null,
+      company_email: email,
+      contact_person: contactPerson,
+      address,
+    };
+  }
+}
+
+/** Drop `undefined` so a partial edit never overwrites a stored value with "absent". */
+function stripUndefined<T extends Record<string, unknown>>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
+}
+
+/** The event payload's changed KEYS, from the fields the caller actually sent. */
+function changedKeysOf(dto: PayerCompanyProfilePatchDto): CompanyChangedField[] {
+  const map: ReadonlyArray<readonly [keyof PayerCompanyProfilePatchDto, CompanyChangedField]> = [
+    ["gst_number", "gst_number"],
+    ["address", "address"],
+    ["website", "website"],
+    ["phone", "phone"],
+    ["email", "email"],
+    ["contact_person", "contact_person"],
+    ["hq_city", "hq_city"],
+    ["hq_state", "hq_state"],
+    ["industry", "industry"],
+    ["company_size", "company_size"],
+    ["hiring_locations", "hiring_locations"],
+    ["agency_type", "agency_type"],
+    ["operating_cities", "operating_cities"],
+    ["recruiter_count", "recruiter_count"],
+  ];
+  return map.filter(([key]) => dto[key] !== undefined).map(([, field]) => field);
 }
 
 function strings(value: unknown): string[] {

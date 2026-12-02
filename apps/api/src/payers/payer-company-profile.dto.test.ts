@@ -4,6 +4,7 @@ import {
   AgencyCompanyProfileSchema,
   EmployerCompanyProfileSchema,
   PayerCompanyProfileBodySchema,
+  PayerCompanyProfilePatchSchema,
 } from "./payer-company-profile.dto";
 
 const BASE = {
@@ -109,5 +110,38 @@ describe("self-serve company profile DTO (job-portal parity)", () => {
     const { hq_city: _c, ...noCity } = EMPLOYER;
     expect(() => EmployerCompanyProfileSchema.parse(noCity)).toThrow();
     expect(() => EmployerCompanyProfileSchema.parse({ ...EMPLOYER, hq_state: "M" })).toThrow();
+  });
+});
+
+describe("PATCH /payer/company-profile — the partial edit body", () => {
+  it("accepts a single field: fixing one detail never re-types the rest", () => {
+    expect(PayerCompanyProfilePatchSchema.parse({ hq_city: "Faridabad" })).toEqual({
+      hq_city: "Faridabad",
+    });
+    expect(PayerCompanyProfilePatchSchema.parse({ website: null })).toEqual({ website: null });
+  });
+
+  it("does NOT take terms_accepted — acceptance is the registration gate, not an edit", () => {
+    expect(() =>
+      PayerCompanyProfilePatchSchema.parse({ hq_city: "Pune", terms_accepted: true }),
+    ).toThrow();
+  });
+
+  it("refuses an empty body (nothing to change)", () => {
+    expect(() => PayerCompanyProfilePatchSchema.parse({})).toThrow();
+  });
+
+  it("refuses an unknown key and still validates a supplied GSTIN", () => {
+    expect(() => PayerCompanyProfilePatchSchema.parse({ payer_id: "x" })).toThrow();
+    expect(() => PayerCompanyProfilePatchSchema.parse({ gst_number: "nope" })).toThrow();
+    expect(PayerCompanyProfilePatchSchema.parse({ gst_number: "27aapfu0939f1zv" })).toEqual({
+      gst_number: "27AAPFU0939F1ZV",
+    });
+  });
+
+  it("still rejects verification_status (admin-owned)", () => {
+    expect(() =>
+      PayerCompanyProfilePatchSchema.parse({ verification_status: "verified" }),
+    ).toThrow();
   });
 });

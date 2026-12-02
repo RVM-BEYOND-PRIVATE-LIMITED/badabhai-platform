@@ -116,6 +116,7 @@ describe("PayerCompanyProfileGuard — mounted everywhere PayerAuthGuard is", ()
         "GET /payer/me",
         "GET /payer/me/display-prefs",
         "GET /payer/me/phone-proof",
+        "PATCH /payer/company-profile",
         "PATCH /payer/me",
         "PATCH /payer/me/display-prefs",
         "POST /payer/company-profile",

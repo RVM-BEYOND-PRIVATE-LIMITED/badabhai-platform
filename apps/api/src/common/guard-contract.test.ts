@@ -240,11 +240,30 @@ const CONTRACT: ControllerContract[] = [
   // P0 fix (PR #91): worker AI routes are worker-authed + consent-gated.
   { name: "Chat", ctor: ChatController, routes: { startSession: [C, W], postMessage: [C, W] } },
   // ADR-0044 — the post-completion companion: the same worker-self, consent-gated pair as chat.
-  { name: "ChatCompanion", ctor: ChatCompanionController, routes: { open: [C, W], message: [C, W] } },
-  { name: "Consent", ctor: ConsentController, routes: { accept: [W], withdraw: [W], withdrawEmployerContact: [W], grantEmployerContact: [W], mine: [W], notice: [W] } },
+  {
+    name: "ChatCompanion",
+    ctor: ChatCompanionController,
+    routes: { open: [C, W], message: [C, W] },
+  },
+  {
+    name: "Consent",
+    ctor: ConsentController,
+    routes: {
+      accept: [W],
+      withdraw: [W],
+      withdrawEmployerContact: [W],
+      grantEmployerContact: [W],
+      mine: [W],
+      notice: [W],
+    },
+  },
   // E0 — the relay: the payer sends against the handle they hold (payer-self), and the
   // worker reads/replies/reads-marks their own threads (worker-self + consent).
-  { name: "PayerRelay", ctor: PayerRelayController, routes: { templates: [P, PCG], send: [P, PCG], read: [P, PCG] } },
+  {
+    name: "PayerRelay",
+    ctor: PayerRelayController,
+    routes: { templates: [P, PCG], send: [P, PCG], read: [P, PCG] },
+  },
   {
     name: "WorkerRelay",
     ctor: WorkerRelayController,
@@ -917,7 +936,13 @@ const CONTRACT: ControllerContract[] = [
     // Self-serve company profile (job-portal parity): the caller's own record only, same
     // class-level PayerAuthGuard as me/updateMe (no role guard: employer and agent each
     // get their own body shape, enforced in the service).
-    routes: { me: [P, PCG], updateMe: [P, PCG], completeCompanyProfile: [P, PCG], companyProfileMe: [P, PCG] },
+    routes: {
+      me: [P, PCG],
+      updateMe: [P, PCG],
+      completeCompanyProfile: [P, PCG],
+      updateCompanyProfile: [P, PCG],
+      companyProfileMe: [P, PCG],
+    },
   },
   // #2746 PR 6 — a company's campus-drive requests: employer-only on every route (the PayerRoleGuard
   // 403 for an agency), tenant-scoped in the service.

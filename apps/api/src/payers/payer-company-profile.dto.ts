@@ -108,9 +108,28 @@ export const PayerCompanyProfileBodySchema = z.union([
 ]);
 
 /**
+ * The caller's OWN contact details, decrypted (this IS the owner reading their own company
+ * record — the same self-view posture as `GET /payer/me`). The company phone is returned
+ * MASKED to its last four digits, exactly like the payer's own phone there; nothing else is
+ * masked because it is not secret to the company that owns it. Never logged, never evented.
+ */
+export interface PayerCompanyContact {
+  /** The GSTIN on file (public registry data), or null when none has been saved. */
+  gst_number: string | null;
+  /** Last 4 digits of the company phone, or null. The full number is never returned. */
+  company_phone_last4: string | null;
+  company_email: string | null;
+  contact_person: string | null;
+  address: string | null;
+}
+
+/**
  * What `POST` / `GET /payer/company-profile` return for the caller's OWN company.
- * Non-PII fields in full; PII (GSTIN, address, phones, emails, contact person) only as
- * presence flags. `verification_status` is read-only here (admin-owned).
+ *
+ * Non-PII fields in full, plus `contact` (above) so the Account screen can show what is on
+ * file and offer an EDIT — re-typing unchanged details to change one field was the wrong
+ * shape for a record the company owns. `has_gstin` / `has_company_contact` stay for
+ * backward compatibility (older clients render them).
  */
 export interface PayerCompanyProfileResponse {
   has_profile: boolean;
@@ -127,5 +146,38 @@ export interface PayerCompanyProfileResponse {
   recruiter_count: number | null;
   has_gstin: boolean;
   has_company_contact: boolean;
+  /** The company's own contact details (phone masked). Null with no profile. */
+  contact: PayerCompanyContact | null;
   profile_updated_at: string | null;
 }
+
+/**
+ * `PATCH /payer/company-profile` — the EDIT path. Every field is optional (send only what
+ * changed; an empty body is a 400) and `terms_accepted` is NOT part of it: acceptance is a
+ * one-time gate recorded by the registration event, not something an edit re-asserts.
+ *
+ * A field belonging to the OTHER kind (an agency's `agency_type` on an employer account) is
+ * a 400 from the service, exactly like the admin Companies edit. `gst_number` is validated
+ * and uniqueness-checked only when it is sent — the existing one stays untouched otherwise,
+ * which is what makes "fix the city" a one-field edit.
+ */
+export const PayerCompanyProfilePatchSchema = z
+  .object({
+    gst_number: GstinSchema.optional(),
+    address: z.string().trim().min(1).max(500).nullable().optional(),
+    website: websiteSchema,
+    phone: e164PhoneSchema.optional(),
+    email: contactEmailSchema,
+    contact_person: z.string().trim().min(2).max(100).optional(),
+    hq_city: hqCitySchema.optional(),
+    hq_state: hqStateSchema.optional(),
+    industry: z.string().trim().min(2).max(100).optional(),
+    company_size: z.enum(ADMIN_COMPANY_SIZE_BANDS).optional(),
+    hiring_locations: cityListSchema.optional(),
+    agency_type: z.enum(ADMIN_AGENCY_TYPES).optional(),
+    operating_cities: cityListSchema.optional(),
+    recruiter_count: z.number().int().min(0).max(100_000).nullable().optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, { message: "No fields to change" });
+export type PayerCompanyProfilePatchDto = z.infer<typeof PayerCompanyProfilePatchSchema>;

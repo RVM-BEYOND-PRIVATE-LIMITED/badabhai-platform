@@ -27,7 +27,9 @@ import {
 } from "./payer-account.dto";
 import {
   PayerCompanyProfileBodySchema,
+  PayerCompanyProfilePatchSchema,
   type PayerCompanyProfileDto,
+  type PayerCompanyProfilePatchDto,
   type PayerCompanyProfileResponse,
 } from "./payer-company-profile.dto";
 import { PayerCompanyProfileService } from "./payer-company-profile.service";
@@ -142,12 +144,28 @@ export class PayerAccountController {
     return this.companyProfile.completeOwnProfile(payer.id, dto, ctx);
   }
 
-  /** Read the caller's OWN company profile (non-PII + presence flags; never values). */
+  /** Read the caller's OWN company profile (its own details included, phone masked). */
   @Get("company-profile")
   @Header("Cache-Control", "no-store")
   companyProfileMe(
     @CurrentPayer() payer: AuthenticatedPayer,
   ): Promise<PayerCompanyProfileResponse> {
     return this.companyProfile.getOwnProfile(payer.id);
+  }
+
+  /**
+   * EDIT the caller's own company record — partial, so fixing one field does not mean
+   * re-entering the GSTIN, the phone and the contact person. Every field is optional;
+   * `terms_accepted` is not part of an edit (it is the registration gate).
+   */
+  @Patch("company-profile")
+  @Header("Cache-Control", "no-store")
+  updateCompanyProfile(
+    @CurrentPayer() payer: AuthenticatedPayer,
+    @Body(new ZodValidationPipe(PayerCompanyProfilePatchSchema))
+    dto: PayerCompanyProfilePatchDto,
+    @Ctx() ctx: RequestContext,
+  ): Promise<PayerCompanyProfileResponse> {
+    return this.companyProfile.updateOwnProfile(payer.id, dto, ctx);
   }
 }
