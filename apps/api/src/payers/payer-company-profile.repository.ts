@@ -20,7 +20,10 @@ import { DATABASE } from "../database/database.module";
 export class PayerCompanyProfileRepository {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
 
-  /** The caller's own profile row (ciphertext for presence flags; never decrypted here). */
+  /**
+   * The caller's own profile row. The contact columns come back as CIPHERTEXT and are
+   * decrypted only by the service — this layer never holds plaintext.
+   */
   async findProfile(
     role: PayerRole,
     payerId: string,
@@ -37,8 +40,11 @@ export class PayerCompanyProfileRepository {
         recruiterCount: number | null;
         verificationStatus: string;
         updatedAt: Date;
-        hasGst: boolean;
-        hasContact: boolean;
+        gstNumberEnc: string | null;
+        addressEnc: string | null;
+        companyPhoneEnc: string | null;
+        companyEmailEnc: string | null;
+        contactPersonEnc: string | null;
       }
     | undefined
   > {
@@ -54,20 +60,20 @@ export class PayerCompanyProfileRepository {
           verificationStatus: employerProfiles.verificationStatus,
           updatedAt: employerProfiles.updatedAt,
           gstNumberEnc: employerProfiles.gstNumberEnc,
+          addressEnc: employerProfiles.addressEnc,
+          companyPhoneEnc: employerProfiles.companyPhoneEnc,
+          companyEmailEnc: employerProfiles.companyEmailEnc,
           contactPersonEnc: employerProfiles.contactPersonEnc,
         })
         .from(employerProfiles)
         .where(eq(employerProfiles.payerId, payerId))
         .limit(1);
       if (!row) return undefined;
-      const { gstNumberEnc, contactPersonEnc, ...rest } = row;
       return {
-        ...rest,
+        ...row,
         agencyType: null,
         operatingCities: [],
         recruiterCount: null,
-        hasGst: gstNumberEnc !== null,
-        hasContact: contactPersonEnc !== null,
       };
     }
     const [row] = await this.db
@@ -81,20 +87,20 @@ export class PayerCompanyProfileRepository {
         verificationStatus: agencyProfiles.verificationStatus,
         updatedAt: agencyProfiles.updatedAt,
         gstNumberEnc: agencyProfiles.gstNumberEnc,
+        addressEnc: agencyProfiles.addressEnc,
+        companyPhoneEnc: agencyProfiles.companyPhoneEnc,
+        companyEmailEnc: agencyProfiles.companyEmailEnc,
         contactPersonEnc: agencyProfiles.contactPersonEnc,
       })
       .from(agencyProfiles)
       .where(eq(agencyProfiles.payerId, payerId))
       .limit(1);
     if (!row) return undefined;
-    const { gstNumberEnc, contactPersonEnc, ...rest } = row;
     return {
-      ...rest,
+      ...row,
       industry: null,
       companySize: null,
       hiringLocations: [],
-      hasGst: gstNumberEnc !== null,
-      hasContact: contactPersonEnc !== null,
     };
   }
 

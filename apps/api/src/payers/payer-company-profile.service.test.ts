@@ -26,6 +26,7 @@ function setup(
     role?: "employer" | "agent";
     status?: string;
     existing?: unknown;
+    hasProfile?: boolean;
     gstTaken?: boolean;
     failWith?: unknown;
   } = {},
@@ -48,12 +49,15 @@ function setup(
     recruiterCount: null,
     verificationStatus: "pending",
     updatedAt: new Date("2026-12-01T00:00:00Z"),
-    hasGst: true,
-    hasContact: true,
+    gstNumberEnc: "enc:27AAPFU0939F1ZV",
+    addressEnc: "enc:MIDC Bhosari, Pune",
+    companyPhoneEnc: "enc:+919876543210",
+    companyEmailEnc: "enc:hr@acme.example",
+    contactPersonEnc: "enc:Ramesh Kumar",
   };
   const findProfile = vi.fn(async () => {
     if (opts.existing !== undefined) return opts.existing;
-    return written ? savedProfile : undefined;
+    return written || opts.hasProfile ? savedProfile : undefined;
   });
   const gstHashTaken = vi.fn(async () => opts.gstTaken ?? false);
   const payers = {
@@ -67,6 +71,7 @@ function setup(
   const events = { emit: vi.fn(async (p: unknown) => void emitted.push(p)) };
   const pii = {
     encrypt: (v: string) => `enc:${v}`,
+    decrypt: (v: string) => v.replace(/^enc:/, ""),
     hashGstin: (v: string) => `gst:${v}`,
   };
   const svc = new PayerCompanyProfileService(
@@ -135,23 +140,7 @@ describe("PayerCompanyProfileService", () => {
   });
 
   it("an edit keeps the same GSTIN (own row is not a duplicate)", async () => {
-    const { svc, upsertProfile } = setup({
-      existing: {
-        website: "https://acme.example",
-        hqCity: "Pune",
-        hqState: "Maharashtra",
-        industry: "Automotive",
-        companySize: "51-200",
-        hiringLocations: ["Pune"],
-        agencyType: null,
-        operatingCities: [],
-        recruiterCount: null,
-        verificationStatus: "pending",
-        updatedAt: new Date("2026-12-01T00:00:00Z"),
-        hasGst: true,
-        hasContact: false,
-      },
-    });
+    const { svc, upsertProfile } = setup({ hasProfile: true });
     const res = await svc.completeOwnProfile(PAYER, BODY, CTX);
     expect(res.is_new_profile).toBe(false);
     expect(upsertProfile).toHaveBeenCalledTimes(1);
@@ -198,35 +187,86 @@ describe("PayerCompanyProfileService", () => {
     expect(upsertProfile).not.toHaveBeenCalled();
   });
 
-  it("getOwnProfile reports presence flags, never values", async () => {
-    const { svc } = setup({
-      existing: {
-        website: "https://acme.example",
-        hqCity: "Pune",
-        hqState: "Maharashtra",
-        industry: "Automotive",
-        companySize: "51-200",
-        hiringLocations: ["Pune"],
-        agencyType: null,
-        operatingCities: [],
-        recruiterCount: null,
-        verificationStatus: "pending",
-        updatedAt: new Date("2026-12-01T00:00:00Z"),
-        hasGst: true,
-        hasContact: true,
-      },
-    });
-    // findById returns the row; findProfile returns the stub above.
+  it("getOwnProfile shows the owner their own details, with the phone MASKED", async () => {
+    const { svc } = setup({ hasProfile: true });
     const res = await svc.getOwnProfile(PAYER);
     expect(res.has_profile).toBe(true);
     expect(res.has_gstin).toBe(true);
     expect(res.hq_city).toBe("Pune");
-    expect(JSON.stringify(res)).not.toContain("AAPFU");
+    expect(res.contact).toEqual({
+      gst_number: "27AAPFU0939F1ZV",
+      company_phone_last4: "3210",
+      company_email: "hr@acme.example",
+      contact_person: "Ramesh Kumar",
+      address: "MIDC Bhosari, Pune",
+    });
+    // The full number never leaves the service.
+    expect(JSON.stringify(res)).not.toContain("9876543210");
   });
 
   it("getOwnProfile reports no profile when none was saved", async () => {
     const { svc } = setup();
     const res = await svc.getOwnProfile(PAYER);
-    expect(res).toMatchObject({ has_profile: false, kind: "employer" });
+    expect(res).toMatchObject({ has_profile: false, kind: "employer", contact: null });
+  });
+});
+
+describe("PayerCompanyProfileService — PATCH (partial edit)", () => {
+  it("writes ONLY the sent fields, so fixing one detail never re-types the rest", async () => {
+    const { svc, upsertProfile, emitted } = setup({ hasProfile: true });
+    const res = await svc.updateOwnProfile(PAYER, { hq_city: "Faridabad" }, CTX);
+
+    expect(res.hq_city).toBe("Pune"); // the profile read is the stub's stored row
+    expect(upsertProfile).toHaveBeenCalledExactlyOnceWith(
+      "employer",
+      PAYER,
+      { hqCity: "Faridabad" },
+      {},
+    );
+    const event = emitted[0] as { payload: Record<string, unknown>; event_name: string };
+    expect(event.event_name).toBe("payer.company_profile_completed");
+    expect(event.payload).toEqual({ payer_id: PAYER, changed_fields: ["hq_city"] });
+  });
+
+  it("encrypts a changed contact field and checks a changed GSTIN for duplicates", async () => {
+    const { svc, upsertProfile, gstHashTaken } = setup({ hasProfile: true });
+    await svc.updateOwnProfile(
+      PAYER,
+      { contact_person: "Suresh Rao", gst_number: "29AABCU9603R1ZM" },
+      CTX,
+    );
+    expect(gstHashTaken).toHaveBeenCalledWith("gst:29AABCU9603R1ZM", PAYER);
+    expect(upsertProfile).toHaveBeenCalledExactlyOnceWith(
+      "employer",
+      PAYER,
+      expect.objectContaining({
+        contactPersonEnc: "enc:Suresh Rao",
+        gstNumberEnc: "enc:29AABCU9603R1ZM",
+        gstNumberHash: "gst:29AABCU9603R1ZM",
+      }),
+      {},
+    );
+  });
+
+  it("refuses the other kind's fields (400) and a taken GSTIN (409) with no write", async () => {
+    const crossKind = setup({ hasProfile: true });
+    await expect(
+      crossKind.svc.updateOwnProfile(PAYER, { agency_type: "consultant" } as never, CTX),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(crossKind.upsertProfile).not.toHaveBeenCalled();
+
+    const taken = setup({ hasProfile: true, gstTaken: true });
+    await expect(
+      taken.svc.updateOwnProfile(PAYER, { gst_number: "27AAPFU0939F1ZV" }, CTX),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(taken.upsertProfile).not.toHaveBeenCalled();
+  });
+
+  it("an edit before registration is a 409, never a partial record", async () => {
+    const { svc, upsertProfile } = setup({ existing: null });
+    await expect(svc.updateOwnProfile(PAYER, { hq_city: "Faridabad" }, CTX)).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(upsertProfile).not.toHaveBeenCalled();
   });
 });

@@ -76,6 +76,8 @@ export const COMPANY_PROFILE_GATE_EXEMPT: ReadonlySet<string> = new Set([
   // The registration path itself.
   "GET /payer/company-profile",
   "POST /payer/company-profile",
+  // Editing the company record is part of finishing it (fixing a wrong or missing detail).
+  "PATCH /payer/company-profile",
   // Identity + session upkeep the onboarding flow needs.
   "GET /payer/me",
   "PATCH /payer/me",
