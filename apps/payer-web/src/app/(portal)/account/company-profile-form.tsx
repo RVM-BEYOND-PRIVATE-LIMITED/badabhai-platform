@@ -10,41 +10,49 @@ import {
   GSTIN_RE,
   type AgencyType,
   type CompanyProfile,
+  type CompanyProfilePatchInput,
   type CompanySizeBand,
 } from "../../../lib/contracts";
 import { Button, Checkbox, Input, Select, Toast } from "../../../components/ds";
 import { useToast } from "../../../components/ds/toast-provider";
 import { usePortalNavigation } from "../../../components/portal-navigation";
-import { saveCompanyProfileAction } from "./company-profile-actions";
+import { saveCompanyProfileAction, updateCompanyProfileAction } from "./company-profile-actions";
 import {
-  COMPANY_PROFILE_CONTACT_ON_FILE,
-  COMPANY_PROFILE_GSTIN_ON_FILE,
+  COMPANY_PROFILE_NO_CHANGES,
   COMPANY_PROFILE_SAVED,
+  COMPANY_PROFILE_UPDATED,
 } from "./company-profile-messages";
 
 /**
- * Self-serve company registration form (#3098).
+ * Self-serve company profile form (#3098, edit #3109).
  *
- * Prefills the NON-PII fields the API returns (website, HQ, industry/size or agency kind/cities,
- * hiring/operating locations). GSTIN, company phone, contact person, address and company email
- * are WRITE-ONLY: the API returns presence flags only, so those inputs start blank every time
- * and must be re-entered to save (the backend requires GSTIN/phone/contact).
+ * TWO MODES over one component, so onboarding and editing can never drift:
+ *  - `create` (default, `/onboarding`): full registration via `POST`; terms are required.
+ *  - `edit` (`/account`): the SAME fields, PREFILLED from the owner's own record (GSTIN, contact,
+ *    email, address, HQ, industry/size) and submitted as a partial `PATCH` — only the fields the
+ *    payer actually changed. The company phone is the one exception: `GET` only returns its
+ *    last four digits, so a blank phone input means "keep the current number".
  *
- * Client validation mirrors the backend DTO for inline UX; the server is the authority. The
- * only differential message is a duplicate-GSTIN 409, which the action hands back to keep the
- * form resend-friendly; every other failure is one neutral message.
+ * Client validation mirrors the backend DTO for inline UX; the server is the authority. A
+ * duplicate-GSTIN 409 is handed back to keep the form resend-friendly; every other failure is
+ * one neutral message.
  */
 
 export interface CompanyProfileFormProps {
   kind: "employer" | "agent";
   profile: CompanyProfile;
   /**
-   * #3103 — where to continue after a successful save. The ONBOARDING screen passes the
+   * #3103 — where to continue after a successful REGISTRATION. The ONBOARDING screen passes the
    * dashboard: the destination's server render re-reads `/payer/me` (fresh, `no-store`), so the
-   * completed registration is seen and the gate lets the payer through. The /account EDIT surface
-   * omits it and stays on the page (refresh in place).
+   * completed registration is seen and the gate lets the payer through.
    */
   successHref?: string;
+  /** `create` (default) registers with POST + terms; `edit` sends a partial PATCH. */
+  mode?: "create" | "edit";
+  /** Edit mode: discard changes and return to the read-only summary. */
+  onCancel?: () => void;
+  /** Edit mode: the re-read profile after a successful save. */
+  onSaved?: (profile: CompanyProfile) => void;
 }
 
 interface FormValues {
@@ -99,14 +107,18 @@ const FIELD_ID: Record<keyof FormValues, string> = {
   termsAccepted: "company-profile-terms",
 };
 
-function initialValues(profile: CompanyProfile): FormValues {
+function initialValues(profile: CompanyProfile, mode: "create" | "edit"): FormValues {
+  const contact = profile.contact ?? null;
+  const edit = mode === "edit";
   return {
-    gstNumber: "",
+    // GSTIN / contact / email / address are the owner's own record, revealed by GET (#3109).
+    gstNumber: edit ? (contact?.gst_number ?? "") : "",
+    // The full phone is never returned (only its last 4) — blank means "keep the current one".
     phone: "",
-    contactPerson: "",
-    address: "",
+    contactPerson: edit ? (contact?.contact_person ?? "") : "",
+    address: edit ? (contact?.address ?? "") : "",
     website: profile.website ?? "",
-    email: "",
+    email: edit ? (contact?.company_email ?? "") : "",
     hqCity: profile.hq_city ?? "",
     hqState: profile.hq_state ?? "",
     industry: profile.industry ?? "",
@@ -115,7 +127,7 @@ function initialValues(profile: CompanyProfile): FormValues {
     agencyType: profile.agency_type ?? "",
     operatingCities: profile.operating_cities.join(", "),
     recruiterCount: profile.recruiter_count == null ? "" : String(profile.recruiter_count),
-    termsAccepted: false,
+    termsAccepted: !edit,
   };
 }
 
@@ -145,19 +157,30 @@ function splitCities(value: string): string[] {
     .filter(Boolean);
 }
 
-function validate(values: FormValues, kind: "employer" | "agent"): FieldErrors {
+function invalidGstin(value: string): boolean {
+  return !GSTIN_RE.test(value.trim().toUpperCase());
+}
+
+function invalidContact(value: string): boolean {
+  return [...value.trim()].length < 2 || value.trim().length > 100;
+}
+
+function invalidHqCity(value: string): boolean {
+  return [...value.trim()].length < 2 || value.trim().length > 100;
+}
+
+function invalidHqState(value: string): boolean {
+  return [...value.trim()].length < 2 || value.trim().length > 100;
+}
+
+/** Full registration validation (`POST`). */
+function validateCreate(values: FormValues, kind: "employer" | "agent"): FieldErrors {
   const errors: FieldErrors = {};
-  if (!GSTIN_RE.test(values.gstNumber.trim().toUpperCase())) errors.gstNumber = GSTIN_ERROR;
+  if (invalidGstin(values.gstNumber)) errors.gstNumber = GSTIN_ERROR;
   if (!e164PhoneSchema.safeParse(values.phone.trim()).success) errors.phone = PHONE_ERROR;
-  if ([...values.contactPerson.trim()].length < 2 || values.contactPerson.trim().length > 100) {
-    errors.contactPerson = CONTACT_ERROR;
-  }
-  if ([...values.hqCity.trim()].length < 2 || values.hqCity.trim().length > 100) {
-    errors.hqCity = HQ_CITY_ERROR;
-  }
-  if ([...values.hqState.trim()].length < 2 || values.hqState.trim().length > 100) {
-    errors.hqState = HQ_STATE_ERROR;
-  }
+  if (invalidContact(values.contactPerson)) errors.contactPerson = CONTACT_ERROR;
+  if (invalidHqCity(values.hqCity)) errors.hqCity = HQ_CITY_ERROR;
+  if (invalidHqState(values.hqState)) errors.hqState = HQ_STATE_ERROR;
   if (values.website.trim() && !isHttpUrl(values.website.trim())) errors.website = WEBSITE_ERROR;
   if (values.email.trim() && !isEmail(values.email.trim())) errors.email = EMAIL_ERROR;
   if (kind === "employer") {
@@ -176,6 +199,81 @@ function validate(values: FormValues, kind: "employer" | "agent"): FieldErrors {
     }
   }
   if (!values.termsAccepted) errors.termsAccepted = TERMS_ERROR;
+  return errors;
+}
+
+const changed = (a: string, b: string): boolean => a.trim() !== b.trim();
+
+/**
+ * Partial-edit validation: only a field the payer actually changed is checked, so a one-field
+ * edit is never blocked by an unchanged field (and there is no terms gate on an edit).
+ */
+function validateEdit(
+  values: FormValues,
+  initial: FormValues,
+  kind: "employer" | "agent",
+): FieldErrors {
+  const errors: FieldErrors = {};
+  if (changed(values.gstNumber, initial.gstNumber) && invalidGstin(values.gstNumber)) {
+    errors.gstNumber = GSTIN_ERROR;
+  }
+  if (values.phone.trim() && !e164PhoneSchema.safeParse(values.phone.trim()).success) {
+    errors.phone = PHONE_ERROR;
+  }
+  if (
+    changed(values.contactPerson, initial.contactPerson) &&
+    invalidContact(values.contactPerson)
+  ) {
+    errors.contactPerson = CONTACT_ERROR;
+  }
+  if (changed(values.hqCity, initial.hqCity) && invalidHqCity(values.hqCity)) {
+    errors.hqCity = HQ_CITY_ERROR;
+  }
+  if (changed(values.hqState, initial.hqState) && invalidHqState(values.hqState)) {
+    errors.hqState = HQ_STATE_ERROR;
+  }
+  if (
+    changed(values.website, initial.website) &&
+    values.website.trim() &&
+    !isHttpUrl(values.website.trim())
+  ) {
+    errors.website = WEBSITE_ERROR;
+  }
+  if (
+    changed(values.email, initial.email) &&
+    values.email.trim() &&
+    !isEmail(values.email.trim())
+  ) {
+    errors.email = EMAIL_ERROR;
+  }
+  if (kind === "employer") {
+    if (
+      changed(values.industry, initial.industry) &&
+      ([...values.industry.trim()].length < 2 || values.industry.trim().length > 100)
+    ) {
+      errors.industry = INDUSTRY_ERROR;
+    }
+    if (
+      values.companySize !== initial.companySize &&
+      !COMPANY_SIZE_BANDS.includes(values.companySize as CompanySizeBand)
+    ) {
+      errors.companySize = SIZE_ERROR;
+    }
+  } else {
+    if (
+      values.agencyType !== initial.agencyType &&
+      !AGENCY_TYPES.includes(values.agencyType as AgencyType)
+    ) {
+      errors.agencyType = AGENCY_TYPE_ERROR;
+    }
+    if (
+      changed(values.recruiterCount, initial.recruiterCount) &&
+      values.recruiterCount.trim() &&
+      !isRecruiterCount(values.recruiterCount.trim())
+    ) {
+      errors.recruiterCount = RECRUITER_ERROR;
+    }
+  }
   return errors;
 }
 
@@ -211,14 +309,80 @@ function buildPayload(values: FormValues, kind: "employer" | "agent") {
   };
 }
 
-export function CompanyProfileForm({ kind, profile, successHref }: CompanyProfileFormProps) {
+/**
+ * The partial `PATCH` body: only values that differ from the prefill. Empty optional text clears
+ * a nullable field (`null`); a blank phone means "unchanged". A blank list is sent as `[]` so
+ * clearing hiring/operating cities is possible.
+ */
+function buildPatch(
+  values: FormValues,
+  initial: FormValues,
+  kind: "employer" | "agent",
+): CompanyProfilePatchInput {
+  const patch: CompanyProfilePatchInput = {};
+
+  if (changed(values.gstNumber, initial.gstNumber)) {
+    patch.gst_number = values.gstNumber.trim().toUpperCase();
+  }
+  if (values.phone.trim()) patch.phone = values.phone.trim();
+  if (changed(values.contactPerson, initial.contactPerson)) {
+    patch.contact_person = values.contactPerson.trim();
+  }
+  if (changed(values.address, initial.address)) {
+    patch.address = values.address.trim() || null;
+  }
+  if (changed(values.website, initial.website)) {
+    patch.website = values.website.trim() || null;
+  }
+  if (changed(values.email, initial.email)) {
+    patch.email = values.email.trim().toLowerCase() || null;
+  }
+  if (changed(values.hqCity, initial.hqCity)) patch.hq_city = values.hqCity.trim();
+  if (changed(values.hqState, initial.hqState)) patch.hq_state = values.hqState.trim();
+
+  if (kind === "employer") {
+    if (changed(values.industry, initial.industry)) patch.industry = values.industry.trim();
+    if (values.companySize !== initial.companySize) {
+      patch.company_size = values.companySize as CompanySizeBand;
+    }
+    if (changed(values.hiringLocations, initial.hiringLocations)) {
+      patch.hiring_locations = splitCities(values.hiringLocations);
+    }
+  } else {
+    if (values.agencyType !== initial.agencyType) {
+      patch.agency_type = values.agencyType as AgencyType;
+    }
+    if (changed(values.operatingCities, initial.operatingCities)) {
+      patch.operating_cities = splitCities(values.operatingCities);
+    }
+    if (changed(values.recruiterCount, initial.recruiterCount)) {
+      patch.recruiter_count = values.recruiterCount.trim()
+        ? Number(values.recruiterCount.trim())
+        : null;
+    }
+  }
+
+  return patch;
+}
+
+export function CompanyProfileForm({
+  kind,
+  profile,
+  successHref,
+  mode = "create",
+  onCancel,
+  onSaved,
+}: CompanyProfileFormProps) {
   const router = useRouter();
   const { navigate } = usePortalNavigation();
   const toast = useToast();
-  const [values, setValues] = useState<FormValues>(initialValues(profile));
+  const initial = initialValues(profile, mode);
+  const [values, setValues] = useState<FormValues>(initial);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const editing = mode === "edit";
+  const isDirty = editing ? Object.keys(buildPatch(values, initial, kind)).length > 0 : true;
 
   function setField<K extends keyof FormValues>(key: K, value: FormValues[K]) {
     setValues((prev) => ({ ...prev, [key]: value }));
@@ -230,13 +394,37 @@ export function CompanyProfileForm({ kind, profile, successHref }: CompanyProfil
     e.preventDefault();
     setError(null);
 
-    const errors = validate(values, kind);
+    const errors = editing ? validateEdit(values, initial, kind) : validateCreate(values, kind);
     setFieldErrors(errors);
     const firstInvalid = (Object.keys(errors) as (keyof FormValues)[])[0];
     if (firstInvalid) {
       if (typeof document !== "undefined") {
         document.getElementById(FIELD_ID[firstInvalid])?.focus();
       }
+      return;
+    }
+
+    if (editing) {
+      const patch = buildPatch(values, initial, kind);
+      if (Object.keys(patch).length === 0) {
+        setError(COMPANY_PROFILE_NO_CHANGES);
+        return;
+      }
+      startTransition(async () => {
+        const res = await updateCompanyProfileAction(patch);
+        if (res.ok) {
+          toast.show({ tone: "success", message: COMPANY_PROFILE_UPDATED });
+          // Re-read profile from the PATCH response so the summary shows the saved values.
+          setValues(initialValues(res.profile, "edit"));
+          onSaved?.(res.profile);
+          router.refresh();
+        } else {
+          if (res.duplicateGstin) {
+            setFieldErrors((prev) => ({ ...prev, gstNumber: res.error }));
+          }
+          setError(res.error);
+        }
+      });
       return;
     }
 
@@ -271,9 +459,11 @@ export function CompanyProfileForm({ kind, profile, successHref }: CompanyProfil
     });
   }
 
-  const gstHint = profile.has_gstin ? COMPANY_PROFILE_GSTIN_ON_FILE : undefined;
-  const contactHint = profile.has_company_contact
-    ? COMPANY_PROFILE_CONTACT_ON_FILE
+  const last4 = profile.contact?.company_phone_last4 ?? null;
+  const phoneHint = editing
+    ? last4
+      ? `Current: •••• ${last4}. Leave blank to keep it.`
+      : "Leave blank to keep the current number."
     : undefined;
 
   return (
@@ -285,7 +475,7 @@ export function CompanyProfileForm({ kind, profile, successHref }: CompanyProfil
           label="GSTIN"
           value={values.gstNumber}
           error={fieldErrors.gstNumber}
-          hint={gstHint ?? "15 characters. Stored encrypted; we never show it back."}
+          hint={editing ? undefined : "15 characters."}
           autoComplete="off"
           onChange={(e) => setField("gstNumber", e.target.value)}
         />
@@ -295,9 +485,10 @@ export function CompanyProfileForm({ kind, profile, successHref }: CompanyProfil
           type="tel"
           inputMode="tel"
           placeholder="+91…"
+          optional={editing}
           value={values.phone}
           error={fieldErrors.phone}
-          hint={contactHint ?? "Stored encrypted; only a presence flag is shown back."}
+          hint={phoneHint}
           autoComplete="tel"
           onChange={(e) => setField("phone", e.target.value)}
         />
@@ -306,7 +497,7 @@ export function CompanyProfileForm({ kind, profile, successHref }: CompanyProfil
           label="Contact person"
           value={values.contactPerson}
           error={fieldErrors.contactPerson}
-          hint="The HR or company contact we can reach."
+          hint={editing ? undefined : "The HR or company contact we can reach."}
           autoComplete="name"
           onChange={(e) => setField("contactPerson", e.target.value)}
         />
@@ -348,7 +539,6 @@ export function CompanyProfileForm({ kind, profile, successHref }: CompanyProfil
           type="email"
           value={values.email}
           error={fieldErrors.email}
-          hint="Stored encrypted; never shown back."
           autoComplete="email"
           onChange={(e) => setField("email", e.target.value)}
         />
@@ -358,7 +548,6 @@ export function CompanyProfileForm({ kind, profile, successHref }: CompanyProfil
           optional
           value={values.address}
           error={fieldErrors.address}
-          hint="Stored encrypted; never shown back."
           autoComplete="street-address"
           onChange={(e) => setField("address", e.target.value)}
         />
@@ -436,24 +625,36 @@ export function CompanyProfileForm({ kind, profile, successHref }: CompanyProfil
         </div>
       )}
 
-      <div className="form__section">
-        <Checkbox
-          id={FIELD_ID.termsAccepted}
-          name="terms_accepted"
-          checked={values.termsAccepted}
-          onChange={(e) => setField("termsAccepted", e.target.checked)}
-          label="I accept BadaBhai’s terms and privacy policy."
-        />
-        {fieldErrors.termsAccepted ? (
-          <p className="bb-field__error" role="alert">
-            {fieldErrors.termsAccepted}
-          </p>
-        ) : null}
-      </div>
+      {editing ? null : (
+        <div className="form__section">
+          <Checkbox
+            id={FIELD_ID.termsAccepted}
+            name="terms_accepted"
+            checked={values.termsAccepted}
+            onChange={(e) => setField("termsAccepted", e.target.checked)}
+            label="I accept BadaBhai’s terms and privacy policy."
+          />
+          {fieldErrors.termsAccepted ? (
+            <p className="bb-field__error" role="alert">
+              {fieldErrors.termsAccepted}
+            </p>
+          ) : null}
+        </div>
+      )}
 
       <div className="form-actions">
-        <Button type="submit" iconLeft="floppy-disk" disabled={pending} loading={pending}>
-          {pending ? "Saving…" : "Save company profile"}
+        {editing ? (
+          <Button type="button" variant="ghost" onClick={onCancel} disabled={pending}>
+            Cancel
+          </Button>
+        ) : null}
+        <Button
+          type="submit"
+          iconLeft="floppy-disk"
+          disabled={pending || (editing && !isDirty)}
+          loading={pending}
+        >
+          {pending ? "Saving…" : editing ? "Save changes" : "Save company profile"}
         </Button>
       </div>
 

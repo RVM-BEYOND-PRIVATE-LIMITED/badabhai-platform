@@ -94,6 +94,7 @@ import {
   type CampusDriveRequestPage,
   type CompanyProfile,
   type CompanyProfileInput,
+  type CompanyProfilePatchInput,
   type CandidateFilters,
   type CandidateInbox,
   type CandidateInboxQuery,
@@ -207,6 +208,21 @@ export async function getCompanyProfile(): Promise<CompanyProfile> {
 export async function submitCompanyProfile(input: CompanyProfileInput): Promise<CompanyProfile> {
   return payerFetch("/payer/company-profile", {
     method: "POST",
+    body: input,
+    schema: companyProfileWireSchema,
+  });
+}
+
+/**
+ * `PATCH /payer/company-profile` (#3109) — partial EDIT of the caller's OWN company. Only the
+ * fields in the body are written; an edit before registration is a 409 and a duplicate GSTIN is
+ * a 409 the action maps to the same friendly retry message as registration.
+ */
+export async function updateCompanyProfile(
+  input: CompanyProfilePatchInput,
+): Promise<CompanyProfile> {
+  return payerFetch("/payer/company-profile", {
+    method: "PATCH",
     body: input,
     schema: companyProfileWireSchema,
   });

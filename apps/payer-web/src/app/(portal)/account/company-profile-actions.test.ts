@@ -13,14 +13,18 @@ import type { CompanyProfile } from "../../../lib/contracts";
 
 const requirePayer = vi.fn();
 const submitCompanyProfile = vi.fn();
+const updateCompanyProfile = vi.fn();
 
 vi.mock("../../../lib/auth", () => ({ requirePayer: () => requirePayer() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("../../../lib/payer-api", () => ({
   submitCompanyProfile: (i: unknown) => submitCompanyProfile(i),
+  updateCompanyProfile: (i: unknown) => updateCompanyProfile(i),
 }));
 
-const { saveCompanyProfileAction } = await import("./company-profile-actions");
+const { saveCompanyProfileAction, updateCompanyProfileAction } = await import(
+  "./company-profile-actions"
+);
 const { COMPANY_PROFILE_DUPLICATE_GSTIN, COMPANY_PROFILE_SAVE_ERROR } = await import(
   "./company-profile-messages"
 );
@@ -61,12 +65,20 @@ const PROFILE: CompanyProfile = {
   recruiter_count: null,
   has_gstin: true,
   has_company_contact: true,
+  contact: {
+    gst_number: "22AAAAA0000A1Z5",
+    company_phone_last4: "3210",
+    company_email: "hello@acme.example",
+    contact_person: "Asha Rao",
+    address: "12 MG Road",
+  },
   profile_updated_at: "2026-12-01T00:00:00.000Z",
 };
 
 beforeEach(() => {
   requirePayer.mockReset().mockResolvedValue({ role: "employer" });
   submitCompanyProfile.mockReset().mockResolvedValue(PROFILE);
+  updateCompanyProfile.mockReset().mockResolvedValue(PROFILE);
 });
 
 describe("saveCompanyProfileAction — identity + shape", () => {
@@ -128,6 +140,61 @@ describe("saveCompanyProfileAction — failure mapping", () => {
   it("maps any other failure to the one neutral retry message", async () => {
     submitCompanyProfile.mockRejectedValueOnce(new Error("boom"));
     const res = await saveCompanyProfileAction(EMPLOYER_INPUT);
+    expect(res).toEqual({
+      ok: false,
+      duplicateGstin: false,
+      error: COMPANY_PROFILE_SAVE_ERROR,
+    });
+  });
+});
+
+describe("updateCompanyProfileAction — partial edit (#3109)", () => {
+  it("calls requirePayer FIRST; a lost session never reaches the seam", async () => {
+    requirePayer.mockRejectedValueOnce(new Error("NEXT_REDIRECT:/login"));
+    await expect(updateCompanyProfileAction({ hq_city: "Mumbai" })).rejects.toThrow(
+      "NEXT_REDIRECT",
+    );
+    expect(updateCompanyProfile).not.toHaveBeenCalled();
+  });
+
+  it("forwards ONLY the changed fields (PATCH semantics)", async () => {
+    const res = await updateCompanyProfileAction({ hq_city: "Mumbai" });
+    expect(res).toEqual({ ok: true, profile: PROFILE });
+    expect(updateCompanyProfile).toHaveBeenCalledWith({ hq_city: "Mumbai" });
+    expect(submitCompanyProfile).not.toHaveBeenCalled();
+  });
+
+  it("normalises a changed GSTIN and refuses an invalid one before the seam", async () => {
+    await updateCompanyProfileAction({ gst_number: "22aaaaa0000a1z5" });
+    expect(updateCompanyProfile).toHaveBeenCalledWith({ gst_number: "22AAAAA0000A1Z5" });
+
+    updateCompanyProfile.mockClear();
+    const res = await updateCompanyProfileAction({ gst_number: "NOPE" });
+    expect(res.ok).toBe(false);
+    expect(updateCompanyProfile).not.toHaveBeenCalled();
+  });
+
+  it("refuses an empty body (nothing to change)", async () => {
+    const res = await updateCompanyProfileAction({});
+    expect(res.ok).toBe(false);
+    expect(updateCompanyProfile).not.toHaveBeenCalled();
+  });
+
+  it("maps a 409 (duplicate GSTIN) to the resend-friendly message", async () => {
+    updateCompanyProfile.mockRejectedValueOnce(
+      new Error("payer API /payer/company-profile returned 409"),
+    );
+    const res = await updateCompanyProfileAction({ gst_number: "22AAAAA0000A1Z5" });
+    expect(res).toEqual({
+      ok: false,
+      duplicateGstin: true,
+      error: COMPANY_PROFILE_DUPLICATE_GSTIN,
+    });
+  });
+
+  it("maps any other failure to the one neutral retry message", async () => {
+    updateCompanyProfile.mockRejectedValueOnce(new Error("boom"));
+    const res = await updateCompanyProfileAction({ hq_city: "Mumbai" });
     expect(res).toEqual({
       ok: false,
       duplicateGstin: false,

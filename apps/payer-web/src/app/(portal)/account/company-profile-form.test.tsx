@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement, ReactNode } from "react";
 import type * as ReactModule from "react";
-import { Checkbox, Input, Select } from "../../../components/ds";
+import { Button, Checkbox, Input, Select } from "../../../components/ds";
 import type { CompanyProfile } from "../../../lib/contracts";
 
 /**
@@ -14,6 +14,7 @@ import type { CompanyProfile } from "../../../lib/contracts";
  */
 
 const saveCompanyProfileAction = vi.fn();
+const updateCompanyProfileAction = vi.fn();
 const refresh = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
 const toastShow = vi.hoisted(() => vi.fn());
@@ -44,12 +45,12 @@ vi.mock("../../../components/ds/toast-provider", () => ({
 }));
 vi.mock("./company-profile-actions", () => ({
   saveCompanyProfileAction: (i: unknown) => saveCompanyProfileAction(i),
+  updateCompanyProfileAction: (i: unknown) => updateCompanyProfileAction(i),
 }));
 
 const { CompanyProfileForm } = await import("./company-profile-form");
-const { COMPANY_PROFILE_DUPLICATE_GSTIN, COMPANY_PROFILE_SAVED } = await import(
-  "./company-profile-messages"
-);
+const { COMPANY_PROFILE_DUPLICATE_GSTIN, COMPANY_PROFILE_SAVED, COMPANY_PROFILE_UPDATED } =
+  await import("./company-profile-messages");
 
 const PROFILE: CompanyProfile = {
   has_profile: true,
@@ -66,6 +67,13 @@ const PROFILE: CompanyProfile = {
   recruiter_count: null,
   has_gstin: true,
   has_company_contact: true,
+  contact: {
+    gst_number: "22AAAAA0000A1Z5",
+    company_phone_last4: "3210",
+    company_email: "hello@acme.example",
+    contact_person: "Asha Rao",
+    address: "12 MG Road",
+  },
   profile_updated_at: "2026-12-01T00:00:00.000Z",
 };
 
@@ -116,9 +124,18 @@ const VALID: Values = {
   termsAccepted: true,
 };
 
+type CompanyProfileFormPropsForTest = {
+  kind: "employer" | "agent";
+  profile: CompanyProfile;
+  successHref?: string;
+  mode?: "create" | "edit";
+  onCancel?: () => void;
+  onSaved?: (profile: CompanyProfile) => void;
+};
+
 function render(
   values: Partial<Values>,
-  props: { kind: "employer" | "agent"; profile: CompanyProfile; successHref?: string } = {
+  props: CompanyProfileFormPropsForTest = {
     kind: "employer",
     profile: PROFILE,
   },
@@ -162,6 +179,7 @@ beforeEach(() => {
   useState.mockClear();
   useTransition.mockClear();
   saveCompanyProfileAction.mockReset().mockResolvedValue({ ok: true, profile: PROFILE });
+  updateCompanyProfileAction.mockReset().mockResolvedValue({ ok: true, profile: PROFILE });
   refresh.mockReset();
   navigate.mockReset();
   toastShow.mockReset();
@@ -278,5 +296,102 @@ describe("CompanyProfileForm — validation + submit body", () => {
       refresh: true,
     });
     expect(refresh).not.toHaveBeenCalled();
+  });
+});
+
+const EDIT_VALUES: Values = {
+  gstNumber: "22AAAAA0000A1Z5",
+  phone: "",
+  contactPerson: "Asha Rao",
+  address: "12 MG Road",
+  website: "https://acme.example",
+  email: "hello@acme.example",
+  hqCity: "Pune",
+  hqState: "Maharashtra",
+  industry: "Manufacturing",
+  companySize: "51-200",
+  hiringLocations: "Pune",
+  agencyType: "",
+  operatingCities: "",
+  recruiterCount: "",
+  termsAccepted: true,
+};
+
+describe("CompanyProfileForm — edit mode (#3109)", () => {
+  it("prefills the GSTIN / contact / email / address and shows the masked current phone", () => {
+    stateCursor = 0;
+    stateQueue = [];
+    const tree = CompanyProfileForm({
+      kind: "employer",
+      profile: PROFILE,
+      mode: "edit",
+    }) as ReactElement;
+    const byId = (id: string) => findAll(tree, Input).find((el) => p(el).id === id);
+    expect(p(byId("company-profile-gstin")!).value).toBe("22AAAAA0000A1Z5");
+    expect(p(byId("company-profile-contact")!).value).toBe("Asha Rao");
+    expect(p(byId("company-profile-email")!).value).toBe("hello@acme.example");
+    expect(p(byId("company-profile-address")!).value).toBe("12 MG Road");
+    expect(p(byId("company-profile-phone")!).value).toBe("");
+    expect(String(p(byId("company-profile-phone")!).hint)).toContain("•••• 3210");
+    // No terms gate on an edit.
+    expect(findAll(tree, Checkbox)).toHaveLength(0);
+  });
+
+  it("submits a partial PATCH with ONLY the changed field", async () => {
+    submit(
+      render(
+        { ...EDIT_VALUES, hqCity: "Mumbai" },
+        { kind: "employer", profile: PROFILE, mode: "edit" },
+      ),
+    );
+    await flush();
+    expect(updateCompanyProfileAction).toHaveBeenCalledTimes(1);
+    expect(updateCompanyProfileAction).toHaveBeenCalledWith({ hq_city: "Mumbai" });
+    expect(saveCompanyProfileAction).not.toHaveBeenCalled();
+  });
+
+  it("a blank phone is not sent (the current number stays)", async () => {
+    submit(
+      render(
+        { ...EDIT_VALUES, hqState: "Gujarat" },
+        { kind: "employer", profile: PROFILE, mode: "edit" },
+      ),
+    );
+    await flush();
+    const body = updateCompanyProfileAction.mock.calls[0]![0] as Record<string, unknown>;
+    expect(body.phone).toBeUndefined();
+    expect(body).toEqual({ hq_state: "Gujarat" });
+  });
+
+  it("on success shows the updated toast, re-reads the profile and refreshes", async () => {
+    const saved = { ...PROFILE, hq_city: "Mumbai" };
+    updateCompanyProfileAction.mockResolvedValueOnce({ ok: true, profile: saved });
+    const onSaved = vi.fn();
+    submit(
+      render(
+        { ...EDIT_VALUES, hqCity: "Mumbai" },
+        { kind: "employer", profile: PROFILE, mode: "edit", onSaved },
+      ),
+    );
+    await flush();
+    expect(toastShow).toHaveBeenCalledWith({ tone: "success", message: COMPANY_PROFILE_UPDATED });
+    expect(onSaved).toHaveBeenCalledWith(saved);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("Cancel discards the edit and returns to the summary", () => {
+    const onCancel = vi.fn();
+    const tree = render(
+      { ...EDIT_VALUES },
+      { kind: "employer", profile: PROFILE, mode: "edit", onCancel },
+    );
+    const buttons = findAll(tree, Button);
+    const cancel = buttons.find((b) => textOf(b).trim() === "Cancel")!;
+    expect(cancel).toBeDefined();
+    expect(textOf(buttons.find((b) => textOf(b).trim() === "Save changes")!)).toContain(
+      "Save changes",
+    );
+    (p(cancel).onClick as () => void)();
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });
