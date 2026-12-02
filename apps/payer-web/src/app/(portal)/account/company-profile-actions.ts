@@ -3,10 +3,11 @@
 import { revalidatePath } from "next/cache";
 import {
   agencyCompanyProfileInputSchema,
+  companyProfilePatchInputSchema,
   employerCompanyProfileInputSchema,
   type CompanyProfile,
 } from "../../../lib/contracts";
-import { submitCompanyProfile } from "../../../lib/payer-api";
+import { submitCompanyProfile, updateCompanyProfile } from "../../../lib/payer-api";
 import { isPayerStatus, isPayerValidationError } from "../../../lib/payer-errors";
 import { requirePayer } from "../../../lib/auth";
 import {
@@ -53,16 +54,54 @@ export async function saveCompanyProfileAction(input: unknown): Promise<SaveComp
     revalidatePath("/account");
     return { ok: true, profile };
   } catch (e) {
-    if (isPayerStatus(e, 409)) {
-      return { ok: false, duplicateGstin: true, error: COMPANY_PROFILE_DUPLICATE_GSTIN };
-    }
-    if (isPayerValidationError(e)) {
-      return {
-        ok: false,
-        duplicateGstin: false,
-        error: e.issues[0]?.message ?? COMPANY_PROFILE_SAVE_ERROR,
-      };
-    }
-    return { ok: false, duplicateGstin: false, error: COMPANY_PROFILE_SAVE_ERROR };
+    return profileFailure(e);
   }
+}
+
+/**
+ * #3109 — partial EDIT of the caller's OWN company record (`PATCH /payer/company-profile`).
+ *
+ * Only the changed fields the edit form sends are validated and forwarded; the stored role is
+ * not re-imposed here because the PATCH schema is role-agnostic and the API refuses the other
+ * kind's keys with a 400. The caller is still `requirePayer()` FIRST — the session is the only
+ * identity, never a body id. A successful edit returns the re-read profile so the summary
+ * renders the saved values; a 409 stays the friendly duplicate-GSTIN message.
+ */
+export async function updateCompanyProfileAction(
+  input: unknown,
+): Promise<SaveCompanyProfileResult> {
+  await requirePayer(); // identity FIRST — never a client payer id.
+
+  const parsed = companyProfilePatchInputSchema.safeParse(input);
+  if (!parsed.success) {
+    const first = parsed.error.issues[0];
+    return {
+      ok: false,
+      duplicateGstin: false,
+      error: first?.message ?? COMPANY_PROFILE_SAVE_ERROR,
+    };
+  }
+
+  try {
+    const profile = await updateCompanyProfile(parsed.data);
+    revalidatePath("/account");
+    return { ok: true, profile };
+  } catch (e) {
+    return profileFailure(e);
+  }
+}
+
+/** Map a seam failure to the form result: 409 duplicate GSTIN, 400 issues, else neutral. */
+function profileFailure(e: unknown): SaveCompanyProfileResult {
+  if (isPayerStatus(e, 409)) {
+    return { ok: false, duplicateGstin: true, error: COMPANY_PROFILE_DUPLICATE_GSTIN };
+  }
+  if (isPayerValidationError(e)) {
+    return {
+      ok: false,
+      duplicateGstin: false,
+      error: e.issues[0]?.message ?? COMPANY_PROFILE_SAVE_ERROR,
+    };
+  }
+  return { ok: false, duplicateGstin: false, error: COMPANY_PROFILE_SAVE_ERROR };
 }

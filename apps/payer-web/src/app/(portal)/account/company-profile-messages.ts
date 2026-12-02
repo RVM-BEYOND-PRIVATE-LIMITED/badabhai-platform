@@ -14,16 +14,14 @@ export const COMPANY_PROFILE_SAVE_ERROR =
 export const COMPANY_PROFILE_DUPLICATE_GSTIN =
   "This GSTIN is already registered on BadaBhai. If it’s your company’s GSTIN, sign in with the account that registered it, or contact support to resolve it.";
 
-/** Confirmation after a successful create-or-update. */
+/** Confirmation after a successful registration. */
 export const COMPANY_PROFILE_SAVED = "Company profile saved.";
 
-/** Shown beside the write-only GSTIN field when one is already on file. */
-export const COMPANY_PROFILE_GSTIN_ON_FILE =
-  "A GSTIN is already on file. Re-enter it when saving other changes.";
+/** Confirmation after a successful partial edit (#3109). */
+export const COMPANY_PROFILE_UPDATED = "Company profile updated.";
 
-/** Shown beside the write-only contact fields when a contact is already on file. */
-export const COMPANY_PROFILE_CONTACT_ON_FILE =
-  "A company phone and contact are on file. Re-enter them when saving other changes.";
+/** The edit form refuses an empty submit (nothing changed). */
+export const COMPANY_PROFILE_NO_CHANGES = "Change at least one detail before saving.";
 
 /** Read-only verification labels (admin-owned). */
 export const COMPANY_PROFILE_VERIFICATION_LABEL = {

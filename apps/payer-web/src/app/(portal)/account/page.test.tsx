@@ -25,11 +25,11 @@ vi.mock("../../../lib/payer-api", () => ({
   getAgencyKyc: vi.fn(),
   getCompanyProfile: () => getCompanyProfile(),
 }));
-// The company form is a client component; mock it to a marker so the page's WIRING (kind +
-// profile -> props) is what this suite asserts.
-const CompanyProfileFormMock = vi.fn((_props: Record<string, unknown>) => null);
-vi.mock("./company-profile-form", () => ({
-  CompanyProfileForm: (props: Record<string, unknown>) => CompanyProfileFormMock(props),
+// The company panel is a client component; mock it to a marker so the page's WIRING
+// (profile -> props) is what this suite asserts. The panel itself is covered by its own suite.
+const CompanyProfilePanelMock = vi.fn((_props: Record<string, unknown>) => null);
+vi.mock("./company-profile-panel", () => ({
+  CompanyProfilePanel: (props: Record<string, unknown>) => CompanyProfilePanelMock(props),
 }));
 vi.mock("next/link", () => ({
   default: ({ children, href }: { children: ReactNode; href: string }) => ({
@@ -48,7 +48,9 @@ const { default: AccountPage } = await import("./page");
 const { Badge } = await import("../../../components/ds");
 const { EMAIL_SUPPORT_HELPER } = await import("./messages");
 const { AccountForm: MockedAccountForm } = await import("./account-form");
-const { CompanyProfileForm: MockedCompanyProfileForm } = await import("./company-profile-form");
+const { CompanyProfilePanel: MockedCompanyProfilePanel } = await import(
+  "./company-profile-panel"
+);
 
 const { PageHeader } = await import("../../../components/page-header");
 type PageHeaderProps = Parameters<typeof PageHeader>[0];
@@ -202,21 +204,18 @@ describe("AccountPage — the editable form leads, the read-only facts follow (F
     expect(findAll(first, MockedAccountForm)).toHaveLength(1);
   });
 
-  it("wires the API's company profile into the company form + shows verification read-only", async () => {
+  it("wires the API's company profile into the company panel (summary by default)", async () => {
     const tree = await render();
     const panel = findByClass(tree, "panel")[1]!;
-    const form = findAll(panel, MockedCompanyProfileForm)[0]!;
-    expect(p(form)).toEqual({ kind: "employer", profile: COMPANY_PROFILE });
-    const text = textOf(panel);
-    expect(text).toContain("Pending review");
-    expect(text).toContain("On file");
+    const summary = findAll(panel, MockedCompanyProfilePanel)[0]!;
+    expect(p(summary)).toEqual({ profile: COMPANY_PROFILE });
   });
 
-  it("renders a neutral company-retry (no form) when the company read fails", async () => {
+  it("renders a neutral company-retry (no panel) when the company read fails", async () => {
     getCompanyProfile.mockRejectedValueOnce(new Error("boom"));
     const tree = await render();
     const panel = findByClass(tree, "panel")[1]!;
-    expect(findAll(panel, MockedCompanyProfileForm)).toHaveLength(0);
+    expect(findAll(panel, MockedCompanyProfilePanel)).toHaveLength(0);
     expect(textOf(panel)).toContain("Company profile unavailable");
   });
 

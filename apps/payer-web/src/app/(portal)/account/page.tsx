@@ -11,11 +11,8 @@ import { PageHeader } from "../../../components/page-header";
 import { PortalLink } from "../../../components/portal-link";
 import { RetryButton } from "../../../components/retry-button";
 import { AccountForm } from "./account-form";
-import { CompanyProfileForm } from "./company-profile-form";
-import {
-  COMPANY_PROFILE_DESCRIPTION,
-  COMPANY_PROFILE_VERIFICATION_LABEL,
-} from "./company-profile-messages";
+import { CompanyProfilePanel } from "./company-profile-panel";
+import { COMPANY_PROFILE_DESCRIPTION } from "./company-profile-messages";
 import { EMAIL_SUPPORT_HELPER } from "./messages";
 
 export const dynamic = "force-dynamic";
@@ -150,19 +147,7 @@ export default async function AccountPage() {
         </div>
         <div className="panel__body">
           {companyProfile ? (
-            <>
-              <dl className="kv">
-                <dt className="kv__k">Verification</dt>
-                <dd className="kv__v">
-                  <Badge tone={VERIFICATION_TONE[companyProfile.verification_status]} upper>
-                    {COMPANY_PROFILE_VERIFICATION_LABEL[companyProfile.verification_status]}
-                  </Badge>
-                </dd>
-                <dt className="kv__k">GSTIN</dt>
-                <dd className="kv__v">{companyProfile.has_gstin ? "On file" : "Not added"}</dd>
-              </dl>
-              <CompanyProfileForm kind={companyProfile.kind} profile={companyProfile} />
-            </>
+            <CompanyProfilePanel profile={companyProfile} />
           ) : (
             <div className="state state--error">
               <span className="state__icon">
@@ -247,16 +232,6 @@ type Status = PayerSession["status"];
 
 const ROLE_LABEL: Record<Role, string> = { employer: "Company", agent: "Agency" };
 
-/** Read-only verification tone (admin-owned; the payer never writes this). */
-const VERIFICATION_TONE: Record<
-  CompanyProfile["verification_status"],
-  "success" | "warning" | "danger"
-> = {
-  pending: "warning",
-  verified: "success",
-  rejected: "danger",
-  suspended: "danger",
-};
 const STATUS_TONE: Record<Status, "success" | "warning" | "danger"> = {
   active: "success",
   pending: "warning",

@@ -1144,8 +1144,23 @@ export type AgencyType = (typeof AGENCY_TYPES)[number];
 export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
 /**
- * `GET` / `POST` /payer/company-profile — the caller's OWN company. Non-PII fields in full;
- * PII only as presence flags. `verification_status` is read-only (admin-owned).
+ * The company's OWN contact details (#3109). `GET /payer/company-profile` returns them so the
+ * Account screen can show what is on file; the company phone is masked to its last four digits
+ * exactly like `GET /payer/me`. `has_gstin` / `has_company_contact` stay for older clients.
+ */
+export const companyProfileContactWireSchema = z.object({
+  gst_number: z.string().nullish(),
+  company_phone_last4: z.string().nullish(),
+  company_email: z.string().nullish(),
+  contact_person: z.string().nullish(),
+  address: z.string().nullish(),
+});
+export type CompanyProfileContact = z.infer<typeof companyProfileContactWireSchema>;
+
+/**
+ * `GET` / `POST` / `PATCH` /payer/company-profile — the caller's OWN company. Non-PII fields in
+ * full; PII comes back only to the owner (`contact`, phone masked). `verification_status` is
+ * read-only (admin-owned).
  */
 export const companyProfileWireSchema = z.object({
   has_profile: z.boolean(),
@@ -1162,6 +1177,7 @@ export const companyProfileWireSchema = z.object({
   recruiter_count: z.number().int().nullish(),
   has_gstin: z.boolean(),
   has_company_contact: z.boolean(),
+  contact: companyProfileContactWireSchema.nullish(),
   profile_updated_at: z.string().nullish(),
 });
 export type CompanyProfile = z.infer<typeof companyProfileWireSchema>;
@@ -1232,6 +1248,52 @@ export const agencyCompanyProfileInputSchema = z
 export type AgencyCompanyProfileInput = z.infer<typeof agencyCompanyProfileInputSchema>;
 
 export type CompanyProfileInput = EmployerCompanyProfileInput | AgencyCompanyProfileInput;
+
+/**
+ * `PATCH /payer/company-profile` (#3109) — the EDIT path. Every field is optional and only the
+ * ones sent are written, so changing the HQ city never re-types the GSTIN, phone or contact.
+ * `terms_accepted` is deliberately absent: acceptance is the registration gate, not an edit.
+ */
+export const companyProfilePatchInputSchema = z
+  .object({
+    gst_number: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(GSTIN_RE, "Enter a valid 15-character GSTIN, e.g. 22AAAAA0000A1Z5.")
+      .optional(),
+    address: z.string().trim().min(1).max(500).nullable().optional(),
+    website: companyWebsiteSchema.nullable().optional(),
+    phone: e164PhoneSchema.optional(),
+    email: companyEmailSchema.nullable().optional(),
+    contact_person: z
+      .string()
+      .trim()
+      .min(2, "Enter the contact person's name (2–100 characters).")
+      .max(100, "Contact person is too long (max 100 characters).")
+      .optional(),
+    hq_city: z
+      .string()
+      .trim()
+      .min(2, "Enter the head-office city (2–100 characters).")
+      .max(100, "City is too long (max 100 characters).")
+      .optional(),
+    hq_state: z
+      .string()
+      .trim()
+      .min(2, "Enter the head-office state (2–100 characters).")
+      .max(100, "State is too long (max 100 characters).")
+      .optional(),
+    industry: z.string().trim().min(2).max(100).optional(),
+    company_size: z.enum(COMPANY_SIZE_BANDS).optional(),
+    hiring_locations: companyCityListSchema.optional(),
+    agency_type: z.enum(AGENCY_TYPES).optional(),
+    operating_cities: companyCityListSchema.optional(),
+    recruiter_count: z.number().int().min(0).max(100_000).nullable().optional(),
+  })
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, { message: "No fields to change" });
+export type CompanyProfilePatchInput = z.infer<typeof companyProfilePatchInputSchema>;
 
 /**
  * `GET /payer/me/phone-proof` (#2754 item 3) — whether the account's CURRENT phone is proven
