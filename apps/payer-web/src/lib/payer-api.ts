@@ -15,6 +15,7 @@ import {
   audienceOptionsWireSchema,
   campusDriveRequestPageWireSchema,
   campusDriveRequestWireSchema,
+  companyProfileWireSchema,
   toCampusDriveCreateBody,
   applicantFeedSchema,
   applicantStageChangeWireSchema,
@@ -91,6 +92,8 @@ import {
   type CampusDriveCreateInput,
   type CampusDriveRequest,
   type CampusDriveRequestPage,
+  type CompanyProfile,
+  type CompanyProfileInput,
   type CandidateFilters,
   type CandidateInbox,
   type CandidateInboxQuery,
@@ -182,6 +185,31 @@ import { findQuotaTopUpTier } from "./pricing-config";
 export async function getAgencyAccount(): Promise<AgencyAccount> {
   const me = await payerFetch("/payer/me", { schema: payerMeWireSchema });
   return { role: me.role, status: me.status, displayLabel: orgDisplayLabel(me) };
+}
+
+/**
+ * `GET /payer/company-profile` — the caller's OWN company record (#3098). Non-PII fields in
+ * full (website, HQ, industry/size or agency type/cities), PII only as presence flags
+ * (`has_gstin`, `has_company_contact`) — the API never echoes GSTIN/contact values.
+ *
+ * A missing profile is NOT an error: the API answers `has_profile: false` with null fields,
+ * so the /account form renders its create state from the same shape.
+ */
+export async function getCompanyProfile(): Promise<CompanyProfile> {
+  return payerFetch("/payer/company-profile", { schema: companyProfileWireSchema });
+}
+
+/**
+ * `POST /payer/company-profile` — create-or-update the caller's OWN company record (#3098).
+ * The body is the employer OR agency shape (chosen server-side from the account role); PII
+ * rides the body only. A duplicate GSTIN is a 409 the action maps to a friendly retry message.
+ */
+export async function submitCompanyProfile(input: CompanyProfileInput): Promise<CompanyProfile> {
+  return payerFetch("/payer/company-profile", {
+    method: "POST",
+    body: input,
+    schema: companyProfileWireSchema,
+  });
 }
 
 /**

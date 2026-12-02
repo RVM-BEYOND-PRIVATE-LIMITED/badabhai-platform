@@ -18,10 +18,18 @@ import type { PayerSession } from "../../../lib/auth/types";
 
 const requirePayer = vi.fn<() => Promise<PayerSession>>();
 const getPhoneProofStatus = vi.fn<() => Promise<{ proven: boolean } | null>>();
+const getCompanyProfile = vi.fn<() => Promise<unknown>>();
 vi.mock("../../../lib/auth", () => ({ requirePayer: () => requirePayer() }));
 vi.mock("../../../lib/payer-api", () => ({
   getPhoneProofStatus: () => getPhoneProofStatus(),
   getAgencyKyc: vi.fn(),
+  getCompanyProfile: () => getCompanyProfile(),
+}));
+// The company form is a client component; mock it to a marker so the page's WIRING (kind +
+// profile -> props) is what this suite asserts.
+const CompanyProfileFormMock = vi.fn((_props: Record<string, unknown>) => null);
+vi.mock("./company-profile-form", () => ({
+  CompanyProfileForm: (props: Record<string, unknown>) => CompanyProfileFormMock(props),
 }));
 vi.mock("next/link", () => ({
   default: ({ children, href }: { children: ReactNode; href: string }) => ({
@@ -40,6 +48,7 @@ const { default: AccountPage } = await import("./page");
 const { Badge } = await import("../../../components/ds");
 const { EMAIL_SUPPORT_HELPER } = await import("./messages");
 const { AccountForm: MockedAccountForm } = await import("./account-form");
+const { CompanyProfileForm: MockedCompanyProfileForm } = await import("./company-profile-form");
 
 const { PageHeader } = await import("../../../components/page-header");
 type PageHeaderProps = Parameters<typeof PageHeader>[0];
@@ -88,6 +97,24 @@ const SESSION: PayerSession = {
   status: "active",
 };
 
+const COMPANY_PROFILE = {
+  has_profile: true,
+  kind: "employer" as const,
+  verification_status: "pending" as const,
+  website: "https://acme.example",
+  hq_city: "Pune",
+  hq_state: "Maharashtra",
+  industry: "Manufacturing",
+  company_size: "51-200",
+  hiring_locations: ["Pune"],
+  agency_type: null,
+  operating_cities: [],
+  recruiter_count: null,
+  has_gstin: true,
+  has_company_contact: true,
+  profile_updated_at: "2026-12-01T00:00:00.000Z",
+};
+
 async function render(over: Partial<PayerSession> = {}): Promise<ReactElement> {
   requirePayer.mockResolvedValue({ ...SESSION, ...over });
   return (await AccountPage()) as ReactElement;
@@ -102,6 +129,7 @@ function accountFormProps(tree: ReactElement): Record<string, unknown> | undefin
 beforeEach(() => {
   requirePayer.mockReset();
   getPhoneProofStatus.mockReset().mockResolvedValue(null);
+  getCompanyProfile.mockReset().mockResolvedValue(COMPANY_PROFILE);
 });
 
 describe("AccountPage — identity header + edit form wiring", () => {
@@ -167,16 +195,34 @@ describe("AccountPage — the editable form leads, the read-only facts follow (F
   const panels = (tree: ReactElement) =>
     findByClass(tree, "panel").map((x) => textOf(findByClass(x, "panel__title")[0]!).trim());
 
-  it("'Your details' (the form) comes first, 'Signed in as' after it", async () => {
+  it("'Your details' (the form) comes first, then company profile, then 'Signed in as'", async () => {
     const tree = await render();
-    expect(panels(tree)).toEqual(["Your details", "Signed in as"]);
+    expect(panels(tree)).toEqual(["Your details", "Company profile", "Signed in as"]);
     const first = findByClass(tree, "panel")[0]!;
     expect(findAll(first, MockedAccountForm)).toHaveLength(1);
   });
 
-  it("the read-only panel holds the login email (mono), role, status and the support helper", async () => {
+  it("wires the API's company profile into the company form + shows verification read-only", async () => {
     const tree = await render();
     const panel = findByClass(tree, "panel")[1]!;
+    const form = findAll(panel, MockedCompanyProfileForm)[0]!;
+    expect(p(form)).toEqual({ kind: "employer", profile: COMPANY_PROFILE });
+    const text = textOf(panel);
+    expect(text).toContain("Pending review");
+    expect(text).toContain("On file");
+  });
+
+  it("renders a neutral company-retry (no form) when the company read fails", async () => {
+    getCompanyProfile.mockRejectedValueOnce(new Error("boom"));
+    const tree = await render();
+    const panel = findByClass(tree, "panel")[1]!;
+    expect(findAll(panel, MockedCompanyProfileForm)).toHaveLength(0);
+    expect(textOf(panel)).toContain("Company profile unavailable");
+  });
+
+  it("the read-only panel holds the login email (mono), role, status and the support helper", async () => {
+    const tree = await render();
+    const panel = findByClass(tree, "panel")[2]!;
     const text = textOf(panel);
     for (const k of ["Organisation", "Account email", "Role", "Status"]) expect(text).toContain(k);
     expect(text).toContain("Acme Tools");

@@ -29,12 +29,14 @@ const AGENT: PayerSession = {
 const requirePayer = vi.fn<() => Promise<PayerSession>>();
 const getAgencyKyc = vi.fn<() => Promise<AgencyKyc | null>>();
 const getPhoneProofStatus = vi.fn<() => Promise<{ proven: boolean } | null>>();
+const getCompanyProfile = vi.fn<() => Promise<unknown>>();
 const flags = { agencyPortalEnabled: true };
 
 vi.mock("../../../lib/auth", () => ({ requirePayer: () => requirePayer() }));
 vi.mock("../../../lib/payer-api", () => ({
   getAgencyKyc: () => getAgencyKyc(),
   getPhoneProofStatus: () => getPhoneProofStatus(),
+  getCompanyProfile: () => getCompanyProfile(),
 }));
 vi.mock("../../../lib/config", () => ({ agencyFlags: () => flags }));
 vi.mock("next/link", async () => {
@@ -47,6 +49,7 @@ vi.mock("next/link", async () => {
   };
 });
 vi.mock("./account-form", () => ({ AccountForm: () => null }));
+vi.mock("./company-profile-form", () => ({ CompanyProfileForm: () => null }));
 vi.mock("../../../components/retry-button", () => ({ RetryButton: () => null }));
 
 const { default: AccountPage } = await import("./page");
@@ -74,6 +77,23 @@ beforeEach(() => {
   requirePayer.mockReset().mockResolvedValue(AGENT);
   getAgencyKyc.mockReset().mockResolvedValue(KYC);
   getPhoneProofStatus.mockReset().mockResolvedValue(null);
+  getCompanyProfile.mockReset().mockResolvedValue({
+    has_profile: false,
+    kind: "agent",
+    verification_status: "pending",
+    website: null,
+    hq_city: null,
+    hq_state: null,
+    industry: null,
+    company_size: null,
+    hiring_locations: [],
+    agency_type: null,
+    operating_cities: [],
+    recruiter_count: null,
+    has_gstin: false,
+    has_company_contact: false,
+    profile_updated_at: null,
+  });
   flags.agencyPortalEnabled = true;
 });
 

@@ -45,6 +45,7 @@ const getPostings = vi.fn();
 const getCapacity = vi.fn<() => Promise<Capacity>>();
 const getAgencyKyc = vi.fn();
 const getPhoneProofStatus = vi.fn();
+const getCompanyProfile = vi.fn();
 const getLiveCatalog = vi.fn();
 const listOrgMembers = vi.fn();
 
@@ -59,6 +60,7 @@ vi.mock("../../lib/payer-api", () => ({
   getCapacity: () => getCapacity(),
   getAgencyKyc: () => getAgencyKyc(),
   getPhoneProofStatus: () => getPhoneProofStatus(),
+  getCompanyProfile: () => getCompanyProfile(),
 }));
 vi.mock("../../lib/live-catalog", () => ({ getLiveCatalog: () => getLiveCatalog() }));
 vi.mock("../../lib/org-members", () => ({ listOrgMembers: () => listOrgMembers() }));
@@ -139,6 +141,7 @@ beforeEach(() => {
     getCapacity,
     getAgencyKyc,
     getPhoneProofStatus,
+    getCompanyProfile,
     getLiveCatalog,
     listOrgMembers,
   ]) {
@@ -154,6 +157,23 @@ beforeEach(() => {
   getCapacity.mockResolvedValue(cap());
   getAgencyKyc.mockResolvedValue(null);
   getPhoneProofStatus.mockResolvedValue(null);
+  getCompanyProfile.mockResolvedValue({
+    has_profile: false,
+    kind: "employer",
+    verification_status: "pending",
+    website: null,
+    hq_city: null,
+    hq_state: null,
+    industry: null,
+    company_size: null,
+    hiring_locations: [],
+    agency_type: null,
+    operating_cities: [],
+    recruiter_count: null,
+    has_gstin: false,
+    has_company_contact: false,
+    profile_updated_at: null,
+  });
   getLiveCatalog.mockResolvedValue({ products: DEFAULT_CATALOG.products, live: true });
   listOrgMembers.mockResolvedValue([]);
 });
