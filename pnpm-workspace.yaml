@@ -55,6 +55,14 @@ trustPolicyExclude:
   - chokidar@4.0.3
   - undici-types@6.21.0
 
+# One-off releases younger than `minimumReleaseAge` (7 days), each with the reason it cannot
+# wait. Same discipline as `trustPolicyExclude`: pinned to the EXACT version, never the name.
+minimumReleaseAgeExclude:
+  # DEP-15: cross-spawn 7.1.2 is the fix for GHSA-ghv9-86vm-4v8m (CRITICAL), published
+  # 2026-11-29. Delete this line once the 7-day window has passed (after 2026-12-06); the
+  # override above then resolves it without an exclusion.
+  - cross-spawn@7.1.2
+
 packages:
   - "apps/api"
   - "apps/web"
@@ -87,6 +95,16 @@ ignoredBuiltDependencies:
 # already on the 2.x major) — no app code uses it directly (no FileInterceptor),
 # so this is a safe same-major patch that clears the advisory.
 overrides:
+  # DEP-15 (2026-12-02). GHSA-ghv9-86vm-4v8m / CVE-2026-137199 (CRITICAL, command injection
+  # on Windows when spawning batch files) published against cross-spawn >=7.0.0 <7.1.0 and
+  # <6.0.7, patched at 7.1.0. BUILD / TEST ONLY: the only path into this tree is
+  # `eslint > cross-spawn` and its dev-tooling siblings (`pnpm why cross-spawn -r --prod`
+  # is empty), so no shipped runtime executes it. Patched anyway because it is a patch bump
+  # on one package, and because deps-audit gates every PR.
+  # The fix is published 2026-11-28..29, i.e. INSIDE the 7-day `minimumReleaseAge` window
+  # above, so the override needs a matching one-off exclusion below; delete that exclusion
+  # on the next lockfile change after 2026-12-06.
+  cross-spawn@<7.1.0: "^7.1.2"
   # DEP-6 (2026-09-11): was ">=2.2.0", and the tree sat on exactly 2.2.0. GHSA-qfvm-cv95-jqjf
   # and GHSA-535w-7cp7-47q4 (both HIGH, DoS via crafted multipart field names) are patched at
   # 2.3.0. Reached through `@nestjs/platform-express`, which is the request path — apps/api
