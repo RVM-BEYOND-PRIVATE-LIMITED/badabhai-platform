@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { looksLikePii, looksLikeOrgName, looksLikeUrl } from "@badabhai/validators";
+import {
+  e164PhoneSchema,
+  looksLikePii,
+  looksLikeOrgName,
+  looksLikeUrl,
+} from "@badabhai/validators";
 import { roleKindInputSchema } from "./job-roles";
 import type { OrgRole } from "./auth/types";
 import { APPLICANT_STAGES } from "./applicant-stages";
@@ -1096,6 +1101,127 @@ export const payerMeWireSchema = z.object({
   postingOrgName: z.string().nullable().optional(),
 });
 export type PayerMeWire = z.infer<typeof payerMeWireSchema>;
+
+/* ── Self-serve company profile (POST/GET /payer/company-profile) ──────────────
+ *
+ * Job-portal parity (#3098): the payer completes their OWN company record after signup.
+ * The API accepts one role's shape at a time; `kind` comes from the stored account role.
+ * PII (GSTIN, phone, email, address, contact person) is WRITE-ONLY — the response carries
+ * presence flags (`has_gstin`, `has_company_contact`) and never the values back.
+ */
+
+/** Company-size bands — mirrors `ADMIN_COMPANY_SIZE_BANDS` on the API. */
+export const COMPANY_SIZE_BANDS = [
+  "1-10",
+  "11-50",
+  "51-200",
+  "201-500",
+  "501-1000",
+  "1000+",
+] as const;
+export type CompanySizeBand = (typeof COMPANY_SIZE_BANDS)[number];
+
+/** Agency kinds — mirrors `ADMIN_AGENCY_TYPES` on the API. */
+export const AGENCY_TYPES = [
+  "placement_agency",
+  "contractor",
+  "training_partner",
+  "consultant",
+] as const;
+export type AgencyType = (typeof AGENCY_TYPES)[number];
+
+/** GSTIN: 2-digit state code, PAN, entity digit, `Z`, check character (normalised first). */
+export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+
+/**
+ * `GET` / `POST` /payer/company-profile — the caller's OWN company. Non-PII fields in full;
+ * PII only as presence flags. `verification_status` is read-only (admin-owned).
+ */
+export const companyProfileWireSchema = z.object({
+  has_profile: z.boolean(),
+  kind: z.enum(["employer", "agent"]),
+  verification_status: z.enum(["pending", "verified", "rejected", "suspended"]),
+  website: z.string().nullish(),
+  hq_city: z.string().nullish(),
+  hq_state: z.string().nullish(),
+  industry: z.string().nullish(),
+  company_size: z.string().nullish(),
+  hiring_locations: z.array(z.string()).default([]),
+  agency_type: z.string().nullish(),
+  operating_cities: z.array(z.string()).default([]),
+  recruiter_count: z.number().int().nullish(),
+  has_gstin: z.boolean(),
+  has_company_contact: z.boolean(),
+  profile_updated_at: z.string().nullish(),
+});
+export type CompanyProfile = z.infer<typeof companyProfileWireSchema>;
+
+const companyCitySchema = z.string().trim().min(1).max(80);
+const companyCityListSchema = z.array(companyCitySchema).max(50);
+const companyWebsiteSchema = z
+  .string()
+  .trim()
+  .url("Enter a valid website URL.")
+  .max(200)
+  .regex(/^https?:\/\//, "Website must start with http:// or https://.");
+const companyEmailSchema = z.string().trim().toLowerCase().email().max(254);
+const companyCommonShape = {
+  /** Compulsory, globally unique (409 on duplicate). Normalised to upper case. */
+  gst_number: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(GSTIN_RE, "Enter a valid 15-character GSTIN, e.g. 22AAAAA0000A1Z5."),
+  address: z.string().trim().min(1).max(500).nullable().optional(),
+  website: companyWebsiteSchema.nullable().optional(),
+  /** The COMPANY's phone (distinct from the login phone on `payers`). */
+  phone: e164PhoneSchema,
+  /** The COMPANY's contact email (distinct from the login email). */
+  email: companyEmailSchema.nullable().optional(),
+  contact_person: z
+    .string()
+    .trim()
+    .min(2, "Enter the contact person's name (2–100 characters).")
+    .max(100, "Contact person is too long (max 100 characters)."),
+  hq_city: z
+    .string()
+    .trim()
+    .min(2, "Enter the head-office city (2–100 characters).")
+    .max(100, "City is too long (max 100 characters)."),
+  hq_state: z
+    .string()
+    .trim()
+    .min(2, "Enter the head-office state (2–100 characters).")
+    .max(100, "State is too long (max 100 characters)."),
+  /** Gate, not stored: the event's existence proves acceptance. */
+  terms_accepted: z.literal(true, {
+    message: "Accept the terms of service and privacy policy to continue.",
+  }),
+} as const;
+
+/** `employer` shape — a company's first profile and every later self-edit. */
+export const employerCompanyProfileInputSchema = z
+  .object({
+    ...companyCommonShape,
+    industry: z.string().trim().min(2).max(100),
+    company_size: z.enum(COMPANY_SIZE_BANDS),
+    hiring_locations: companyCityListSchema.optional(),
+  })
+  .strict();
+export type EmployerCompanyProfileInput = z.infer<typeof employerCompanyProfileInputSchema>;
+
+/** `agency` shape — an agency's first profile and every later self-edit. */
+export const agencyCompanyProfileInputSchema = z
+  .object({
+    ...companyCommonShape,
+    agency_type: z.enum(AGENCY_TYPES),
+    operating_cities: companyCityListSchema.optional(),
+    recruiter_count: z.number().int().min(0).max(100_000).nullable().optional(),
+  })
+  .strict();
+export type AgencyCompanyProfileInput = z.infer<typeof agencyCompanyProfileInputSchema>;
+
+export type CompanyProfileInput = EmployerCompanyProfileInput | AgencyCompanyProfileInput;
 
 /**
  * `GET /payer/me/phone-proof` (#2754 item 3) — whether the account's CURRENT phone is proven

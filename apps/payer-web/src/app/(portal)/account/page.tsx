@@ -1,16 +1,21 @@
 import { ACTION_ICON, Icon } from "@badabhai/icons";
 import { requirePayer } from "../../../lib/auth";
 import { agencyFlags } from "../../../lib/config";
-import { getAgencyKyc, getPhoneProofStatus } from "../../../lib/payer-api";
+import { getAgencyKyc, getCompanyProfile, getPhoneProofStatus } from "../../../lib/payer-api";
 import { isPayerForbiddenError, isPayerStatus } from "../../../lib/payer-errors";
 import { maskLast4 } from "../../../lib/masking";
-import type { AgencyKyc } from "../../../lib/contracts";
+import type { AgencyKyc, CompanyProfile } from "../../../lib/contracts";
 import type { PayerSession } from "../../../lib/auth/types";
 import { Avatar, Badge, Card } from "../../../components/ds";
 import { PageHeader } from "../../../components/page-header";
 import { PortalLink } from "../../../components/portal-link";
 import { RetryButton } from "../../../components/retry-button";
 import { AccountForm } from "./account-form";
+import { CompanyProfileForm } from "./company-profile-form";
+import {
+  COMPANY_PROFILE_DESCRIPTION,
+  COMPANY_PROFILE_VERIFICATION_LABEL,
+} from "./company-profile-messages";
 import { EMAIL_SUPPORT_HELPER } from "./messages";
 
 export const dynamic = "force-dynamic";
@@ -89,6 +94,10 @@ export default async function AccountPage() {
   // beside the contact phone — proven `true` renders it as confirmed, `false` offers confirmation.
   const phoneProof = await getPhoneProofStatus();
 
+  // Self-serve company profile (#3098): `null` on any read failure so the account page still
+  // renders; the company panel then offers a neutral retry instead of faking a blank profile.
+  const companyProfile: CompanyProfile | null = await getCompanyProfile().catch(() => null);
+
   // Agency-only: read the caller's OWN masked KYC status. `null` = not enabled (404) or a
   // transient failure → the KYC card is HIDDEN, never faked. A 403 = recruiter on the
   // owner-only route (#2178) → the neutral owner-only band, never a retry. Isolated so a
@@ -129,6 +138,46 @@ export default async function AccountPage() {
             phoneLast4={session.phoneLast4 ?? null}
             phoneProof={phoneProof}
           />
+        </div>
+      </section>
+
+      <section className="panel">
+        <div className="panel__head">
+          <div className="panel__text">
+            <h2 className="panel__title">Company profile</h2>
+            <p className="panel__sub">{COMPANY_PROFILE_DESCRIPTION}</p>
+          </div>
+        </div>
+        <div className="panel__body">
+          {companyProfile ? (
+            <>
+              <dl className="kv">
+                <dt className="kv__k">Verification</dt>
+                <dd className="kv__v">
+                  <Badge tone={VERIFICATION_TONE[companyProfile.verification_status]} upper>
+                    {COMPANY_PROFILE_VERIFICATION_LABEL[companyProfile.verification_status]}
+                  </Badge>
+                </dd>
+                <dt className="kv__k">GSTIN</dt>
+                <dd className="kv__v">{companyProfile.has_gstin ? "On file" : "Not added"}</dd>
+              </dl>
+              <CompanyProfileForm kind={companyProfile.kind} profile={companyProfile} />
+            </>
+          ) : (
+            <div className="state state--error">
+              <span className="state__icon">
+                <Icon name="warning-circle" />
+              </span>
+              <h2 className="state__title">Company profile unavailable</h2>
+              <p className="state__body">
+                We couldn&rsquo;t load your company profile right now. Nothing has changed &mdash;
+                please retry shortly.
+              </p>
+              <div className="state__actions">
+                <RetryButton />
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -197,6 +246,17 @@ type Role = PayerSession["role"];
 type Status = PayerSession["status"];
 
 const ROLE_LABEL: Record<Role, string> = { employer: "Company", agent: "Agency" };
+
+/** Read-only verification tone (admin-owned; the payer never writes this). */
+const VERIFICATION_TONE: Record<
+  CompanyProfile["verification_status"],
+  "success" | "warning" | "danger"
+> = {
+  pending: "warning",
+  verified: "success",
+  rejected: "danger",
+  suspended: "danger",
+};
 const STATUS_TONE: Record<Status, "success" | "warning" | "danger"> = {
   active: "success",
   pending: "warning",
