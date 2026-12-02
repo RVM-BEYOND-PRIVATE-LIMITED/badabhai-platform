@@ -5,6 +5,7 @@ import type { DisplayPrefsResponse, UpdateDisplayPrefsRequest } from "@badabhai/
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { Ctx, type RequestContext } from "../common/request-context";
 import { CurrentPayer, PayerAuthGuard, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { DisplayPrefsService } from "./display-prefs.service";
 
 /**
@@ -19,7 +20,7 @@ import { DisplayPrefsService } from "./display-prefs.service";
  * resolved by the service.
  */
 @Controller("payer/me/display-prefs")
-@UseGuards(PayerAuthGuard)
+@UseGuards(PayerAuthGuard, PayerCompanyProfileGuard)
 export class PayerDisplayPrefsController {
   constructor(private readonly prefs: DisplayPrefsService) {}
 

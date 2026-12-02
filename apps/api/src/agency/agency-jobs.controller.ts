@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, Patch, Post, UseGuards } from "
 import { Ctx, type RequestContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { PayerAuthGuard, CurrentPayer, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PayerRoleGuard, PayerRoles } from "../payers/payer-role.guard";
 import { AgencyService } from "./agency.service";
 import {
@@ -29,7 +30,7 @@ import {
  * all logic + events in {@link AgencyService}.
  */
 @Controller("payer/agency/jobs")
-@UseGuards(PayerAuthGuard, PayerRoleGuard)
+@UseGuards(PayerAuthGuard, PayerRoleGuard, PayerCompanyProfileGuard)
 @PayerRoles("agent")
 export class AgencyJobsController {
   constructor(private readonly agency: AgencyService) {}

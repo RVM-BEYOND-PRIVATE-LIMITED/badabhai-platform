@@ -19,6 +19,7 @@ import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { Ctx, type RequestContext } from "../common/request-context";
 import { InvoicesService } from "../invoices/invoices.service";
 import { CurrentPayer, PayerAuthGuard, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import {
   CreateManagedHiringOrderSchema,
   ManagedHiringCallbackSchema,
@@ -57,7 +58,7 @@ const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9._:-]{8,200}$/;
  * is verified on the shared `POST /payer/credits/verify` (or the webhook), which activates the order.
  */
 @Controller("payer/managed-hiring")
-@UseGuards(PayerAuthGuard)
+@UseGuards(PayerAuthGuard, PayerCompanyProfileGuard)
 export class PayerManagedHiringController {
   constructor(
     private readonly managedHiring: ManagedHiringService,

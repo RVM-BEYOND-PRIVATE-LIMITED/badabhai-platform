@@ -121,6 +121,26 @@ export class PayerCompanyProfileRepository {
   }
 
   /**
+   * Whether ANY company record names this payer id (either profile table). The gate's
+   * completeness check: no role needed, no row decrypted — existence only.
+   */
+  async hasProfileFor(payerId: string): Promise<boolean> {
+    const [inEmployer, inAgency] = await Promise.all([
+      this.db
+        .select({ payerId: employerProfiles.payerId })
+        .from(employerProfiles)
+        .where(eq(employerProfiles.payerId, payerId))
+        .limit(1),
+      this.db
+        .select({ payerId: agencyProfiles.payerId })
+        .from(agencyProfiles)
+        .where(eq(agencyProfiles.payerId, payerId))
+        .limit(1),
+    ]);
+    return inEmployer.length > 0 || inAgency.length > 0;
+  }
+
+  /**
    * Create-or-update the caller's company record on the caller's transaction. An
    * employer writes `employer_profiles`, an agency `agency_profiles`.
    *

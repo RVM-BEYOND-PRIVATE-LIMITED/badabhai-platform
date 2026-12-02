@@ -2,6 +2,7 @@ import { Body, Controller, HttpCode, Post, UseGuards } from "@nestjs/common";
 import { Ctx, type RequestContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { PayerAuthGuard, CurrentPayer, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PayerOrgMembersService } from "./payer-org-members.service";
 import { AcceptInviteSchema, type AcceptInviteDto } from "./payer-org-members.dto";
 
@@ -15,7 +16,7 @@ import { AcceptInviteSchema, type AcceptInviteDto } from "./payer-org-members.dt
  * identity in the service (not a body value, XB-A). The body carries only the raw token.
  */
 @Controller("payer/org/invites")
-@UseGuards(PayerAuthGuard)
+@UseGuards(PayerAuthGuard, PayerCompanyProfileGuard)
 export class PayerOrgInvitesController {
   constructor(private readonly members: PayerOrgMembersService) {}
 

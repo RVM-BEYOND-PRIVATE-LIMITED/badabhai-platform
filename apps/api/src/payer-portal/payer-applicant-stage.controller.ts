@@ -14,6 +14,7 @@ import { SERVER_CONFIG } from "../config/config.module";
 import { Ctx, type RequestContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { PayerAuthGuard, CurrentPayer, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PayerDisclosureRateLimit } from "../payers/payer-disclosure-rate-limit.service";
 import { PayerApplicantStagesEnabledGuard } from "./payer-applicant-stages.flag";
 import { PayerApplicantStagesService } from "./payer-applicant-stages.service";
@@ -58,7 +59,7 @@ import {
  * list. `no-store`: the answer changes when a switch or the pilot list does.
  */
 @Controller("payer/reach")
-@UseGuards(PayerAuthGuard, PayerApplicantStagesEnabledGuard)
+@UseGuards(PayerAuthGuard, PayerApplicantStagesEnabledGuard, PayerCompanyProfileGuard)
 export class PayerApplicantStageController {
   constructor(
     private readonly stages: PayerApplicantStagesService,

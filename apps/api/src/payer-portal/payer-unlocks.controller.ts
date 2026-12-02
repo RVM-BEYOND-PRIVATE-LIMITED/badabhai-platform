@@ -19,6 +19,7 @@ import { RequestIdempotency } from "../common/idempotency/request-idempotency.se
 import { inFlightConflict } from "../common/idempotency/in-flight-conflict";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { PayerAuthGuard, CurrentPayer, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PayerDisclosureRateLimit } from "../payers/payer-disclosure-rate-limit.service";
 import { UnlockService } from "../unlocks/unlocks.service";
 import { InvoicesService } from "../invoices/invoices.service";
@@ -66,7 +67,7 @@ import {
  * (XB-A…XB-H) is required before merge. Mock + staging-only (PAYMENTS_ENABLE_REAL=false).
  */
 @Controller("payer")
-@UseGuards(PayerAuthGuard)
+@UseGuards(PayerAuthGuard, PayerCompanyProfileGuard)
 export class PayerUnlocksController {
   constructor(
     private readonly unlocks: UnlockService,

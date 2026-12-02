@@ -174,6 +174,8 @@ const POJ = "PayOnJoiningFlagGuard";
 const OW = "OptionalWorkerAuthGuard";
 const RZ = "RazorpayWebhookGuard";
 const POR = "PayerOrgRoleGuard";
+/** The compulsory company-registration gate: mounted right after PayerAuthGuard on every payer route. */
+const PCG = "PayerCompanyProfileGuard";
 /** #2753 item 6 — NOT AN AUTH GUARD: the SEARCH_EXIT_ENABLED switch's neutral 404, run first. */
 const SE = "SearchExitEnabledGuard";
 /** #2753 item 5 — NOT AN AUTH GUARD: the STILL_LOOKING_CHECK_ENABLED switch's neutral 404, first. */
@@ -242,7 +244,7 @@ const CONTRACT: ControllerContract[] = [
   { name: "Consent", ctor: ConsentController, routes: { accept: [W], withdraw: [W], withdrawEmployerContact: [W], grantEmployerContact: [W], mine: [W], notice: [W] } },
   // E0 — the relay: the payer sends against the handle they hold (payer-self), and the
   // worker reads/replies/reads-marks their own threads (worker-self + consent).
-  { name: "PayerRelay", ctor: PayerRelayController, routes: { templates: [P], send: [P], read: [P] } },
+  { name: "PayerRelay", ctor: PayerRelayController, routes: { templates: [P, PCG], send: [P, PCG], read: [P, PCG] } },
   {
     name: "WorkerRelay",
     ctor: WorkerRelayController,
@@ -381,8 +383,8 @@ const CONTRACT: ControllerContract[] = [
       requestLogin: [],
       verifyLogin: [],
       testLogin: [PTL],
-      refresh: [P],
-      logout: [P],
+      refresh: [P, PCG],
+      logout: [P, PCG],
     },
   },
   {
@@ -399,14 +401,14 @@ const CONTRACT: ControllerContract[] = [
     name: "PayerUnlocks",
     ctor: PayerUnlocksController,
     routes: {
-      requestUnlock: [P],
-      reveal: [P],
-      listOwn: [P],
-      ownCredits: [P],
-      creditsLedger: [P],
-      buyPack: [P],
-      createOrder: [P],
-      verifyPayment: [P],
+      requestUnlock: [P, PCG],
+      reveal: [P, PCG],
+      listOwn: [P, PCG],
+      ownCredits: [P, PCG],
+      creditsLedger: [P, PCG],
+      buyPack: [P, PCG],
+      createOrder: [P, PCG],
+      verifyPayment: [P, PCG],
     },
   },
   // PUBLIC Razorpay capture webhook. It CANNOT carry a session guard — Razorpay's servers
@@ -422,9 +424,9 @@ const CONTRACT: ControllerContract[] = [
   {
     name: "PayerCapacity",
     ctor: PayerCapacityController,
-    routes: { ownCapacity: [P], buyCapacity: [P] },
+    routes: { ownCapacity: [P, PCG], buyCapacity: [P, PCG] },
   },
-  { name: "PayerReach", ctor: PayerReachController, routes: { applicants: [P] } },
+  { name: "PayerReach", ctor: PayerReachController, routes: { applicants: [P, PCG] } },
   // ADR-0036 — the Matching V1 posting-form surface. Both are PayerAuthGuard: neither
   // takes a payer_id anywhere (the reach counter is a property of worker supply, the
   // same for every payer), so there is no tenancy surface — the guard is there because
@@ -432,7 +434,7 @@ const CONTRACT: ControllerContract[] = [
   {
     name: "MatchSkills",
     ctor: MatchSkillsController,
-    routes: { listSkills: [P], reachPreview: [P] },
+    routes: { listSkills: [P, PCG], reachPreview: [P, PCG] },
   },
   // ADR-0040 / E2 (owner rulings 2026-11-03) — the payer ALL-CANDIDATES search. PayerAuthGuard on
   // both, company and agency alike, no role guard (the reach routes' posture): the pool is the
@@ -442,7 +444,7 @@ const CONTRACT: ControllerContract[] = [
   {
     name: "CandidateSearch",
     ctor: CandidateSearchController,
-    routes: { search: [P], filters: [P] },
+    routes: { search: [P, PCG], filters: [P, PCG] },
   },
   // E4 — the WORKER's own exit from matching. A separate controller from the payer form
   // above so the two guard sets can never be confused; every route is the worker-self pair
@@ -455,7 +457,7 @@ const CONTRACT: ControllerContract[] = [
   // Payer-facing LIVE catalog read (D-6): read-only products projection, session-authed
   // like every other payer-web data fetch (the ops GET /pricing/catalog stays its own
   // principal above — it is slated for an admin guard and serves the FULL catalog).
-  { name: "PayerPricing", ctor: PayerPricingController, routes: { getCatalog: [P] } },
+  { name: "PayerPricing", ctor: PayerPricingController, routes: { getCatalog: [P, PCG] } },
   // Agency Supply Portal (ADR-0022): EVERY route is agent-only — the VERTICAL-authz
   // [PayerAuthGuard, PayerRoleGuard] chain (@PayerRoles('agent')). Tenant isolation
   // (jobs.payer_id / agency_invites.inviter_payer_id) is enforced separately in the
@@ -464,13 +466,13 @@ const CONTRACT: ControllerContract[] = [
     name: "AgencyJobs",
     ctor: AgencyJobsController,
     routes: {
-      create: [P, R],
-      list: [P, R],
-      getOne: [P, R],
-      update: [P, R],
-      close: [P, R],
-      pause: [P, R],
-      resume: [P, R],
+      create: [P, PCG, R],
+      list: [P, PCG, R],
+      getOne: [P, PCG, R],
+      update: [P, PCG, R],
+      close: [P, PCG, R],
+      pause: [P, PCG, R],
+      resume: [P, PCG, R],
     },
   },
   {
@@ -480,10 +482,10 @@ const CONTRACT: ControllerContract[] = [
     // place a guard is forgotten. It writes N rows, so any tenancy slip is amplified N×;
     // it must resolve the SAME agent-only pair as the singular mint.
     routes: {
-      createInvite: [P, R],
-      createInviteBatch: [P, R],
-      recordClick: [P, R],
-      referralsSummary: [P, R],
+      createInvite: [P, PCG, R],
+      createInviteBatch: [P, PCG, R],
+      recordClick: [P, PCG, R],
+      referralsSummary: [P, PCG, R],
     },
   },
   // B5 — the referred-worker ENGAGEMENT view. Agent-only, like every sibling. The
@@ -493,7 +495,7 @@ const CONTRACT: ControllerContract[] = [
   {
     name: "AgencyWorkers",
     ctor: AgencyWorkersController,
-    routes: { listReferred: [P, R] },
+    routes: { listReferred: [P, PCG, R] },
   },
   // Agency supply-money surface (ADR-0022 Amendment 2): agent-only [PayerAuthGuard,
   // PayerRoleGuard] PLUS the AgencyPayoutsEnabledGuard launch gate (neutral 404 while
@@ -506,11 +508,11 @@ const CONTRACT: ControllerContract[] = [
     name: "AgencyPayouts",
     ctor: AgencyPayoutsController,
     routes: {
-      submitKyc: [P, R, PE, POR],
-      getKyc: [P, R, PE, POR],
-      getEarnings: [P, R, PE, POR],
-      requestPayout: [P, R, PE, POR],
-      listPayouts: [P, R, PE, POR],
+      submitKyc: [P, PCG, R, PE, POR],
+      getKyc: [P, PCG, R, PE, POR],
+      getEarnings: [P, PCG, R, PE, POR],
+      requestPayout: [P, PCG, R, PE, POR],
+      listPayouts: [P, PCG, R, PE, POR],
     },
   },
   // OPS agency-KYC verify queue (ADR-0022 Amendment 2) — the apps/web ops console surface,
@@ -870,17 +872,17 @@ const CONTRACT: ControllerContract[] = [
     ctor: JobPostingChatController,
     routes: {
       // #1885: PayerRoleGuard is class-level; only `publish` declares @PayerRoles('employer').
-      startSession: [P, R],
-      postMessage: [P, R],
-      listSessions: [P, R],
-      listMessages: [P, R],
-      publish: [P, R],
+      startSession: [P, PCG, R],
+      postMessage: [P, PCG, R],
+      listSessions: [P, PCG, R],
+      listMessages: [P, PCG, R],
+      publish: [P, PCG, R],
     },
   },
   {
     name: "PayerDisclosure",
     ctor: PayerDisclosureController,
-    routes: { request: [P], listOwn: [P] },
+    routes: { request: [P, PCG], listOwn: [P, PCG] },
   },
   {
     name: "PayerJobPostings",
@@ -888,26 +890,26 @@ const CONTRACT: ControllerContract[] = [
     routes: {
       // #1885: writes declare @PayerRoles('employer'); reads carry no role metadata, so an
       // agent keeps read-only access to its pre-existing rows.
-      create: [P, R],
-      list: [P, R],
-      getOne: [P, R],
-      update: [P, R],
-      close: [P, R],
-      pause: [P, R],
-      resume: [P, R],
-      buyPlan: [P, R],
-      buyBoost: [P, R],
-      topUpQuota: [P, R],
+      create: [P, PCG, R],
+      list: [P, PCG, R],
+      getOne: [P, PCG, R],
+      update: [P, PCG, R],
+      close: [P, PCG, R],
+      pause: [P, PCG, R],
+      resume: [P, PCG, R],
+      buyPlan: [P, PCG, R],
+      buyBoost: [P, PCG, R],
+      topUpQuota: [P, PCG, R],
       // #2746 PR 4 — GET audience-options: the class pair, employer accounts only
       // (@PayerRoles('employer')); a neutral 404 while job_audience is off for the company.
-      audienceOptions: [P, R],
+      audienceOptions: [P, PCG, R],
     },
   },
-  { name: "PayerOrgInvites", ctor: PayerOrgInvitesController, routes: { accept: [P] } },
+  { name: "PayerOrgInvites", ctor: PayerOrgInvitesController, routes: { accept: [P, PCG] } },
   {
     name: "PayerOrgMembers",
     ctor: PayerOrgMembersController,
-    routes: { list: [P, POR], invite: [P, POR], remove: [P, POR] },
+    routes: { list: [P, PCG, POR], invite: [P, PCG, POR], remove: [P, PCG, POR] },
   },
   {
     name: "PayerAccount",
@@ -915,14 +917,14 @@ const CONTRACT: ControllerContract[] = [
     // Self-serve company profile (job-portal parity): the caller's own record only, same
     // class-level PayerAuthGuard as me/updateMe (no role guard: employer and agent each
     // get their own body shape, enforced in the service).
-    routes: { me: [P], updateMe: [P], completeCompanyProfile: [P], companyProfileMe: [P] },
+    routes: { me: [P, PCG], updateMe: [P, PCG], completeCompanyProfile: [P, PCG], companyProfileMe: [P, PCG] },
   },
   // #2746 PR 6 — a company's campus-drive requests: employer-only on every route (the PayerRoleGuard
   // 403 for an agency), tenant-scoped in the service.
   {
     name: "PayerCampusDriveRequests",
     ctor: PayerCampusDriveRequestsController,
-    routes: { create: [P, R], list: [P, R], getOne: [P, R], cancel: [P, R] },
+    routes: { create: [P, PCG, R], list: [P, PCG, R], getOne: [P, PCG, R], cancel: [P, PCG, R] },
   },
   // #2746 PR 6 — Campus's drive-request feed and decision: CampusServiceGuard (its own token,
   // allow-list, cap and per-call audit row) and never InternalServiceGuard.
@@ -943,7 +945,7 @@ const CONTRACT: ControllerContract[] = [
   {
     name: "PayerDisplayPrefs",
     ctor: PayerDisplayPrefsController,
-    routes: { get: [P], update: [P] },
+    routes: { get: [P, PCG], update: [P, PCG] },
   },
   {
     name: "AdminDisplayPrefs",
@@ -976,7 +978,7 @@ const CONTRACT: ControllerContract[] = [
   {
     name: "PayerUnlockOutcomes",
     ctor: PayerUnlockOutcomesController,
-    routes: { listDue: [P, UFE], recordOutcome: [P, UFE] },
+    routes: { listDue: [P, PCG, UFE], recordOutcome: [P, PCG, UFE] },
   },
   // #2749 part 4 — billing details, invoices and the two downloads: PayerAuthGuard ONLY, the
   // posture of the credit-purchase routes (any authenticated payer may buy). Tenancy is the
@@ -985,11 +987,11 @@ const CONTRACT: ControllerContract[] = [
     name: "PayerInvoices",
     ctor: PayerInvoicesController,
     routes: {
-      getBillingDetails: [P],
-      putBillingDetails: [P],
-      listInvoices: [P],
-      downloadInvoice: [P],
-      downloadCreditNote: [P],
+      getBillingDetails: [P, PCG],
+      putBillingDetails: [P, PCG],
+      listInvoices: [P, PCG],
+      downloadInvoice: [P, PCG],
+      downloadCreditNote: [P, PCG],
     },
   },
 ];
@@ -1165,13 +1167,17 @@ describe("API authz contract — guards on every controller route", () => {
   // here the ORDER is the control twice over: PayerAuthGuard must attach `req.payer` before
   // PayerOrgRoleGuard reads it, and the AGENCY_PAYOUTS_ENABLED gate must run BEFORE the org-role
   // gate, so that while the flag is off an owner and a recruiter get the SAME neutral 404 (the
-  // AdminAiTraces precedent above). No route may carry a method-level guard that reorders it.
-  it("AgencyPayoutsController runs [PayerAuth, PayerRole, AgencyPayoutsEnabled, PayerOrgRole] in order", () => {
+  // AdminAiTraces precedent above). The company-profile gate runs LAST: the flag-off 404s keep
+  // their neutrality for a complete company, and an incomplete one is held with the onboarding
+  // code only after every existing gate has passed. No route may carry a method-level guard
+  // that reorders it.
+  it("AgencyPayoutsController runs [PayerAuth, PayerRole, AgencyPayoutsEnabled, PayerOrgRole, CompanyProfile] in order", () => {
     expect(guardNames(AgencyPayoutsController)).toEqual([
       "PayerAuthGuard",
       "PayerRoleGuard",
       "AgencyPayoutsEnabledGuard",
       "PayerOrgRoleGuard",
+      "PayerCompanyProfileGuard",
     ]);
     for (const route of ["submitKyc", "getKyc", "getEarnings", "requestPayout", "listPayouts"]) {
       const handler = (AgencyPayoutsController.prototype as unknown as Record<string, object>)[

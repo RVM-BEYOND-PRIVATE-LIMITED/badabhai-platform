@@ -5,6 +5,7 @@ import { SERVER_CONFIG } from "../config/config.module";
 import { Ctx, type RequestContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { PayerAuthGuard, CurrentPayer, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PayerDisclosureRateLimit } from "../payers/payer-disclosure-rate-limit.service";
 import { CandidateSearchService } from "./candidate-search.service";
 import {
@@ -41,7 +42,7 @@ export const CANDIDATE_FILTERS_RATE_SCOPE = "payer_candidate_filters";
  *    hold the database nor eat the search budget.
  */
 @Controller("payer/candidates")
-@UseGuards(PayerAuthGuard)
+@UseGuards(PayerAuthGuard, PayerCompanyProfileGuard)
 export class CandidateSearchController {
   constructor(
     private readonly candidates: CandidateSearchService,

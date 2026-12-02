@@ -12,6 +12,7 @@ import {
 import { Ctx, type RequestContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { CurrentPayer, PayerAuthGuard, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PayerRoleGuard, PayerRoles } from "../payers/payer-role.guard";
 import { DriveIdempotencyKey } from "./campus-drive-http";
 import {
@@ -35,7 +36,7 @@ import { CampusDriveRequestsService } from "./campus-drive-requests.service";
  * neutral 404 while the `campus_drive_requests` switch is not live for the company.
  */
 @Controller("payer/campus-drive-requests")
-@UseGuards(PayerAuthGuard, PayerRoleGuard)
+@UseGuards(PayerAuthGuard, PayerRoleGuard, PayerCompanyProfileGuard)
 export class PayerCampusDriveRequestsController {
   constructor(private readonly drives: CampusDriveRequestsService) {}
 

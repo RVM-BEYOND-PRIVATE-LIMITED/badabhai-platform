@@ -10,6 +10,7 @@ import {
 } from "@nestjs/common";
 import { Ctx, type RequestContext } from "../common/request-context";
 import { CurrentPayer, PayerAuthGuard, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { ReachDeskService, type PayerReachCaseView } from "./reach-desk.service";
 
 /**
@@ -24,7 +25,7 @@ import { ReachDeskService, type PayerReachCaseView } from "./reach-desk.service"
  * is not the company's. The reporter is the session's login; the case is the company's (tenant).
  */
 @Controller("payer")
-@UseGuards(PayerAuthGuard)
+@UseGuards(PayerAuthGuard, PayerCompanyProfileGuard)
 export class PayerReachController {
   constructor(private readonly desk: ReachDeskService) {}
 

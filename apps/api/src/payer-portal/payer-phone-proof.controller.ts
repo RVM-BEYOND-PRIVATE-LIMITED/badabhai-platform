@@ -19,6 +19,7 @@ import { IpRateLimit } from "../common/rate-limit/ip-rate-limit.service";
 import { RequestIdempotency } from "../common/idempotency/request-idempotency.service";
 import { inFlightConflict } from "../common/idempotency/in-flight-conflict";
 import { PayerAuthGuard, CurrentPayer, type AuthenticatedPayer } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PayerPhoneProofService } from "./payer-phone-proof.service";
 import {
   PayerPhoneProofVerifySchema,
@@ -41,7 +42,7 @@ import {
  * caller's own account.
  */
 @Controller("payer")
-@UseGuards(PayerAuthGuard)
+@UseGuards(PayerAuthGuard, PayerCompanyProfileGuard)
 export class PayerPhoneProofController {
   constructor(
     private readonly proofs: PayerPhoneProofService,

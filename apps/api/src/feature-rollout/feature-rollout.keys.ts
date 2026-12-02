@@ -16,6 +16,10 @@ import type { ServerConfig } from "@badabhai/config";
  * order, and does the tracker make its contacts free? Asked by `ManagedHiringService` (per company,
  * and for the sweep and the admin routes, `isLiveForServiceCaller`) and by `UnlockService`'s
  * contact-cost read.
+ *
+ * `company_profile_gate` (self-serve company registration): is this company past the compulsory
+ * registration step? Asked by `PayerCompanyProfileGuard` (per login, through
+ * `FeatureRolloutService.stateForPayer`), on every portal route but the registration path.
  */
 export const FEATURE_ROLLOUT_KEYS = [
   "job_audience",
@@ -29,6 +33,7 @@ export const FEATURE_ROLLOUT_KEYS = [
   "credit_rules",
   "posting_choice",
   "managed_hiring",
+  "company_profile_gate",
 ] as const;
 export type FeatureRolloutKey = (typeof FEATURE_ROLLOUT_KEYS)[number];
 
@@ -48,4 +53,5 @@ export const FEATURE_ROLLOUT_CONFIG = {
   credit_rules: "CREDIT_RULES_ROLLOUT",
   posting_choice: "POSTING_CHOICE_ROLLOUT",
   managed_hiring: "MANAGED_HIRING_ROLLOUT",
+  company_profile_gate: "COMPANY_PROFILE_GATE_ROLLOUT",
 } as const satisfies Record<FeatureRolloutKey, keyof ServerConfig>;

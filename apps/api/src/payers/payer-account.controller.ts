@@ -16,6 +16,7 @@ import { SERVER_CONFIG } from "../config/config.module";
 import { Ctx, type RequestContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { PayerAuthGuard, CurrentPayer, type AuthenticatedPayer } from "./payer-auth.guard";
+import { PayerCompanyProfileGuard } from "./payer-company-profile.guard";
 import { PayerAccountService } from "./payer-account.service";
 import { PayerAccountDeletionService } from "./payer-account-deletion.service";
 import {
@@ -42,7 +43,7 @@ import { PayerCompanyProfileService } from "./payer-company-profile.service";
  * `payer-account.controller.test.ts`).
  */
 @Controller("payer")
-@UseGuards(PayerAuthGuard)
+@UseGuards(PayerAuthGuard, PayerCompanyProfileGuard)
 export class PayerAccountController {
   private readonly logger = new Logger(PayerAccountController.name);
 

@@ -1590,6 +1590,7 @@ describe("loadServerConfig", () => {
     "CAMPUS_DRIVE_REQUESTS_ROLLOUT",
     "THEME_ROLLOUT",
     "CREDIT_CHECKOUT_ROLLOUT",
+    "COMPANY_PROFILE_GATE_ROLLOUT",
   ] as const)(
     "%s (#2746, #2820, #2749) is 'off' when unset, empty or blank, and refuses anything but off/pilot/on",
     (name) => {

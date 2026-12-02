@@ -1,5 +1,6 @@
 import { Controller, Get, NotFoundException, Param, UseGuards } from "@nestjs/common";
 import { PayerAuthGuard } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import {
   PostingTradesService,
   type PostingTradeCatalogueRow,
@@ -31,7 +32,7 @@ const ROLE_KIND_PARAM = /^[a-z0-9_]{1,64}$/;
  * the same switch.
  */
 @Controller("payer/posting-trades")
-@UseGuards(PayerAuthGuard)
+@UseGuards(PayerAuthGuard, PayerCompanyProfileGuard)
 export class PostingTradesController {
   constructor(private readonly trades: PostingTradesService) {}
 

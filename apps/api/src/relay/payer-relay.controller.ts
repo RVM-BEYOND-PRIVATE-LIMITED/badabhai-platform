@@ -15,6 +15,7 @@ import {
   CurrentPayer,
   type AuthenticatedPayer,
 } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { RelayService } from "./relay.service";
 import {
   PayerRelaySendSchema,
@@ -37,7 +38,7 @@ import {
  * worker (see {@link RelayService}).
  */
 @Controller("payer")
-@UseGuards(PayerAuthGuard)
+@UseGuards(PayerAuthGuard, PayerCompanyProfileGuard)
 export class PayerRelayController {
   constructor(private readonly relay: RelayService) {}
 

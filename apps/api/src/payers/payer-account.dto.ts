@@ -53,6 +53,12 @@ export const PayerMeSchema = z.object({
    * clients ignore it.
    */
   postingOrgName: z.string().nullable(),
+  /**
+   * Whether the caller's COMPANY has completed registration (a company record exists for
+   * the tenant). Drives the compulsory onboarding redirect: false means the portal holds
+   * the login at the registration step (see `PayerCompanyProfileGuard`). ADDITIVE.
+   */
+  registration_complete: z.boolean(),
 });
 export type PayerMeDto = z.infer<typeof PayerMeSchema>;
 

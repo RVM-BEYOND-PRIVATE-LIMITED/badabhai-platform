@@ -1,5 +1,6 @@
 import { Controller, Get, UseGuards } from "@nestjs/common";
 import { PayerAuthGuard } from "../payers/payer-auth.guard";
+import { PayerCompanyProfileGuard } from "../payers/payer-company-profile.guard";
 import { PricingService, type PayerCatalogView } from "../pricing/pricing.service";
 
 export type {
@@ -42,7 +43,7 @@ export type {
  * ownCredits). All logic + the fail-closed catalog handling stay in PricingService.
  */
 @Controller("payer/pricing")
-@UseGuards(PayerAuthGuard)
+@UseGuards(PayerAuthGuard, PayerCompanyProfileGuard)
 export class PayerPricingController {
   constructor(private readonly pricing: PricingService) {}
 
