@@ -1089,6 +1089,16 @@ export const payerMeWireSchema = z.object({
   orgId: z.string().uuid().nullable().optional().catch(null),
   orgRole: orgRoleWireSchema.nullable().optional().catch(null),
   /**
+   * #3103 — has the caller's COMPANY (tenant) completed registration? `false` holds the payer at
+   * the compulsory onboarding step (the backend's `PayerCompanyProfileGuard` also 403s every
+   * gated route with `code: "COMPANY_PROFILE_INCOMPLETE"`).
+   *
+   * OPTIONAL deliberately: the frontend ships BEFORE the gate is armed, so an older API that does
+   * not send the field reads as `undefined` — "unknown", never a forced redirect. Only an explicit
+   * `false` gates. ADDITIVE: older clients ignore it.
+   */
+  registration_complete: z.boolean().optional(),
+  /**
    * ADR-0053 O-10 (#2189 / #2194) — the organisation name a posting this payer publishes
    * carries: their TENANT's. Equals `orgName` for a solo payer and for everyone while tenancy
    * is off; for a team member with tenancy on it is the founder's company name. `null` means

@@ -21,6 +21,14 @@ vi.mock("./auth/session-cookie", () => ({
   sessionCookieOptions: () => ({}),
 }));
 
+// #3103 — the company-registration 403 is a NAVIGATION signal: the transport calls Next's
+// `redirect`. Stub it with a sentinel throw so a unit test sees which destination it chose.
+const REDIRECT = new Error("NEXT_REDIRECT");
+const redirect = vi.fn((_to: string) => {
+  throw REDIRECT;
+});
+vi.mock("next/navigation", () => ({ redirect: (to: string) => redirect(to) }));
+
 const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 
 const { payerFetch } = await import("./payer-http");
@@ -35,12 +43,15 @@ const {
   isPayerRateLimited,
   isPayerStatus,
   isPostingTradeRequired,
+  isCompanyProfileIncomplete,
+  PayerForbiddenError,
 } = await import("./payer-errors");
 
 beforeEach(() => {
   vi.stubEnv("PAYER_API_URL", "http://api.test");
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockReset();
+  redirect.mockClear();
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -126,6 +137,67 @@ describe("a non-2xx is a PayerHttpError with its status TYPED — and the histor
     const e = await thrownFor(json({}, 429));
     expect(isPayerRateLimited(e)).toBe(true);
     expect(isPayerBadRequest(e)).toBe(false);
+  });
+});
+
+describe("the compulsory company-registration 403 is a redirect, not an error (#3103)", () => {
+  /** A 403 exactly as the API's exception filter nests the gate's ForbiddenException payload. */
+  const gate = (payload: Record<string, unknown> = {}) =>
+    json(
+      {
+        statusCode: 403,
+        error: {
+          statusCode: 403,
+          code: "COMPANY_PROFILE_INCOMPLETE",
+          message: "Complete your company profile to continue",
+          ...payload,
+        },
+        requestId: "req-1",
+        path: "/payer/dashboard",
+        timestamp: "2026-12-02T09:00:00.000Z",
+      },
+      403,
+    );
+
+  it("bounces to /onboarding instead of throwing a generic forbidden", async () => {
+    fetchMock.mockResolvedValueOnce(gate());
+    await expect(payerFetch("/payer/dashboard", { schema: z.unknown() })).rejects.toBe(
+      REDIRECT,
+    );
+    expect(redirect).toHaveBeenCalledExactlyOnceWith("/onboarding");
+  });
+
+  it("reads the code case-insensitively (the issue spells it lower-case)", async () => {
+    fetchMock.mockResolvedValueOnce(gate({ code: "company_profile_incomplete" }));
+    await expect(payerFetch("/payer/dashboard", { schema: z.unknown() })).rejects.toBe(
+      REDIRECT,
+    );
+  });
+
+  it("carries ANY other 403's code on the typed error without redirecting", async () => {
+    const e = await thrownFor(gate({ code: "SOMETHING_ELSE" }));
+    expect(e).toBeInstanceOf(PayerForbiddenError);
+    expect(isCompanyProfileIncomplete(e)).toBe(false);
+    expect((e as InstanceType<typeof PayerForbiddenError>).code).toBe("SOMETHING_ELSE");
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("a campus-drive 403 (reason + missing, no code) keeps its exact meaning", async () => {
+    const e = await thrownFor(
+      json(
+        {
+          statusCode: 403,
+          error: { reason: "company_not_verified", missing: ["admin_approval", "gst_number"] },
+        },
+        403,
+      ),
+    );
+    expect(isCompanyProfileIncomplete(e)).toBe(false);
+    expect((e as InstanceType<typeof PayerForbiddenError>).missing).toEqual([
+      "admin_approval",
+      "gst_number",
+    ]);
+    expect(redirect).not.toHaveBeenCalled();
   });
 });
 

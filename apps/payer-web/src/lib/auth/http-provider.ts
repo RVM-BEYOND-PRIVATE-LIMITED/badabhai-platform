@@ -293,5 +293,8 @@ function sessionFromMe(me: z.infer<typeof payerMeWireSchema>): PayerSession {
     // #2079 — the CURRENT org role (per-request DB read on the API). Absent (older API, or the
     // verify-step session built from /payer/login/verify) normalizes to null = least privilege.
     orgRole: me.orgRole ?? null,
+    // #3103 — `undefined` on a verify-step session or an older API; only an explicit `false`
+    // holds the payer at onboarding.
+    registrationComplete: me.registration_complete,
   };
 }

@@ -14,6 +14,7 @@ import {
 } from "../../../lib/contracts";
 import { Button, Checkbox, Input, Select, Toast } from "../../../components/ds";
 import { useToast } from "../../../components/ds/toast-provider";
+import { usePortalNavigation } from "../../../components/portal-navigation";
 import { saveCompanyProfileAction } from "./company-profile-actions";
 import {
   COMPANY_PROFILE_CONTACT_ON_FILE,
@@ -37,6 +38,13 @@ import {
 export interface CompanyProfileFormProps {
   kind: "employer" | "agent";
   profile: CompanyProfile;
+  /**
+   * #3103 — where to continue after a successful save. The ONBOARDING screen passes the
+   * dashboard: the destination's server render re-reads `/payer/me` (fresh, `no-store`), so the
+   * completed registration is seen and the gate lets the payer through. The /account EDIT surface
+   * omits it and stays on the page (refresh in place).
+   */
+  successHref?: string;
 }
 
 interface FormValues {
@@ -203,8 +211,9 @@ function buildPayload(values: FormValues, kind: "employer" | "agent") {
   };
 }
 
-export function CompanyProfileForm({ kind, profile }: CompanyProfileFormProps) {
+export function CompanyProfileForm({ kind, profile, successHref }: CompanyProfileFormProps) {
   const router = useRouter();
+  const { navigate } = usePortalNavigation();
   const toast = useToast();
   const [values, setValues] = useState<FormValues>(initialValues(profile));
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -246,7 +255,13 @@ export function CompanyProfileForm({ kind, profile }: CompanyProfileFormProps) {
           email: "",
           termsAccepted: false,
         }));
-        router.refresh();
+        // Onboarding continues into the portal (cued navigation); the edit surface stays and
+        // refreshes in place.
+        if (successHref) {
+          navigate(successHref, { pendingLabel: "Dashboard", replace: true, refresh: true });
+        } else {
+          router.refresh();
+        }
       } else {
         if (res.duplicateGstin) {
           setFieldErrors((prev) => ({ ...prev, gstNumber: res.error }));
