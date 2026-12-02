@@ -86,6 +86,12 @@ abstract final class ApiErrorCopy {
     'account.load:other':
         'Could not load your account. Retry in a moment.',
 
+    // Company registration (#3105).
+    'company.profile:other':
+        'Could not save your company details. Check the details and retry.',
+    'company.profile.load:other':
+        'Could not load your company profile. Retry in a moment.',
+
     // Network / unknown.
     'network:network': network,
     'network:timeout': timeout,

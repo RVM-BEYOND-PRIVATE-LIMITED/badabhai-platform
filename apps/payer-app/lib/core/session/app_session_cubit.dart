@@ -53,7 +53,33 @@ class AppSessionCubit extends Cubit<AppSession?> {
   /// [_resolveAccount]).
   Future<void> signInFromLogin(PayerLoginResult result) async {
     final PayerRole role = result.payerRole;
-    _emitResolved(role, await _resolveAccount(role));
+    final ({PayerAccount account, bool registrationComplete}) resolved =
+        await _resolveAccount(role);
+    _emitResolved(role, resolved.account,
+        registrationComplete: resolved.registrationComplete);
+  }
+
+  /// #3105 — re-read `GET /payer/me` after the company profile is saved (or
+  /// after the API's gate 403 signals), so the root sees the authoritative
+  /// `registration_complete`. Keeps the current session on ANY failure — a slow
+  /// or dead read must not throw the payer out or invent a completed profile.
+  Future<void> refreshCompanyRegistration() async {
+    final AppSession? current = state;
+    final PayerAccountApi? api = _accountApi;
+    if (current == null || api == null || kUseMocks) return;
+    try {
+      final PayerMe me =
+          await api.fetchMe().timeout(const Duration(seconds: 8));
+      // The session may have ended (or changed) while the read was in flight.
+      if (state == null || state!.role != current.role) return;
+      _emitResolved(
+        current.role,
+        _accountFromMe(me),
+        registrationComplete: me.registrationComplete,
+      );
+    } catch (_) {
+      // Keep the current session untouched — the gate stays as it was.
+    }
   }
 
   /// Cold-start rehydrate: if a bearer is persisted (survived an app kill),
@@ -66,7 +92,10 @@ class AppSessionCubit extends Cubit<AppSession?> {
     if (store == null || !store.hasSession) return; // stay null → Login
     final PayerRole role =
         store.role == 'agent' ? PayerRole.agency : PayerRole.company;
-    _emitResolved(role, await _resolveAccount(role));
+    final ({PayerAccount account, bool registrationComplete}) resolved =
+        await _resolveAccount(role);
+    _emitResolved(role, resolved.account,
+        registrationComplete: resolved.registrationComplete);
   }
 
   /// Emits [account] as a live session for [role] — but ONLY if the bearer is
@@ -77,11 +106,19 @@ class AppSessionCubit extends Cubit<AppSession?> {
   /// when the session died mid-resolve, stay signed out and let Login render. A
   /// transient error / timeout leaves the token intact → resume normally. With
   /// no token store wired (mock / unit tests) it always emits.
-  void _emitResolved(PayerRole role, PayerAccount account) {
+  void _emitResolved(
+    PayerRole role,
+    PayerAccount account, {
+    bool registrationComplete = true,
+  }) {
     final PayerTokenStore? store = _tokenStore;
     if (store != null && !store.hasSession) return; // session died mid-resolve
     _tagCrashUser(store);
-    emit(AppSession(role: role, account: account));
+    emit(AppSession(
+      role: role,
+      account: account,
+      registrationComplete: registrationComplete,
+    ));
   }
 
   /// Tags crash reports with the payer's OPAQUE id so every crash for one
@@ -102,14 +139,25 @@ class AppSessionCubit extends Cubit<AppSession?> {
   /// NEUTRAL [_unknownAccount]. In MOCK / when no account api is wired, the
   /// canned [accountFor] projection. Never throws: a session always resolves to
   /// a shown identity.
-  Future<PayerAccount> _resolveAccount(PayerRole role) async {
-    if (kUseMocks || _accountApi == null) return accountFor(role);
+  Future<({PayerAccount account, bool registrationComplete})> _resolveAccount(
+    PayerRole role,
+  ) async {
+    if (kUseMocks || _accountApi == null) {
+      return (
+        account: accountFor(role),
+        registrationComplete: true,
+      );
+    }
     try {
       // Bounded so a captive-portal / black-hole server can never pin the
       // cold-start splash open — a timeout falls through to the neutral identity.
       final PayerMe me =
           await _accountApi.fetchMe().timeout(const Duration(seconds: 8));
-      return _accountFromMe(me);
+      return (
+        account: _accountFromMe(me),
+        // #3105 — only an EXPLICIT false holds the payer at onboarding.
+        registrationComplete: me.registrationComplete,
+      );
     } catch (_) {
       // #356 — NEVER the canned demo identity here. accountFor() returns
       // hardcoded names ("Kalyani Industries" / "Apex Staffing"), so a real payer
@@ -117,7 +165,11 @@ class AppSessionCubit extends Cubit<AppSession?> {
       // signed-in account, for the whole session (the identity is never
       // re-resolved). That is fabricated data — the same class this codebase
       // already hardened the credits path against ("never a fabricated 0").
-      return _unknownAccount(role);
+      return (
+        account: _unknownAccount(role),
+        // An unreadable `/me` must not invent an incomplete registration.
+        registrationComplete: true,
+      );
     }
   }
 

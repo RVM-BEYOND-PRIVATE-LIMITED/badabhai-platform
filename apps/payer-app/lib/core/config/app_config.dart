@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show kReleaseMode;
 import '../auth/payer_auth_api.dart';
 import '../auth/payer_http.dart';
 import '../auth/payer_token_store.dart';
+import '../data/company_profile_api.dart';
 import '../data/http_payer_api_client.dart';
 import '../data/mock_payer_api_client.dart';
 import '../data/payer_account_api.dart';
@@ -154,4 +155,17 @@ PayerAccountApi createPayerAccountApi({
     return MockPayerAccountApi(tokens);
   }
   return HttpPayerAccountApi(http);
+}
+
+/// Picks the company-registration (`/payer/company-profile`) API: the MOCK
+/// (role-aware canned record) vs the real route over [PayerHttp]. Mirrors
+/// [createPayerAccountApi] so MOCK vs REAL is chosen in exactly one place.
+PayerCompanyProfileApi createPayerCompanyProfileApi({
+  PayerHttp? http,
+  required PayerTokenStore tokens,
+}) {
+  if (kUseMocks || http == null) {
+    return MockPayerCompanyProfileApi(tokens);
+  }
+  return HttpPayerCompanyProfileApi(http);
 }

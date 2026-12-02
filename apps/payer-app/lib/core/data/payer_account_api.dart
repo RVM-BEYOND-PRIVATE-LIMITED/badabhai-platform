@@ -16,6 +16,7 @@ class PayerMe extends Equatable {
     required this.email,
     required this.phoneLast4,
     this.postingOrgName,
+    this.registrationComplete = true,
   });
 
   final String id;
@@ -24,6 +25,12 @@ class PayerMe extends Equatable {
   final String orgName;
   final String email;
   final String phoneLast4;
+
+  /// #3105 — has the caller's COMPANY (tenant) completed registration? `false`
+  /// holds the payer at the compulsory onboarding screen (no tab bar, no skip).
+  /// ADDITIVE: an older API that omits the field reads as `true`, so it never
+  /// traps an existing payer at onboarding.
+  final bool registrationComplete;
 
   /// ADR-0053 O-10 (#2189 / #2194) — the organisation name a posting this payer
   /// publishes carries: their TENANT's. Equals [orgName] for a solo payer and
@@ -45,11 +52,21 @@ class PayerMe extends Equatable {
         phoneLast4: json['phoneLast4'] as String? ?? '',
         // ADDITIVE: absent on an older API, and null when tenancy refuses.
         postingOrgName: json['postingOrgName'] as String?,
+        // #3105 — absent on an older API → true (never force onboarding).
+        registrationComplete: json['registration_complete'] as bool? ?? true,
       );
 
   @override
-  List<Object?> get props =>
-      <Object?>[id, role, status, orgName, email, phoneLast4, postingOrgName];
+  List<Object?> get props => <Object?>[
+        id,
+        role,
+        status,
+        orgName,
+        email,
+        phoneLast4,
+        postingOrgName,
+        registrationComplete,
+      ];
 }
 
 /// The Account-screen data seam: `GET /payer/me`, `PATCH /payer/me`, and a

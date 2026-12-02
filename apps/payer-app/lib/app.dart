@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'core/auth/payer_account_deleted_signal.dart';
+import 'core/auth/company_profile_gate_signal.dart';
 import 'core/config/app_config.dart';
 import 'core/di/locator.dart';
 import 'core/observability/crash_route_observer.dart';
@@ -18,6 +19,7 @@ import 'core/update/app_update.dart';
 import 'core/update/update_required_screen.dart';
 import 'core/widgets/bb_alert_dialog.dart';
 import 'features/auth/presentation/login_screen.dart';
+import 'features/company_profile/presentation/company_profile_screen.dart';
 import 'features/shell/presentation/app_shell.dart';
 
 /// The payer-app root. A single [AppSessionCubit] (provided here) drives the
@@ -183,6 +185,11 @@ class _RootState extends State<_Root> {
   /// PAYER_ACCOUNT_DELETED). One app-scoped subscription for the whole app life.
   StreamSubscription<void>? _accountDeletedSub;
 
+  /// #3105 — listens for the compulsory company-registration gate (a 403 with
+  /// `code: COMPANY_PROFILE_INCOMPLETE` from ANY route) and re-resolves
+  /// `/payer/me`, whose `registration_complete` the root already renders from.
+  StreamSubscription<void>? _companyProfileSub;
+
   /// Guards against parallel 410s (several in-flight calls fail at once) showing
   /// more than ONE dialog. Released after the dialog is dismissed + sign-out.
   bool _accountDeletedDialogShown = false;
@@ -199,11 +206,24 @@ class _RootState extends State<_Root> {
           .stream
           .listen((_) => _onAccountDeleted());
     }
+    // #3105 — a 403 `company_profile_incomplete` anywhere is a REDIRECT signal,
+    // never a toast: re-read `/payer/me`; the root swaps to onboarding if the
+    // company is still incomplete.
+    if (locator.isRegistered<CompanyProfileGateSignal>()) {
+      _companyProfileSub =
+          locator<CompanyProfileGateSignal>().stream.listen((_) {
+        if (!mounted) return;
+        unawaited(
+          context.read<AppSessionCubit>().refreshCompanyRegistration(),
+        );
+      });
+    }
   }
 
   @override
   void dispose() {
     unawaited(_accountDeletedSub?.cancel());
+    unawaited(_companyProfileSub?.cancel());
     super.dispose();
   }
 
@@ -256,6 +276,18 @@ class _RootState extends State<_Root> {
               screen = const KeyedSubtree(
                 key: ValueKey<String>('root:login'),
                 child: LoginScreen(),
+              );
+            } else if (!session.registrationComplete) {
+              // #3105 — compulsory company registration. Rendered as the ROOT,
+              // not a pushed route: there is no tab bar and nothing to back out
+              // to. Completing the form refreshes `/payer/me`; the root then
+              // swaps to the shell.
+              screen = KeyedSubtree(
+                key: const ValueKey<String>('root:company-profile'),
+                child: CompanyProfileScreen(
+                  role: session.role,
+                  onboarding: true,
+                ),
               );
             } else {
               // Keyed by role so a fresh sign-in rebuilds the shell with the

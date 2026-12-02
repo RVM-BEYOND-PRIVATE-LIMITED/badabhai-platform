@@ -57,13 +57,26 @@ String postingOrgLabelFor(PayerAccount? account) {
 /// The active session: the locked [role] + the resolved [account] identity.
 /// Held by [AppSessionCubit]; `null` means "not signed in" (show Login).
 class AppSession extends Equatable {
-  const AppSession({required this.role, required this.account});
+  const AppSession({
+    required this.role,
+    required this.account,
+    this.registrationComplete = true,
+  });
 
   final PayerRole role;
   final PayerAccount account;
 
+  /// #3105 — has this payer's COMPANY (tenant) completed the compulsory
+  /// company-registration step? Read from `GET /payer/me`
+  /// (`registration_complete`) on every sign-in / cold-start resolve. `false`
+  /// renders the onboarding screen as the root — no bottom nav, no back-out.
+  ///
+  /// Defaults to `true` for the MOCK session, older APIs, and existing tests:
+  /// only an explicit server `false` gates.
+  final bool registrationComplete;
+
   bool get isAgency => role.isAgency;
 
   @override
-  List<Object?> get props => <Object?>[role, account];
+  List<Object?> get props => <Object?>[role, account, registrationComplete];
 }

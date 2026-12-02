@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show compute;
 import 'package:http/http.dart' as http;
 
 import '../update/app_update.dart';
+import 'company_profile_gate_signal.dart';
 import 'payer_account_deleted_signal.dart';
 import 'payer_token_store.dart';
 
@@ -55,12 +56,14 @@ class PayerHttp {
     http.Client? client,
     void Function()? onReauth,
     void Function()? onAccountDeleted,
+    void Function()? onCompanyProfileIncomplete,
     void Function(bool online)? onConnectivityChanged,
     Future<String?> Function()? refreshToken,
   })  : _tokenStore = tokenStore,
         _client = client ?? http.Client(),
         _onReauth = onReauth,
         _onAccountDeleted = onAccountDeleted,
+        _onCompanyProfileIncomplete = onCompanyProfileIncomplete,
         _onConnectivityChanged = onConnectivityChanged,
         _refreshToken = refreshToken;
 
@@ -76,6 +79,15 @@ class PayerHttp {
   /// covers every verb + path through this single authed client, and never
   /// touches the 401 → refresh → retry dance below. The app root hard-logs-out.
   final void Function()? _onAccountDeleted;
+
+  /// #3105 — fired when ANY response comes back on the compulsory
+  /// company-registration gate: HTTP 403 with `code: COMPANY_PROFILE_INCOMPLETE`.
+  /// The app root re-resolves `GET /payer/me` and shows onboarding when the
+  /// company is still incomplete. Additive and separate from [_onReauth]: this
+  /// is a redirect, never a session failure. Fired from [_decode], so every
+  /// verb + path through this single authed client inherits it — no per-screen
+  /// handler can miss it, and it is never rendered as a generic error toast.
+  final void Function()? _onCompanyProfileIncomplete;
 
   /// #2690 — fired true after ANY response (even a 5xx: the server answered)
   /// and false on a transport failure, so the shell can show one offline
@@ -347,6 +359,13 @@ class PayerHttp {
     }
     if (isPayerAccountDeletedResponse(res.statusCode, body)) {
       _onAccountDeleted?.call();
+    }
+    // #3105 — the compulsory company-registration gate is a REDIRECT signal, not
+    // an error: fire the app-scoped signal from this single decode choke point
+    // so every feature inherits it. Checked HERE (not in the 401 path) because a
+    // 403 returns straight to the caller, exactly like the 410 above.
+    if (isCompanyProfileIncompleteResponse(res.statusCode, body)) {
+      _onCompanyProfileIncomplete?.call();
     }
     return PayerResponse(res.statusCode, body);
   }

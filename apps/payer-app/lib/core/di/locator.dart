@@ -1,10 +1,12 @@
 import 'package:get_it/get_it.dart';
 
 import '../auth/payer_account_deleted_signal.dart';
+import '../auth/company_profile_gate_signal.dart';
 import '../auth/payer_auth_api.dart';
 import '../auth/payer_http.dart';
 import '../auth/payer_token_store.dart';
 import '../config/app_config.dart';
+import '../data/company_profile_api.dart';
 import '../data/payer_account_api.dart';
 import '../data/payer_api_client.dart';
 import '../session/app_session_cubit.dart';
@@ -14,6 +16,7 @@ import '../session/network_status.dart';
 import '../../features/account/data/display_prefs_repository_impl.dart';
 import '../../features/account/domain/display_prefs_repository.dart';
 import '../../features/account/presentation/cubit/account_cubit.dart';
+import '../../features/company_profile/presentation/cubit/company_profile_cubit.dart';
 import '../theme/theme_cubit.dart';
 
 import '../../features/find/presentation/cubit/candidate_search_cubit.dart';
@@ -81,6 +84,12 @@ void setupLocator({
   locator.registerLazySingleton<AccountDeletedSignal>(
     () => AccountDeletedSignal(),
   );
+  // #3105 — app-scoped company-registration gate signal. PayerHttp fires it on
+  // any 403 `company_profile_incomplete`; the app root re-reads `/payer/me` and
+  // shows onboarding while the company is incomplete.
+  locator.registerLazySingleton<CompanyProfileGateSignal>(
+    () => CompanyProfileGateSignal(),
+  );
   // #2690 — reachability from the caller's own API traffic; the shell renders
   // one banner while it is offline.
   locator.registerLazySingleton<NetworkStatus>(() => NetworkStatus());
@@ -97,6 +106,10 @@ void setupLocator({
       // root shows ONE non-dismissible dialog and hard-logs-out on OK. Additive
       // and separate from the recoverable 401 path above.
       onAccountDeleted: () => locator<AccountDeletedSignal>().fire(),
+      // #3105 — a 403 `company_profile_incomplete` is a redirect signal: the
+      // app root re-resolves `/payer/me` and shows onboarding when incomplete.
+      onCompanyProfileIncomplete: () =>
+          locator<CompanyProfileGateSignal>().fire(),
       // #2690 — a completed response means online; a transport failure means
       // offline. No polling; the payer's own calls are the probe.
       onConnectivityChanged: (bool online) {
@@ -144,6 +157,16 @@ void setupLocator({
                 http: locator<PayerHttp>(),
                 tokens: locator<PayerTokenStore>(),
               )),
+  );
+  // #3105 — company registration (`GET/POST /payer/company-profile`). Additive
+  // seam, MOCK vs REAL behind the same switch as the account API.
+  locator.registerLazySingleton<PayerCompanyProfileApi>(
+    () => mockSeam
+        ? MockPayerCompanyProfileApi(locator<PayerTokenStore>())
+        : createPayerCompanyProfileApi(
+            http: locator<PayerHttp>(),
+            tokens: locator<PayerTokenStore>(),
+          ),
   );
 
   // --- Cross-cutting singletons ---------------------------------------------
@@ -228,6 +251,10 @@ void setupLocator({
   );
   locator.registerFactory<AccountCubit>(
     () => AccountCubit(locator<PayerAccountApi>()),
+  );
+  // #3105 — a fresh company-profile cubit per screen (onboarding or edit).
+  locator.registerFactory<CompanyProfileCubit>(
+    () => CompanyProfileCubit(locator<PayerCompanyProfileApi>()),
   );
 
   // --- Agency-only demand (jobs) + supply (referral) ------------------------
