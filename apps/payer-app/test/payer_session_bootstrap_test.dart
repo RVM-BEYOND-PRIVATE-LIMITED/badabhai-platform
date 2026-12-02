@@ -31,6 +31,53 @@ class _FakeAccountApi implements PayerAccountApi {
   Future<void> deleteAccountImmediatelyForTest() async {}
 }
 
+/// #3105 — a mutable `/payer/me` so a test can flip `registration_complete`
+/// between the sign-in resolve and the post-save refresh.
+class _MutableAccountApi implements PayerAccountApi {
+  _MutableAccountApi(this.me);
+  PayerMe me;
+  int fetchCount = 0;
+
+  @override
+  Future<PayerMe> fetchMe() async {
+    fetchCount++;
+    return me;
+  }
+
+  @override
+  Future<PayerMe> updateMe({String? orgName, String? phone}) async => me;
+
+  @override
+  Future<void> logout() async {}
+
+  @override
+  Future<void> deleteAccountImmediatelyForTest() async {}
+}
+
+/// #3105 — returns `me` on the sign-in resolve, then throws on the post-save
+/// refresh so the cubit must keep the session it already had.
+class _RefreshThrowsAccountApi implements PayerAccountApi {
+  _RefreshThrowsAccountApi(this.me);
+  final PayerMe me;
+  int fetchCount = 0;
+
+  @override
+  Future<PayerMe> fetchMe() async {
+    fetchCount++;
+    if (fetchCount > 1) throw Exception('upstream down');
+    return me;
+  }
+
+  @override
+  Future<PayerMe> updateMe({String? orgName, String? phone}) async => me;
+
+  @override
+  Future<void> logout() async {}
+
+  @override
+  Future<void> deleteAccountImmediatelyForTest() async {}
+}
+
 /// Mimics PayerHttp's force-reauth on an unrecoverable 401: the `/payer/me`
 /// probe WIPES the bearer (and would fire signOut) before throwing. Bootstrap
 /// must not then flash a logged-in shell over the emptied store.
@@ -117,7 +164,8 @@ void main() {
     // which meant a real payer whose /payer/me timed out was shown another
     // company's name ("Kalyani Industries") as their own signed-in account for
     // the whole session. Fabricated identity is worse than an honest unknown.
-    test('#356: fetchMe failure → NEUTRAL unknown identity, never a canned '
+    test(
+        '#356: fetchMe failure → NEUTRAL unknown identity, never a canned '
         'company name', () async {
       final AppSessionCubit cubit = AppSessionCubit(
           accountApi: _FakeAccountApi(companyMe, throwOnFetch: true));
@@ -181,7 +229,8 @@ void main() {
       expect(cubit.state, isNull);
     });
 
-    test('persisted bearer but /payer/me fails (transient) → still restores the '
+    test(
+        'persisted bearer but /payer/me fails (transient) → still restores the '
         'session, with a NEUTRAL identity (offline-friendly, token intact)',
         () async {
       final PayerTokenStore tokens = PayerTokenStore(InMemoryKeyValueStore());
@@ -203,7 +252,8 @@ void main() {
       expect(cubit.state!.account.name, isNot('Kalyani Industries'));
     });
 
-    test('expired token: /payer/me 401 clears the bearer mid-resolve → stays '
+    test(
+        'expired token: /payer/me 401 clears the bearer mid-resolve → stays '
         'signed out (no broken logged-in flash over an empty store)', () async {
       final PayerTokenStore tokens = PayerTokenStore(InMemoryKeyValueStore());
       await tokens.save(accessToken: 'stale', payerId: 'p1', role: 'employer');
@@ -245,7 +295,6 @@ void main() {
       expect(stateWhenCalled, isNull);
       expect(tokens.hasSession, isFalse);
     });
-
   });
 
   // #377 — main() awaits PayerTokenStore.load() BEFORE runApp, so a throw here
@@ -280,6 +329,76 @@ void main() {
       await cubit.bootstrap();
 
       expect(cubit.state, isNull);
+    });
+  });
+
+  group('#3105 — compulsory company registration', () {
+    const PayerMe incomplete = PayerMe(
+      id: 'p1',
+      role: 'employer',
+      status: 'active',
+      orgName: 'Kalyani Industries',
+      email: 'demo@badabhai.in',
+      phoneLast4: '3210',
+      registrationComplete: false,
+    );
+
+    test('signInFromLogin carries registration_complete:false into the session',
+        () async {
+      final _MutableAccountApi api = _MutableAccountApi(incomplete);
+      final AppSessionCubit cubit = AppSessionCubit(accountApi: api);
+
+      await cubit.signInFromLogin(_login('employer'));
+
+      expect(cubit.state!.registrationComplete, isFalse);
+      expect(api.fetchCount, 1);
+    });
+
+    test('bootstrap carries an incomplete registration too', () async {
+      final PayerTokenStore tokens = PayerTokenStore(InMemoryKeyValueStore());
+      // ignore: discarded_futures
+      tokens.save(accessToken: 't', payerId: 'p1', role: 'employer');
+      final AppSessionCubit cubit = AppSessionCubit(
+        accountApi: _MutableAccountApi(incomplete),
+        tokenStore: tokens,
+      );
+
+      await cubit.bootstrap();
+
+      expect(cubit.state!.registrationComplete, isFalse);
+    });
+
+    test('refreshCompanyRegistration picks up the completed profile', () async {
+      final _MutableAccountApi api = _MutableAccountApi(incomplete);
+      final AppSessionCubit cubit = AppSessionCubit(accountApi: api);
+      await cubit.signInFromLogin(_login('employer'));
+      expect(cubit.state!.registrationComplete, isFalse);
+
+      // The save succeeded server-side; `/payer/me` now reports complete.
+      api.me = const PayerMe(
+        id: 'p1',
+        role: 'employer',
+        status: 'active',
+        orgName: 'Kalyani Industries',
+        email: 'demo@badabhai.in',
+        phoneLast4: '3210',
+      );
+      await cubit.refreshCompanyRegistration();
+
+      expect(cubit.state!.registrationComplete, isTrue);
+      expect(api.fetchCount, 2);
+    });
+
+    test('a failed refresh keeps the current (incomplete) session', () async {
+      final _RefreshThrowsAccountApi api = _RefreshThrowsAccountApi(incomplete);
+      final AppSessionCubit cubit = AppSessionCubit(accountApi: api);
+      await cubit.signInFromLogin(_login('employer'));
+      expect(cubit.state!.registrationComplete, isFalse);
+
+      await cubit.refreshCompanyRegistration();
+
+      expect(api.fetchCount, 2);
+      expect(cubit.state!.registrationComplete, isFalse);
     });
   });
 }

@@ -24,6 +24,7 @@ import '../../../core/widgets/bb_tab_scope.dart';
 import '../../../core/widgets/bb_toast.dart';
 import '../../../core/widgets/payer_role_badge.dart';
 import '../../capacity/presentation/capacity_screen.dart';
+import '../../company_profile/presentation/company_profile_screen.dart';
 import '../../org/presentation/team_screen.dart';
 import '../../referral/presentation/referral_screen.dart';
 import '../domain/display_prefs.dart';
@@ -154,6 +155,14 @@ class _AccountView extends StatelessWidget {
                         ? null
                         : () => _openEdit(context, state.me!),
                   ),
+                  // #3105 — the company-registration form's later EDIT path.
+                  // The same screen as the compulsory onboarding step.
+                  _SettingsRow(
+                    icon: Icons.business_rounded,
+                    label:
+                        session.isAgency ? 'Agency profile' : 'Company profile',
+                    onTap: () => _openCompanyProfile(context),
+                  ),
                   _SettingsRow(
                     icon: Icons.groups_rounded,
                     label: 'Team',
@@ -210,6 +219,17 @@ class _AccountView extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+
+  /// Company/agency registration (#3105) — the same form as the compulsory
+  /// onboarding step, opened as a normal pushed page with its own back.
+  void _openCompanyProfile(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'payer/company-profile'),
+        builder: (_) => CompanyProfileScreen(role: session.role),
+      ),
     );
   }
 
