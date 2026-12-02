@@ -415,6 +415,7 @@ describe("PayerAccountController — org role on GET /payer/me (#2079)", () => {
     expect(Object.keys(me).sort()).toEqual(
       [
         "email",
+        "has_password",
         "id",
         "orgId",
         "orgName",

@@ -59,6 +59,13 @@ export const PayerMeSchema = z.object({
    * the login at the registration step (see `PayerCompanyProfileGuard`). ADDITIVE.
    */
   registration_complete: z.boolean(),
+  /**
+   * Whether this login has a usable password (set, and not revoked). The web needs it to
+   * offer "Create a password" during registration and "Change password" afterwards, and a
+   * temporary password counts as NOT usable (it must be replaced before sign-in). ADDITIVE;
+   * never the password, never its hash.
+   */
+  has_password: z.boolean(),
 });
 export type PayerMeDto = z.infer<typeof PayerMeSchema>;
 

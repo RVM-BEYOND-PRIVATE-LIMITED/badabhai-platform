@@ -136,7 +136,6 @@ export class PayerAccountService {
     // refused tenancy (null key) has no company standing — least privilege reads false.
     const registrationComplete =
       tenancy.tenantKey !== null && (await this.profiles.hasProfileFor(tenancy.tenantKey));
-
     // Mask the phone to its last 4 digits (or null when none is set). Digits-only so any
     // formatting in the stored value can't shift it.
     const phoneDigits = contact.phone?.replace(/\D/g, "") ?? "";
@@ -153,6 +152,9 @@ export class PayerAccountService {
       orgRole: org?.orgRole ?? null,
       postingOrgName,
       registration_complete: registrationComplete,
+      // A temporary password is NOT a usable one: the API refuses a session until it is
+      // replaced (409 password_change_required), so it reads as absent here.
+      has_password: row.passwordHash !== null && row.passwordRevokedAt === null,
     });
   }
 
