@@ -9792,6 +9792,13 @@ body:has(.invite-landing) .chrome-footer {
   max-width: none;
 }
 
+/* #3110 — the set-password step's one exit is signing out; keep it a quiet row under the form. */
+.login-signout {
+  margin-top: var(--space-3);
+  display: flex;
+  justify-content: center;
+}
+
 /* Slim brand bar above the split card. */
 .login-topbar {
   display: flex;

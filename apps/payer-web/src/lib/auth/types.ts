@@ -65,6 +65,12 @@ export interface PayerSession {
    * `GET /payer/me` on every authenticated read, so a completed profile is seen on the next load.
    */
   readonly registrationComplete?: boolean;
+  /**
+   * #3110 — does this login have a USABLE password (set and not revoked)? Only an explicit
+   * `false` holds the payer at the set-password step; `true`/absent is the normal portal (an
+   * older API does not send it). A temporary password reads as `false` from the API.
+   */
+  readonly hasPassword?: boolean;
 }
 
 /**

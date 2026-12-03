@@ -1099,6 +1099,15 @@ export const payerMeWireSchema = z.object({
    */
   registration_complete: z.boolean().optional(),
   /**
+   * #3110 — does this login have a USABLE password (set and not revoked)? A temporary password
+   * counts as not usable, exactly like the API (it must be replaced before it can sign in).
+   *
+   * OPTIONAL for the same rollout reason as `registration_complete`: an older API that does not
+   * send the field reads as `undefined` ("unknown"), and only an explicit `false` holds the payer
+   * at the set-password step. ADDITIVE: older clients ignore it.
+   */
+  has_password: z.boolean().optional(),
+  /**
    * ADR-0053 O-10 (#2189 / #2194) — the organisation name a posting this payer publishes
    * carries: their TENANT's. Equals `orgName` for a solo payer and for everyone while tenancy
    * is off; for a team member with tenancy on it is the founder's company name. `null` means

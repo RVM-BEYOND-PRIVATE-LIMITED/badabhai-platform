@@ -3,6 +3,7 @@ import { Icon } from "@badabhai/icons";
 import { requirePayer } from "../../lib/auth";
 import { getCompanyProfile } from "../../lib/payer-api";
 import { needsCompanyProfile } from "../../lib/company-profile-gate";
+import { needsPassword, SET_PASSWORD_PATH } from "../../lib/password-gate";
 import { BadaBhaiLogo } from "../../components/ds";
 import { RetryButton } from "../../components/retry-button";
 import { CompanyProfileForm } from "../(portal)/account/company-profile-form";
@@ -25,7 +26,10 @@ export const dynamic = "force-dynamic";
  */
 export default async function CompanyProfileOnboardingPage() {
   const session = await requirePayer();
-  if (!needsCompanyProfile(session)) redirect("/dashboard");
+  if (!needsCompanyProfile(session)) {
+    // #3110 — registration is done; the next compulsory step (if any) is the password.
+    redirect(needsPassword(session) ? SET_PASSWORD_PATH : "/dashboard");
+  }
 
   // `GET /payer/company-profile` is exempt from the backend gate, so it resolves while the payer
   // is still incomplete. `null` on any read failure → a neutral retry (never a blank form).
