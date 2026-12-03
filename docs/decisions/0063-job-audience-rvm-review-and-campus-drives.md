@@ -108,3 +108,21 @@ Rollback, only after rolling the API back: hide every RVM-only posting first (an
 - **`audience <> 'rvm_students'` as the worker predicate.** A new audience would be visible to every BadaBhai worker by default.
 - **Redact the roles note instead of refusing it.** The company would not know what the placement team reads; refusing tells it to use the contact fields.
 - **Count `payers.status = 'active'` as a phone-verified owner.** It proves an OTP on the configured channel (email by default), and an admin-created login is active without one. Ruled out anyway: a phone-verified owner does not count (owner, 14 Nov 2026).
+
+## Amendment, 3 Dec 2026 (owner rulings; switch-over tracking #3130)
+
+- **The company no longer chooses the audience.** ADR-0068 moved that to an admin, and that stands.
+  The storage, the worker-path filter, the review table with its live hash, and the Campus feed in
+  this ADR stay as built.
+- **One job design (ADR-0071).**
+  - The company may set `employment_type`.
+  - Only an admin sets `interview_mode` (`walk_in`, `campus_drive`, `remote`), `interview_address`
+    and `interview_at`. A campus drive is `interview_mode = campus_drive`.
+  - `posted_by` records whether staff created the job.
+- **Review hash (§3.3).**
+  - The interview fields are admin-set, so they stay outside `content_hash`.
+  - `employment_type` is company-editable, so it must join `REVIEW_CONTENT` the day Campus shows
+    it. That bumps `POSTING_REVIEW_CONTENT_VERSION` and re-pends every approved job, so the
+    re-review is planned with the owner first (#3115).
+- **Campus-drive requests (§3.6, §3.7).** The admin decides drives, not the company. The company's
+  "request a drive" form closes (phase 3, #3117). Existing requests are kept.
