@@ -659,6 +659,10 @@ services:
       #
       # api-only: portfolio media never crosses the AI boundary and never reaches a payer surface.
       WORKER_PORTFOLIO_BUCKET: ${WORKER_PORTFOLIO_BUCKET:-}
+      # #3115 — company logos. PASS-THROUGH, NEVER REQUIRED (`:-`), the portfolio shape above:
+      # empty = the logo routes 503. Arm with the private `company-logos` bucket
+      # (infra/supabase/storage-buckets.sql); the company deletion's logo sweep arms with it.
+      COMPANY_LOGOS_BUCKET: ${COMPANY_LOGOS_BUCKET:-}
       # ADR-0041 (RI-1) — private bucket for a résumé a worker UPLOADS. `:-` NOT `:?`, like
       # every other bucket here: a `${VAR:?}` in ANY service breaks `config` and `pull` for
       # EVERY other service in the file, which nearly bricked a live deploy once already.

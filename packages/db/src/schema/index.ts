@@ -85,6 +85,7 @@ import {
   workerFieldSources,
 } from "./student-move";
 import { jobPostingWorkerVisibility } from "./job-worker-visibility";
+import { payerLogos } from "./payer-logo";
 import { campusTrades, jobPostingAudienceDecisions } from "./admin-job-audience";
 import { tradeRelease } from "./trade-release";
 import { appReleasePolicy } from "./app-release-policy";
@@ -240,6 +241,7 @@ export * from "./managed-hiring";
 export * from "./student-move";
 // #2891 - BadaBhai worker visibility of a Campus-origin posting (off until an admin opens it).
 export * from "./job-worker-visibility";
+export * from "./payer-logo";
 // #2956 / #2957 - an admin decides where each job shows; the trades RVM trains (who may go to Campus).
 export * from "./admin-job-audience";
 export * from "./trade-release";
@@ -632,4 +634,6 @@ export const schema = {
   invoiceNumberSeries,
   invoices,
   creditNotes,
+  // #3115 - a company's logo key in the private COMPANY_LOGOS_BUCKET (written only while the bucket is set).
+  payerLogos,
 };

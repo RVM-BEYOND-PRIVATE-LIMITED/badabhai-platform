@@ -2508,6 +2508,33 @@ export const SCHEMA_REQUIREMENTS: readonly SchemaRequirement[] = [
       "superset with a defaulted NOT NULL); new builds on an unmigrated one are not, which " +
       "is why this is APPLY-BEFORE-DEPLOY",
   },
+  // Migration 0202 (#3115) — a company's logo. The logo routes and the company deletion's logo
+  // sweep name the table. APPLY-BEFORE-DEPLOY.
+  {
+    id: "0202-payer-logos",
+    migration: "0202_payer_logos",
+    kind: "table",
+    table: "payer_logos",
+    requiredBy:
+      "PayerLogoService (POST /payer/company-profile/logo/upload-url, PUT / GET / DELETE " +
+      "/payer/company-profile/logo). The company deletion reaches it only by ON DELETE CASCADE",
+    failureMode:
+      "The logo routes 500 (relation does not exist) once COMPANY_LOGOS_BUCKET is set. Old " +
+      "builds on a migrated database never name it",
+  },
+  {
+    id: "0202-payer-logos-rls",
+    migration: "0202_payer_logos",
+    kind: "rls",
+    table: "payer_logos",
+    requiredBy:
+      "no code path - the FORCE + four REVOKEs are HAND-APPENDED to the migration (drizzle-kit " +
+      "models ENABLE and nothing else), so they are exactly the part a hand-run apply or a " +
+      "regenerate drops, and nothing in ordinary CI notices",
+    failureMode:
+      "SILENT. An open grant lets any PostgREST role read or rewrite which object is a " +
+      "company's logo, pointing a company's page at another company's image",
+  },
 ] as const;
 
 /** What the live database actually has, keyed by requirement id. */

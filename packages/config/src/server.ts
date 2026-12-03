@@ -144,6 +144,13 @@ export const serverEnvSchema = z.object({
    * External LINKS need no bucket at all — they are stored as URLs on `worker_portfolio`.
    */
   WORKER_PORTFOLIO_BUCKET: z.string().default(""),
+  /**
+   * #3115 (switch-over phase 2b) — private Storage bucket for COMPANY LOGOS (`company-logos`).
+   * Same dormancy contract: empty = the logo routes answer 503 and nothing can be uploaded, so
+   * nothing can be orphaned. Server-chosen keys `company-logos/{payerId}/{uuid}.{ext}`; readers get
+   * short-lived signed links. Setting it arms the company deletion's logo sweep in the same act.
+   */
+  COMPANY_LOGOS_BUCKET: z.string().default(""),
   // #1191 — private Storage bucket for the images a worker attaches to a FEEDBACK
   // submission. Same Storage Mode A (service-role, backend-only) and the same
   // server-chosen opaque key shape as the photos bucket above:
