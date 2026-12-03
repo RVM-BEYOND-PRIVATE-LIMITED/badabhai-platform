@@ -1663,6 +1663,11 @@ const JOB_POSTING_CHANGED_FIELDS = [
   // never on the spine.
   "hidden",
   "verification_status",
+  // ADR-0071 / migration 0201 (ADDITIVE enum members, same precedent). `employment_type` is the
+  // kind of job. `interview` is ONE key for the admin-set interview mode, address and time: one
+  // editorial act, and the address text never enters a payload (the `pay_band` precedent).
+  "employment_type",
+  "interview",
 ] as const;
 
 /**

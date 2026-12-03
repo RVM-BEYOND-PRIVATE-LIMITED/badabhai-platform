@@ -79,6 +79,10 @@ const COMPANY_KEYS_NOT_SHOWN_TO_CAMPUS: Record<string, string> = {
   clear: "names fields to unset; each name is classified below",
   posting_choice: "#2751 which posting button was tapped; job_posting_choices, not a posting column",
   surface: "#2751 the client the posting button was tapped on; job_posting_choices",
+  // ADR-0071 (migration 0201). Not in the Campus projection yet. When phase 2b (#3115) adds it to
+  // the feed, it moves into REVIEW_CONTENT, which bumps POSTING_REVIEW_CONTENT_VERSION and re-pends
+  // every approved posting: plan that re-review with the owner before the feed change.
+  employment_type: "ADR-0071 kind of job, not in the projection until #3115",
 };
 
 /** A company key and the column it writes, where the names differ. */

@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { uuidSchema } from "@badabhai/validators";
 import { POSTING_CHOICES, POSTING_SURFACES, VACANCY_BANDS } from "@badabhai/types";
-import { JOB_POSTING_AUDIENCES } from "@badabhai/db";
+import { JOB_EMPLOYMENT_TYPES, JOB_INTERVIEW_MODES, JOB_POSTING_AUDIENCES } from "@badabhai/db";
+import { looksLikePii } from "@badabhai/validators";
 import { BranchIdSchema, CourseIdSchema } from "../campus-link/campus-link.contract";
 import { clearFieldSchema, contradictoryClears } from "../common/clearable-fields";
 import { tradeAnswersSchema, tradeLevelSchema } from "../common/trade-fields.schemas";
@@ -163,6 +164,9 @@ const postingContentFields = {
   // `match_skill_ids` from the match-affecting chips; their presence here is shape only.
   trade_level: tradeLevelSchema.optional(),
   trade_answers: tradeAnswersSchema.optional(),
+  // ADR-0071 (migration 0201) — the kind of job. A closed enum, so PII-free. The company and an
+  // admin may both set it: it is a fact about the job, not a decision about who sees it.
+  employment_type: z.enum(JOB_EMPLOYMENT_TYPES).optional(),
 } as const;
 
 /**
@@ -224,6 +228,8 @@ const CLEARABLE_POSTING_FIELDS = [
   // unset them.
   "trade_level",
   "trade_answers",
+  // Migration 0201 (ADR-0071) — nullable; "the poster did not say" is a legitimate state.
+  "employment_type",
 ] as const;
 export type ClearablePostingField = (typeof CLEARABLE_POSTING_FIELDS)[number];
 export { CLEARABLE_POSTING_FIELDS };
@@ -344,6 +350,64 @@ export const UpdateJobPostingSchema = z
     path: ["max_experience_years"],
   });
 export type UpdateJobPostingDto = z.infer<typeof UpdateJobPostingSchema>;
+
+/**
+ * ADR-0071 (migration 0201) — HOW CANDIDATES ARE INTERVIEWED. ADMIN-ONLY.
+ *
+ * Spread into {@link AdminUpdateJobPostingSchema} and nowhere else: the company's create and
+ * PATCH, the ops routes and the AI posting chat parse schemas without these keys, so Zod strips
+ * them there and a company can never set them.
+ *
+ * `interview_address` is a real address (a walk-in or drive venue), so it does NOT run the
+ * worker-visible place screen, which refuses addresses by design. It runs only `looksLikePii`'s
+ * email and long-digit-run shapes, so a phone number or email cannot ride in it.
+ */
+const interviewAddress = z
+  .string()
+  .trim()
+  .min(1)
+  .max(300)
+  .refine((s) => !looksLikePii(s), {
+    message: "the interview address must not contain a phone number or email",
+  });
+
+const interviewFields = {
+  interview_mode: z.enum(JOB_INTERVIEW_MODES).optional(),
+  interview_address: interviewAddress.optional(),
+  interview_at: z.string().datetime({ offset: true }).optional(),
+  // Clears all three interview fields together: they are one editorial act (one `interview`
+  // event key). Separate from `clear`, whose list is the company's.
+  clear_interview: z.literal(true).optional(),
+} as const;
+
+/**
+ * The ADMIN posting edit (`AdminPostingsService`): {@link UpdateJobPostingSchema} plus the
+ * interview fields. Whether an address fits the mode is checked here when both arrive together,
+ * and against the STORED row in the service when only one does (the `pay_band` precedent).
+ */
+export const AdminUpdateJobPostingSchema = UpdateJobPostingSchema.safeExtend(interviewFields)
+  .refine(
+    (o) =>
+      o.clear_interview === undefined ||
+      (o.interview_mode === undefined &&
+        o.interview_address === undefined &&
+        o.interview_at === undefined),
+    {
+      message: "the interview cannot be both set and cleared in one request",
+      path: ["clear_interview"],
+    },
+  )
+  .refine(
+    (o) =>
+      o.interview_address === undefined ||
+      o.interview_mode === undefined ||
+      o.interview_mode !== "remote",
+    {
+      message: "an interview address needs a walk-in or campus drive interview",
+      path: ["interview_address"],
+    },
+  );
+export type AdminUpdateJobPostingDto = z.infer<typeof AdminUpdateJobPostingSchema>;
 
 /**
  * #2746 — WHO SEES THE POSTING: its audience and the RVM branch / course targeting. PAYER-ONLY.

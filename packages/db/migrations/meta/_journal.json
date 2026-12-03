@@ -1409,6 +1409,13 @@
       "when": 1796126257925,
       "tag": "0200_company_profile_hq_gst",
       "breakpoints": true
+    },
+    {
+      "idx": 201,
+      "version": "7",
+      "when": 1796294274054,
+      "tag": "0201_one_job_design",
+      "breakpoints": true
     }
   ]
 }

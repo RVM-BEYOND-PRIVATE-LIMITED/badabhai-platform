@@ -5,6 +5,9 @@ import {
   jobPostings,
   type JobPosting,
   type JobPostingAudience,
+  type JobEmploymentType,
+  type JobInterviewMode,
+  type JobPostedBy,
   type JobNeededBy,
   type JobPayType,
   type JobShift,
@@ -136,6 +139,18 @@ interface JobPostingApi {
   audience: JobPostingAudience;
   rvm_branch_ids: number[];
   rvm_course_ids: string[];
+  /**
+   * ADR-0071 (migration 0201) — the one job design. `employment_type` is the company's or an
+   * admin's; the interview fields are admin-only (`AdminUpdateJobPostingSchema`); `posted_by` /
+   * `posted_by_staff_id` are written at create time only. `interview_address` is the venue's
+   * free text — this payer/ops/admin projection carries it, the worker feed does not (phase 4).
+   */
+  employment_type: JobEmploymentType | null;
+  interview_mode: JobInterviewMode | null;
+  interview_address: string | null;
+  interview_at: Date | null;
+  posted_by: JobPostedBy;
+  posted_by_staff_id: string | null;
 }
 
 /** Map a Drizzle camelCase row to the snake_case API shape. */
@@ -187,6 +202,12 @@ function toJobPostingApi(row: JobPosting): JobPostingApi {
     audience: row.audience,
     rvm_branch_ids: Array.isArray(row.rvmBranchIds) ? row.rvmBranchIds : [],
     rvm_course_ids: Array.isArray(row.rvmCourseIds) ? row.rvmCourseIds : [],
+    employment_type: row.employmentType,
+    interview_mode: row.interviewMode,
+    interview_address: row.interviewAddress,
+    interview_at: row.interviewAt,
+    posted_by: row.postedBy,
+    posted_by_staff_id: row.postedByStaffId,
   };
 }
 
@@ -239,6 +260,14 @@ export type JobPostingUpdate = Partial<
     // `matchSkillIds` is what reaches `PublishReachService`, never these fields directly.
     | "tradeLevel"
     | "tradeAnswers"
+    // Migration 0201 (ADR-0071). `employmentType` is a card field any edit may set. The three
+    // interview columns are ADMIN-ONLY: only `AdminUpdateJobPostingSchema` carries them, so only
+    // the admin edit can put them in this patch. `postedBy` / `postedByStaffId` are absent on
+    // purpose: who created a job never changes after create.
+    | "employmentType"
+    | "interviewMode"
+    | "interviewAddress"
+    | "interviewAt"
   >
 > & { updatedAt: Date };
 

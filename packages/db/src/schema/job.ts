@@ -289,6 +289,25 @@ export const jobPostings = pgTable(
     // (`job_postings_rvm_targeting_chk`). A review's narrowed lists replace these for students.
     rvmBranchIds: jsonb("rvm_branch_ids").$type<number[]>().notNull().default(jsonArray),
     rvmCourseIds: jsonb("rvm_course_ids").$type<string[]>().notNull().default(jsonArray),
+    // ── ADR-0071 (migration 0201): the one job design (#3113) ──
+    // The kind of job. The company OR an admin sets it; NULL = not given. Closed set
+    // (`job_postings_employment_type_chk`), mirrors JOB_EMPLOYMENT_TYPES.
+    employmentType: text("employment_type").$type<JobEmploymentType>(),
+    // How candidates are interviewed. ADMIN-ONLY: no company route accepts it. `campus_drive`
+    // IS the campus drive (there is no separate drive column). NULL = not set.
+    interviewMode: text("interview_mode").$type<JobInterviewMode>(),
+    // Where a walk-in or drive happens (free text, screened like the description). Only with a
+    // `walk_in` / `campus_drive` mode (`job_postings_interview_address_chk`). ADMIN-ONLY.
+    interviewAddress: text("interview_address"),
+    // The interview or drive date and time, when known. ADMIN-ONLY.
+    interviewAt: timestamp("interview_at", { withTimezone: true }),
+    // Who created the job: the company, or BadaBhai staff on its behalf. Every row before 0201
+    // reads `company`. Written at create time only (the staff route, the Campus move).
+    postedBy: text("posted_by").$type<JobPostedBy>().notNull().default("company"),
+    // The BadaBhai admin who created it, when `posted_by = staff`. No FK: `ops.ts` imports this
+    // file (the `hidden_by` precedent). NULL on a job moved from Campus, whose staff member was a
+    // Campus admin (kept in the move's ledger row).
+    postedByStaffId: uuid("posted_by_staff_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     closedAt: timestamp("closed_at", { withTimezone: true }),
@@ -495,6 +514,27 @@ export const jobPostings = pgTable(
         AND NOT jsonb_path_exists(${t.rvmCourseIds}, '$[*] ? (@.type() != "string" || !(@ like_regex "^.{1,64}$"))')
         AND (${t.audience} <> 'badabhai_workers' OR (${t.rvmBranchIds} = '[]'::jsonb AND ${t.rvmCourseIds} = '[]'::jsonb))`,
     ),
+    // Migration 0201 (ADR-0071) — the closed sets of the one job design.
+    check(
+      "job_postings_employment_type_chk",
+      sql`${t.employmentType} IS NULL OR ${t.employmentType} IN ('full_time', 'part_time', 'contract', 'internship')`,
+    ),
+    check(
+      "job_postings_interview_mode_chk",
+      sql`${t.interviewMode} IS NULL OR ${t.interviewMode} IN ('walk_in', 'campus_drive', 'remote')`,
+    ),
+    // An address only where people come in person, and never longer than the form allows.
+    check(
+      "job_postings_interview_address_chk",
+      sql`${t.interviewAddress} IS NULL OR (${t.interviewMode} IN ('walk_in', 'campus_drive') AND char_length(${t.interviewAddress}) BETWEEN 1 AND 300)`,
+    ),
+    check("job_postings_posted_by_chk", sql`${t.postedBy} IN ('company', 'staff')`),
+    // A company-posted job names no staff member. A staff-posted one may lack the id (a Campus
+    // admin moved in by the switch-over), so the converse is not pinned.
+    check(
+      "job_postings_posted_by_staff_chk",
+      sql`${t.postedBy} = 'staff' OR ${t.postedByStaffId} IS NULL`,
+    ),
   ],
 ).enableRLS(); // RLS tracked in the model; carried by the migration (BL-26 parity fix)
 
@@ -505,6 +545,21 @@ export const jobPostings = pgTable(
  */
 export const JOB_POSTING_AUDIENCES = ["badabhai_workers", "rvm_students", "both"] as const;
 export type JobPostingAudience = (typeof JOB_POSTING_AUDIENCES)[number];
+
+/** ADR-0071 — the kind of job (Campus's `job_type`, same four values). */
+export const JOB_EMPLOYMENT_TYPES = ["full_time", "part_time", "contract", "internship"] as const;
+export type JobEmploymentType = (typeof JOB_EMPLOYMENT_TYPES)[number];
+
+/**
+ * ADR-0071 — how candidates are interviewed. `campus_drive` is the campus drive (Campus's
+ * `interview_type = 'campus_rvm'`); there is no separate drive flag. Admin-set only.
+ */
+export const JOB_INTERVIEW_MODES = ["walk_in", "campus_drive", "remote"] as const;
+export type JobInterviewMode = (typeof JOB_INTERVIEW_MODES)[number];
+
+/** ADR-0071 — who created the posting. Every row before migration 0201 is `company`. */
+export const JOB_POSTED_BY = ["company", "staff"] as const;
+export type JobPostedBy = (typeof JOB_POSTED_BY)[number];
 
 /**
  * Provenance of a DERIVED `job_postings` row (ADR-0050 §4.1). `agency_job` = the system-owned
