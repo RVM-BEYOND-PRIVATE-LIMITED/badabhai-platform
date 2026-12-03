@@ -364,6 +364,9 @@ const LOCKED_TABLES = [
   // #3048: the minimum supported app build (app, platform, two integers, a store link, the admin
   // id, times). RLS+FORCE+REVOKE in the hand-written tail of `*_app_release_policy`.
   "app_release_policy",
+  // #3115: a company's logo (a payer id, a server-minted storage key, a content type, a size,
+  // times). RLS+FORCE+REVOKE in the hand-written tail of `*_payer_logos`.
+  "payer_logos",
 ] as const;
 
 // The three network-reachable PostgREST roles Supabase ships.
