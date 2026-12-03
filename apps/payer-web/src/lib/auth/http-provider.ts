@@ -296,5 +296,7 @@ function sessionFromMe(me: z.infer<typeof payerMeWireSchema>): PayerSession {
     // #3103 — `undefined` on a verify-step session or an older API; only an explicit `false`
     // holds the payer at onboarding.
     registrationComplete: me.registration_complete,
+    // #3110 — same rollout-safety: only an explicit `false` holds the payer at set-password.
+    hasPassword: me.has_password,
   };
 }

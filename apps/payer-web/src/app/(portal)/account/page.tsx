@@ -141,6 +141,31 @@ export default async function AccountPage() {
       <section className="panel">
         <div className="panel__head">
           <div className="panel__text">
+            <h2 className="panel__title">Password</h2>
+            <p className="panel__sub">
+              {session.hasPassword === true
+                ? "Change the password you use to sign in. You don’t need to enter the old one."
+                : "Set a password so you can sign in without waiting for a code."}
+            </p>
+          </div>
+          <div className="panel__actions">
+            {/* #3110 — same endpoint either way; the label follows `has_password`. A company that
+                registered on web before the step shipped reads false and can set one here. */}
+            <PortalLink
+              className="bb-btn bb-btn--secondary"
+              href="/set-password?from=account"
+              pendingLabel="Password"
+            >
+              <Icon name="lock-key" />
+              <span>{session.hasPassword === true ? "Change password" : "Set a password"}</span>
+            </PortalLink>
+          </div>
+        </div>
+      </section>
+
+      <section className="panel">
+        <div className="panel__head">
+          <div className="panel__text">
             <h2 className="panel__title">Company profile</h2>
             <p className="panel__sub">{COMPANY_PROFILE_DESCRIPTION}</p>
           </div>

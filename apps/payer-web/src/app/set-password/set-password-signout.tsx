@@ -1,0 +1,33 @@
+"use client";
+
+import { useTransition } from "react";
+import { Button } from "../../components/ds";
+import { useNavigationCue } from "../../components/nav-pending";
+import { logoutAction } from "../(portal)/logout-action";
+
+/**
+ * #3110 — the set-password step's only legitimate exit.
+ *
+ * Signing out is a server action ending in `redirect("/login")`, so its own transition feeds the
+ * shell's pending cue ({@link useNavigationCue}) — the fence that every caller of a redirecting
+ * action does. This route has no portal shell, so the cue has no visible bar here; the action still
+ * clears the httpOnly session cookie before the login page renders.
+ */
+export function SetPasswordSignOut() {
+  const [pending, startSignOut] = useTransition();
+  useNavigationCue(pending, "Sign in");
+
+  return (
+    <form
+      className="login-signout"
+      onSubmit={(e) => {
+        e.preventDefault();
+        startSignOut(() => logoutAction());
+      }}
+    >
+      <Button type="submit" variant="ghost" iconLeft="sign-out" loading={pending} disabled={pending}>
+        {pending ? "Signing out…" : "Sign out"}
+      </Button>
+    </form>
+  );
+}

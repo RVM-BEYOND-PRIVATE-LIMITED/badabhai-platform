@@ -1,10 +1,7 @@
 import { redirect } from "next/navigation";
 import { Icon } from "@badabhai/icons";
 import { payerAuth } from "../../lib/auth";
-import {
-  COMPANY_PROFILE_ONBOARDING_PATH,
-  needsCompanyProfile,
-} from "../../lib/company-profile-gate";
+import { compulsoryStepFor } from "../../lib/password-gate";
 import { BadaBhaiLogo, ThemeToggle } from "../../components/ds";
 import { NavPendingStatus } from "../../components/nav-pending";
 import { LoginForm } from "./login-form";
@@ -31,13 +28,9 @@ export const dynamic = "force-dynamic";
  */
 export default async function LoginPage() {
   const existing = await payerAuth().currentSession();
-  // #3103 — a signed-in payer whose company registration is incomplete never sees the portal
-  // (or this page): the compulsory step is the onboarding route.
-  if (existing) {
-    redirect(
-      needsCompanyProfile(existing) ? COMPANY_PROFILE_ONBOARDING_PATH : "/dashboard",
-    );
-  }
+  // #3103 / #3110 — a signed-in payer with an unfinished compulsory step never sees the portal
+  // (or this page): company registration first, then a usable password.
+  if (existing) redirect(compulsoryStepFor(existing) ?? "/dashboard");
 
   return (
     <div className="login-wrap login-wrap--auth">

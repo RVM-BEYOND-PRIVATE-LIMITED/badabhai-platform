@@ -197,31 +197,43 @@ describe("AccountPage — the editable form leads, the read-only facts follow (F
   const panels = (tree: ReactElement) =>
     findByClass(tree, "panel").map((x) => textOf(findByClass(x, "panel__title")[0]!).trim());
 
-  it("'Your details' (the form) comes first, then company profile, then 'Signed in as'", async () => {
+  it("'Your details' (the form) comes first, then password, company profile, then 'Signed in as'", async () => {
     const tree = await render();
-    expect(panels(tree)).toEqual(["Your details", "Company profile", "Signed in as"]);
+    expect(panels(tree)).toEqual([
+      "Your details",
+      "Password",
+      "Company profile",
+      "Signed in as",
+    ]);
     const first = findByClass(tree, "panel")[0]!;
     expect(findAll(first, MockedAccountForm)).toHaveLength(1);
   });
 
   it("wires the API's company profile into the company panel (summary by default)", async () => {
     const tree = await render();
-    const panel = findByClass(tree, "panel")[1]!;
+    const panel = findByClass(tree, "panel")[2]!;
     const summary = findAll(panel, MockedCompanyProfilePanel)[0]!;
     expect(p(summary)).toEqual({ profile: COMPANY_PROFILE });
+  });
+
+  it("offers Set/Change password from the label that matches has_password (#3110)", async () => {
+    let tree = await render();
+    expect(textOf(findByClass(tree, "panel")[1]!)).toContain("Set a password");
+    tree = await render({ hasPassword: true });
+    expect(textOf(findByClass(tree, "panel")[1]!)).toContain("Change password");
   });
 
   it("renders a neutral company-retry (no panel) when the company read fails", async () => {
     getCompanyProfile.mockRejectedValueOnce(new Error("boom"));
     const tree = await render();
-    const panel = findByClass(tree, "panel")[1]!;
+    const panel = findByClass(tree, "panel")[2]!;
     expect(findAll(panel, MockedCompanyProfilePanel)).toHaveLength(0);
     expect(textOf(panel)).toContain("Company profile unavailable");
   });
 
   it("the read-only panel holds the login email (mono), role, status and the support helper", async () => {
     const tree = await render();
-    const panel = findByClass(tree, "panel")[2]!;
+    const panel = findByClass(tree, "panel")[3]!;
     const text = textOf(panel);
     for (const k of ["Organisation", "Account email", "Role", "Status"]) expect(text).toContain(k);
     expect(text).toContain("Acme Tools");

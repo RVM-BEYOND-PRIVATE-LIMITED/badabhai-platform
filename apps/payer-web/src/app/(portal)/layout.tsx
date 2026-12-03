@@ -3,10 +3,7 @@ import { redirect } from "next/navigation";
 import { displayThemeToPreference } from "@badabhai/theme-web";
 import { requirePayer } from "../../lib/auth";
 import { getOrgRole } from "../../lib/auth/org-roles";
-import {
-  COMPANY_PROFILE_ONBOARDING_PATH,
-  needsCompanyProfile,
-} from "../../lib/company-profile-gate";
+import { compulsoryStepFor } from "../../lib/password-gate";
 import { agencyFlags } from "../../lib/config";
 import { getCredits } from "../../lib/payer-api";
 import { getDisplayPrefsCached } from "../../lib/display-prefs";
@@ -57,11 +54,12 @@ const HOME = "/dashboard";
  */
 export default async function PortalLayout({ children }: { children: ReactNode }) {
   const session = await requirePayer();
-  // #3103 — COMPULSORY company registration. Every authenticated page load reads the COMPANY's
-  // `registration_complete` from the session (`GET /payer/me`); while it is explicitly false the
-  // payer is held at the onboarding route, and this shell — rail, header, account menu — is never
-  // rendered. `undefined` (an older API, or before the rollout is armed) never gates.
-  if (needsCompanyProfile(session)) redirect(COMPANY_PROFILE_ONBOARDING_PATH);
+  // #3103 / #3110 — COMPULSORY steps before the portal, in order: company registration first,
+  // then a usable password. While `registration_complete` is explicitly false the payer is held
+  // at onboarding; only once that is complete and `has_password` is explicitly false are they
+  // held at the bare set-password route. `undefined` (an older API) never gates either step.
+  const compulsory = compulsoryStepFor(session);
+  if (compulsory) redirect(compulsory);
   // #2822: the server-saved choice, read after sign-in. When it is open the server value wins
   // over the cookie and the toggle PATCHes; when it is closed the toggle is unchanged THEME-1.
   const displayPrefs = await getDisplayPrefsCached();

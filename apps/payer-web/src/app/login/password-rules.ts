@@ -82,6 +82,34 @@ export function newPasswordRefusal(value: string, temporary: string): NewPasswor
 }
 
 /**
+ * Every rule a NEW password must meet when there is no temporary password to differ from
+ * (#3110 — creating or changing a password from `/set-password`), in checklist order.
+ */
+export function passwordPolicyChecks(value: string, confirm: string): NewPasswordCheck[] {
+  return [
+    {
+      id: "length",
+      label: `${PASSWORD_MIN_CHARS} to ${PASSWORD_MAX_CHARS} characters`,
+      met: value.length >= PASSWORD_MIN_CHARS && value.length <= PASSWORD_MAX_CHARS,
+    },
+    { id: "letter", label: "At least one letter", met: LETTER.test(value) },
+    { id: "digit", label: "At least one number", met: DIGIT.test(value) },
+    { id: "matches", label: "Both passwords match", met: confirm.length > 0 && confirm === value },
+  ];
+}
+
+/**
+ * The FIRST policy rule a new password breaks (length, then letter + digit), or null when it
+ * would be accepted. The confirmation is the caller's separate check ({@link CONFIRM_MISMATCH}).
+ */
+export function passwordPolicyRefusal(value: string): NewPasswordRefusal | null {
+  if (value.length < PASSWORD_MIN_CHARS) return "too_short";
+  if (value.length > PASSWORD_MAX_CHARS) return "too_long";
+  if (!LETTER_AND_DIGIT.test(value)) return "letter_and_digit";
+  return null;
+}
+
+/**
  * The polite live summary of the checklist, or "" before anything is typed (nothing is announced
  * on arrival). It changes only when the number of met rules changes, so a screen reader hears a
  * short update as rules tick, not every keystroke.
