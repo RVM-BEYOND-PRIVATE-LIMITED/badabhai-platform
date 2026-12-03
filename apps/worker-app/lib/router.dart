@@ -468,22 +468,16 @@ String? _authRedirect(BuildContext context, GoRouterState state) {
   }
 }
 
-/// #380 — the guard for `/jobs/detail/:jobId`. The screen renders the tapped
-/// row's REAL [JobDetail], which travels as in-memory `extra`, and `extra`
-/// survives neither a deep link nor go_router state restoration.
+/// #380 / #3120 — `/jobs/detail/:jobId` is PATH-addressable, and `extra` is
+/// in-memory only (go_router never serialises it). A deep link, a notification
+/// tap, or state restoration therefore reaches the route with `extra == null`.
 ///
-/// A worker-facing `GET /jobs/:jobId` DOES exist now (`JobsRepository.jobDetail`,
-/// the ADR-0024 addendum) and [JobDetailScreen]'s cubit calls it on open — but it
-/// refetches over a light [JobDetail] the screen was already given, and the wire
-/// body carries no `applicationAction`, which is the WA-2 applied-CTA gate. So a
-/// path-only arrival has neither the instant header nor the worker's own
-/// decision: it would show a spinner over an empty screen and then an Apply
-/// button to a job it cannot tell has been applied to. Bounce it to the feed,
-/// which owns the rows, instead of building a screen around a null (or, worse, a
-/// fabricated job).
-String? _jobDetailRedirect(BuildContext context, GoRouterState state) =>
-    state.extra is JobDetail ? null : Routes.jobs;
-
+/// The old `s.extra! as JobDetail` red-screened; the first fix bounced to the
+/// feed. That protected the WA-2 applied-CTA gate but made a job link impossible.
+/// The route now builds a path-only detail that FETCHES `GET /jobs/:jobId`, and
+/// [JobDetailScreen] resolves the worker's decision (applied/skipped) from the
+/// applications read before drawing the Apply bar — so a link lands on the real
+/// job without ever offering Apply to a job already applied to.
 GoRouter _buildRouter() {
   return GoRouter(
     navigatorKey: _rootNavKey,
@@ -734,30 +728,26 @@ GoRouter _buildRouter() {
                     path: 'detail/:jobId',
                     parentNavigatorKey: _rootNavKey, // full-screen, no bar
                     // The REAL job rides as typed `extra` from the row that was
-                    // tapped (feed / applied). The screen refetches the full
-                    // posting from `GET /jobs/:jobId` over it, but the row's
-                    // data is what renders instantly and what carries the
-                    // worker's own applicationAction — the screen never
-                    // synthesises anything.
+                    // tapped (feed / applied): it renders the header instantly
+                    // and carries the worker's own applicationAction. The screen
+                    // refetches the full posting from `GET /jobs/:jobId` over it.
                     //
-                    // #380 — but this route is PATH-addressable and `extra` is
-                    // in-memory only: it is not serialized, so a deep link, a
-                    // notification tap, or go_router state restoration reaches
-                    // `/jobs/detail/<id>` with `extra == null`. The old
-                    // `s.extra! as JobDetail` red-screened there with "Null
-                    // check operator used on a null value". An id alone cannot
-                    // seed the screen (no header to render, and no
-                    // applicationAction on the wire — see _jobDetailRedirect),
-                    // so degrade the only truthful way there is: bounce to the
-                    // feed, where the row that owns the data lives.
-                    redirect: _jobDetailRedirect,
+                    // #380 / #3120 — when `extra` is absent (deep link,
+                    // notification tap, restored route) a placeholder carrying
+                    // ONLY the path id is built; the cubit fetches the real job
+                    // and resolves the worker's decision, so the link lands on
+                    // the job instead of bouncing to the feed. Nothing is
+                    // synthesised: the placeholder has an empty title and shows
+                    // a loader until the wire answers.
                     builder: (_, GoRouterState s) {
                       final JobDetail? detail = s.extra as JobDetail?;
-                      // Belt-and-braces: the redirect above already bounces the
-                      // extra-less case, so this only guards against the route
-                      // being reached some other way. Never throw at the worker.
-                      if (detail == null) return const SwipeJobsScreen();
-                      return JobDetailScreen(detail: detail);
+                      if (detail != null) return JobDetailScreen(detail: detail);
+                      final String jobId = s.pathParameters['jobId'] ?? '';
+                      if (jobId.isEmpty) return const SwipeJobsScreen();
+                      return JobDetailScreen(
+                        detail: JobDetail(jobId: jobId, title: ''),
+                        resolveDecision: true,
+                      );
                     },
                   ),
                 ],

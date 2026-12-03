@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 import 'package:badabhai_worker_app/core/error/failure.dart';
+import 'package:badabhai_worker_app/features/applications/domain/applications_repository.dart';
 import 'package:badabhai_worker_app/features/swipe/domain/job_detail.dart';
 import 'package:badabhai_worker_app/features/swipe/domain/jobs_repository.dart';
 import 'package:badabhai_worker_app/features/swipe/domain/swipe_repository.dart';
@@ -11,6 +12,9 @@ import 'package:badabhai_worker_app/features/swipe/presentation/cubit/job_detail
 class MockSwipeRepository extends Mock implements SwipeRepository {}
 
 class MockJobsRepository extends Mock implements JobsRepository {}
+
+class MockApplicationsRepository extends Mock
+    implements ApplicationsRepository {}
 
 /// The cubit seeds the LIGHT job handed over from the tapped row (instant
 /// header), then fetches the FULL posting from GET /jobs/:jobId (ADR-0024
@@ -109,6 +113,80 @@ void main() {
     expect(cubit.state.detail.payMin, 16000);
     expect(cubit.state.detail.alreadyApplied, isTrue);
     expect(cubit.state.detail.applicationAction, 'applied');
+  });
+
+  test(
+      'a PATH-ONLY arrival resolves the worker decision so an applied job never '
+      'offers Apply (#3120)', () async {
+    final MockApplicationsRepository applications = MockApplicationsRepository();
+    when(() => jobs.jobDetail('j1')).thenAnswer((_) async => fullJob);
+    when(() => applications.decisionFor('j1')).thenAnswer((_) async => 'applied');
+    final JobDetailCubit cubit = JobDetailCubit(
+      jobs,
+      swipe,
+      const JobDetail(jobId: 'j1', title: ''),
+      applications: applications,
+      resolveDecision: true,
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(cubit.state.loading, isFalse);
+    expect(cubit.state.detail.title, 'CNC Operator');
+    expect(cubit.state.detail.alreadyApplied, isTrue);
+    verify(() => applications.decisionFor('j1')).called(1);
+  });
+
+  test('a path-only arrival with no decision keeps the normal Apply CTA',
+      () async {
+    final MockApplicationsRepository applications = MockApplicationsRepository();
+    when(() => jobs.jobDetail('j1')).thenAnswer((_) async => fullJob);
+    when(() => applications.decisionFor('j1')).thenAnswer((_) async => null);
+    final JobDetailCubit cubit = JobDetailCubit(
+      jobs,
+      swipe,
+      const JobDetail(jobId: 'j1', title: ''),
+      applications: applications,
+      resolveDecision: true,
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(cubit.state.detail.alreadyApplied, isFalse);
+    expect(cubit.state.detail.title, 'CNC Operator');
+  });
+
+  test('the normal (row-supplied) path never reads the applications list',
+      () async {
+    final MockApplicationsRepository applications = MockApplicationsRepository();
+    when(() => jobs.jobDetail('j1')).thenAnswer((_) async => fullJob);
+    final JobDetailCubit cubit = JobDetailCubit(
+      jobs,
+      swipe,
+      lightJob,
+      applications: applications,
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    verifyNever(() => applications.decisionFor(any()));
+    expect(cubit.state.detail, fullJob);
+  });
+
+  test('a failed decision read still renders the fetched job', () async {
+    final MockApplicationsRepository applications = MockApplicationsRepository();
+    when(() => jobs.jobDetail('j1')).thenAnswer((_) async => fullJob);
+    when(() => applications.decisionFor('j1'))
+        .thenThrow(const NetworkFailure());
+    final JobDetailCubit cubit = JobDetailCubit(
+      jobs,
+      swipe,
+      const JobDetail(jobId: 'j1', title: ''),
+      applications: applications,
+      resolveDecision: true,
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(cubit.state.loading, isFalse);
+    expect(cubit.state.loadFailed, isFalse);
+    expect(cubit.state.detail.title, 'CNC Operator');
   });
 
   test('retry() is a no-op while a load is already in flight', () async {

@@ -2,6 +2,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/error/failure.dart';
+import '../../../applications/domain/applications_repository.dart';
 import '../../domain/job_detail.dart';
 import '../../domain/jobs_repository.dart';
 import '../../domain/swipe_repository.dart';
@@ -77,13 +78,27 @@ class JobDetailState extends Equatable {
 /// requirements / benefits, and NOTHING employer-shaped). Applying goes
 /// through the same [SwipeRepository] path as the Feed.
 class JobDetailCubit extends Cubit<JobDetailState> {
-  JobDetailCubit(this._jobs, this._swipe, JobDetail light)
-      : super(JobDetailState(detail: light, loading: true)) {
+  JobDetailCubit(
+    this._jobs,
+    this._swipe,
+    JobDetail light, {
+    ApplicationsRepository? applications,
+    bool resolveDecision = false,
+  })  : _applications = applications,
+        _resolveDecision = resolveDecision,
+        super(JobDetailState(detail: light, loading: true)) {
     _load();
   }
 
   final JobsRepository _jobs;
   final SwipeRepository _swipe;
+  final ApplicationsRepository? _applications;
+
+  /// True when the job arrived by PATH only (a deep link / restored route), so
+  /// no opening row supplied the worker's decision. The cubit then asks the
+  /// applications read for it before rendering the Apply CTA — an already-applied
+  /// job must keep its WA-2 status after a fetch-swap.
+  final bool _resolveDecision;
   bool _applying = false;
 
   /// Refetches the full detail after a failed load. No-op while a load is
@@ -97,12 +112,25 @@ class JobDetailCubit extends Cubit<JobDetailState> {
   Future<void> _load() async {
     try {
       final JobDetail full = await _jobs.jobDetail(state.detail.jobId);
-      if (isClosed) return;
       // The wire body never carries the worker's decision, so reattach the
       // opening surface's applicationAction to the fetched detail — otherwise
       // the WA-2 applied-CTA gate would be silently wiped by the swap.
+      //
+      // A PATH-ONLY arrival has no opening surface: resolve the decision from
+      // the applications read first, so the CTA never offers Apply on a job the
+      // worker already applied to. A failed decision read degrades to unknown
+      // (the apply route is an idempotent upsert), never to a failed page.
+      String? action = state.detail.applicationAction;
+      if (action == null && _resolveDecision && _applications != null) {
+        try {
+          action = await _applications.decisionFor(full.jobId);
+        } on Failure catch (_) {
+          action = null;
+        }
+      }
+      if (isClosed) return;
       emit(state.copyWith(
-        detail: full.withApplicationAction(state.detail.applicationAction),
+        detail: full.withApplicationAction(action),
         loading: false,
         loadFailed: false,
       ));
