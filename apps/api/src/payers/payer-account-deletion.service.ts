@@ -18,6 +18,10 @@ import { EventsService } from "../events/events.service";
 import { CampusDriveContactErasureRepository } from "../campus-drives/campus-drive-contact-erasure.repository";
 import { PayersRepository } from "./payers.repository";
 import { PayerSessionService } from "./payer-session.service";
+import type { ServerConfig } from "@badabhai/config";
+import { SERVER_CONFIG } from "../config/config.module";
+import { StorageService } from "../storage/storage.service";
+import { payerLogoFolder } from "./payer-logo.service";
 
 /**
  * QA-only immediate payer erasure behind `POST /payer/me/delete/immediate`
@@ -48,7 +52,11 @@ import { PayerSessionService } from "./payer-session.service";
  *      disclosures) are opaque payer_id rails with NO FK to `payers` — they intentionally SURVIVE
  *      (B2: the cost ledger survives account deletion) as PII-free orphans, exactly like the
  *      worker seam's SET-NULL billing posture;
- *   4. after the commit, emit the PII-free `payer.account_deleted` event (opaque id + counts only).
+ *   4. after the commit, emit the PII-free `payer.account_deleted` event (opaque id + counts only);
+ *   5. (#3115) sweep the company's logo objects (`company-logos/{payerId}/`). The `payer_logos` row
+ *      already went with the payer row (ON DELETE CASCADE); the objects are in a private bucket and
+ *      a failed sweep is logged, never a failed deletion. Dormant while `COMPANY_LOGOS_BUCKET` is
+ *      empty, exactly when no logo can have been uploaded.
  *
  * IDEMPOTENT: a re-run on an already-gone payer is a clean no-op
  * (`{ deleted: false }` — the controller still answers `{ ok: true }`).
@@ -66,6 +74,8 @@ export class PayerAccountDeletionService {
     private readonly sessions: PayerSessionService,
     private readonly events: EventsService,
     private readonly driveContacts: CampusDriveContactErasureRepository,
+    private readonly storage?: StorageService,
+    @Inject(SERVER_CONFIG) private readonly config?: ServerConfig,
   ) {}
 
   async execute(
@@ -145,6 +155,19 @@ export class PayerAccountDeletionService {
       correlationId: ctx.correlationId,
       requestId: ctx.requestId,
     });
+
+    // 5. #3115 — the company's logo objects. After the commit: the row is gone either way.
+    const bucket = this.config?.COMPANY_LOGOS_BUCKET;
+    if (bucket && this.storage) {
+      try {
+        await this.storage.deleteByPrefix(payerLogoFolder(payerId), bucket);
+      } catch (err) {
+        this.logger.warn(
+          `company logo sweep failed payer=${payerId.slice(0, 8)} (${(err as Error).name}); ` +
+            "objects remain in the private bucket under the payer's folder",
+        );
+      }
+    }
 
     // Box-local marker (8-char prefix only — never contact PII). `warn` because
     // on any box where this runs, someone armed irreversible deletion.

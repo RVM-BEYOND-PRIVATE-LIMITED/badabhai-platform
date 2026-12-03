@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   HttpCode,
@@ -9,6 +10,7 @@ import {
   NotFoundException,
   Patch,
   Post,
+  Put,
   UseGuards,
 } from "@nestjs/common";
 import type { ServerConfig } from "@badabhai/config";
@@ -33,6 +35,15 @@ import {
   type PayerCompanyProfileResponse,
 } from "./payer-company-profile.dto";
 import { PayerCompanyProfileService } from "./payer-company-profile.service";
+import {
+  PayerLogoUploadUrlSchema,
+  SetPayerLogoSchema,
+  type PayerLogoResponse,
+  type PayerLogoUploadUrlDto,
+  type PayerLogoUploadUrlResponse,
+  type SetPayerLogoDto,
+} from "./payer-logo.dto";
+import { PayerLogoService } from "./payer-logo.service";
 
 /**
  * The FIRST payer-authenticated route group (ADR-0019 LC-1 / TD33, slice 1).
@@ -57,6 +68,7 @@ export class PayerAccountController {
       TEST_IMMEDIATE_DELETE_ENABLED: false,
     } as ServerConfig,
     private readonly companyProfile: PayerCompanyProfileService = {} as PayerCompanyProfileService,
+    private readonly logo: PayerLogoService = {} as PayerLogoService,
   ) {}
 
   /**
@@ -167,5 +179,42 @@ export class PayerAccountController {
     @Ctx() ctx: RequestContext,
   ): Promise<PayerCompanyProfileResponse> {
     return this.companyProfile.updateOwnProfile(payer.id, dto, ctx);
+  }
+
+  // ── #3115 — the company's logo (private bucket, short-lived links; 503 while it is not set up) ──
+
+  /** Mint a signed upload link for one logo image (PNG, JPEG or WebP). */
+  @Post("company-profile/logo/upload-url")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  logoUploadUrl(
+    @CurrentPayer() payer: AuthenticatedPayer,
+    @Body(new ZodValidationPipe(PayerLogoUploadUrlSchema)) dto: PayerLogoUploadUrlDto,
+  ): Promise<PayerLogoUploadUrlResponse> {
+    return this.logo.createUploadUrl(payer.id, dto);
+  }
+
+  /** Record the uploaded image as the company's logo, replacing any earlier one. */
+  @Put("company-profile/logo")
+  @Header("Cache-Control", "no-store")
+  setLogo(
+    @CurrentPayer() payer: AuthenticatedPayer,
+    @Body(new ZodValidationPipe(SetPayerLogoSchema)) dto: SetPayerLogoDto,
+  ): Promise<PayerLogoResponse> {
+    return this.logo.setLogo(payer.id, dto);
+  }
+
+  /** The company's own logo as a short-lived link (`logo_url` null when it has none). */
+  @Get("company-profile/logo")
+  @Header("Cache-Control", "no-store")
+  getLogo(@CurrentPayer() payer: AuthenticatedPayer): Promise<PayerLogoResponse> {
+    return this.logo.getLogo(payer.id);
+  }
+
+  /** Remove the company's logo. */
+  @Delete("company-profile/logo")
+  @Header("Cache-Control", "no-store")
+  removeLogo(@CurrentPayer() payer: AuthenticatedPayer): Promise<{ removed: boolean }> {
+    return this.logo.removeLogo(payer.id);
   }
 }

@@ -1,3 +1,4 @@
+import { StorageModule } from "../storage/storage.module";
 import { Module } from "@nestjs/common";
 import { BullModule } from "@nestjs/bullmq";
 import { JwtModule } from "@nestjs/jwt";
@@ -25,6 +26,8 @@ import { PayerAccountDeletionService } from "./payer-account-deletion.service";
 import { PayerCompanyProfileGuard } from "./payer-company-profile.guard";
 import { PayerCompanyProfileRepository } from "./payer-company-profile.repository";
 import { PayerCompanyProfileService } from "./payer-company-profile.service";
+import { PayerLogoRepository } from "./payer-logo.repository";
+import { PayerLogoService } from "./payer-logo.service";
 import { PayerAccountController } from "./payer-account.controller";
 import { CampusDriveContactErasureRepository } from "../campus-drives/campus-drive-contact-erasure.repository";
 import { FeatureRolloutModule } from "../feature-rollout/feature-rollout.module";
@@ -54,6 +57,8 @@ import { FeatureRolloutModule } from "../feature-rollout/feature-rollout.module"
   imports: [
     DatabaseModule,
     FeatureRolloutModule,
+    // #3115 — the company logo mints and reads signed links (StorageModule is not global).
+    StorageModule,
     // Reuse BullMQ's Redis connection for the payer session store (client only).
     BullModule.registerQueue({ name: RESUME_RENDER_QUEUE }),
     JwtModule.registerAsync({
@@ -87,6 +92,9 @@ import { FeatureRolloutModule } from "../feature-rollout/feature-rollout.module"
     PayerCompanyProfileGuard,
     PayerCompanyProfileRepository,
     PayerCompanyProfileService,
+    // #3115 — the company's logo (private COMPANY_LOGOS_BUCKET).
+    PayerLogoRepository,
+    PayerLogoService,
     // #2746 PR 6 — the account deletion erases the campus-drive contacts the login entered.
     // Provided here, not imported: CampusDrivesModule imports this module.
     CampusDriveContactErasureRepository,

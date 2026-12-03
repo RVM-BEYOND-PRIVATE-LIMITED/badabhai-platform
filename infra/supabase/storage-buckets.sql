@@ -188,6 +188,27 @@ on conflict (id) do update
       file_size_limit    = excluded.file_size_limit,
       allowed_mime_types = excluded.allowed_mime_types;
 
+-- company-logos — a company's logo (#3115, switch-over phase 2b, migration 0202). Data both apps
+-- need lives on BadaBhai (owner, 3 Dec 2026): the logo is stored ONCE here and every reader (the
+-- company's own page, the admin company page, the Campus job feed) gets a short-TTL signed GET.
+-- PRIVATE like every bucket here: the only write path is a short-TTL signed UPLOAD url over a
+-- SERVER-chosen key `company-logos/{payerId}/{uuid}.{ext}` (payer-logo.service.ts), and the
+-- PUT /payer/company-profile/logo register step re-checks the key against the SESSION payer and
+-- measures the stored object (`getObjectInfo`) before recording it.
+--
+-- `allowed_mime_types` MIRRORS `PAYER_LOGO_CONTENT_TYPES` (png/jpeg/webp) exactly, and the size cap
+-- mirrors `PAYER_LOGO_MAX_BYTES` (1 MiB): the bucket refuses the PUT before our code runs.
+--
+-- DSAR: `PayerAccountDeletionService` sweeps `company-logos/{payerId}/` against this bucket, so
+-- setting `COMPANY_LOGOS_BUCKET` arms the upload path and the erasure together.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('company-logos', 'company-logos', false, 1048576,
+        array['image/png', 'image/jpeg', 'image/webp'])
+on conflict (id) do update
+  set public             = false,                       -- enforce PRIVATE even if it drifted
+      file_size_limit    = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
 -- worker-resume-uploads — the resume a worker HANDS US (ADR-0041). This is the densest single
 -- artefact of personal data anyone on this platform owns: name, address, email, every employer
 -- they have worked for, dates, past salaries, and not rarely a PAN or Aadhaar number. PRIVATE
