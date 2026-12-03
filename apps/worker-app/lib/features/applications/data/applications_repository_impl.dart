@@ -34,4 +34,19 @@ class ApplicationsRepositoryImpl implements ApplicationsRepository {
       throw mapError(error);
     }
   }
+
+  @override
+  Future<String?> decisionFor(String jobId) async {
+    final String token = _requireToken();
+    try {
+      final List<AppliedJob> all =
+          await _api.getMyApplications(authToken: token);
+      for (final AppliedJob a in all) {
+        if (a.jobId == jobId) return a.action;
+      }
+      return null;
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
 }

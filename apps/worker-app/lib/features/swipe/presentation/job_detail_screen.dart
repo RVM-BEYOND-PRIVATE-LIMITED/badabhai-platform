@@ -22,6 +22,7 @@ import '../../../core/widgets/role_art/role_art.dart';
 import '../domain/job_detail.dart';
 import '../domain/jobs_repository.dart';
 import '../domain/swipe_repository.dart';
+import '../../applications/domain/applications_repository.dart';
 import 'cubit/job_detail_cubit.dart';
 import '../../../core/widgets/feedback_fab.dart';
 
@@ -48,7 +49,12 @@ const String kCloseSemanticLabel = 'Band karein';
 /// earlier build invented all of that client-side from `jobId.hashCode`;
 /// nothing here is synthesised.
 class JobDetailScreen extends StatelessWidget {
-  const JobDetailScreen({super.key, required this.detail, this.cubit});
+  const JobDetailScreen({
+    super.key,
+    required this.detail,
+    this.cubit,
+    this.resolveDecision = false,
+  });
 
   /// The light detail from the tapped row (instant header render).
   final JobDetail detail;
@@ -56,6 +62,11 @@ class JobDetailScreen extends StatelessWidget {
   /// Test seam: inject a [JobDetailCubit] over a real repository + MockClient
   /// (mirrors [SwipeJobsScreen.bloc]).
   final JobDetailCubit? cubit;
+
+  /// Path-only arrivals (a deep link / restored route) have no opening row to
+  /// carry the worker's decision; ask the applications read for it so the Apply
+  /// CTA stays truthful (WA-2).
+  final bool resolveDecision;
 
   @override
   Widget build(BuildContext context) {
@@ -71,6 +82,10 @@ class JobDetailScreen extends StatelessWidget {
         locator<JobsRepository>(),
         locator<SwipeRepository>(),
         detail,
+        applications: locator.isRegistered<ApplicationsRepository>()
+            ? locator<ApplicationsRepository>()
+            : null,
+        resolveDecision: resolveDecision,
       ),
       child: const _JobDetailView(),
     );
@@ -155,6 +170,16 @@ class _JobDetailViewState extends State<_JobDetailView> {
   List<Widget> _blocks(BuildContext context, JobDetailState state) {
     final JobDetail d = state.detail;
     final List<Widget> blocks = <Widget>[];
+
+    // A PATH-ONLY arrival seeds an empty placeholder (no title yet). Until the
+    // fetch lands there is nothing real to draw: show the loading line, or the
+    // retry note if it failed — never the role art and an Apply bar over an
+    // unknown job.
+    if (d.title.trim().isEmpty) {
+      return <Widget>[
+        if (state.loading) _loading(context.bb) else _loadFailedNote(context),
+      ];
+    }
 
     // #2009 — the ROLE ILLUSTRATION heads the body, the same art the swipe card
     // paints for the same `role_kind` (packages/role-art), so a job looks like
@@ -439,6 +464,9 @@ class _JobDetailViewState extends State<_JobDetailView> {
   /// A repeat apply is pointless (idempotent upsert) and reads like the first
   /// one never registered.
   Widget _bottomBar(BuildContext context, JobDetailState state) {
+    // No real job yet (a path-only placeholder still loading, or a failed
+    // fetch): there is nothing to apply to.
+    if (state.detail.title.trim().isEmpty) return const SizedBox.shrink();
     if (state.detail.alreadyApplied) return _appliedStatus(context);
     return QuestionnaireBottomBar(
       // Same 600 column as the header and the body above it.

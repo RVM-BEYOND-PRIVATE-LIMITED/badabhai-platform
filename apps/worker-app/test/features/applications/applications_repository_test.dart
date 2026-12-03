@@ -109,4 +109,33 @@ void main() {
             http.Response(jsonEncode(<String, dynamic>{'worker_id': 'w1'}), 200)));
     expect(await repo.appliedJobs(), isEmpty);
   });
+
+  test('decisionFor returns the recorded action for one job (applied/skipped)',
+      () async {
+    final ApplicationsRepositoryImpl repo = _repo(MockClient(
+        (http.Request req) async => http.Response(
+              jsonEncode(<String, dynamic>{
+                'worker_id': 'w1',
+                'applications': <Map<String, dynamic>>[
+                  _row(jobId: 'a1', action: 'applied'),
+                  _row(jobId: 's1', action: 'skipped', reason: 'too_far'),
+                ],
+              }),
+              200,
+            )));
+
+    // Unfiltered on purpose: the CTA gate needs to know an APPLY, and a skip is
+    // still a recorded decision (the caller renders only `applied` as status).
+    expect(await repo.decisionFor('a1'), 'applied');
+    expect(await repo.decisionFor('s1'), 'skipped');
+    expect(await repo.decisionFor('never-seen'), isNull);
+  });
+
+  test('decisionFor without a session token fails closed', () {
+    final ApplicationsRepositoryImpl repo = _repo(
+      MockClient((http.Request req) async => http.Response('{}', 200)),
+      token: null,
+    );
+    expect(repo.decisionFor('a1'), throwsA(isA<UnauthorizedFailure>()));
+  });
 }
