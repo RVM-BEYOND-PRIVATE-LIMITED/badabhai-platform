@@ -295,7 +295,12 @@ describe.skipIf(!RUN)("#2752 part E — Campus jobs and applications against Pos
     const listed = page.postings.find((p) => p.id === rvmOnly)!;
     expect(listed.review_state).toBe("pending");
     expect(listed.content_hash).toMatch(/^[0-9a-f]{64}$/);
-    expect(listed.company).toEqual({ id: companyId, name: `Company ${TAG}` });
+    // #3115 — no logo uploaded: the feed says so with a null change time.
+    expect(listed.company).toEqual({
+      id: companyId,
+      name: `Company ${TAG}`,
+      logo_updated_at: null,
+    });
 
     await approve(rvmOnly);
     const after = await campusPostings.feed({ limit: 200, review_state: "approved" });
