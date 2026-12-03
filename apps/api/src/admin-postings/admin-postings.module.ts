@@ -21,6 +21,8 @@ import { AdminCampusNarrowService } from "./admin-campus-narrow.service";
 import { AdminCampusTradesController } from "./admin-campus-trades.controller";
 import { AdminCampusTradesRepository } from "./admin-campus-trades.repository";
 import { AdminCampusTradesService } from "./admin-campus-trades.service";
+import { AdminStaffPostingController } from "./admin-staff-posting.controller";
+import { AdminStaffPostingService } from "./admin-staff-posting.service";
 
 /**
  * #2566 — the ADMIN posting-control write surface.
@@ -47,6 +49,8 @@ import { AdminCampusTradesService } from "./admin-campus-trades.service";
   // #2956 — where a posting shows, decided by an admin, under the same capability.
   // #3033 — the Campus narrow queue (general CNC → machine trade), under the same capability.
   controllers: [
+    // #3117 - staff create a draft job in a company's account.
+    AdminStaffPostingController,
     AdminPostingsController,
     AdminPostingWorkerVisibilityController,
     AdminPostingAudienceController,
@@ -55,6 +59,7 @@ import { AdminCampusTradesService } from "./admin-campus-trades.service";
     AdminCampusTradesController,
   ],
   providers: [
+    AdminStaffPostingService,
     AdminPostingsRepository,
     AdminPostingsService,
     AdminPostingWorkerVisibilityRepository,

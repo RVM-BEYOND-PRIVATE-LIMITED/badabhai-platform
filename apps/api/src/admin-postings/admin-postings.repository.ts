@@ -4,12 +4,14 @@ import {
   auditLogs,
   jobPostings,
   jobs,
+  payers,
   type Database,
   type Job,
   type JobPosting,
   type JobStatus,
   type NewJob,
   type NewJobPosting,
+  type PayerStatus,
 } from "@badabhai/db";
 import type { JobPostingVerificationStatus } from "@badabhai/types";
 import { DATABASE } from "../database/database.module";
@@ -215,6 +217,16 @@ export class AdminPostingsRepository {
    * 'worker'`; this surface writes postings/jobs and must never be reachable from the worker
    * account actions.
    */
+  /** #3117 — a company account's status, or null when there is no such account. */
+  async payerStatus(payerId: string): Promise<PayerStatus | null> {
+    const [row] = await this.db
+      .select({ status: payers.status })
+      .from(payers)
+      .where(eq(payers.id, payerId))
+      .limit(1);
+    return row?.status ?? null;
+  }
+
   async writeAudit(
     tx: Database,
     input: {
