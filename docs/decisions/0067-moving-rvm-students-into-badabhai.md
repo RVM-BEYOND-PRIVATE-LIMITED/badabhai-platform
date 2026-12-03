@@ -113,3 +113,25 @@ The CLI reads Campus's export (bundle format v1, RVMBeyond_jobportal#197): it de
 - **Fail safe:**
   - Every hot path asks whether `student_visibility` exists before naming it, so a missing table never aborts a worker's edit, a publish or an open.
   - The open gate still fails closed.
+
+## Amendment, 3 Dec 2026 (owner rulings; switch-over phase 7, #3125)
+
+- **Who moves:**
+  - current students who have paid the full fee (the Student API's jobs access,
+    RVMBeyond_jobportal#216);
+  - alumni, meaning students who **completed the course**.
+- **An existing worker is linked, not skipped.**
+  - The import's `already_badabhai_worker` hold changes: a student whose phone is already a
+    BadaBhai worker is linked to that worker.
+  - The worker's own data is never overwritten or hidden; `worker_field_sources` records each
+    field's source.
+- **Consent first, then the profile.**
+  - Nothing moves and no AI runs before the student's consent, which is stored on BadaBhai (who,
+    when, text version).
+  - The BadaBhai profile and AI résumé are built from the Campus profile and the student's own
+    résumé.
+  - AI gap-filling tuned for matching waits for the matching-engine decision (#3129).
+- **Résumés.** The student's own résumé stays on Campus. A company sees it only for a Campus-only
+  job, through a short-lived link (phase 4); for every other job it sees the BadaBhai AI résumé.
+- **Outside Campus candidates** (`candidate_student_type = external`) are nudged to BadaBhai, and
+  move only with their own consent (phase 8, #3127).

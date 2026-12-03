@@ -128,3 +128,26 @@ Draughtsman, 3D CAD Designer, CAM Programmer, PLC / Automation Technician.
    is on). Until then nothing is held and only "BadaBhai only" is accepted, so a company job
    published in that window goes live to workers as before and waits under "To decide".
 5. Decide a test company's job through all three choices.
+
+## Amendment, 3 Dec 2026 (owner rulings; switch-over tracking #3130)
+
+- **One admin screen decides and approves.**
+  - The placement team and the admin are the same people.
+  - New company jobs wait in a queue. The admin chooses Campus only, both, or BadaBhai only, with
+    branch, course, interview mode and drive, and approves in the same step (phase 3, #3117).
+  - Campus's own review panel goes unused. There is no batch targeting.
+- **No Campus job goes to BadaBhai before the switch-over.**
+  - RVMBeyond_jobportal#198 changed: Campus stops sending its jobs, the backfill is cancelled, and
+    "edits follow" is dropped.
+  - Jobs already on Campus stay there until the switch-over. They then move, already approved,
+    into the ADR-0071 design as RVM students only.
+  - `approveAsCreated` remains only for that move.
+- **One place to apply per job (phase 4, #3119).**
+  - A "both" job: students apply only in the BadaBhai app. Campus shows the job and hands the
+    student over.
+  - A Campus-only job: students apply on Campus. BadaBhai workers see it as a greyed card (title,
+    trade, city, pay; no company name) with "For RVM Campus students only — take our course",
+    linking to rvmcad.org.
+  - An RVM student in the BadaBhai app sees "Apply on Campus" instead.
+- **Worker visibility.** That greyed card is the one deliberate exception to "Campus-only never
+  reaches a worker path". It is display only: apply, unlock, reach and share stay closed.
