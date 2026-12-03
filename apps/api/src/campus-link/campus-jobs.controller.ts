@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   HttpCode,
+  Param,
   Post,
   Query,
   UseGuards,
@@ -14,6 +15,7 @@ import { Ctx, type RequestContext } from "../common/request-context";
 import { campusCall } from "./campus-errors";
 import {
   CAMPUS_LINK_BASE_PATH,
+  CampusCompanyLogoParamsSchema,
   CampusCompanyQuerySchema,
   CampusPostForCompanyBodySchema,
   CampusPostingsQuerySchema,
@@ -21,6 +23,7 @@ import {
 import { CampusIdempotencyKey, CampusZodPipe } from "./campus-request";
 import { CampusServiceGuard } from "./campus-service.guard";
 import { CampusPostingsService } from "./campus-postings.service";
+import { CampusCompanyLogoService } from "./campus-company-logo.service";
 
 /**
  * The Campus postings routes (#2752 part E), behind the Campus credential: the feed of jobs
@@ -33,6 +36,7 @@ export class CampusJobsController {
   constructor(
     private readonly postings: CampusPostingsService,
     private readonly idempotency: RequestIdempotency,
+    private readonly logos: CampusCompanyLogoService = {} as CampusCompanyLogoService,
   ) {}
 
   /** Postings whose audience includes RVM students, by review state, branch, course and change. */
@@ -82,5 +86,17 @@ export class CampusJobsController {
     query: z.infer<typeof CampusCompanyQuerySchema>,
   ) {
     return { company: await campusCall(() => this.postings.findCompany(query.phone)) };
+  }
+
+  /**
+   * #3115 — a short-lived link to the logo of a company that has a posting for RVM students. Fetch
+   * it when showing the logo (keyed by the feed's `company.logo_updated_at`); never store the link.
+   */
+  @Get("companies/:company_id/logo")
+  companyLogo(
+    @Param(new CampusZodPipe(CampusCompanyLogoParamsSchema))
+    params: z.infer<typeof CampusCompanyLogoParamsSchema>,
+  ) {
+    return campusCall(() => this.logos.logoFor(params.company_id));
   }
 }

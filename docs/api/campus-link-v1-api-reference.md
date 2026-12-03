@@ -71,6 +71,7 @@ Every error uses the api's envelope: `{ statusCode, error: { code, message? }, r
 | `PUT targeting-options`             | Branches and courses a company may target               | **live**   |
 | `POST job-postings`                 | Placement team posts for a company                      | **live**   |
 | `GET companies?phone=`              | Find a company by exact phone                           | **live**   |
+| `GET companies/:company_id/logo`    | A short-lived link to a company's logo (#3115)          | **new**    |
 | `POST applications`                 | A student applies                                       | **live**   |
 | `GET applications`                  | Status feed Campus polls                                | **live**   |
 | `DELETE applications/:external_ref` | Student withdraws                                       | **live**   |
@@ -110,6 +111,14 @@ visible. Both clocks are NTP-synced, far inside the two-minute overlap BadaBhai 
 so re-reading that window and upserting by `id` always reaches the newest state. A card you have
 not refreshed yet can never take an application it should refuse: `POST applications` checks the
 posting's status and approval live.
+
+**Added 3 Dec 2026 (#3113 / #3115, additive: ignore them until you show them).**
+- `interview`: `{ mode, address, at }`, set by a BadaBhai admin (ADR-0071). `mode` is `walk_in`,
+  `campus_drive` (the campus drive) or `remote`; `address` only with `walk_in` / `campus_drive`;
+  `at` is ISO 8601. Every part may be null. Not in `content_hash`: no company edit can move it.
+- `company.logo_updated_at`: when the company's logo last changed, or null with no logo. The logo is
+  not in the feed: call `GET companies/:company_id/logo` when you show it, and use this time as the
+  cache key. A logo change also moves the posting's `changed_at`.
 
 ```json
 {
@@ -314,6 +323,14 @@ The texts companies and students read follow the targeting labels' rule. `compan
 private-use, unassigned, line or paragraph separator character. `description` may hold several
 lines: a CR LF or a lone CR is stored as a newline and a tab as a space, and any other of those
 characters is a 400 `VALIDATION_FAILED`. BadaBhai never removes one silently.
+
+### GET companies/:company_id/logo
+
+`200 { "logo_url", "expires_in", "logo_updated_at" }`: a signed link to the company's logo (PNG,
+JPEG or WebP, at most 1 MB) that expires after `expires_in` seconds (one hour), or all three null
+when the company has no logo or logos are not switched on. The image lives once, in BadaBhai's
+private bucket: fetch a fresh link each time you show it, and never store the link (it expires).
+`404` for a company with no posting for RVM students, so the route cannot list every company's logo.
 
 ### GET companies?phone=
 
