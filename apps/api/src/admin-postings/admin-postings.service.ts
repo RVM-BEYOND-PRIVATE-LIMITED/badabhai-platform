@@ -13,7 +13,10 @@ import type { RequestContext } from "../common/request-context";
 import { ADMIN_ACTION_CODES, type AdminActionCode } from "../admin/admin-action-codes";
 import { EventsService } from "../events/events.service";
 import { JobPostingsService } from "../job-postings/job-postings.service";
-import { UpdateJobPostingSchema, type UpdateJobPostingDto } from "../job-postings/job-postings.dto";
+import {
+  AdminUpdateJobPostingSchema,
+  type AdminUpdateJobPostingDto,
+} from "../job-postings/job-postings.dto";
 import { toJobPostingApi } from "../job-postings/job-postings.repository";
 import { AgencyService } from "../agency/agency.service";
 import { UpdateAgencyJobSchema, type UpdateAgencyJobDto } from "../agency/agency.dto";
@@ -700,8 +703,9 @@ export class AdminPostingsService {
       : { target_id: target.job.id, entity_type: "job", changed: false };
   }
 
-  private static parsePostingEdit(changes: Record<string, unknown>): UpdateJobPostingDto {
-    const parsed = UpdateJobPostingSchema.safeParse(changes);
+  /** ADR-0071 — the admin edit also carries the admin-only interview fields. */
+  private static parsePostingEdit(changes: Record<string, unknown>): AdminUpdateJobPostingDto {
+    const parsed = AdminUpdateJobPostingSchema.safeParse(changes);
     if (!parsed.success) {
       throw new BadRequestException(
         `Invalid posting changes: ${parsed.error.issues.map((i) => i.message).join("; ")}`,

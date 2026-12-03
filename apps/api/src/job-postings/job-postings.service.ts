@@ -53,6 +53,7 @@ import {
   type NewTenantJobPosting,
 } from "./job-postings.repository";
 import type {
+  AdminUpdateJobPostingDto,
   ClearablePostingField,
   CreateJobPostingDto,
   ListJobPostingsQueryDto,
@@ -396,7 +397,7 @@ export class JobPostingsService {
 
   async prepareAdminEdit(
     id: string,
-    dto: UpdateJobPostingDto,
+    dto: AdminUpdateJobPostingDto,
     ctx: RequestContext,
   ): Promise<{
     before: JobPostingApi;
@@ -409,7 +410,14 @@ export class JobPostingsService {
     assertNotAgencyTwin(before.sync_source);
     const tradeDto = await this.prepareTradeUpdate(before, dto);
     await this.assertScopedSkillsValid(before, tradeDto);
-    const prepared = this.prepareUpdate(before, tradeDto);
+    // ADR-0071 — the admin-only interview half, decided first so an interview-only edit is not a
+    // "no effective changes" 400 (the #2746 `otherChanges` precedent).
+    const interview = prepareInterviewUpdate(before, dto);
+    const prepared = this.prepareUpdate(before, tradeDto, interview.changed);
+    if (interview.changed) {
+      Object.assign(prepared.patch, interview.patch);
+      prepared.changedFields.push("interview");
+    }
     if (prepared.changedFields.includes("skills")) {
       prepared.patch.skillIds = await this.canonicalizeSkills(
         dto.skills,
@@ -1233,6 +1241,8 @@ export class JobPostingsService {
       // stated"; the derived match set above is separate from this reviewable answer set.
       tradeLevel: tradeSelection?.tradeLevel ?? dto.trade_level ?? null,
       tradeAnswers: tradeSelection?.tradeAnswers ?? dto.trade_answers ?? null,
+      // Migration 0201 (ADR-0071) — the kind of job, or NULL when the poster did not say.
+      employmentType: dto.employment_type ?? null,
       matchSkillIds,
       untickedRelatedIds: dto.unticked_related_ids ? [...dto.unticked_related_ids] : [],
     };
@@ -1537,6 +1547,14 @@ export class JobPostingsService {
     applyNullable("pay_max", "payMax", dto.pay_max, current.pay_max, "pay_band");
     applyNullable("shift", "shift", dto.shift, current.shift, "shift");
     applyNullable("needed_by", "neededBy", dto.needed_by, current.needed_by, "needed_by");
+    // Migration 0201 (ADR-0071) — the kind of job. Any edit surface may set or clear it.
+    applyNullable(
+      "employment_type",
+      "employmentType",
+      dto.employment_type,
+      current.employment_type,
+      "employment_type",
+    );
 
     // ── The worker-visible card content (#1646 / #1648) ───────────────────────
     // Same keys-only discipline as everything above: the changed-field list records
@@ -1743,6 +1761,56 @@ export class JobPostingsService {
  * never override them.
  */
 type CreateContent = Partial<Omit<NewJobPosting, "payerId" | "createdBy">>;
+
+/**
+ * ADR-0071 (migration 0201) — the ADMIN-ONLY interview half of an edit, checked against the STORED
+ * row (the `pay_band` precedent: a one-sided edit can only be judged against what is there).
+ *
+ * - `clear_interview` unsets all three together.
+ * - Moving to `remote` without sending an address drops a stored one (a remote interview has no
+ *   venue), instead of refusing the edit.
+ * - An address with no `walk_in` / `campus_drive` mode is a 400, never a silent drop. The
+ *   database check (`job_postings_interview_address_chk`) is the backstop.
+ *
+ * Returns only the columns that actually move, so a resend of the stored values is not a change.
+ */
+export function prepareInterviewUpdate(
+  current: Pick<JobPostingApi, "interview_mode" | "interview_address" | "interview_at">,
+  dto: Pick<
+    AdminUpdateJobPostingDto,
+    "interview_mode" | "interview_address" | "interview_at" | "clear_interview"
+  >,
+): {
+  patch: Pick<JobPostingUpdate, "interviewMode" | "interviewAddress" | "interviewAt">;
+  changed: boolean;
+} {
+  // A projection built before migration 0201 (or a partial fixture) has no interview keys: read
+  // a missing value as NULL, the column's own "not set".
+  const curMode = current.interview_mode ?? null;
+  const curAddress = current.interview_address ?? null;
+  const curAt = current.interview_at ?? null;
+  if (dto.clear_interview === true) {
+    const changed = curMode !== null || curAddress !== null || curAt !== null;
+    return {
+      patch: changed ? { interviewMode: null, interviewAddress: null, interviewAt: null } : {},
+      changed,
+    };
+  }
+  const mode = dto.interview_mode ?? curMode;
+  let address = dto.interview_address ?? curAddress;
+  if (dto.interview_mode === "remote" && dto.interview_address === undefined) address = null;
+  if (address !== null && mode !== "walk_in" && mode !== "campus_drive") {
+    throw new BadRequestException("an interview address needs a walk-in or campus drive interview");
+  }
+  const at = dto.interview_at !== undefined ? new Date(dto.interview_at) : curAt;
+  const patch: Pick<JobPostingUpdate, "interviewMode" | "interviewAddress" | "interviewAt"> = {};
+  if (mode !== curMode) patch.interviewMode = mode;
+  if (address !== curAddress) patch.interviewAddress = address;
+  if ((at?.getTime() ?? null) !== (curAt?.getTime() ?? null)) {
+    patch.interviewAt = at;
+  }
+  return { patch, changed: Object.keys(patch).length > 0 };
+}
 
 /** The event actor on a payer-path write: the ACTING LOGIN, never the tenant (ADR-0053 §7). */
 function payerActor(scope: PayerTenantScope): JobPostingActor {

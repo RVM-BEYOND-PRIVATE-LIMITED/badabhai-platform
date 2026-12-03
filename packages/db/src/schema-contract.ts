@@ -2489,6 +2489,25 @@ export const SCHEMA_REQUIREMENTS: readonly SchemaRequirement[] = [
       "check and both store it — one legal entity registered twice, and the 409 " +
       "contract silently stops holding under concurrency",
   },
+  // Migration 0201 (ADR-0071, #3113) — the one job design. Every posting projection selects the
+  // six new columns, and every create writes `employment_type` / `posted_by`. APPLY-BEFORE-DEPLOY.
+  {
+    id: "0201-one-job-design",
+    migration: "0201_one_job_design",
+    kind: "column",
+    table: "job_postings",
+    object: "interview_mode",
+    requiredBy:
+      "JobPostingsRepository (every posting read and create, payer and ops), the admin " +
+      "posting edit and AdminEntitiesRepository's job read. `employment_type`, " +
+      "`interview_address`, `interview_at`, `posted_by` and `posted_by_staff_id` ride the " +
+      "same migration",
+    failureMode:
+      "Every posting read and create 500s (column does not exist): the company's job list, " +
+      "posting a job, the admin job pages. Old builds on a migrated database are fine (a " +
+      "superset with a defaulted NOT NULL); new builds on an unmigrated one are not, which " +
+      "is why this is APPLY-BEFORE-DEPLOY",
+  },
 ] as const;
 
 /** What the live database actually has, keyed by requirement id. */

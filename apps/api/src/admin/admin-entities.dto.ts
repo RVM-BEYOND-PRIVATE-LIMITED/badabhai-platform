@@ -14,6 +14,9 @@ import type {
   JobPayType,
   JobPostingAudience,
   JobShift,
+  JobEmploymentType,
+  JobInterviewMode,
+  JobPostedBy,
   PayerRole,
   PayerStatus,
 } from "@badabhai/db";
@@ -343,6 +346,17 @@ export interface AdminJobPostingDetail extends AdminJobPostingListItem {
   boosted_until: Date | null;
   /** Non-null only while the owning payer is suspended (ADR-0037 restore marker). */
   previous_status: string | null;
+  /**
+   * ADR-0071 (migration 0201) — the one job design. The kind of job (company or admin), the
+   * admin-set interview (`campus_drive` is the campus drive) and who created the job. The
+   * interview address is the venue's free text, shown to staff here.
+   */
+  employment_type: JobEmploymentType | null;
+  interview_mode: JobInterviewMode | null;
+  interview_address: string | null;
+  interview_at: Date | null;
+  posted_by: JobPostedBy;
+  posted_by_staff_id: string | null;
   applied_count: number;
   skipped_count: number;
   updated_at: Date;
