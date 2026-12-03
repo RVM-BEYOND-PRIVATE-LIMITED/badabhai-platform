@@ -1416,6 +1416,13 @@
       "when": 1796294274054,
       "tag": "0201_one_job_design",
       "breakpoints": true
+    },
+    {
+      "idx": 202,
+      "version": "7",
+      "when": 1796295471009,
+      "tag": "0202_payer_logos",
+      "breakpoints": true
     }
   ]
 }
