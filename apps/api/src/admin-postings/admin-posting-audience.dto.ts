@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { JOB_POSTING_AUDIENCES, audienceReachesRvmStudents } from "@badabhai/db";
 import { BranchIdSchema, CourseIdSchema } from "../campus-link/campus-link.contract";
+import {
+  ADMIN_INTERVIEW_FIELDS,
+  INTERVIEW_ADDRESS_NEEDS_VENUE,
+  INTERVIEW_SET_AND_CLEARED,
+  interviewAddressFitsMode,
+  interviewNotSetAndCleared,
+} from "../job-postings/job-postings.dto";
 import { ADMIN_POSTING_REASON_CODES, AdminPostingReasonText } from "./admin-postings.dto";
 
 /**
@@ -31,15 +38,29 @@ function targetingFitsAudience(o: {
 const TARGETING_MESSAGE =
   "rvm_branch_ids and rvm_course_ids need an audience that includes RVM students";
 
+/**
+ * One posting's decision. #3117 (switch-over phase 3, owner 3 Dec 2026): the admin also sets the
+ * interview in the same step (`interview_mode`, where `campus_drive` IS the campus drive, plus the
+ * venue and time, or `clear_interview`), judged against the stored row like the admin edit.
+ */
 export const AudienceSetSchema = z
   .object({
     audience: z.enum(JOB_POSTING_AUDIENCES),
     ...targetingFields,
+    ...ADMIN_INTERVIEW_FIELDS,
     reason_code: z.enum(ADMIN_POSTING_REASON_CODES),
     reason_text: AdminPostingReasonText,
   })
   .strict()
-  .refine(targetingFitsAudience, { message: TARGETING_MESSAGE, path: ["rvm_branch_ids"] });
+  .refine(targetingFitsAudience, { message: TARGETING_MESSAGE, path: ["rvm_branch_ids"] })
+  .refine(interviewNotSetAndCleared, {
+    message: INTERVIEW_SET_AND_CLEARED,
+    path: ["clear_interview"],
+  })
+  .refine(interviewAddressFitsMode, {
+    message: INTERVIEW_ADDRESS_NEEDS_VENUE,
+    path: ["interview_address"],
+  });
 export type AudienceSetDto = z.infer<typeof AudienceSetSchema>;
 
 /** At most this many postings in one bulk call; each is its own transaction and audit row. */

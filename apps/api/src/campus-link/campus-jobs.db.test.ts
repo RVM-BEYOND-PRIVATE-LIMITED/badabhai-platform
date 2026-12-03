@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import {
   applications,
+  auditLogs,
   createDbClient,
   instituteApplications,
   instituteCompanies,
@@ -505,7 +506,7 @@ describe.skipIf(!RUN)("#2752 part E — Campus jobs and applications against Pos
     ).toBe("COMPANY_NOT_CAMPUS_CREATED");
   });
 
-  it("posts for a company it creates, pending, approved by the staff ref, and finds only that company", async () => {
+  it("posts for a company it creates, pending and NOT approved (it waits for the admin, #3117), and finds only that company", async () => {
     const phone = phone10();
     const out = await campusPostings.postForCompany(
       {
@@ -540,8 +541,21 @@ describe.skipIf(!RUN)("#2752 part E — Campus jobs and applications against Pos
           eq(jobPostingInstituteReviews.instituteCode, "rvm"),
         ),
       );
-    expect(review).toMatchObject({ state: "approved", reviewerRef: STAFF });
-    const page = await campusPostings.feed({ limit: 200, review_state: "approved" });
+    // #3117 (owner, 3 Dec 2026): the Campus route records who made it but approves nothing; the
+    // posting waits for the BadaBhai admin's one-step decision.
+    expect(review?.state).toBe("pending");
+    expect(review?.reviewerRef ?? null).not.toBe(STAFF);
+    const [trail] = await client.db
+      .select()
+      .from(auditLogs)
+      .where(
+        and(
+          eq(auditLogs.entityId, out.posting_id),
+          eq(auditLogs.action, "campus_link.posting_created"),
+        ),
+      );
+    expect(trail?.metadata).toMatchObject({ staff_ref: STAFF });
+    const page = await campusPostings.feed({ limit: 200, review_state: "pending" });
     // #2891 — for RVM students AND BadaBhai workers, held from the workers until an admin opens it.
     expect(page.postings.find((p) => p.id === out.posting_id)?.audience).toBe("both");
     const [hold] = await client.db

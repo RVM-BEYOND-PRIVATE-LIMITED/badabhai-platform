@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { sql, type SQL } from "drizzle-orm";
+import { eq, sql, type SQL } from "drizzle-orm";
 import {
   jobPostings,
   materializeJobReachWithin,
@@ -9,6 +9,7 @@ import {
   rvmReviewStateNow,
   type Database,
   type InstituteReviewState,
+  type JobInterviewMode,
   type JobPostingAudience,
   type JobWorkerVisibilityOrigin,
   type JobWorkerVisibilityState,
@@ -27,6 +28,10 @@ export interface LockedAudiencePosting {
   audience: JobPostingAudience;
   rvmBranchIds: number[];
   rvmCourseIds: string[];
+  /** ADR-0071 — the admin-set interview as stored (#3117 decides it in the same step). */
+  interviewMode: JobInterviewMode | null;
+  interviewAddress: string | null;
+  interviewAt: Date | null;
   /** The #2891 hold, on a Campus-origin posting only (locked after the posting). */
   hold: { state: JobWorkerVisibilityState; decided: boolean; origin: JobWorkerVisibilityOrigin } | null;
   /** The latest admin decision, if any (locked after the hold). */
@@ -84,10 +89,27 @@ export class AdminPostingAudienceRepository {
   }
 
   /** Lock one posting and read what the rules need. Undefined when there is no such posting. */
+  /**
+   * #3117 — the admin-set interview, written in the decision's own transaction (the posting row is
+   * already locked). Stamps `updated_at`, so Campus's feed reads the job again. Not part of the
+   * review hash: an interview change never re-pends an approval.
+   */
+  async writeInterview(
+    tx: Database,
+    jobPostingId: string,
+    patch: { interviewMode?: JobInterviewMode | null; interviewAddress?: string | null; interviewAt?: Date | null },
+  ): Promise<void> {
+    await tx
+      .update(jobPostings)
+      .set({ ...patch, updatedAt: new Date() })
+      .where(eq(jobPostings.id, jobPostingId));
+  }
+
   async lock(tx: Database, jobPostingId: string): Promise<LockedAudiencePosting | undefined> {
     const postings = (await tx.execute(sql`
       SELECT jp.id, jp.status, jp.sync_source, jp.role_kind, jp.audience,
-             jp.rvm_branch_ids, jp.rvm_course_ids
+             jp.rvm_branch_ids, jp.rvm_course_ids,
+             jp.interview_mode, jp.interview_address, jp.interview_at
       FROM job_postings jp
       WHERE jp.id = ${jobPostingId}::uuid
       FOR NO KEY UPDATE OF jp
@@ -126,6 +148,14 @@ export class AdminPostingAudienceRepository {
       audience: p.audience as JobPostingAudience,
       rvmBranchIds: (p.rvm_branch_ids as number[] | null) ?? [],
       rvmCourseIds: (p.rvm_course_ids as string[] | null) ?? [],
+      interviewMode: (p.interview_mode as JobInterviewMode | null) ?? null,
+      interviewAddress: (p.interview_address as string | null) ?? null,
+      interviewAt:
+        p.interview_at === null || p.interview_at === undefined
+          ? null
+          : p.interview_at instanceof Date
+            ? p.interview_at
+            : new Date(String(p.interview_at)),
       hold:
         hold === undefined
           ? null

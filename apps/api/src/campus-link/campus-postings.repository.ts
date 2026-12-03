@@ -246,6 +246,8 @@ export class CampusPostingsRepository {
   }
 
   /**
+   * SINCE #3117, THE SWITCH-OVER MOVE ONLY (`payers/campus-import`), never the live Campus route.
+   *
    * Records the placement team's approval of a posting it just created for a company: the review
    * row `approved` by `reviewerRef`, with the hash of the posting AS STORED NOW. The posting row is
    * locked first (`FOR NO KEY UPDATE`), then the review row is written — the house lock order
@@ -253,6 +255,18 @@ export class CampusPostingsRepository {
    * or after (and un-approves it by changing the hash).
    */
   async approveAsCreated(tx: Database, jobPostingId: string, reviewerRef: string): Promise<void> {
+    await this.recordCampusCreated(tx, jobPostingId, reviewerRef);
+    await this.approveReviewAsCreated(tx, jobPostingId, reviewerRef);
+  }
+
+  /**
+   * #3117 — the audit trail of a posting Campus created (the staff ref), WITHOUT approving it. The
+   * live Campus route writes only this since 3 Dec 2026 (owner: no job reaches students without the
+   * BadaBhai admin's one-step decision); the posting waits in the admin's "to decide" list behind
+   * its #2891 hold. `approveAsCreated` (trail + approval) is kept for the switch-over move only,
+   * whose jobs were already approved on Campus.
+   */
+  async recordCampusCreated(tx: Database, jobPostingId: string, reviewerRef: string): Promise<void> {
     // Who really made the posting: its events name the company as owner, the trail names Campus.
     await tx.insert(auditLogs).values({
       actorType: "campus_service",
@@ -262,6 +276,14 @@ export class CampusPostingsRepository {
       entityId: jobPostingId,
       metadata: { institute_code: "rvm", staff_ref: reviewerRef },
     });
+  }
+
+  /** The approval half of {@link approveAsCreated}: the review row, under the posting's lock. */
+  private async approveReviewAsCreated(
+    tx: Database,
+    jobPostingId: string,
+    reviewerRef: string,
+  ): Promise<void> {
     await tx.execute(
       sql`SELECT 1 FROM job_postings WHERE id = ${jobPostingId}::uuid FOR NO KEY UPDATE`,
     );
