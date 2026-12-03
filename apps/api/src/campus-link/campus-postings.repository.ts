@@ -14,6 +14,7 @@ import {
   type InstituteReviewState,
   type JobPayType,
   type JobShift,
+  type JobInterviewMode,
   type PayerStatus,
   type RvmStudentAudience,
 } from "@badabhai/db";
@@ -40,6 +41,12 @@ export interface CampusFeedRow {
   maxExperienceYears: number | null;
   requirements: string[] | null;
   benefits: string[] | null;
+  /** ADR-0071 — the admin-set interview (#3113); every part null when not set. */
+  interviewMode: JobInterviewMode | null;
+  interviewAddress: string | null;
+  interviewAt: Date | null;
+  /** #3115 — when the company's logo last changed (`payer_logos.updated_at`), null with no logo. */
+  logoUpdatedAt: Date | null;
   /** Open AND not hidden AND still for RVM students: the only state in which it takes applications. */
   takesApplications: boolean;
   /**
@@ -92,8 +99,24 @@ export class CampusPostingsRepository {
    * `closed`), so Campus learns about a close. The review filter is on the review state NOW (an
    * approval of older content reads `pending`).
    */
+  /**
+   * #3115 — does this company have a posting that ever reached RVM students (audience with an RVM
+   * part)? The Campus logo route answers only for those companies, so it cannot be used to walk
+   * every BadaBhai company's logo.
+   */
+  async companyHasRvmPosting(companyId: string): Promise<boolean> {
+    const rows = (await this.db.execute(sql`
+      SELECT 1 FROM job_postings
+      WHERE payer_id = ${companyId}::uuid AND audience IN ('rvm_students', 'both')
+      LIMIT 1
+    `)) as unknown as unknown[];
+    return rows.length > 0;
+  }
+
   async listFeed(q: CampusFeedQuery): Promise<CampusFeedRow[]> {
-    const changedAt = sql`GREATEST(jp.updated_at, COALESCE(r.updated_at, jp.updated_at))`;
+    // #3115 — a logo change moves the posting too, so Campus's pull refreshes the company's logo
+    // time (its cache key). A removed logo moves nothing; Campus's next logo fetch reads null.
+    const changedAt = sql`GREATEST(jp.updated_at, COALESCE(r.updated_at, jp.updated_at), COALESCE(pl.updated_at, jp.updated_at))`;
     const stateNow = rvmReviewStateNow({ posting: "jp", review: "r" });
     const branchIds = sql`COALESCE(r.branch_ids, jp.rvm_branch_ids)`;
     const courseIds = sql`COALESCE(r.course_ids, jp.rvm_course_ids)`;
@@ -136,6 +159,8 @@ export class CampusPostingsRepository {
              jp.city, jp.state, jp.area, jp.pay_min, jp.pay_max, jp.pay_type, jp.vacancy_band,
              jp.shift, jp.min_experience_years, jp.max_experience_years, jp.requirements,
              jp.benefits, jp.audience,
+             jp.interview_mode, jp.interview_address, jp.interview_at,
+             pl.updated_at AS logo_updated_at,
              (jp.status = 'open' AND jp.hidden_at IS NULL AND ${rvmNow}) AS takes_applications,
              ${rvmNow} AS rvm_now,
              ${branchIds} AS branch_ids,
@@ -146,6 +171,7 @@ export class CampusPostingsRepository {
       FROM job_postings jp
       LEFT JOIN job_posting_institute_reviews r
         ON r.job_posting_id = jp.id AND r.institute_code = 'rvm'
+      LEFT JOIN payer_logos pl ON pl.payer_id = jp.payer_id
       WHERE ${sql.join(filters, sql` AND `)}
       ORDER BY ${changedAt}, jp.id
       LIMIT ${q.limit}
@@ -287,6 +313,10 @@ function toFeedRow(r: Record<string, unknown>): CampusFeedRow {
     maxExperienceYears: num(r.max_experience_years),
     requirements: (r.requirements as string[] | null) ?? null,
     benefits: (r.benefits as string[] | null) ?? null,
+    interviewMode: (r.interview_mode as JobInterviewMode | null) ?? null,
+    interviewAddress: (r.interview_address as string | null) ?? null,
+    interviewAt: toDateOrNull(r.interview_at),
+    logoUpdatedAt: toDateOrNull(r.logo_updated_at),
     takesApplications: r.takes_applications === true,
     // #2956 — a posting withdrawn from Campus reaches it once, closed; the wire allows only an
     // audience with an RVM part.
@@ -297,4 +327,10 @@ function toFeedRow(r: Record<string, unknown>): CampusFeedRow {
     contentHash: String(r.content_hash),
     changedAt: r.changed_at instanceof Date ? r.changed_at : new Date(String(r.changed_at)),
   };
+}
+
+/** A raw `timestamptz` from `db.execute` (a Date, or its text form), or null. */
+function toDateOrNull(v: unknown): Date | null {
+  if (v === null || v === undefined) return null;
+  return v instanceof Date ? v : new Date(String(v));
 }

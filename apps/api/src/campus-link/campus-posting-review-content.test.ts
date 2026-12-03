@@ -37,6 +37,9 @@ const CAMPUS_POSTING_SOURCES: Record<string, Source> = {
   id: { notContent: "the posting's id" },
   "company.id": { notContent: "the owning company's id (job_postings.payer_id); not editable" },
   "company.name": { column: "org_label" },
+  "company.logo_updated_at": {
+    notContent: "#3115 when the company's logo changed (payer_logos), a cache key, not posting text",
+  },
   title: { column: "role_title" },
   description: { column: "description" },
   "location.label": { column: "location_label" },
@@ -52,6 +55,11 @@ const CAMPUS_POSTING_SOURCES: Record<string, Source> = {
   "experience_years.max": { column: "max_experience_years" },
   requirements: { column: "requirements" },
   benefits: { column: "benefits" },
+  // ADR-0071 — set by a BadaBhai admin only (no company route can write them), and the admin is
+  // the approver, so an interview change needs no re-review.
+  "interview.mode": { notContent: "admin-set interview mode (ADR-0071), never company-editable" },
+  "interview.address": { notContent: "admin-set venue (ADR-0071), never company-editable" },
+  "interview.at": { notContent: "admin-set interview time (ADR-0071), never company-editable" },
   status: { notContent: "lifecycle (open / closed), not content: a close needs no re-review" },
   audience: { column: "audience" },
   branch_ids: { column: "rvm_branch_ids" },

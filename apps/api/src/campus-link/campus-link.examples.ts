@@ -43,7 +43,11 @@ const CONTENT_HASH = "dae961f775f42c5205c320f1bc9eed1046f92b7856b4f97b1e3a1eed94
 
 export const POSTING_EXAMPLE: z.input<typeof CampusPostingSchema> = {
   id: "b2c4e6f8-1a3b-4c5d-8e7f-90a1b2c3d4e5",
-  company: { id: COMPANY_ID, name: "Sharma Precision Works" },
+  company: {
+    id: COMPANY_ID,
+    name: "Sharma Precision Works",
+    logo_updated_at: "2026-12-03T11:00:00.000+05:30",
+  },
   title: "CNC Operator",
   description: "Run a 3-axis CNC lathe on day shift. Fanuc control preferred.",
   location: { label: "Sector 24 industrial area", city: "Faridabad", state: "Haryana", area: null },
@@ -53,6 +57,11 @@ export const POSTING_EXAMPLE: z.input<typeof CampusPostingSchema> = {
   experience_years: { min: 0, max: 2 },
   requirements: ["ITI or diploma"],
   benefits: ["PF", "ESI"],
+  interview: {
+    mode: "campus_drive",
+    address: "RVM Faridabad campus, Sector 24",
+    at: "2026-12-10T10:00:00.000+05:30",
+  },
   status: "open",
   audience: "both",
   branch_ids: [1],

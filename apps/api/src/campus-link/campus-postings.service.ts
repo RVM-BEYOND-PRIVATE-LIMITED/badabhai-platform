@@ -46,7 +46,7 @@ export function feedChangedSince(changedSince: string): Date {
 /** One posting in the Campus contract's shape (`CampusPostingSchema`, plus `content_hash`). */
 export interface CampusPostingAnswer {
   id: string;
-  company: { id: string; name: string };
+  company: { id: string; name: string; logo_updated_at: string | null };
   title: string;
   description: string | null;
   location: {
@@ -61,6 +61,11 @@ export interface CampusPostingAnswer {
   experience_years: { min: number | null; max: number | null };
   requirements: string[];
   benefits: string[];
+  interview: {
+    mode: CampusFeedRow["interviewMode"];
+    address: string | null;
+    at: string | null;
+  };
   status: "open" | "closed";
   audience: CampusFeedRow["audience"];
   branch_ids: number[];
@@ -267,7 +272,11 @@ function toAnswer(row: CampusFeedRow, labels: Map<string, string>): CampusPostin
     id: row.id,
     // The posting's own display label (`org_label`), never the account's name: the review hash
     // covers this label, so a renamed company cannot reach students unreviewed.
-    company: { id: row.companyId, name: row.orgLabel },
+    company: {
+      id: row.companyId,
+      name: row.orgLabel,
+      logo_updated_at: row.logoUpdatedAt?.toISOString() ?? null,
+    },
     title: row.roleTitle,
     description: row.description,
     location: { label: row.locationLabel, city: row.city, state: row.state, area: row.area },
@@ -277,6 +286,11 @@ function toAnswer(row: CampusFeedRow, labels: Map<string, string>): CampusPostin
     experience_years: { min: row.minExperienceYears, max: row.maxExperienceYears },
     requirements: row.requirements ?? [],
     benefits: row.benefits ?? [],
+    interview: {
+      mode: row.interviewMode,
+      address: row.interviewAddress,
+      at: row.interviewAt?.toISOString() ?? null,
+    },
     status: row.takesApplications ? "open" : "closed",
     audience: row.audience,
     branch_ids: row.branchIds,

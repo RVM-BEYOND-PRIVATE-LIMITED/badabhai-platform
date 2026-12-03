@@ -1,3 +1,4 @@
+import { CampusCompanyLogoService } from "./campus-company-logo.service";
 import { Module } from "@nestjs/common";
 import { BullModule } from "@nestjs/bullmq";
 import { RequestIdempotency } from "../common/idempotency/request-idempotency.service";
@@ -37,6 +38,8 @@ import { WorkerActivityModule } from "../worker-activity/worker-activity.module"
   ],
   controllers: [CampusJobsController, CampusApplicationsController],
   providers: [
+    // #3115 - a company logo link for Campus (reuses PayersModule's PayerLogoService).
+    CampusCompanyLogoService,
     CampusApplicationsRepository,
     CampusApplicationsService,
     CampusPostingsRepository,

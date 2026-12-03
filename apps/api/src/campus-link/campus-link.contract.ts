@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { VACANCY_BANDS } from "@badabhai/types";
-import type { JobPayType, JobShift } from "@badabhai/db";
+import type { JobInterviewMode, JobPayType, JobShift } from "@badabhai/db";
 import { isCanonicalUuid } from "../common/uuid";
 import {
   hasForbiddenIdCharacter,
@@ -191,6 +191,12 @@ export const POSTING_AUDIENCES = ["rvm_students", "both"] as const;
 export const REVIEW_STATES = ["pending", "approved", "rejected"] as const;
 const PAY_TYPES = ["in_hand", "gross", "ctc"] as const satisfies readonly JobPayType[];
 const SHIFTS = ["day", "night", "rotational"] as const satisfies readonly JobShift[];
+/** ADR-0071 — how candidates are interviewed; `campus_drive` is the campus drive. Admin-set. */
+const INTERVIEW_MODES = [
+  "walk_in",
+  "campus_drive",
+  "remote",
+] as const satisfies readonly JobInterviewMode[];
 
 /**
  * An application's stage as Campus sees it. `new`, `shortlist` and `passed` exist today; `selected`
@@ -228,8 +234,15 @@ export const CampusPostingsQuerySchema = z.strictObject({
 
 export const CampusPostingSchema = z.object({
   id: Id,
-  /** `name` is the company's display label, the one students see on Campus today. */
-  company: z.object({ id: Id, name: z.string() }),
+  /**
+   * `name` is the company's display label, the one students see on Campus today.
+   *
+   * `logo_updated_at` (#3115, additive): when the company's logo last changed, or null when it has
+   * none. The logo itself is NOT in the feed: Campus asks `GET companies/:company_id/logo` for a
+   * short-lived link each time it shows it (the bucket is private, and a stored link would expire).
+   * Use the time as a cache key. A logo change also moves the posting's `changed_at`.
+   */
+  company: z.object({ id: Id, name: z.string(), logo_updated_at: IsoDateTime.nullable() }),
   title: z.string(),
   description: z.string().nullable(),
   location: z.object({
@@ -251,6 +264,16 @@ export const CampusPostingSchema = z.object({
   }),
   requirements: z.array(z.string()),
   benefits: z.array(z.string()),
+  /**
+   * ADR-0071 (#3113 / #3115, additive): how candidates are interviewed, set by a BadaBhai admin.
+   * `campus_drive` is the campus drive. `address` only with `walk_in` / `campus_drive`. Every part
+   * may be null (not set). Admin-set, so not in `content_hash`: no company edit can move it.
+   */
+  interview: z.object({
+    mode: z.enum(INTERVIEW_MODES).nullable(),
+    address: z.string().nullable(),
+    at: IsoDateTime.nullable(),
+  }),
   /** `open` takes applications (once approved); everything else is `closed` to Campus. */
   status: z.enum(["open", "closed"]),
   audience: z.enum(POSTING_AUDIENCES),
@@ -476,6 +499,19 @@ export const CampusPostForCompanyResponseSchema = z.object({
 // ─── GET companies ───────────────────────────────────────────────────────────
 
 export const CampusCompanyQuerySchema = z.strictObject({ phone: Phone10Schema });
+
+/** #3115 — `GET companies/:company_id/logo`: a company that has a posting for RVM students. */
+export const CampusCompanyLogoParamsSchema = z.strictObject({ company_id: Id });
+
+/**
+ * #3115 — a short-lived link to the company's logo, or `logo_url: null` when it has none (or logos
+ * are not switched on). Fetch it when showing the logo; never store the link.
+ */
+export const CampusCompanyLogoResponseSchema = z.object({
+  logo_url: z.string().url().nullable(),
+  expires_in: z.number().int().positive().nullable(),
+  logo_updated_at: IsoDateTime.nullable(),
+});
 
 export const CampusCompanyResponseSchema = z.object({
   company: z.object({ id: Id, name: z.string(), status: z.enum(["active", "pending"]) }).nullable(),
