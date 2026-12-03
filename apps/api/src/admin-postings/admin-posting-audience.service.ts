@@ -12,7 +12,7 @@ import type { PayloadInputOf } from "@badabhai/event-schema";
 import { ADMIN_ACTION_CODES } from "../admin/admin-action-codes";
 import type { RequestContext } from "../common/request-context";
 import { EventsService } from "../events/events.service";
-import { JobPostingsService } from "../job-postings/job-postings.service";
+import { JobPostingsService, prepareInterviewUpdate } from "../job-postings/job-postings.service";
 import {
   AUDIENCE_REFUSAL_REASONS,
   PostingAudienceService,
@@ -184,6 +184,17 @@ export class AdminPostingAudienceService {
         throw err;
       }
 
+      // #3117 — the interview, decided in the same step and judged against the stored row (a 400
+      // here rolls the whole decision back). Absent fields leave the interview as it is.
+      const interview = prepareInterviewUpdate(
+        {
+          interview_mode: p.interviewMode,
+          interview_address: p.interviewAddress,
+          interview_at: p.interviewAt,
+        },
+        dto,
+      );
+
       const toCampus = audienceReachesRvmStudents(dto.audience);
       const holdAfter = p.hold === null ? null : holdFor(dto.audience);
       const holdChanges = p.hold !== null && (p.hold.state !== holdAfter || !p.hold.decided);
@@ -194,11 +205,12 @@ export class AdminPostingAudienceService {
         p.decision === null ||
         p.decision.audience !== dto.audience ||
         p.decision.contentHash !== p.contentHashNow;
-      if (write === null && !holdChanges && !approves && !decisionStale) {
+      if (write === null && !holdChanges && !approves && !decisionStale && !interview.changed) {
         return { result: outcome(jobPostingId, "unchanged", shownNow) };
       }
 
       if (write !== null) await this.repo.writeAudience(tx, jobPostingId, write);
+      if (interview.changed) await this.repo.writeInterview(tx, jobPostingId, interview.patch);
       if (approves) {
         await this.repo.approveAsAdmin(tx, jobPostingId, adminId);
       } else if (write !== null) {
@@ -227,8 +239,29 @@ export class AdminPostingAudienceService {
           campus_hold_after: holdAfter,
           rvm_approved_by_admin: approves,
           first_decision: p.decision === null,
+          // #3117 — keys only: whether the interview moved and its mode, never the venue text.
+          interview_changed: interview.changed,
+          interview_mode_after:
+            interview.patch.interviewMode !== undefined ? interview.patch.interviewMode : p.interviewMode,
         },
       });
+      if (interview.changed) {
+        const updated: PayloadInputOf<"job_posting.updated"> = {
+          job_posting_id: jobPostingId,
+          changed_fields: ["interview"],
+          status: p.status,
+          vacancy_band: null,
+        };
+        await this.events.emit({
+          event_name: "job_posting.updated",
+          actor: { actor_type: "admin", actor_id: adminId },
+          subject: { subject_type: "job_posting", subject_id: jobPostingId },
+          payload: updated,
+          correlationId: ctx.correlationId,
+          requestId: ctx.requestId,
+          tx,
+        });
+      }
       if (write !== null) {
         const payload: PayloadInputOf<"job_posting.audience_set"> = {
           job_posting_id: jobPostingId,

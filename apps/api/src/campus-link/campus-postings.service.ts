@@ -193,8 +193,10 @@ export class CampusPostingsService {
       { rvm_branch_ids: body.branch_ids, rvm_course_ids: body.course_ids },
       ctx,
     );
+    // #3117 (owner, 3 Dec 2026): the trail only, never an approval. The posting waits for the
+    // BadaBhai admin's one-step decision behind its #2891 hold, like every other job.
     await this.repo.withTransaction((tx) =>
-      this.repo.approveAsCreated(tx, posting.id, body.staff_ref),
+      this.repo.recordCampusCreated(tx, posting.id, body.staff_ref),
     );
     return { posting_id: posting.id, company_id: companyId, company_created: created };
   }

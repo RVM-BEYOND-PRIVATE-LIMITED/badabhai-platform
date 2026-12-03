@@ -371,7 +371,8 @@ const interviewAddress = z
     message: "the interview address must not contain a phone number or email",
   });
 
-const interviewFields = {
+/** Also spread into the admin's one-step job decision (`AudienceSetSchema`, #3117). */
+export const ADMIN_INTERVIEW_FIELDS = {
   interview_mode: z.enum(JOB_INTERVIEW_MODES).optional(),
   interview_address: interviewAddress.optional(),
   interview_at: z.string().datetime({ offset: true }).optional(),
@@ -385,28 +386,47 @@ const interviewFields = {
  * interview fields. Whether an address fits the mode is checked here when both arrive together,
  * and against the STORED row in the service when only one does (the `pay_band` precedent).
  */
-export const AdminUpdateJobPostingSchema = UpdateJobPostingSchema.safeExtend(interviewFields)
-  .refine(
-    (o) =>
-      o.clear_interview === undefined ||
-      (o.interview_mode === undefined &&
-        o.interview_address === undefined &&
-        o.interview_at === undefined),
-    {
-      message: "the interview cannot be both set and cleared in one request",
-      path: ["clear_interview"],
-    },
-  )
-  .refine(
-    (o) =>
-      o.interview_address === undefined ||
-      o.interview_mode === undefined ||
-      o.interview_mode !== "remote",
-    {
-      message: "an interview address needs a walk-in or campus drive interview",
-      path: ["interview_address"],
-    },
+type InterviewInput = {
+  interview_mode?: string;
+  interview_address?: string;
+  interview_at?: string;
+  clear_interview?: true;
+};
+
+/** Set and clear of the interview in one request is a client bug, never a precedence rule. */
+export function interviewNotSetAndCleared(o: InterviewInput): boolean {
+  return (
+    o.clear_interview === undefined ||
+    (o.interview_mode === undefined &&
+      o.interview_address === undefined &&
+      o.interview_at === undefined)
   );
+}
+
+/** An address arriving with a `remote` mode in the same request is refused here. */
+export function interviewAddressFitsMode(o: InterviewInput): boolean {
+  return (
+    o.interview_address === undefined ||
+    o.interview_mode === undefined ||
+    o.interview_mode !== "remote"
+  );
+}
+
+export const INTERVIEW_SET_AND_CLEARED = "the interview cannot be both set and cleared in one request";
+export const INTERVIEW_ADDRESS_NEEDS_VENUE =
+  "an interview address needs a walk-in or campus drive interview";
+
+export const AdminUpdateJobPostingSchema = UpdateJobPostingSchema.safeExtend(
+  ADMIN_INTERVIEW_FIELDS,
+)
+  .refine(interviewNotSetAndCleared, {
+    message: INTERVIEW_SET_AND_CLEARED,
+    path: ["clear_interview"],
+  })
+  .refine(interviewAddressFitsMode, {
+    message: INTERVIEW_ADDRESS_NEEDS_VENUE,
+    path: ["interview_address"],
+  });
 export type AdminUpdateJobPostingDto = z.infer<typeof AdminUpdateJobPostingSchema>;
 
 /**

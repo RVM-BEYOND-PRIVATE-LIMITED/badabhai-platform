@@ -37,6 +37,7 @@ function harness(tenancy: {
     withTransaction: async <T>(work: (tx: unknown) => Promise<T>) => work({}),
     markCampusCompany: async () => undefined,
     approveAsCreated: async () => undefined,
+    recordCampusCreated: async () => undefined,
   };
   const service = new CampusPostingsService(
     repo as never,

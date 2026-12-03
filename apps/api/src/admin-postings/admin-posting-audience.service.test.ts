@@ -56,6 +56,9 @@ const posting = (over: Partial<LockedAudiencePosting> = {}): LockedAudiencePosti
   audience: "badabhai_workers",
   rvmBranchIds: [],
   rvmCourseIds: [],
+  interviewMode: null,
+  interviewAddress: null,
+  interviewAt: null,
   hold: null,
   decision: null,
   contentHashNow: HASH,
@@ -71,6 +74,7 @@ function build(locked: LockedAudiencePosting | undefined, opts: { campusTrades?:
     lock: vi.fn(async () => locked),
     isCampusTrade: vi.fn(async (_tx: Database, kind: string) => trades.has(kind)),
     writeAudience: vi.fn(async () => undefined),
+    writeInterview: vi.fn(async () => undefined),
     approveAsAdmin: vi.fn(async () => undefined),
     touchReview: vi.fn(async () => undefined),
     decideHold: vi.fn(async () => undefined),
@@ -472,5 +476,76 @@ describe("routes — behind the switch, then manage_postings", () => {
     expect(() => guard.canActivate(ctxFor(r, admin("support")))).toThrow(ForbiddenException);
     expect(() => guard.canActivate(ctxFor(r, admin("analyst")))).toThrow(ForbiddenException);
     expect(() => guard.canActivate(ctxFor(r, undefined))).toThrow(UnauthorizedException);
+  });
+});
+
+describe("#3117 — the interview and drive are decided in the same step", () => {
+  const VENUE = "RVM Faridabad campus, Sector 24";
+  const decided = {
+    audience: "rvm_students" as const,
+    reviewStateNow: "approved" as const,
+    decision: { audience: "rvm_students" as const, contentHash: HASH },
+  };
+
+  it("a campus drive with its venue and time is written with the decision, and evented as `interview`", async () => {
+    const { service, repo, postingsRepo, events } = build(posting());
+    const out = await service.set(
+      ADMIN,
+      POSTING,
+      set("rvm_students", {
+        interview_mode: "campus_drive",
+        interview_address: VENUE,
+        interview_at: "2026-12-10T10:00:00+05:30",
+      }),
+      CTX,
+    );
+    expect(out.outcome).toBe("changed");
+    expect(repo.writeInterview).toHaveBeenCalledWith(expect.anything(), POSTING, {
+      interviewMode: "campus_drive",
+      interviewAddress: VENUE,
+      interviewAt: new Date("2026-12-10T04:30:00Z"),
+    });
+    const audit = (postingsRepo.writeAudit.mock.calls[0] as unknown[])[1] as {
+      metadata: Record<string, unknown>;
+    };
+    expect(audit.metadata.interview_changed).toBe(true);
+    expect(audit.metadata.interview_mode_after).toBe("campus_drive");
+    expect(JSON.stringify(audit.metadata)).not.toContain(VENUE);
+    expect(eventNames(events)).toContain("job_posting.updated");
+  });
+
+  it("an interview-only change on an already-decided job is a change, not `unchanged`", async () => {
+    const { service, repo } = build(posting(decided));
+    const out = await service.set(ADMIN, POSTING, set("rvm_students", { interview_mode: "remote" }), CTX);
+    expect(out.outcome).toBe("changed");
+    expect(repo.writeInterview).toHaveBeenCalledWith(expect.anything(), POSTING, {
+      interviewMode: "remote",
+    });
+    expect(repo.writeAudience).not.toHaveBeenCalled();
+  });
+
+  it("the same interview resent is unchanged: nothing written", async () => {
+    const { service, repo, events } = build(
+      posting({ ...decided, interviewMode: "walk_in", interviewAddress: VENUE }),
+    );
+    const out = await service.set(
+      ADMIN,
+      POSTING,
+      set("rvm_students", { interview_mode: "walk_in", interview_address: VENUE }),
+      CTX,
+    );
+    expect(out.outcome).toBe("unchanged");
+    expect(repo.writeInterview).not.toHaveBeenCalled();
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it("a venue for a job whose stored interview is remote is a 400, and nothing is written", async () => {
+    const { service, repo, postingsRepo } = build(posting({ interviewMode: "remote" }));
+    await expect(
+      service.set(ADMIN, POSTING, set("rvm_students", { interview_address: VENUE }), CTX),
+    ).rejects.toThrow("an interview address needs a walk-in or campus drive interview");
+    expect(repo.writeInterview).not.toHaveBeenCalled();
+    expect(repo.recordDecision).not.toHaveBeenCalled();
+    expect(postingsRepo.writeAudit).not.toHaveBeenCalled();
   });
 });
