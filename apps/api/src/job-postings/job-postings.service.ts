@@ -575,6 +575,55 @@ export class JobPostingsService {
   }
 
   /**
+   * #3117 (switch-over phase 3, owner choice (a), 3 Dec 2026) — BadaBhai staff create a job ON A
+   * COMPANY'S BEHALF, as a DRAFT in the company's own account. The company publishes it from its
+   * job list through its normal publish (with any paid posting choice), so no new payment path
+   * exists. Recorded as `posted_by = staff` with the admin's id; the admin may set the interview
+   * here too. The company form's own create (same validation, content rules and events), with the
+   * admin as the event actor; who owns the row is the company's tenant.
+   *
+   * THE COMPANY'S OWN ACCOUNT ONLY: a login that belongs to another company's team resolves to that
+   * team's tenant, and is refused rather than putting the draft in an account the admin did not
+   * pick (the Campus post-for-company precedent).
+   */
+  async createDraftForStaff(
+    companyId: string,
+    dto: PayerCreateJobPostingDto,
+    staff: {
+      adminId: string;
+      interview: Pick<JobPostingUpdate, "interviewMode" | "interviewAddress" | "interviewAt">;
+    },
+    ctx: RequestContext,
+  ): Promise<JobPostingApi> {
+    const scope =
+      (await this.tenancy.resolveReadOnly(companyId)) ?? (await this.tenancy.resolve(companyId));
+    if (scope.tenantKey !== companyId) {
+      throw new ConflictException("that login belongs to another company's team; pick the company");
+    }
+    const { content, droppedSkillIds } = await this.resolveCreateContent(dto);
+    return this.insertAndEmit(
+      {
+        createdBy: scope.actorPayerId,
+        payerId: scope.tenantKey,
+        orgLabel: dto.org_label,
+        roleTitle: dto.role_title,
+        locationLabel: dto.location_label ?? null,
+        description: dto.description ?? null,
+        vacancyBand: resolveCreateBand(dto),
+        skillPhrases: dto.skills ?? [],
+        skillIds: await this.canonicalizeSkills(dto.skills, ctx, null),
+        ...content,
+        ...staff.interview,
+        postedBy: "staff",
+        postedByStaffId: staff.adminId,
+      },
+      { actor_type: "admin", actor_id: staff.adminId },
+      ctx,
+      droppedSkillIds,
+    );
+  }
+
+  /**
    * {@link createForPayer} for a caller that already resolved the scope (the AI posting-chat
    * publish, which resolves before it claims its session). The TENANT owns the row; the ACTING
    * LOGIN is its `created_by` and the event actor (ADR-0053 §3.1).

@@ -80,7 +80,7 @@ Answer file 02, Rule 1 says:
 | Companies downloading résumés they unlocked | The product itself; within the ecosystem by the data-sharing agreement | Yes |
 | Firebase Analytics (worker app) | Funnel and screen events only. No user id, screen names without ids, the advertising ID switched off (`AndroidManifest.xml`). | Yes |
 | Firebase Crashlytics (worker app) | Crash reports with the worker's internal id (a UUID), never a name or phone number | Yes (used to run the app) |
-| Langfuse (AI-service traces) | **Langfuse's own cloud** (`LANGFUSE_BASE_URL`). Worker text is masked before it is sent, but masked chat still leaves BadaBhai's servers when the keys are set. No decision note covers Langfuse as an outside data handler (`docker-compose.staging.yml` says so). | **Owner decision needed:** confirm whether live has the keys set, then either record Langfuse as a service used to run the app (no-training and retention terms written down) or keep the keys unset |
+| Langfuse (AI-service traces) | **Langfuse's own cloud** (`LANGFUSE_BASE_URL`). Worker text is masked before it is sent, but masked chat still leaves BadaBhai's servers when the keys are set. | **Kept, owner decision 3 Dec 2026:** recorded as an outside service used to run the app (AI quality and cost monitoring). **Still to do (owner):** write down Langfuse's no-training and retention terms, and note that the deletion sweeps do not reach its trace store. |
 | Web apps (payer-web, admin-web, marketing-web) | No outside analytics or tracking scripts found | Yes |
 
 ## 6. How to keep this page true
