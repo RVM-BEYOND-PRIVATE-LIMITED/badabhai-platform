@@ -1,6 +1,6 @@
 # ADR-0071 — One job design on BadaBhai, and how Campus jobs move into it
 
-- **Status:** proposed (the owner signs)
+- **Status:** accepted. The owner signed off on 3 Dec 2026 and answered all four questions in §4 "yes".
 - **Date:** 3 Dec 2026
 - **Issues:** #3113 (this design, backend), #3114 (admin form, Rishi); tracking #3130
 - **Amends:** ADR-0063 (job audience), ADR-0068 (the admin decides where each job shows)
@@ -50,11 +50,14 @@ Most of the final design already exists. These stay unchanged:
 
 ### 2.2 New fields on `job_postings`
 
-All of them are **set by an admin only**. The company's create and edit routes never accept them,
-and the company's form never shows them.
+Every field except `employment_type` is **set by an admin only**. The company's create and edit
+routes never accept them, and the company's form never shows them. `employment_type` is a fact about
+the job, not a decision about who sees it, so the company sets it on its own form too (§4 question
+1).
 
 | Column | Type | Values | Meaning |
 |---|---|---|---|
+| `employment_type` | text, null | `full_time`, `part_time`, `contract`, `internship` | The kind of job. Set by the company or an admin. Null means not given. |
 | `interview_mode` | text, null | `walk_in`, `campus_drive`, `remote` | How candidates are interviewed. `campus_drive` **is** the campus drive: there is no separate drive yes/no column. Null means not set. |
 | `interview_address` | text, null | free text, up to 300 characters | Where a walk-in or drive happens. Only when the mode is `walk_in` or `campus_drive`. |
 | `interview_at` | timestamptz, null | | The interview or drive date and time, when known. |
@@ -93,7 +96,7 @@ posting:
 | `title` | `role_title` | |
 | `description` | `description` | dropped if the company-form schema refuses it (already built) |
 | `location` | `location_label`, `city` | already built |
-| `job_type` (full / part time, contract, internship) | **question 1** | no BadaBhai column today |
+| `job_type` (full / part time, contract, internship) | `employment_type` | the same four values (§4 question 1) |
 | `interview_type` | `interview_mode` | `campus_rvm` → `campus_drive`; `walk_in` → `walk_in`; `remote` → `remote` |
 | `interview_address` | `interview_address` | |
 | `interview_date`, `remote_interview_at` | `interview_at` | whichever is set; past dates are dropped |
@@ -138,7 +141,8 @@ The move code (`payers/campus-import/`) is changed in phase 5 (#3121), not here:
 1. **Audience.** `IMPORTED_JOB_AUDIENCE` changes from `both` to `rvm_students`. The #2891 worker
    hold isn't needed for an `rvm_students` job, which never reaches a worker path.
 2. **Trade.** `role_kind` is set through the #3014 map, instead of being left empty.
-3. **New fields.** Set `interview_mode`, `interview_address`, `interview_at` and `posted_by`.
+3. **New fields.** Set `employment_type`, `interview_mode`, `interview_address`, `interview_at` and
+   `posted_by`.
 4. **Courses.** Course targeting is added, from `allowed_courses`.
 5. **No duplicates.** Skip a Campus job whose `badabhai_copy_posting_id` is set.
 
@@ -146,7 +150,8 @@ The move code (`payers/campus-import/`) is changed in phase 5 (#3121), not here:
 
 - **One job design.** After the switch-over, no Campus job field is needed to run a BadaBhai job.
   Campus keeps its own columns as a read-only archive (phase 10).
-- **Company form unchanged.** Only admins see and set the new fields.
+- **Company form gets one field.** The company's form adds only the employment type. Only admins
+  see and set the other new fields.
 - **Migration.** One additive migration: new nullable columns, plus `posted_by` with a default. It
   is put in its own last commit and applied on live before the code deploys. Nothing is backfilled:
   - existing BadaBhai jobs read `posted_by = company`;
@@ -154,22 +159,13 @@ The move code (`payers/campus-import/`) is changed in phase 5 (#3121), not here:
 - **Admin screen.** The admin form (#3114) gets interview mode, address, date and the "posted by
   staff" label.
 
-## 4. Questions for the owner's sign-off
+## 4. Owner's answers (3 Dec 2026)
 
-1. **Employment type** (full-time, part-time, contract, internship). Campus has it and BadaBhai
-   doesn't.
-   - **Recommended:** add `employment_type` (admin- and company-settable), because internships
-     matter to students.
-   - The alternative is to drop it, and keep the word in the description.
-2. **Campus jobs that outside candidates could see.** Campus visibility `all` lets non-RVM Campus
-   candidates see a job.
-   - With your ruling, moved jobs become **RVM students only**, so outside candidates stop seeing
-     them.
-   - **Recommended:** accept, since the phase 8 nudge brings outside candidates to BadaBhai.
-     Otherwise, move `all` jobs as `both`.
-3. **Paused and pending-approval Campus jobs** don't move (the existing rule). They stay in the
-   Campus archive.
-   - **Recommended:** accept. The company can repost on BadaBhai.
-4. **Interview details.** Address and date move. The map link and Campus's own video-meeting
+1. **Employment type: yes.** `employment_type` is added, with the values full-time, part-time,
+   contract and internship. The company and an admin can both set it.
+2. **Campus jobs that outside candidates could see: yes.** Moved jobs become RVM students only.
+   Outside candidates reach jobs through BadaBhai (phase 8 nudge).
+3. **Paused and pending-approval Campus jobs: yes.** They don't move. They stay in the Campus
+   archive, and the company can post them again on BadaBhai.
+4. **Interview details: yes.** Address and date move. The map link and Campus's own video-meeting
    details don't.
-   - **Recommended:** accept.
