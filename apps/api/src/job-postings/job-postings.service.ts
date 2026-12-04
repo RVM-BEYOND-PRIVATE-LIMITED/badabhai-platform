@@ -546,9 +546,11 @@ export class JobPostingsService {
     // #2891 — how the posting came from Campus: the placement team's post-for-company route
     // (`campus_posted`, the default) or #2754's import of live Campus jobs (`campus_imported`).
     // Both take this one path, so an imported job gets exactly the field rules a posted one does.
-    opts: { origin?: JobWorkerVisibilityOrigin } = {},
+    // #3121 / ADR-0071 — the switch-over move writes `rvm_students` (the owner's ruling: moved Campus
+    // jobs are for RVM students only); the live Campus route keeps the default `both`.
+    opts: { origin?: JobWorkerVisibilityOrigin; audience?: "both" | "rvm_students" } = {},
   ): Promise<JobPostingApi> {
-    const audience = await this.audience.resolveForInstitute(targeting);
+    const audience = await this.audience.resolveForInstitute(targeting, opts.audience);
     const draft = await this.createWithin(scope, dto, ctx, audience);
     // #2891 — HELD FROM BADABHAI WORKERS until an admin opens it (ruling of 17 Nov 2026). Written
     // while the posting is still a DRAFT, which no worker path reads, and BEFORE the open below: if

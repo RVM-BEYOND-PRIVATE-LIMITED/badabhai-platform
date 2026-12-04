@@ -270,14 +270,34 @@ describe.skipIf(!RUN)("Campus company import against Postgres (#2754 item 6)", {
     });
     const postingIds = [...first.placed.values()];
     const { sql } = client;
-    const rows = await sql<{ status: string; payer_id: string; review: string; reviewer: string }[]>`
-      SELECT jp.status, jp.payer_id, r.state AS review, r.reviewer_ref AS reviewer
+    const rows = await sql<
+      {
+        status: string;
+        payer_id: string;
+        review: string;
+        reviewer: string;
+        audience: string;
+        employment_type: string | null;
+        posted_by: string;
+        interview_mode: string | null;
+      }[]
+    >`
+      SELECT jp.status, jp.payer_id, r.state AS review, r.reviewer_ref AS reviewer,
+             jp.audience, jp.employment_type, jp.posted_by, jp.interview_mode
         FROM job_postings jp
         JOIN job_posting_institute_reviews r ON r.job_posting_id = jp.id
        WHERE jp.id = ANY(${postingIds}::uuid[])`;
     expect(rows).toHaveLength(2);
     for (const r of rows) {
       expect(r).toMatchObject({ status: "open", review: "approved", reviewer: batch.id });
+      // #3121 / ADR-0071 — the final design: RVM students only, the kind of job, posted by the
+      // company (no Campus admin on the line), no interview mode (the synthetic type is not one).
+      expect(r).toMatchObject({
+        audience: "rvm_students",
+        employment_type: "full_time",
+        posted_by: "company",
+        interview_mode: null,
+      });
       expect([...placed.values()]).toContain(r.payer_id);
     }
     // #2891 — each imported posting is held from BadaBhai workers, as an imported Campus job.

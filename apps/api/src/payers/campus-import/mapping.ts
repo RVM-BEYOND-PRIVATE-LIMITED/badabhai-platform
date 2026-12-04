@@ -83,6 +83,12 @@ export type JobDecision = { move: true } | { move: false; reason: string };
 
 /** Only active, unexpired jobs move (#2754 item 7). The rest are counted on the ledger. */
 export function decideJob(job: CampusJob): JobDecision {
+  // #3121 / ADR-0071 — JD-reveal (`marketing`) and external-link jobs stay on Campus for good, and
+  // a job #198 already sent to BadaBhai never moves a second time. A bundle line without the type
+  // field reads as `direct` (the field was added to the export with these rules).
+  const type = (job.application_type ?? "direct").trim();
+  if (type !== "direct") return { move: false, reason: "job_not_direct_apply" };
+  if (job.badabhai_copy_posting_id) return { move: false, reason: "already_sent_to_badabhai" };
   if (job.status === "paused") return { move: false, reason: "job_paused" };
   if (job.status === "pending_approval") return { move: false, reason: "job_pending_approval" };
   if (job.past_expiry) return { move: false, reason: "job_past_expiry" };
@@ -90,11 +96,12 @@ export function decideJob(job: CampusJob): JobDecision {
 }
 
 /**
- * The audience every moved job gets: `both` — for RVM students, and for BadaBhai workers once an
- * admin turns the job's worker visibility on (ruling 17 Nov 2026, #2891). The posting is written
- * with that visibility OFF in the same transaction (`holdPostingFromWorkers`, #2891).
+ * The audience every moved job gets: `rvm_students` (owner ruling 3 Dec 2026, ADR-0071 §2.3): the
+ * job was posted for students on Campus and stays theirs. An admin can widen it to "both" later.
+ * The #2891 hold is still written (origin `campus_imported`): it is the Campus mark the #3033
+ * narrow queue reads, and it keeps the job off every worker path even if it is widened.
  */
-export const IMPORTED_JOB_AUDIENCE = "both" as const;
+export const IMPORTED_JOB_AUDIENCE = "rvm_students" as const;
 
 /** Campus's application status to #2747's stage (#2754 Mapping). */
 const STAGE_BY_CAMPUS_STATUS: Readonly<Record<string, ApplicantStage>> = {
