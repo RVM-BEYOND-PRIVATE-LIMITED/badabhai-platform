@@ -49,6 +49,8 @@ export interface LedgerFact {
   state: CompanyImportRowState;
   targetId: string | null;
   reason: string | null;
+  /** The row's keys-only detail (#3121: a company's match, GSTIN and phone state). */
+  detail?: Record<string, unknown> | null;
 }
 
 /** Everything the report reads from BadaBhai, keyed for lookup. */
@@ -94,6 +96,15 @@ export interface CompanyLine {
   badabhaiCredits: number;
   differences: number;
   unexplained: number;
+  /**
+   * #3121 — for the owner's review before switch-over: how the company was placed on an EXISTING
+   * BadaBhai account (`phone` / `email` / `gstin`, null when a new one was created), its GSTIN state
+   * (`stored` / `invalid` / `none`: a moved company without one is reminded at sign-in) and its
+   * sign-in phone state (`proven` / `unproven` / a no-phone reason: no phone, no SMS sign-in).
+   */
+  matchedBy: string | null;
+  gstin: string | null;
+  phone: string | null;
 }
 
 export interface JobLine {
@@ -163,6 +174,9 @@ export function compareSides(
       badabhaiApplicantsHeld: 0,
       campusOpenedContacts: cp.carriedAccess,
       badabhaiOpenedContacts: 0,
+      matchedBy: detailText(fact, "matched_by"),
+      gstin: detailText(fact, "gstin"),
+      phone: detailText(fact, "phone"),
       campusCredits: cp.balances.credits,
       badabhaiCredits: 0,
       differences: 0,
@@ -388,6 +402,7 @@ export async function readBadaBhaiFacts(db: Database, bundle: CampusBundle): Pro
               state: companyImportRows.state,
               targetId: companyImportRows.targetId,
               reason: companyImportRows.reason,
+              detail: companyImportRows.detail,
             })
             .from(companyImportRows)
             .where(
@@ -398,7 +413,12 @@ export async function readBadaBhaiFacts(db: Database, bundle: CampusBundle): Pro
               ),
             );
           for (const r of rows) {
-            ledger.set(ledgerKey(kind, r.sourceId), { state: r.state, targetId: r.targetId, reason: r.reason });
+            ledger.set(ledgerKey(kind, r.sourceId), {
+              state: r.state,
+              targetId: r.targetId,
+              reason: r.reason,
+              detail: (r.detail as Record<string, unknown> | null) ?? null,
+            });
             if (r.targetId && MOVED.has(r.state)) targets[kind].push(r.targetId);
           }
         }
@@ -487,6 +507,10 @@ export function writeReportFiles(dir: string, report: VerificationReport): void 
         "badabhai_credits",
         "differences",
         "unexplained",
+        // #3121 — appended, so existing readers of the earlier columns are unaffected.
+        "matched_by",
+        "gstin",
+        "phone",
       ],
       report.companies.map((l) => [
         l.companySourceId,
@@ -505,6 +529,9 @@ export function writeReportFiles(dir: string, report: VerificationReport): void 
         l.badabhaiCredits,
         l.differences,
         l.unexplained,
+        l.matchedBy,
+        l.gstin,
+        l.phone,
       ]),
     ),
     { flag: "wx" },
@@ -534,4 +561,10 @@ export function writeReportFiles(dir: string, report: VerificationReport): void 
     ),
     { flag: "wx" },
   );
+}
+
+/** One keys-only text value from a ledger row's detail, or null. */
+function detailText(fact: LedgerFact | undefined, key: string): string | null {
+  const v = fact?.detail?.[key];
+  return typeof v === "string" ? v : null;
 }

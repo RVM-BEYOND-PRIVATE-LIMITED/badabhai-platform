@@ -25,8 +25,8 @@
  * `rehearsal`. `--agents` is a JSON array of Campus company source ids the placement team named
  * as agencies or contractors (created as `agent`). It refuses until migration `company_import` is
  * applied. Then each company's unused Campus balance becomes ONE `migrated` credit lot per bundle
- * line (`campus_conversion:<line key>`, once ever), valid `--credit-validity-days` (default and
- * floor 30; bundle v1 carries no plan expiry). Then each live Campus job becomes a posting through
+ * line (`campus_conversion:<line key>`, once ever), valid `--credit-validity-days` (default 90,
+ * owner ruling 3 Dec 2026: 90 days from the switch-over day; floor 30). Then each live Campus job becomes a posting through
  * Campus's own creator (`createForCampus`, origin `campus_imported`), held from BadaBhai workers
  * until an admin opens it (#2891), with the RVM approval recorded.
  *
@@ -86,6 +86,9 @@
  * `paid_plan_never_posted` lines; a plan code missing from it is an exception, never a guess.
  */
 import { readFileSync } from "node:fs";
+import { StorageService } from "../storage/storage.service";
+import { PayerLogoRepository } from "./payer-logo.repository";
+import { fetchLogoOverHttps, formatLogoSummary, importLogos } from "./campus-import/import-logos";
 import { parseArgs } from "node:util";
 import { loadServerConfig, type ServerConfig } from "@badabhai/config";
 import { PRODUCTION_WRITE_FLAG, createDbClient, enforceOpsGuard } from "@badabhai/db";
@@ -101,6 +104,7 @@ import { writeSyntheticBundle } from "./campus-import/synthetic-bundle";
 import { importCompanies, type CompanyImportSummary } from "./campus-import/import-companies";
 import {
   importBalances,
+  DEFAULT_CONVERTED_VALIDITY_DAYS,
   MIN_CONVERTED_VALIDITY_DAYS,
   type BalanceImportSummary,
 } from "./campus-import/import-balances";
@@ -323,7 +327,7 @@ export function parseImportCampusCompaniesArgs(argv: readonly string[]): ImportC
     }
     agents = raw as string[];
   }
-  const creditValidityDays = Number(values["credit-validity-days"] ?? String(MIN_CONVERTED_VALIDITY_DAYS));
+  const creditValidityDays = Number(values["credit-validity-days"] ?? String(DEFAULT_CONVERTED_VALIDITY_DAYS));
   if (!Number.isInteger(creditValidityDays) || creditValidityDays < MIN_CONVERTED_VALIDITY_DAYS || creditValidityDays > 365) {
     throw new Error(`--credit-validity-days must be a whole number from ${MIN_CONVERTED_VALIDITY_DAYS} to 365`);
   }
@@ -454,6 +458,28 @@ async function apply(
       validityDays: args.creditValidityDays,
     });
     log(formatBalanceSummary(balances));
+    // #3121 — copy each moved company's Campus logo into the private company-logos bucket. Never
+    // overwrites an existing logo, never fatal, dormant while COMPANY_LOGOS_BUCKET is empty.
+    if (!config.COMPANY_LOGOS_BUCKET) {
+      log("logos: NOT COPIED — COMPANY_LOGOS_BUCKET is not set on this box");
+    } else {
+      const storage = new StorageService(config);
+      const logoRepo = new PayerLogoRepository(db);
+      const logos = await importLogos(
+        {
+          bucket: config.COMPANY_LOGOS_BUCKET,
+          fetchLogo: fetchLogoOverHttps,
+          upload: (key, bytes, type, bucket) => storage.uploadObject(key, bytes, type, bucket),
+          hasLogo: async (payerId) => (await logoRepo.find(payerId)) !== null,
+          record: async (payerId, logo) => {
+            await logoRepo.upsert(payerId, logo);
+          },
+        },
+        bundle,
+        summary.placed,
+      );
+      log(formatLogoSummary(logos));
+    }
     if (!args.workerHoldLive) {
       log(
         "jobs: NOT IMPORTED — pass --worker-hold-live only after the production build contains " +

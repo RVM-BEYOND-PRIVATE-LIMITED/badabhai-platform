@@ -66,6 +66,42 @@ export class StorageService {
   }
 
   /**
+   * #3121 — upload bytes of a GIVEN content type (the company-logo copy from Campus). Same shape as
+   * {@link uploadPdf} (upsert, 15 s timeout, PII-free error); the caller has already checked the
+   * type against its own closed list. The bucket's `allowed_mime_types` is the second line.
+   */
+  async uploadObject(
+    objectKey: string,
+    bytes: Buffer,
+    contentType: string,
+    bucket: string,
+  ): Promise<void> {
+    const { url, serviceKey, bucket: b } = this.requireStorage(bucket);
+    const target = `${url}/storage/v1/object/${b}/${encodeURI(objectKey)}`;
+    await this.handleStorageError("storage upload", b, async () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15000);
+      try {
+        const res = await fetch(target, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${serviceKey}`,
+            "content-type": contentType,
+            "x-upsert": "true",
+          },
+          body: new Uint8Array(bytes),
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          throw new ServiceUnavailableException(`storage upload failed with status ${res.status}`);
+        }
+      } finally {
+        clearTimeout(timeout);
+      }
+    });
+  }
+
+  /**
    * True if `${bucket}/${objectKey}` already exists. Used by the interview-kit
    * render-once path: a present object means "serve the cached kit, don't re-render".
    * A 404 is "absent" (false); any OTHER failure THROWS so the caller can decide
