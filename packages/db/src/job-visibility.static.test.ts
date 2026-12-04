@@ -127,6 +127,27 @@ const ALLOWED: Readonly<Record<string, string>> = {
   "apps/api/src/campus-link/campus-postings.repository.ts":
     "The Campus feed selects through reachesRvmStudents() and projects the audience READ-ONLY " +
     "onto the Campus wire (`rvm_students` | `both`). An RVM-facing read, never a worker path.",
+  // #3121 / ADR-0071 §2.3 — the switch-over move of live Campus jobs writes `rvm_students`.
+  "apps/api/src/job-postings/job-postings.service.ts":
+    "#3121 — `createForCampus` takes the audience to WRITE as a typed option (`both` | " +
+    "`rvm_students`); the move passes `rvm_students`. A value written at create, never a " +
+    "visibility test: the posting is held from workers (#2891) and every worker read obeys the " +
+    "fragment.",
+  "apps/api/src/payers/campus-import/mapping.ts":
+    "#3121 — `IMPORTED_JOB_AUDIENCE`, the value every moved Campus job is created with (owner " +
+    "ruling 3 Dec 2026). A constant to WRITE, never a visibility test. Company-side code " +
+    "(PAIRING_EXEMPT).",
+  "apps/api/src/payers/campus-import/import-jobs.ts":
+    "#3121 — the move's `CampusPostingCreator` port types the audience it writes as " +
+    "`rvm_students`. A value written at create, never a visibility test (PAIRING_EXEMPT).",
+  // #3119 / ADR-0068 amendment (phase 4) — the greyed Campus-only card.
+  "apps/api/src/jobs/rvm-campus-jobs.repository.ts":
+    "#3119 — the ONE owner-ruled exception to 'a Campus-only job never reaches a worker path' " +
+    "(ADR-0068, 'One place to apply per job'): it selects audience `rvm_students` ONLY (a `both` " +
+    "job is already an ordinary card), open, not hidden and approved for students, and projects " +
+    "title, trade, city, state, pay and published time — never the company, description, venue " +
+    "or targeting. DISPLAY ONLY: apply, unlock, reach and share keep reachesBadaBhaiWorkers() " +
+    "and stay closed (PAIRING_EXEMPT, this one file).",
 };
 
 /** A posting's `hidden_at` tested — the mark of a worker read since #2566. */
@@ -153,6 +174,10 @@ const PAIRING_EXEMPT: readonly RegExp[] = [
   // #2751 items 4 to 13 — Managed Hiring reads the COMPANY'S OWN posting (owner-scoped by tenant
   // key) and refuses an admin-hidden one before a checkout; it reads no posting for a worker.
   /^apps\/api\/src\/managed-hiring\/managed-hiring\.repository\.ts$/,
+  // #3119 — the greyed Campus-only card (ADR-0068, phase 4): it tests `hidden_at` and selects
+  // audience `rvm_students` ON PURPOSE, display only. One file, not the directory: every other
+  // read under jobs/ still faces the pairing rule.
+  /^apps\/api\/src\/jobs\/rvm-campus-jobs\.repository\.ts$/,
 ];
 
 /**
