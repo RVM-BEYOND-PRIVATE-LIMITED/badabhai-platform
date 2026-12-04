@@ -36,7 +36,11 @@ export async function readCampusJobRoleCounts(executor: Database): Promise<Campu
   return rows.map((r) => ({ roleTitle: r.role_title, jobs: Number(r.n) }));
 }
 
-/** RVM students, grouped by their Campus role and RVM course. */
+/**
+ * RVM students, grouped by their Campus role and RVM course. A student is an `institute/rvm`
+ * origin, an active RVM institute link, or (#3125) a worker the Campus import LINKED: a link writes
+ * no origin or institute link, so his import-written profile row is what marks him.
+ */
 export async function readRvmStudentGroups(executor: Database): Promise<RvmStudentGroup[]> {
   const rows = (await executor.execute(sql`
     WITH students AS (
@@ -48,6 +52,10 @@ export async function readRvmStudentGroups(executor: Database): Promise<RvmStude
         OR EXISTS (
           SELECT 1 FROM worker_institute_links l
           WHERE l.worker_id = w.id AND l.institute_code = 'rvm' AND l.status = 'active'
+        )
+        OR EXISTS (
+          SELECT 1 FROM worker_profiles p
+          WHERE p.worker_id = w.id AND p.raw_profile->>'import_source' = 'campus'
         )
     )
     SELECT role.role_label, link.course, count(*)::int AS n

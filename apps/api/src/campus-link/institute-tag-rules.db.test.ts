@@ -7,6 +7,7 @@ import {
   events,
   jobPostings,
   payers,
+  workerCertificates,
   workerConsents,
   workerCredentials,
   workerInstituteLinks,
@@ -40,13 +41,15 @@ import {
   rollbackStudentImport,
 } from "../student-import/import-campus-students";
 import {
+  PAID_CURRENT_RVM,
   syntheticStudent,
   TEST_PASSPHRASE,
   writeSyntheticBundle,
 } from "../student-import/student-bundle.test-support";
-import { StudentVisibilityRepository } from "../student-move/student-visibility.repository";
-import { StudentVisibilityService } from "../student-move/student-visibility.service";
-import { toProfileSummary } from "../workers/profile-summary.mapper";
+import {
+  CURRENT_STUDENT_MOVE_CONSENT_VERSION,
+  StudentMoveConsentRepository,
+} from "../student-move/student-move-consent";
 import { AdminCampusHeldRolesService } from "../admin/campus-held-roles/admin-campus-held-roles.service";
 import { LIVE_POSTING_TRADE_KINDS } from "@badabhai/taxonomy";
 import { recordImportedConsent } from "../student-move/imported-consent";
@@ -830,67 +833,87 @@ describe.skipIf(!RUN)("#2887 moved students — reach, search, markers, consent"
 });
 
 /**
- * #2887 step 3 — THE MOVE, END TO END, against real Postgres, from a synthetic Campus bundle
- * (format v1, encrypted as the doc says):
- *   - the import creates hidden, `pending` workers with their profile, match skills, certificates,
- *     work history, an imported consent and a visibility row OFF; it holds a phone that is not his
- *     own and never takes over an existing BadaBhai worker;
- *   - a second run of the same bundle changes nothing; a changed record rewrites only the fields
- *     the student did not edit on BadaBhai;
- *   - THE PROOF: the student signs in on the same phone and lands on the SAME worker (activated, the
- *     consent screen still due), his profile shows the imported facts, no posting reaches him while
- *     hidden, and once the visibility service turns him visible the posting reaches him;
- *   - a rollback removes only the workers that run created who never signed in.
+ * #3125 — THE MOVE, CONSENT FIRST AND LINKED NOT SKIPPED, against real Postgres, from a synthetic
+ * Campus bundle (format v1, encrypted as the doc says):
+ *   - a student moves only after he signed in on his own phone and agreed (`student_move_consents`):
+ *     no account → `awaiting_sign_up`, an account that has not agreed → `awaiting_consent`, and
+ *     neither writes anything; the import creates no worker;
+ *   - a student whose phone is already a BadaBhai worker is LINKED to that worker, never skipped;
+ *     the worker's own data is never overwritten or hidden: a field he holds is marked `worker`
+ *     and left alone, an empty one is filled and marked `campus_import`; no origin, institute link,
+ *     visibility or `worker_consents` row is written;
+ *   - only a student who qualifies moves (paid, from the Student API); a legacy row is held;
+ *   - a re-run changes nothing; a student who agrees later is linked on the next run; one who
+ *     withdraws is held and nothing more moves; a rollback of a link run removes nobody.
  */
-describe.skipIf(!RUN)("#2887 the student move — import, sign-in, reach, rollback", () => {
+describe.skipIf(!RUN)("#3125 the student move — consent first, linked not skipped", () => {
   let client: DbClient;
   let pii: PiiCryptoService;
+  let consents: StudentMoveConsentRepository;
   const T = randomUUID().slice(0, 8);
-  const COMPANY = randomUUID();
-  const POSTING = randomUUID();
   const SKILL_3D = "mskill_cad_designer_3d";
   const SKILL_2D = "mskill_designer";
   const MFG = "ind_industrial_manufacturing";
-  const PHONE_A = phone10();
-  const PHONE_B = phone10();
-  const PHONE_EXISTING = phone10();
-  const A = `cand-a-${T}`;
-  const B = `cand-b-${T}`;
-  const C = `cand-c-${T}`;
-  const D = `cand-d-${T}`;
-  const created: string[] = [];
-  const batches: string[] = [];
-  let existingWorker: string;
-  const dirs: string[] = [];
-
-  const bundle = async (students: Record<string, unknown>[]) => {
-    const dir = await writeSyntheticBundle({
-      students,
-      problems: [{ kind: "phone_missing", candidate_source_id: C, detail: null }],
-    });
-    dirs.push(dir);
-    return readCampusStudentBundle(dir, TEST_PASSPHRASE);
+  const PHONE = {
+    fresh: phone10(),
+    own: phone10(),
+    notYet: phone10(),
+    noAccount: phone10(),
+    legacy: phone10(),
   };
-  const run = async (students: Record<string, unknown>[], label: string) => {
-    const report = await importCampusStudents(client.db, pii, await bundle(students), {
-      apply: true,
-      batchLabel: label,
+  const ID = {
+    fresh: `cand-fresh-${T}`,
+    own: `cand-own-${T}`,
+    notYet: `cand-notyet-${T}`,
+    noAccount: `cand-noacct-${T}`,
+    legacy: `cand-legacy-${T}`,
+    noPhone: `cand-nophone-${T}`,
+  };
+  const W: Record<"fresh" | "own" | "notYet" | "legacy", string> = {
+    fresh: "",
+    own: "",
+    notYet: "",
+    legacy: "",
+  };
+  const batches: string[] = [];
+
+  const paid = (id: string, phone: string | null, over: Record<string, unknown> = {}) =>
+    syntheticStudent(id, phone, { rvm: PAID_CURRENT_RVM, ...over });
+  const students = () => [
+    paid(ID.fresh, PHONE.fresh),
+    paid(ID.own, PHONE.own),
+    paid(ID.notYet, PHONE.notYet),
+    paid(ID.noAccount, PHONE.noAccount),
+    syntheticStudent(ID.legacy, PHONE.legacy), // legacy-sourced: jobs access null
+    paid(ID.noPhone, null),
+  ];
+  const run = async (list: Record<string, unknown>[], label: string, apply = true) => {
+    const bundle = await readCampusStudentBundle(
+      await writeSyntheticBundle({ students: list }),
+      TEST_PASSPHRASE,
+    );
+    const report = await importCampusStudents(client.db, pii, bundle, {
+      apply,
+      batchLabel: apply ? label : null,
       since: false,
     });
-    batches.push(report.batchId!);
-    for (const o of report.students) if (o.workerId && !created.includes(o.workerId)) created.push(o.workerId);
+    if (report.batchId) batches.push(report.batchId);
     return report;
   };
-  const workerOf = (report: Awaited<ReturnType<typeof run>>, id: string): string =>
-    report.students.find((o) => o.sourceId === id)!.workerId!;
-  const students = () => [
-    syntheticStudent(A, PHONE_A),
-    syntheticStudent(B, PHONE_B, {
-      profile: { job_role: "CAM Programmer", skills: ["Mastercam", "ANSYS"], total_experience_months: 6 },
-    }),
-    syntheticStudent(C, null),
-    syntheticStudent(D, PHONE_EXISTING),
-  ];
+  const outcome = (report: Awaited<ReturnType<typeof run>>, id: string) =>
+    report.students.find((o) => o.sourceId === id)!;
+  const markers = async (workerId: string) =>
+    Object.fromEntries(
+      (
+        await client.sql<{ field_key: string; source: string }[]>`
+          SELECT field_key, source FROM worker_field_sources WHERE worker_id = ${workerId}::uuid`
+      ).map((r) => [r.field_key, r.source]),
+    );
+  const count = async (table: string, workerId: string): Promise<number> => {
+    const rows = await client.sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM ${client.sql(table)} WHERE worker_id = ${workerId}::uuid`;
+    return Number(rows[0]!.n);
+  };
   let first: Awaited<ReturnType<typeof run>>;
 
   beforeAll(async () => {
@@ -901,199 +924,240 @@ describe.skipIf(!RUN)("#2887 the student move — import, sign-in, reach, rollba
       PII_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString("base64"),
       PIN_PEPPER: "student-move-test-pin",
     } as never);
+    consents = new StudentMoveConsentRepository(client.db);
     const { sql } = client;
     for (const [skill, label] of [
       [SKILL_3D, "3D CAD Designer"],
       [SKILL_2D, "2D CAD Draughtsman"],
-      ["mskill_cam_programmer", "CAM Programmer"],
     ] as const) {
       await sql`
         INSERT INTO skill (skill_id, label_en, domain_id, source, status, kind, industry_id)
         VALUES (${skill}, ${label}, 'cnc-machining', 'rvm', 'active', 'match_skill', ${MFG})
         ON CONFLICT (skill_id) DO NOTHING`;
     }
-    await sql`
-      INSERT INTO payers (id, role, email_enc, email_hash, org_name_enc, status)
-      VALUES (${COMPANY}::uuid, 'employer', ${`enc:2887m-${T}`}, ${`hash:2887m-${T}`},
-              ${`enc:co-${T}`}, 'active')`;
-    await sql`
-      INSERT INTO job_postings
-        (id, created_by, payer_id, org_label, role_title, vacancy_band, status, verification_status,
-         match_skill_ids, reach_skill_ids)
-      VALUES (${POSTING}::uuid, ${COMPANY}::uuid, ${COMPANY}::uuid, 'Design Co', '3D CAD Designer',
-              '1', 'open', 'verified', ${JSON.stringify([SKILL_3D])}::jsonb,
-              ${JSON.stringify([SKILL_3D])}::jsonb)`;
-    // A BadaBhai worker who signed up on his own, on D's phone.
-    const e164 = `+91${PHONE_EXISTING}`;
-    const [w] = await sql<{ id: string }[]>`
-      INSERT INTO workers (phone_e164, phone_hash, status)
-      VALUES (${pii.encrypt(e164)}, ${pii.hashPhone(e164)}, 'active') RETURNING id`;
-    existingWorker = w!.id;
-    first = await run(students(), `test move ${T}`);
+    // Workers who signed up on BadaBhai themselves (OTP), each on a student's phone.
+    for (const key of ["fresh", "own", "notYet", "legacy"] as const) {
+      const e164 = `+91${PHONE[key]}`;
+      const [w] = await sql<{ id: string }[]>`
+        INSERT INTO workers (phone_e164, phone_hash, status, current_city)
+        VALUES (${pii.encrypt(e164)}, ${pii.hashPhone(e164)}, 'active',
+                ${key === "own" ? "Mumbai" : null})
+        RETURNING id`;
+      W[key] = w!.id;
+    }
+    // "fresh" accepted BadaBhai's own notice; the move must never touch that row.
+    await client.db.insert(workerConsents).values({
+      workerId: W.fresh,
+      consentVersion: `badabhai_test_${T}`,
+      purposes: ["profiling"],
+      acceptedAt: new Date("2026-12-01T10:00:00Z"),
+    });
+    // "own" was a BadaBhai worker long before: his own city (above) and his own certificate.
+    await client.db.insert(workerCertificates).values({
+      workerId: W.own,
+      name: "His own welding ticket",
+      issuer: null,
+      year: 2020,
+      sortOrder: 0,
+    });
+    // Three agreed to the move in the app; "notYet" has not.
+    for (const key of ["fresh", "own", "legacy"] as const) {
+      await consents.record({
+        workerId: W[key],
+        textVersion: CURRENT_STUDENT_MOVE_CONSENT_VERSION,
+        ipHash: null,
+        userAgent: "test",
+      });
+    }
+    first = await run(students(), `test link ${T}`);
   }, 120_000);
 
   afterAll(async () => {
     if (!client) return;
     try {
       const { sql } = client;
-      await sql`DELETE FROM job_reach WHERE job_posting_id = ${POSTING}::uuid`;
-      await sql`DELETE FROM job_postings WHERE id = ${POSTING}::uuid`;
-      for (const id of [...created, existingWorker]) await sql`DELETE FROM workers WHERE id = ${id}::uuid`;
+      for (const id of Object.values(W))
+        if (id) await sql`DELETE FROM workers WHERE id = ${id}::uuid`;
+      await sql`DELETE FROM workers WHERE phone_hash = ${pii.hashPhone(`+91${PHONE.noAccount}`)}`;
       for (const b of batches) {
         await sql`DELETE FROM student_import_subjects WHERE first_batch_id = ${b}::uuid OR last_batch_id = ${b}::uuid`;
         await sql`DELETE FROM student_import_batches WHERE id = ${b}::uuid`;
       }
-      await sql`DELETE FROM payers WHERE id = ${COMPANY}::uuid`;
     } finally {
       await client.sql.end({ timeout: 5 });
     }
   });
 
-  const reached = async (): Promise<string[]> =>
-    (
-      await client.sql<{ worker_id: string }[]>`
-        SELECT worker_id FROM job_reach WHERE job_posting_id = ${POSTING}::uuid`
-    ).map((r) => r.worker_id);
+  it("a dry run decides the same and writes nothing", async () => {
+    // Runs after the apply in beforeAll, so it checks the students that apply left untouched.
+    const dry = await run(students(), "", false);
+    expect(dry.mode).toBe("dry_run");
+    expect(dry.batchId).toBeNull();
+    expect(dry.consentRecords).toBe("present");
+    expect(outcome(dry, ID.notYet)).toMatchObject({ action: "held", reason: "awaiting_consent" });
+    expect(outcome(dry, ID.noAccount)).toMatchObject({
+      action: "held",
+      reason: "awaiting_sign_up",
+    });
+  }, 60_000);
 
-  it("imports the good students hidden, holds the rest, and writes their profile", async () => {
-    expect(first.totals).toMatchObject({ created: 2, held: 2, failed: 0 });
-    expect(first.heldByReason).toEqual({ phone_missing: 1, already_badabhai_worker: 1 });
-    expect(first.problemsByKind).toEqual({ phone_missing: 1 });
-    const a = workerOf(first, A);
+  it("links every student who agreed, holds the rest, and never holds an existing worker as such", async () => {
+    expect(first.totals).toMatchObject({ linked: 2, updated: 0, held: 4, failed: 0 });
+    expect(first.heldByReason).toEqual({
+      awaiting_consent: 1,
+      awaiting_sign_up: 1,
+      fee_status_unknown: 1,
+      phone_missing: 1,
+    });
+    expect(JSON.stringify(first)).not.toContain("already_badabhai_worker");
+    expect(outcome(first, ID.fresh)).toMatchObject({ action: "linked", workerId: W.fresh });
+    expect(outcome(first, ID.own)).toMatchObject({ action: "linked", workerId: W.own });
+    // The ledger: a link is `updated` + `linked`, no worker created.
+    const rows = await client.sql<
+      { action: string; reason: string | null; worker_created: boolean }[]
+    >`
+      SELECT action, reason, worker_created FROM student_import_rows
+      WHERE batch_id = ${first.batchId!}::uuid AND source_id = ${ID.own}`;
+    expect(rows).toEqual([{ action: "updated", reason: "linked", worker_created: false }]);
+  });
+
+  it("the import creates no worker: no account on his phone means nothing moved", async () => {
+    const rows = await client.sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM workers WHERE phone_hash = ${pii.hashPhone(`+91${PHONE.noAccount}`)}`;
+    expect(Number(rows[0]!.n)).toBe(0);
+  });
+
+  it("NO MOVE WITHOUT CONSENT: a worker who has not agreed gets nothing at all", async () => {
+    const w = W.notYet;
+    expect(await count("worker_profiles", w)).toBe(0);
+    expect(await count("worker_skill", w)).toBe(0);
+    expect(await count("worker_certificate", w)).toBe(0);
+    expect(await count("worker_employment", w)).toBe(0);
+    expect(await count("worker_field_sources", w)).toBe(0);
+    expect(await count("student_import_subjects", w)).toBe(0);
+    // The ledger records the hold with no worker id: no link he has not made.
+    const [row] = await client.sql<{ worker_id: string | null; reason: string }[]>`
+      SELECT worker_id, reason FROM student_import_rows
+      WHERE batch_id = ${first.batchId!}::uuid AND source_id = ${ID.notYet}`;
+    expect(row).toEqual({ worker_id: null, reason: "awaiting_consent" });
+    // A legacy row who agreed is still held: he is not shown to qualify.
+    expect(await count("worker_profiles", W.legacy)).toBe(0);
+  });
+
+  it("a worker with no data of his own gets the Campus profile, marked campus_import", async () => {
+    const w = W.fresh;
     const { sql } = client;
-    const [w] = await sql<{ status: string; current_city: string | null }[]>`
-      SELECT status, current_city FROM workers WHERE id = ${a}::uuid`;
-    expect(w).toEqual({ status: "pending", current_city: "Pune" });
-    const [vis] = await sql<{ visible: boolean }[]>`
-      SELECT visible FROM student_visibility WHERE worker_id = ${a}::uuid`;
-    expect(vis!.visible).toBe(false);
-    const [origin] = await sql<{ kind: string; ref: string }[]>`
-      SELECT kind, ref FROM worker_origins WHERE worker_id = ${a}::uuid`;
-    expect(origin).toEqual({ kind: "institute", ref: "rvm" });
-    const skills = await sql<{ skill_id: string; months_bucketed: number; source: string; wants: boolean }[]>`
-      SELECT skill_id, months_bucketed, source, wants FROM worker_skill WHERE worker_id = ${a}::uuid
-      ORDER BY skill_id`;
-    expect(skills.map((r) => [r.skill_id, Number(r.months_bucketed), r.source, r.wants])).toEqual([
-      [SKILL_3D, 12, "ops", true],
-      [SKILL_2D, 0, "ops", true],
+    const [row] = await sql<{ status: string; current_city: string | null }[]>`
+      SELECT status, current_city FROM workers WHERE id = ${w}::uuid`;
+    expect(row).toEqual({ status: "active", current_city: "Pune" });
+    const skills = await sql<{ skill_id: string; source: string }[]>`
+      SELECT skill_id, source FROM worker_skill WHERE worker_id = ${w}::uuid ORDER BY skill_id`;
+    expect(skills.map((r) => [r.skill_id, r.source])).toEqual([
+      [SKILL_3D, "ops"],
+      [SKILL_2D, "ops"],
     ]);
+    expect(await count("worker_certificate", w)).toBe(2);
+    expect(await count("worker_employment", w)).toBe(1);
+    expect(await markers(w)).toEqual({
+      current_city: "campus_import",
+      role: "campus_import",
+      skills: "campus_import",
+      experience: "campus_import",
+      work_history: "campus_import",
+      certifications: "campus_import",
+    });
+    // Nothing that would re-label or hide him: no origin, institute link or visibility row, and
+    // his own BadaBhai consent is still his latest and only consent row.
+    expect(await count("worker_origins", w)).toBe(0);
+    expect(await count("worker_institute_links", w)).toBe(0);
+    expect(await count("student_visibility", w)).toBe(0);
+    expect(await count("worker_consents", w)).toBe(1);
+    const latest = await new ConsentRepository(client.db).findLatestByWorker(w);
+    expect(latest?.consentVersion).toBe(`badabhai_test_${T}`);
+  });
+
+  it("LINK, NOT SKIP: an existing worker's own data is untouched and marked his", async () => {
+    const w = W.own;
+    const { sql } = client;
+    const [row] = await sql<{ current_city: string }[]>`
+      SELECT current_city FROM workers WHERE id = ${w}::uuid`;
+    expect(row!.current_city).toBe("Mumbai");
     const certs = await sql<{ name: string }[]>`
-      SELECT name FROM worker_certificate WHERE worker_id = ${a}::uuid ORDER BY sort_order`;
-    expect(certs.map((c) => c.name)).toEqual([
-      "RVM CAD certification: Product Design Engineer",
-      "GD&T Basics",
-    ]);
-    const [job] = await sql<{ start_ym: string; end_ym: string }[]>`
-      SELECT start_ym, end_ym FROM worker_employment WHERE worker_id = ${a}::uuid`;
-    expect(job).toEqual({ start_ym: "2024-01", end_ym: "2025-02" });
-    const latest = await new ConsentRepository(client.db).findLatestByWorker(a);
-    expect(latest?.consentVersion).toBe("campus_import:bulk_move_ruling");
-    // The existing worker was not touched: still active, no visibility row, no subject.
-    const [ex] = await sql<{ n: number }[]>`
-      SELECT count(*)::int AS n FROM student_visibility WHERE worker_id = ${existingWorker}::uuid`;
-    expect(Number(ex!.n)).toBe(0);
-    // The unmapped report names what had no certain skill.
-    expect(first.unmapped).toEqual([
-      { field: "skill", value: "ANSYS", reason: "no_certain_skill", students: 1 },
-    ]);
-    // #3014: no role or course here is label only.
-    expect(first.labelOnly).toEqual([]);
+      SELECT name FROM worker_certificate WHERE worker_id = ${w}::uuid ORDER BY sort_order`;
+    expect(certs.map((c) => c.name)).toEqual(["His own welding ticket"]);
+    // The fields he held are recorded as his; the empty ones came from Campus.
+    expect(await markers(w)).toEqual({
+      current_city: "worker",
+      certifications: "worker",
+      role: "campus_import",
+      skills: "campus_import",
+      experience: "campus_import",
+      work_history: "campus_import",
+    });
+    expect(outcome(first, ID.own).fieldsWritten).not.toContain("current_city");
+    expect(outcome(first, ID.own).fieldsWritten).not.toContain("certifications");
+    expect(await count("student_visibility", w)).toBe(0);
+    expect(await count("worker_institute_links", w)).toBe(0);
   });
 
   it("the same bundle again changes nothing", async () => {
     const again = await run(students(), `test rerun ${T}`);
-    expect(again.totals).toMatchObject({ created: 0, updated: 0, unchanged: 2, held: 2 });
+    expect(again.totals).toMatchObject({ linked: 0, updated: 0, unchanged: 2, held: 4 });
   }, 60_000);
 
-  it("a changed record rewrites only what the student did not edit on BadaBhai", async () => {
-    const a = workerOf(first, A);
-    await client.db.transaction((tx) => markWorkerEditedWithin(tx as never, a, ["skills"]));
+  it("a student who agrees later is linked on the next run", async () => {
+    await consents.record({
+      workerId: W.notYet,
+      textVersion: CURRENT_STUDENT_MOVE_CONSENT_VERSION,
+      ipHash: null,
+      userAgent: "test",
+    });
+    const next = await run(students(), `test later ${T}`);
+    expect(outcome(next, ID.notYet)).toMatchObject({ action: "linked", workerId: W.notYet });
+    expect(await count("worker_profiles", W.notYet)).toBe(1);
+    expect(await consents.linkedAt(W.notYet)).toBeInstanceOf(Date);
+  }, 60_000);
+
+  it("a changed record skips what he edited, and a withdrawal stops every further write", async () => {
+    const w = W.fresh;
+    await client.db.transaction((tx) => markWorkerEditedWithin(tx as never, w, ["skills"]));
     const changed = students();
-    changed[0] = syntheticStudent(A, PHONE_A, {
+    changed[0] = paid(ID.fresh, PHONE.fresh, {
       city: "Nashik",
       profile: { job_role: "CAM Programmer", skills: ["Mastercam"], total_experience_months: 18 },
-      skill_experience: [],
-      experience: [],
-      rvm_certifications: [],
-      rvm: { status: "current", course: "Mastercam", branch: { id: 2, name: "Pune" } },
     });
-    const report = await run(changed, `test change ${T}`);
-    expect(report.students.find((o) => o.sourceId === A)).toMatchObject({ action: "updated" });
-    const { sql } = client;
-    const skills = await sql<{ skill_id: string }[]>`
-      SELECT skill_id FROM worker_skill WHERE worker_id = ${a}::uuid ORDER BY skill_id`;
-    expect(skills.map((r) => r.skill_id)).toEqual([SKILL_3D, SKILL_2D]);
-    const [w] = await sql<{ current_city: string }[]>`
-      SELECT current_city FROM workers WHERE id = ${a}::uuid`;
-    expect(w!.current_city).toBe("Nashik");
+    const updated = await run(changed, `test change ${T}`);
+    expect(outcome(updated, ID.fresh)).toMatchObject({ action: "updated" });
+    expect(outcome(updated, ID.fresh).fieldsWritten).not.toContain("skills");
+    const city = async () =>
+      (
+        await client.sql<
+          { c: string }[]
+        >`SELECT current_city AS c FROM workers WHERE id = ${w}::uuid`
+      )[0]!.c;
+    expect(await city()).toBe("Nashik");
+
+    expect(await consents.withdraw(w)).toBe(1);
+    changed[0] = paid(ID.fresh, PHONE.fresh, { city: "Nagpur" });
+    const after = await run(changed, `test withdrawn ${T}`);
+    expect(outcome(after, ID.fresh)).toMatchObject({
+      action: "held",
+      reason: "awaiting_consent",
+      workerId: w,
+    });
+    expect(await city()).toBe("Nashik");
   }, 60_000);
 
-  it("THE PROOF: he signs in on the same phone, sees his profile, and is reached once visible", async () => {
-    const a = workerOf(first, A);
-    const workersRepo = new WorkersRepository(client.db);
-    // (a) sign-in: the OTP path finds the row by the phone's hash and activates the pending row.
-    const e164 = `+91${PHONE_A}`;
-    const found = await workersRepo.findByPhoneHash(pii.hashPhone(e164));
-    expect(found?.id).toBe(a);
-    await workersRepo.activatePending(a, pii.hashPhone(e164));
-    const [w] = await client.sql<{ status: string }[]>`SELECT status FROM workers WHERE id = ${a}::uuid`;
-    expect(w!.status).toBe("active");
-    // His imported consent is active but still reads as not accepted: the app shows BadaBhai's
-    // own consent screen (with the 18+ tick) once.
-    const latest = await new ConsentRepository(client.db).findLatestByWorker(a);
-    expect(consentAcceptedFrom(latest)).toBe(false);
-
-    // (b) the profile the app reads.
-    const profile = await workersRepo.latestProfile(a);
-    const summary = toProfileSummary({
-      ...profile!,
-      hasPhoto: false,
-      workerCity: "Nashik",
-      formFacts: null,
+  it("rollback of a link run removes nobody and reports the linked workers", async () => {
+    const events = new EventsService(new EventsRepository(client.db), {
+      NODE_ENV: "test",
     } as never);
-    expect(summary.profile_status).toBe("confirmed");
-    expect(summary.skills).toEqual(["AutoCAD", "SolidWorks"]);
-    expect(summary.experience_years).toBe(1.5);
-    // The role label was not his edit, so the changed record rewrote it.
-    expect(summary.trade.display_name).toBe("CAM Programmer");
-
-    // (c) reach: hidden, the posting does not reach him; visible, it does.
-    await client.db.transaction((tx) =>
-      materializeJobReachWithin(tx as never, POSTING, [SKILL_3D], [SKILL_3D]),
-    );
-    expect(await reached()).not.toContain(a);
-    const wsRepo = new WorkerSkillsRepository(client.db);
-    const service = new StudentVisibilityService(
-      new StudentVisibilityRepository(client.db),
-      new EventsService(new EventsRepository(client.db), { NODE_ENV: "test" } as never),
-      {
-        rebuildQuietly: async (workerId: string) => {
-          await wsRepo.reconcileReachForWorker(workerId, await wsRepo.listWantedSkillIds(workerId));
-        },
-      } as never,
-      { STUDENT_MOVE_ENABLED: true },
-    );
-    const admin = randomUUID();
-    const out = await service.setOne(admin, a, { visible: true, reason: "Placement team cleared the batch" }, CTX);
-    expect(out.changed).toBe(true);
-    expect(await reached()).toContain(a);
-  }, 60_000);
-
-  it("rollback removes only the never-signed-in workers that run created", async () => {
-    const a = workerOf(first, A); // signed in above
-    const b = workerOf(first, B); // never signed in
-    const events = new EventsService(new EventsRepository(client.db), { NODE_ENV: "test" } as never);
     const report = await rollbackStudentImport(client.db, first.batchId!, events);
-    expect(report).toMatchObject({ alreadyRolledBack: false, removed: 1, keptSignedIn: [a] });
-    const { sql } = client;
-    const rows = await sql<{ id: string }[]>`SELECT id FROM workers WHERE id IN (${a}::uuid, ${b}::uuid)`;
-    expect(rows.map((r) => r.id)).toEqual([a]);
-    // One erasure record for the removed row, as on every other exit path (#2753 item 13).
-    const erased = await sql<{ n: number }[]>`
-      SELECT count(*)::int AS n FROM events
-      WHERE event_name = 'worker.account_deleted' AND subject_id = ${b}::uuid`;
-    expect(Number(erased[0]!.n)).toBe(1);
-    expect((await rollbackStudentImport(client.db, first.batchId!, events)).alreadyRolledBack).toBe(true);
+    expect(report.removed).toBe(0);
+    expect([...report.notReverted].sort()).toEqual([W.fresh, W.own].sort());
+    const rows = await client.sql<{ id: string }[]>`
+      SELECT id FROM workers WHERE id IN (${W.fresh}::uuid, ${W.own}::uuid)`;
+    expect(rows).toHaveLength(2);
   }, 60_000);
 });
 
@@ -1123,7 +1187,7 @@ describe.skipIf(!RUN)("#3014 the Campus table — import held roles, and the hel
 
   const student = () =>
     syntheticStudent(E, PHONE_E, {
-      rvm: { status: "current", course: HELD_COURSE, trade: null, branch: { id: 2, name: "Pune" } },
+      rvm: { ...PAID_CURRENT_RVM, course: HELD_COURSE },
       profile: {
         total_experience_months: 12,
         is_fresher: false,
@@ -1201,7 +1265,19 @@ describe.skipIf(!RUN)("#3014 the Campus table — import held roles, and the hel
     expect(Number(rows[0]!.n)).toBe(0);
   }, 60_000);
 
-  it("applied, the student is created and gets no skill for a held role or course", async () => {
+  it("applied, the student is linked and gets no skill for a held role or course", async () => {
+    // #3125: he signed up on his own phone and agreed to the move first.
+    const e164 = `+91${PHONE_E}`;
+    const [w] = await client.sql<{ id: string }[]>`
+      INSERT INTO workers (phone_e164, phone_hash, status)
+      VALUES (${pii.encrypt(e164)}, ${pii.hashPhone(e164)}, 'active') RETURNING id`;
+    created.push(w!.id);
+    await new StudentMoveConsentRepository(client.db).record({
+      workerId: w!.id,
+      textVersion: CURRENT_STUDENT_MOVE_CONSENT_VERSION,
+      ipHash: null,
+      userAgent: null,
+    });
     const report = await importCampusStudents(client.db, pii, await bundleOf(), {
       apply: true,
       batchLabel: `test 3014 ${T}`,
@@ -1210,8 +1286,7 @@ describe.skipIf(!RUN)("#3014 the Campus table — import held roles, and the hel
     });
     batches.push(report.batchId!);
     const outcome = report.students.find((o) => o.sourceId === E)!;
-    expect(outcome.action).toBe("created");
-    created.push(outcome.workerId!);
+    expect(outcome).toMatchObject({ action: "linked", workerId: w!.id });
     const skills = await client.sql<{ skill_id: string }[]>`
       SELECT skill_id FROM worker_skill WHERE worker_id = ${outcome.workerId!}::uuid`;
     expect(skills).toEqual([]);

@@ -11,6 +11,7 @@ import { PushModule } from "./push/push.module";
 import { HealthModule } from "./health/health.module";
 import { AuthModule } from "./auth/auth.module";
 import { ConsentModule } from "./consent/consent.module";
+import { StudentMoveConsentModule } from "./student-move/student-move-consent.module";
 import { ChatModule } from "./chat/chat.module";
 import { ProfilingModule } from "./profiling/profiling.module";
 import { VoiceModule } from "./voice/voice.module";
@@ -98,6 +99,8 @@ import { AppVersionModule } from "./app-version/app-version.module";
     HealthModule,
     AuthModule,
     ConsentModule,
+    // #3125 — the student's own move consent (/student-move/consent), 404 while its switch is off.
+    StudentMoveConsentModule,
     ChatModule,
     // THE DETERMINISTIC INTERVIEW, imported EXPLICITLY even though `ChatModule` already pulls it
     // in transitively. The engine spent months in this repository reachable from nothing, behind

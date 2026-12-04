@@ -1707,6 +1707,13 @@ export const serverEnvSchema = z.object({
   // changes.) APPLY THE `student_move` MIGRATION BEFORE THE SWITCH (on without it: the routes answer
   // 503 and the hot reads fall back to their off text).
   STUDENT_MOVE_ENABLED: booleanFromString,
+  // #3125 — the student's own consent to the move (ADR-0067 amendment, 3 Dec 2026). On: the worker
+  // routes `GET /student-move/consent`, `POST /student-move/consent` and
+  // `POST /student-move/consent/withdraw` read and write `student_move_consents`. DEFAULT OFF: all
+  // three are a neutral 404 and nothing names the table. The import CLI reads the table whenever it
+  // exists, whatever this says (no consent row: the student is held, nothing moves). APPLY THE
+  // `student_move_consents` MIGRATION BEFORE THE SWITCH (on without it: the routes answer 503).
+  STUDENT_MOVE_CONSENT_ENABLED: booleanFromString,
 
   // Admin Ops Portal auth (ADR-0025 ADMIN-1) — the 4th privileged principal (worker /
   // payer / ops-secret / admin). The admin session reuses the payer rolling/revocable

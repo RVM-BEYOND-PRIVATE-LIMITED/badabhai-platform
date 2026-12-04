@@ -1,15 +1,21 @@
-# Moving RVM students in: the import CLI (#2887)
+# Moving RVM students in: the import CLI (#2887, #3125)
 
-`apps/api/src/workers/import-campus-students.cli.ts` reads Campus's student export, bundle format v1 (RVMBeyond_jobportal `docs/api/student-export-bundle.md`, agreed on #2887). It moves each student into BadaBhai as a hidden, `pending` worker. The rules are in ADR-0067 §2.6.
+`apps/api/src/workers/import-campus-students.cli.ts` reads Campus's student export, bundle format v1 (RVMBeyond_jobportal `docs/api/student-export-bundle.md`, agreed on #2887). The rules are in ADR-0067 §2.6 and its amendment of 3 Dec 2026.
+
+**Consent first, linked not skipped (#3125).** The import creates no worker. A student moves only after he has signed in to BadaBhai on his own phone and agreed to the move in the worker app (`POST /student-move/consent`, stored in `student_move_consents`). His Campus record is then **linked** to that worker, whether he signed up for the move or was a BadaBhai worker long before. The worker's own data is never overwritten or hidden:
+
+- a field he edited on BadaBhai, or already holds data in, is his: it is marked `worker` in `worker_field_sources` and never written;
+- an empty field is filled from Campus and marked `campus_import`; a later sync may rewrite it;
+- no origin, institute link, visibility row or `worker_consents` row is written.
 
 ## Before the first run
 
-1. Migration `0182_student_move` is applied (Prakash).
-2. `STUDENT_MOVE_ENABLED=true` is set for the API and for the shell that writes. A dry run needs neither.
+1. Migrations `0182_student_move` and `0203_student_move_consents` are applied.
+2. `STUDENT_MOVE_ENABLED=true` is set for the API and for the shell that writes. `STUDENT_MOVE_CONSENT_ENABLED=true` is set for the API, so students can agree in the app. A dry run needs neither.
 3. The bundle folder holds `manifest.json`, `students.jsonl.enc` and `problems.jsonl.enc`, copied as Campus delivered them.
 4. The passphrase arrives by its own channel. It goes ONLY in the environment variable `CAMPUS_EXPORT_PASSPHRASE`: never on the command line, in a file next to the bundle, or in a chat. The tool never prints it.
 
-The shell also needs the API's database and PII settings: `DATABASE_URL`, `PII_ENCRYPTION_KEY` (or `PII_ENCRYPTION_KEYS` + `PII_ENCRYPTION_ACTIVE_KID`), `PII_HASH_PEPPER` and `PIN_PEPPER`. They must be the production values, or the phones and names are written under the wrong key and no student can sign in.
+The shell also needs the API's database and PII settings: `DATABASE_URL`, `PII_ENCRYPTION_KEY` (or `PII_ENCRYPTION_KEYS` + `PII_ENCRYPTION_ACTIVE_KID`), `PII_HASH_PEPPER` and `PIN_PEPPER`. They must be the production values, or no phone matches its worker.
 
 ## 1. Dry run (always first)
 
@@ -21,27 +27,30 @@ CAMPUS_EXPORT_PASSPHRASE='…' node apps/api/dist/workers/import-campus-students
 
 This reads the bundle and the database and writes nothing. It prints:
 
-- the totals: would create, update, leave unchanged, hold, plus bad lines;
-- held students by reason;
+- `consentRecords`: `present`, or `missing` (the 0203 table is not there: nobody can have agreed, so everyone who qualifies is held);
+- the totals: would link, update, leave unchanged, hold, plus bad lines;
+- held students by reason (below);
 - the problem list's kinds;
-- every **unmapped** job role, domain, skill, CAD package and course, with how many students carry it.
+- every **unmapped** job role, domain, skill, CAD package and course, with how many students carry it. Students who qualify but have not signed up or agreed yet are counted here too.
 
 The JSON file adds the per-student list, by Campus id only.
 
-The owner rules on the unmapped list before the bulk run. A ruled value is one line in `campus-profile-mapping.ts`.
+The owner rules on the unmapped list before the move. A ruled value is one line in `campus-profile-mapping.ts`.
 
-## 2. The bulk move
+## 2. The move
 
 ```bash
 STUDENT_MOVE_ENABLED=true CAMPUS_EXPORT_PASSPHRASE='…' node apps/api/dist/workers/import-campus-students.cli.js \
-  --bundle /secure/campus-students-2026-11-18 --apply --batch "bulk move 1" --report /secure/bulk-1.json
+  --bundle /secure/campus-students-2026-11-18 --apply --batch "move 1" --report /secure/move-1.json
 ```
 
 - Against production, the ops guard also needs `--i-am-authorised-to-write-to-production` and `OPS_ALLOW_PRODUCTION=import-campus-students`.
-- The printed `batchId` is the run's id in `student_import_batches`. Keep it for a rollback.
+- `--apply` is refused while `student_move_consents` is missing.
+- The printed `batchId` is the run's id in `student_import_batches`.
 - `--limit <n>` imports only the first n students. Use it for a first small run.
+- In the ledger, a link is action `updated` with reason `linked`.
 
-After the run every moved student is **hidden**: out of matching, and kept from companies by #2752's rules. An admin turns them visible with `PUT /admin/students/:workerId/visibility` or `POST /admin/students/visibility` (by batch, branch or course).
+Students who agree later are linked by the next run: re-run the same or a newer bundle.
 
 ## 3. Nightly sync and weekly full run
 
@@ -55,7 +64,8 @@ After the run every moved student is **hidden**: out of matching, and kept from 
 
 - **Weekly:** a full run, without `--since`, catches what a since export cannot: deleted rows, and students who left the RVM set.
 - Re-running a bundle is safe. An unchanged record is `unchanged`.
-- A changed record rewrites only the fields the student has not edited on BadaBhai.
+- A changed record rewrites only the fields the import itself filled and the student has not edited since.
+- A student who withdrew his consent is held (`awaiting_consent`): nothing more moves. What already moved is his BadaBhai data, which he edits like any other.
 
 ## 4. Rollback
 
@@ -63,19 +73,25 @@ After the run every moved student is **hidden**: out of matching, and kept from 
 STUDENT_MOVE_ENABLED=true node apps/api/dist/workers/import-campus-students.cli.js --rollback <batch id>
 ```
 
-- Removes every worker that run created who has **never signed in**. His profile, consent, markers and visibility go with him.
-- A worker who signed in since is kept and listed.
-- Updated students' changes are listed, not reverted.
+- A run since #3125 created no worker, so it removes nobody; linked and updated students' changes are listed, not reverted.
+- A run from before #3125: removes every worker that run created who has **never signed in** (his profile, consent, markers and visibility go with him); a worker who signed in since is kept and listed.
 - Running it again does nothing.
 
 ## What is held, and why
 
-| Reason                                 | Meaning                                        | What to do                                                               |
-| -------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------ |
-| `phone_missing`, `phone_not_mobile`    | no usable mobile                               | the placement team adds one on Campus                                    |
-| `phone_shared`, `phone_company_number` | the phone is someone else's too                | the placement team resolves it; one phone is one person                  |
-| `under_18`                             | Campus's date of birth says under 18           | not moved                                                                |
-| `already_badabhai_worker`              | the phone already belongs to a BadaBhai worker | not moved; he is already on BadaBhai, and is never hidden or overwritten |
-| `phone_changed`                        | his phone changed on Campus since he was moved | a login never moves without the person; resolve by hand                  |
+| Reason                                 | Meaning                                                                       | What to do                                                                     |
+| -------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `phone_missing`, `phone_not_mobile`    | no usable mobile                                                              | the placement team adds one on Campus                                          |
+| `phone_shared`, `phone_company_number` | the phone is someone else's too                                               | the placement team resolves it; one phone is one person                        |
+| `under_18`                             | Campus's date of birth says under 18                                          | not moved                                                                      |
+| `no_jobs_access`                       | a current student whose Student API jobs access is closed (full fee not paid) | not moved                                                                      |
+| `fee_status_unknown`                   | a current student whose row carries no jobs access (a legacy-sourced row)     | moves once Campus sends his jobs access (he hands off through the Student API) |
+| `course_completion_unknown`            | an alumnus: bundle v1 carries no "course completed" value                     | waits for Campus to send one (owner ruling needed)                             |
+| `rvm_status_unknown`                   | Campus sent no current/alumnus status                                         | not moved                                                                      |
+| `awaiting_sign_up`                     | he qualifies, but no BadaBhai account is on his phone yet                     | he signs in on BadaBhai and agrees; the next run links him                     |
+| `awaiting_consent`                     | his BadaBhai account has not agreed to the move, or withdrew                  | he agrees in the app; the next run links him                                   |
+| `phone_changed`                        | his phone changed on Campus since he was moved                                | a login never moves without the person; resolve by hand                        |
 
-A line Campus's schema refuses is reported with its line number and Campus id, and is never imported.
+A `failed` row with `consent_withdrawn` means he withdrew between the run's read and his write: nothing was written.
+
+A line Campus's schema refuses (including a `jobs_access` that is not true, false or null) is reported with its line number and Campus id, and is never imported.

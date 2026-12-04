@@ -666,6 +666,15 @@ NestJS boot assertion).
     environment secret of the same name (compose `${STUDENT_MOVE_ENABLED:-false}` on `api`,
     `ci.yml` `env:` + `envs:`, preflighted in `scripts/deploy/staging-deploy.sh`); values
     lowercase `true`/`false`/`1`/`0`/empty only.
+  - `STUDENT_MOVE_CONSENT_ENABLED` (#3125, `booleanFromString`, default off). Off: the worker
+    routes `GET /student-move/consent`, `POST /student-move/consent` and
+    `POST /student-move/consent/withdraw` are a neutral 404 and nothing names
+    `student_move_consents`. On: the worker app's consent screen (#3126) reads and records the
+    student's own consent to the move. The import CLI reads the table whenever it exists,
+    whatever this says. Needs the `student_move_consents` migration, APPLY BEFORE THE SWITCH (on
+    without it: the routes answer 503). Bridged exactly like `STUDENT_MOVE_ENABLED` (production
+    environment secret, compose `${STUDENT_MOVE_CONSENT_ENABLED:-false}`, `ci.yml` `env:` +
+    `envs:`, preflighted in `scripts/deploy/staging-deploy.sh`).
 - **The numbers screen (#2755)** — api only, two variables (contract:
   `docs/api/admin-numbers-api-reference.md`).
   - `ADMIN_NUMBERS_ENABLED` (`booleanFromString`, default off). Off is today exactly: every
