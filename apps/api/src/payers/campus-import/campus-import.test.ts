@@ -245,8 +245,8 @@ describe("decideJob", () => {
     expect(decideJob({ ...job, past_expiry: true })).toEqual({ move: false, reason: "job_past_expiry" });
   });
 
-  it("every moved job is for both audiences, held from workers until an admin opens it (#2891)", () => {
-    expect(IMPORTED_JOB_AUDIENCE).toBe("both");
+  it("every moved job is for RVM students only (owner, 3 Dec 2026; ADR-0071), still held from workers (#2891)", () => {
+    expect(IMPORTED_JOB_AUDIENCE).toBe("rvm_students");
   });
 });
 

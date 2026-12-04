@@ -3,8 +3,8 @@
  *
  * THE SAME CREATOR AS CAMPUS'S "POST FOR A COMPANY" (#2752 item 5): `createForCampus`, with the hold
  * origin `campus_imported` (#2891). It writes the posting as a draft, holds it from BadaBhai
- * workers while it is still a draft, then opens it; its audience is `both` (ruling 17 Nov 2026:
- * RVM students, and BadaBhai workers once an admin turns the job's visibility on). The import
+ * workers while it is still a draft, then opens it. Its audience is `rvm_students` (owner ruling
+ * 3 Dec 2026, ADR-0071: the job was posted for students and stays theirs; an admin can widen it). The import
  * then records the RVM approval as the Campus route does (`approveAsCreated`): the job was live
  * for students on Campus already. What `postForCompany` does around that call, the import does
  * here too (#2891's list, 17 Nov):
@@ -28,11 +28,14 @@
  * `job_posting_worker_visibility` row. A posting with no `off` row would be open to every BadaBhai
  * worker at once, so it is closed on the spot and the whole jobs step stops.
  *
- * `role_kind` is not set: Campus job roles do not map to the 16 trades by any rule yet, and a
- * guess would put a posting in the wrong trade. An admin sets the trade when turning a job on.
+ * THE FINAL DESIGN (#3121, ADR-0071 §2.3, `job-final-design.ts`): the trade through #3014's table
+ * (a named trade sets `role_kind`; "CNC Operator" / "Machine Operator" carry the general CNC skill
+ * for the #3033 narrow queue; any other role moves with no trade and is counted), the kind of job,
+ * course targeting by name, the interview (campus drive / walk-in / remote, venue and future date),
+ * and `posted_by`. Only direct-apply jobs move, and never a job #198 already sent.
  */
 import { sql } from "drizzle-orm";
-import type { Database } from "@badabhai/db";
+import type { Database, JobInterviewMode } from "@badabhai/db";
 import type { RequestContext } from "../../common/request-context";
 import {
   PayerCreateJobPostingSchema,
@@ -40,7 +43,13 @@ import {
 } from "../../job-postings/job-postings.dto";
 import type { PayerTenantScope, TenantKey } from "../payer-tenant-scope";
 import type { CampusBundle, CampusCompany, CampusJob } from "./bundle.schema";
-import { decideJob } from "./mapping";
+import { IMPORTED_JOB_AUDIENCE, decideJob } from "./mapping";
+import {
+  courseNamesOf,
+  employmentTypeOf,
+  interviewOf,
+  tradeOf,
+} from "./job-final-design";
 import { lockRow, writeRow, FINISHED_STATES, type OpenBatch } from "./import-ledger.repository";
 
 /** `createForCampus` with the #2891 hold origin (#2903). */
@@ -50,8 +59,23 @@ export interface CampusPostingCreator {
     dto: PayerCreateJobPostingDto,
     targeting: { rvm_branch_ids: number[]; rvm_course_ids: string[] },
     ctx: RequestContext,
-    opts: { origin: "campus_imported" },
+    opts: { origin: "campus_imported"; audience: "rvm_students" },
   ): Promise<{ id: string }>;
+}
+
+/** #3121 — the final-design columns the move writes after the create (ADR-0071 §2.2). */
+export interface MovedDesignPatch {
+  interviewMode: JobInterviewMode | null;
+  interviewAddress: string | null;
+  interviewAt: Date | null;
+  postedBy: "company" | "staff";
+  /**
+   * The general CNC skill for a "CNC Operator" / "Machine Operator" job, so the #3033 narrow queue
+   * lists it. Written HERE, not through the create: the company form refuses a NEW job on the
+   * general skill alone (a company must pick the machine), while an old Campus job on it is exactly
+   * what the queue exists for. The job is RVM students only, so no worker reach is built from it.
+   */
+  matchSkillIds?: string[];
 }
 
 export interface JobImportDeps {
@@ -67,6 +91,14 @@ export interface JobImportDeps {
   close: (jobPostingId: string, tenant: TenantKey) => Promise<void>;
   /** Does the posting hold an `off` worker-visibility row (#2891)? The wiring reads the table. */
   isHeld: (jobPostingId: string) => Promise<boolean>;
+  /** #3121 — the kinds companies may post now (`TradeReleaseService.postingEnabledKinds`). */
+  postingEnabledKinds: () => Promise<ReadonlySet<string>>;
+  /** #3121 — ACTIVE course options by lower-cased label → ref (`rvm_targeting_options`). */
+  activeCourseRefsByLabel: (labels: readonly string[]) => Promise<Map<string, string>>;
+  /** #3121 — write the interview and `posted_by` on the new posting, in the approval's transaction. */
+  writeFinalDesign: (tx: Database, jobPostingId: string, patch: MovedDesignPatch) => Promise<void>;
+  /** The move's clock (tests pin it). */
+  now?: () => Date;
 }
 
 export interface JobImportSummary {
@@ -99,6 +131,9 @@ export function lpaToMonthlyInr(lpa: number | null): number | undefined {
 }
 
 const OPTIONAL_FIELDS = [
+  // #3121 — the final design's extras: a refused one is dropped and counted, never fatal.
+  "employment_type",
+  "role_kind",
   "description",
   "location_label",
   "city",
@@ -118,7 +153,11 @@ export type PostingDtoResult =
  * optional field the schema refuses (a phone in a description, a place it will not show) is
  * dropped and named in `dropped`; a refused required field is a reason, never a guess.
  */
-export function buildPostingDto(job: CampusJob, company: CampusCompany): PostingDtoResult {
+export function buildPostingDto(
+  job: CampusJob,
+  company: CampusCompany,
+  extras: { employment_type?: string; role_kind?: string } = {},
+): PostingDtoResult {
   const location = job.location?.trim() || null;
   const payMin = lpaToMonthlyInr(job.salary_min_lpa);
   const payMax = lpaToMonthlyInr(job.salary_max_lpa);
@@ -136,6 +175,9 @@ export function buildPostingDto(job: CampusJob, company: CampusCompany): Posting
     pay_type: payMin !== undefined || payMax !== undefined ? "ctc" : undefined,
     min_experience_years: minYears,
     max_experience_years: maxYears,
+    // Only when set: an absent extra adds no key, so the form schema sees exactly what it did.
+    ...(extras.employment_type !== undefined ? { employment_type: extras.employment_type } : {}),
+    ...(extras.role_kind !== undefined ? { role_kind: extras.role_kind } : {}),
   };
   const dropped: string[] = [];
   for (let attempt = 0; attempt <= OPTIONAL_FIELDS.length; attempt += 1) {
@@ -207,6 +249,13 @@ export async function importJobs(
     placed: new Map(),
   };
   const companies = new Map(bundle.companies.map((c) => [c.source_id, c]));
+  // #3121 — read once per run: the trades companies may post now, and every course name the
+  // bundle's jobs target, so a job's trade and course targeting follow today's release switch.
+  const postingEnabled = await deps.postingEnabledKinds();
+  const courseRefs = await deps.activeCourseRefsByLabel([
+    ...new Set(bundle.jobs.flatMap((j) => courseNamesOf(j).map((n) => n.toLowerCase()))),
+  ]);
+  const now = deps.now?.() ?? new Date();
 
   for (const job of bundle.jobs) {
     // 1. Reserve the record, or find it done, under its lock.
@@ -282,7 +331,12 @@ export async function importJobs(
       await finishWithout("company_in_another_org");
       continue;
     }
-    const built = buildPostingDto(job, companies.get(job.company_source_id)!);
+    // #3121 — the final design (ADR-0071 §2.3): the trade, the kind of job and course targeting.
+    const trade = tradeOf(job, postingEnabled);
+    const built = buildPostingDto(job, companies.get(job.company_source_id)!, {
+      employment_type: employmentTypeOf(job.job_type),
+      role_kind: trade.kind === "trade" ? trade.roleKind : undefined,
+    });
     if (!built.ok) {
       await finishWithout(built.reason);
       continue;
@@ -292,6 +346,17 @@ export async function importJobs(
     const active = await deps.activeBranchRefs(wanted);
     const branchIds = wanted.filter((r) => active.has(r)).map(Number);
     const droppedBranches = wanted.length - branchIds.length;
+    const courseNames = courseNamesOf(job);
+    const courseIds = [
+      ...new Set(
+        courseNames
+          .map((n) => courseRefs.get(n.toLowerCase()))
+          .filter((r): r is string => r !== undefined),
+      ),
+    ];
+    const droppedCourses = courseNames.length - courseIds.length;
+    const interview = interviewOf(job, now);
+    const postedBy = job.posted_by_admin_id ? ("staff" as const) : ("company" as const);
 
     // 3. Create, check the hold, approve and finish the ledger row. A failure inside the creator
     // may leave a draft behind (it opens the draft in a second step), so it is recorded as an
@@ -301,9 +366,9 @@ export async function importJobs(
       posting = await deps.creator.createForCampus(
         scope,
         built.dto,
-        { rvm_branch_ids: branchIds, rvm_course_ids: [] },
+        { rvm_branch_ids: branchIds, rvm_course_ids: courseIds },
         ctx,
-        { origin: "campus_imported" },
+        { origin: "campus_imported", audience: IMPORTED_JOB_AUDIENCE },
       );
     } catch (err) {
       await finishWithout("interrupted_creation", {
@@ -319,6 +384,13 @@ export async function importJobs(
     await deps.db.transaction(async (raw) => {
       const tx = raw as unknown as Database;
       await deps.approve(tx, posting.id, batch.id);
+      await deps.writeFinalDesign(tx, posting.id, {
+        interviewMode: interview.interviewMode,
+        interviewAddress: interview.interviewAddress,
+        interviewAt: interview.interviewAt,
+        postedBy,
+        ...(trade.kind === "general_cnc" ? { matchSkillIds: [trade.skillId] } : {}),
+      });
       await writeRow(tx, {
         batchId: batch.id,
         kind: "job",
@@ -332,7 +404,16 @@ export async function importJobs(
           dropped_fields: built.dropped,
           branch_ids: branchIds.length,
           dropped_branch_ids: droppedBranches,
-          role_kind: "not_set",
+          // #3121 — the final design, keys and counts only (the venue text never enters the ledger).
+          course_ids: courseIds.length,
+          dropped_course_names: droppedCourses,
+          trade: trade.kind === "none" ? `none:${trade.reason}` : trade.kind,
+          role_kind: trade.kind === "trade" ? trade.roleKind : "not_set",
+          interview_mode: interview.interviewMode,
+          interview_dropped: interview.dropped,
+          posted_by: postedBy,
+          // The Campus admin who posted it, kept here only (ADR-0071 §2.2: no BadaBhai staff id).
+          campus_posted_by_admin_id: job.posted_by_admin_id ?? null,
         },
       });
     });

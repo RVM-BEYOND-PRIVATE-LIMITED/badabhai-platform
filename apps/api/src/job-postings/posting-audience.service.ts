@@ -179,11 +179,16 @@ export class PostingAudienceService {
    * so `both` never reaches a worker on its own. Not `rvm_students` then widened later: the
    * audience is in the RVM review hash, and a later widening would send the approval to pending.
    */
-  resolveForInstitute(targeting: {
-    rvm_branch_ids: number[];
-    rvm_course_ids: string[];
-  }): Promise<PostingAudienceWrite | null> {
-    return this.resolveWrite({ audience: "both", ...targeting }, DEFAULT_STATE);
+  resolveForInstitute(
+    targeting: {
+      rvm_branch_ids: number[];
+      rvm_course_ids: string[];
+    },
+    // #3121 / ADR-0071: the switch-over move writes RVM students only; the live Campus route keeps
+    // `both` (held from workers by #2891 until an admin decides).
+    audience: "both" | "rvm_students" = "both",
+  ): Promise<PostingAudienceWrite | null> {
+    return this.resolveWrite({ audience, ...targeting }, DEFAULT_STATE);
   }
 
   /**

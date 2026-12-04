@@ -126,7 +126,16 @@ export const jobSchema = z.object({
   required_skills: z.array(z.string()).nullable(),
   preferred_skills: z.array(z.string()).nullable(),
   cad_software_required: z.array(z.string()).nullable(),
-  interview: z.object({ type: nullableText }).passthrough(),
+  // #3121 (ADR-0071 §2.3) — read for the final job design. Every one is OPTIONAL: an older bundle
+  // without them still parses, and the move then leaves that part unset (never a guess).
+  required_role: nullableText.optional(),
+  application_type: nullableText.optional(),
+  allowed_courses: z.array(z.string()).nullable().optional(),
+  posted_by_admin_id: nullableText.optional(),
+  badabhai_copy_posting_id: nullableText.optional(),
+  interview: z
+    .object({ type: nullableText, address: nullableText.optional(), date: nullableText.optional() })
+    .passthrough(),
   audience: z.object({ visibility_type: z.string() }).passthrough(),
   applications: z.object({
     open: z.number().int().nonnegative(),

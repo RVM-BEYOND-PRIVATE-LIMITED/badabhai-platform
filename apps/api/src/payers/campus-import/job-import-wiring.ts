@@ -11,9 +11,9 @@
  * one stops the import loudly instead of doing work nobody reviewed for it.
  */
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { ServerConfig } from "@badabhai/config";
-import { jobPostings, type Database } from "@badabhai/db";
+import { jobPostings, rvmTargetingOptions, type Database } from "@badabhai/db";
 import type { TenantKey } from "../payer-tenant-scope";
 import type { EventsService } from "../../events/events.service";
 import { JobPostingsService } from "../../job-postings/job-postings.service";
@@ -31,6 +31,12 @@ import { WelcomeCreditsService } from "../../credit-rules/welcome-credits.servic
 import { WelcomeCreditsRepository } from "../../credit-rules/welcome-credits.repository";
 import { CreditRulesService } from "../../credit-rules/credit-rules.service";
 import { CreditRulesRepository } from "../../credit-rules/credit-rules.repository";
+import { MatchConfigRepository } from "../../match/match-config.repository";
+import { MatchConfigService } from "../../match/match-config.service";
+import { MatchSkillsService } from "../../match/match-skills.service";
+import { WorkerSkillsRepository } from "../../match/worker-skills.repository";
+import { TradeReleaseRepository } from "../../trade-release/trade-release.repository";
+import { TradeReleaseService } from "../../trade-release/trade-release.service";
 
 /** A collaborator the import must never reach: every property is a function that throws. */
 export function unavailableInImport(name: string): never {
@@ -66,7 +72,9 @@ function buildPostings(db: Database, config: ServerConfig, events: EventsService
     unavailableInImport("AiCostRecorder"),
     unavailableInImport("AiTraceRecorder"),
     unavailableInImport("PublishReachService"),
-    unavailableInImport("MatchSkillsService"),
+    // #3121 — real: a moved job with a trade checks its skill set against the closed vocabulary
+    // (a read). Reach is never built here (moved jobs are RVM students only).
+    new MatchSkillsService(new MatchConfigService(new MatchConfigRepository(db)), new WorkerSkillsRepository(db)),
     unavailableInImport("PostingTradesService"),
     tenancy,
     audience,
@@ -93,6 +101,34 @@ export function buildJobImportDeps(db: Database, config: ServerConfig, events: E
       await jobsRepo.transitionOwned(id, tenant, "open", "closed");
     },
     isHeld: (id) => postingIsHeld(db, id),
+    postingEnabledKinds: () =>
+      new TradeReleaseService(new TradeReleaseRepository(db), events).postingEnabledKinds(),
+    activeCourseRefsByLabel: async (labels) => {
+      if (labels.length === 0) return new Map();
+      const rows = await db
+        .select({ ref: rvmTargetingOptions.ref, label: rvmTargetingOptions.label })
+        .from(rvmTargetingOptions)
+        .where(
+          and(
+            eq(rvmTargetingOptions.kind, "course"),
+            eq(rvmTargetingOptions.active, true),
+            inArray(sql`lower(${rvmTargetingOptions.label})`, [...labels]),
+          ),
+        );
+      return new Map(rows.map((r) => [r.label.toLowerCase(), r.ref]));
+    },
+    writeFinalDesign: async (tx, id, patch) => {
+      await tx
+        .update(jobPostings)
+        .set({
+          interviewMode: patch.interviewMode,
+          interviewAddress: patch.interviewAddress,
+          interviewAt: patch.interviewAt,
+          postedBy: patch.postedBy,
+          ...(patch.matchSkillIds !== undefined ? { matchSkillIds: patch.matchSkillIds } : {}),
+        })
+        .where(eq(jobPostings.id, id));
+    },
   };
 }
 
