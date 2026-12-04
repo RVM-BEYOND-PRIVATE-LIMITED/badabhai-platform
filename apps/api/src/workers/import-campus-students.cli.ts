@@ -12,7 +12,9 @@
  * Writing (--apply, --rollback) needs STUDENT_MOVE_ENABLED=true and the 0182 tables, and against
  * production the ops guard's flag + env pair. --apply also needs the `student_move_consents` table
  * (#3125): it moves only students who signed in on their own phone and agreed to the move, and
- * LINKS each to the worker he already is (it creates no worker). The export passphrase comes ONLY
+ * LINKS each to the worker he already is (it creates no worker). Outside candidates (#3127, a line
+ * marked `candidate_student_type: "external"`) move only with CAMPUS_CANDIDATE_MOVE_ENABLED=true in
+ * this shell, and only with their own outside-candidate consent. The export passphrase comes ONLY
  * from the environment and is never printed.
  */
 import { writeFile } from "node:fs/promises";
@@ -22,6 +24,7 @@ import { PiiCryptoService } from "../common/pii-crypto.service";
 import { EventsRepository } from "../events/events.repository";
 import { EventsService } from "../events/events.service";
 import { readCampusStudentBundle } from "../student-import/campus-student-bundle";
+import { campusCandidateMoveEnabledFromEnv } from "../student-move/student-move.flag";
 import { parseImportCampusStudentsArgs } from "../student-import/import-campus-students.args";
 import {
   importCampusStudents,
@@ -68,6 +71,8 @@ async function main(): Promise<void> {
       apply: args.apply,
       batchLabel: args.batch,
       since: args.since,
+      // #3127 — outside candidates move only with the switch on (off: held candidate_move_off).
+      candidateMoveEnabled: campusCandidateMoveEnabledFromEnv(process.env),
       ...(args.limit !== null ? { limit: args.limit } : {}),
     });
     // The summary on stdout; the per-student list (ids only) in the report file.

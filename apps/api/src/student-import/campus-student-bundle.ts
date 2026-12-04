@@ -78,8 +78,17 @@ export const CAMPUS_PHONE_CLASSES = [
   "missing",
 ] as const;
 
+/**
+ * #3127 — who the Campus candidate is (Campus's `candidate_student_type`): an RVM student or
+ * alumnus (`rvm`), or a candidate who is not (`external`). Additive to bundle v1 and optional: a
+ * line without it is an RVM line, as every line was before.
+ */
+export const CAMPUS_CANDIDATE_STUDENT_TYPES = ["rvm", "external"] as const;
+export type CampusCandidateStudentType = (typeof CAMPUS_CANDIDATE_STUDENT_TYPES)[number];
+
 export const CampusStudentLineSchema = z.looseObject({
   source_id: SourceId,
+  candidate_student_type: z.enum(CAMPUS_CANDIDATE_STUDENT_TYPES).nullish(),
   student_ref: MaybeString,
   name: MaybeString,
   phone: z.looseObject({

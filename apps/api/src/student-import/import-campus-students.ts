@@ -18,9 +18,12 @@ import { StudentImportRepository } from "./student-import.repository";
 import { WorkerFieldSourcesRepository } from "../student-move/worker-field-sources";
 import {
   liveMoveConsentsOf,
+  MOVE_CONSENT_VERSIONS_BY_PATH,
   studentMoveConsentsPresent,
+  type MoveConsentPath,
 } from "../student-move/student-move-consent";
 import type {
+  CampusCandidateStudentType,
   CampusStudentBundle,
   CampusStudentLine,
   ParsedStudentLine,
@@ -67,6 +70,14 @@ import {
  *
  * Writes nothing in a dry run: the same decisions and mapping, reported.
  *
+ * OUTSIDE CANDIDATES (#3127, switch-over phase 8). A line Campus marks
+ * `candidate_student_type: "external"` (with no RVM record) is a Campus candidate who is not an RVM
+ * student. He moves by the same rules (consent first, linked not skipped, his own data never
+ * overwritten), but his consent must be to the outside-candidate text, and only while
+ * CAMPUS_CANDIDATE_MOVE_ENABLED is on (off: held `candidate_move_off`). The RVM holds (fee,
+ * alumni) never apply to him; an RVM student never moves on this path. The report counts outside
+ * candidates on their own as well.
+ *
  * ROLES AND COURSES (#3014) are translated by the one Campus table (pack section 7). The trade
  * release switch (#3002) is read ONCE per run: a role or course whose trade companies cannot post
  * yet is held (reported, no skill). A failed read refuses the run before anything is written.
@@ -97,6 +108,8 @@ export type StudentAction = "linked" | "updated" | "unchanged" | "held" | "faile
 
 export interface StudentOutcome {
   readonly sourceId: string;
+  /** #3127 — an RVM student's line, or an outside candidate's. */
+  readonly candidateType: CampusCandidateStudentType;
   readonly action: StudentAction;
   readonly reason: string | null;
   readonly workerId: string | null;
@@ -119,6 +132,15 @@ export interface ImportReport {
   };
   readonly totals: Record<StudentAction, number> & { readonly lineErrors: number };
   readonly heldByReason: Record<string, number>;
+  /**
+   * #3127 — the outside candidates on their own (they are counted in `totals` and `heldByReason`
+   * too): how many lines Campus marked external, and what happened to them.
+   */
+  readonly externals: {
+    readonly lines: number;
+    readonly totals: Record<StudentAction, number>;
+    readonly heldByReason: Record<string, number>;
+  };
   readonly failedByReason: Record<string, number>;
   readonly problemsByKind: Record<string, number>;
   /** The values the owner rules on: each unmapped value and how many students carry it. */
@@ -153,6 +175,11 @@ export interface ImportOptions {
   readonly now?: Date;
   /** The release switch, when the caller already read it; read from the database otherwise. */
   readonly postingEnabled?: ReadonlySet<string>;
+  /**
+   * #3127 — CAMPUS_CANDIDATE_MOVE_ENABLED. Off (the default): every outside candidate is held
+   * `candidate_move_off`, consent or not.
+   */
+  readonly candidateMoveEnabled?: boolean;
 }
 
 /** Refused before anything is read or written. */
@@ -182,7 +209,20 @@ export function holdReasonFor(student: CampusStudentLine): string | null {
   return null;
 }
 
-/** Why a student is not shown to qualify for the move (#3125). */
+/**
+ * #3127 — the line's path. Only a line Campus marks `external` is an outside candidate; a line
+ * without the field is an RVM line, as every v1 line was before it.
+ */
+export function candidateTypeOf(student: CampusStudentLine): CampusCandidateStudentType {
+  return student.candidate_student_type === "external" ? "external" : "rvm";
+}
+
+/** The consent each path needs: an outside candidate's own text, or an RVM student's. */
+export function consentPathFor(type: CampusCandidateStudentType): MoveConsentPath {
+  return type === "external" ? "campus_candidate" : "rvm_student";
+}
+
+/** Why a student is not shown to qualify for the move (#3125, #3127). */
 export type EligibilityHold =
   /** A current student whose Student API jobs access is closed (the full fee is not paid). */
   | "no_jobs_access"
@@ -191,7 +231,9 @@ export type EligibilityHold =
   /** An alumnus: the bundle carries no "course completed" value to check. */
   | "course_completion_unknown"
   /** Campus sent no current/alumnus status. */
-  | "rvm_status_unknown";
+  | "rvm_status_unknown"
+  /** #3127 — marked external, yet the line carries an RVM record: Campus resolves which he is. */
+  | "student_type_conflict";
 
 /**
  * WHO MOVES (owner, 3 Dec 2026): current students who have paid the full fee (the Student API's
@@ -202,9 +244,15 @@ export type EligibilityHold =
  *     legacy-sourced row sends null, and the bundle never carries the full-fee flag itself;
  *   - bundle v1 has no "course completed" value: `alumnus` is RVM's classification (the Student
  *     API's `is_alumni`, or the legacy sync's `rvm_og`), not a completion record.
+ *
+ * AN OUTSIDE CANDIDATE (#3127) qualifies on Campus's word alone, provided the line carries no RVM
+ * record at all: none of the RVM holds applies to him, and a line that says both is held.
  * Pure: exported for the tests.
  */
 export function eligibilityHoldFor(student: CampusStudentLine): EligibilityHold | null {
+  if (candidateTypeOf(student) === "external") {
+    return student.rvm == null ? null : "student_type_conflict";
+  }
   switch (student.rvm?.status) {
     case "current":
       if (student.rvm.jobs_access === true) return null;
@@ -224,8 +272,17 @@ export interface StudentState {
   readonly workerOnPhone: { readonly id: string } | null;
   /** Whether a subject (any Campus id) already maps to that worker. */
   readonly workerOnPhoneHasSubject: boolean;
-  /** Whether the worker on his phone has a live move consent (`student_move_consents`). */
+  /**
+   * Whether the worker on his phone has a live move consent (`student_move_consents`) to the
+   * text of this line's path (#3127: an RVM student's or an outside candidate's).
+   */
   readonly consented: boolean;
+}
+
+/** What the run was told, beyond the line and BadaBhai's state. */
+export interface DecideOptions {
+  /** #3127 — CAMPUS_CANDIDATE_MOVE_ENABLED. Off (the default): outside candidates are held. */
+  readonly candidateMoveEnabled?: boolean;
 }
 
 /** The reasons a student who qualifies is held until he acts himself. */
@@ -238,9 +295,20 @@ export type StudentDecision =
   | { readonly kind: "unchanged"; readonly workerId: string };
 
 /** Decides one line from what BadaBhai holds. Pure: exported for the tests. */
-export function decideStudent(line: ParsedStudentLine, state: StudentState): StudentDecision {
+export function decideStudent(
+  line: ParsedStudentLine,
+  state: StudentState,
+  opts: DecideOptions = {},
+): StudentDecision {
   const hold = holdReasonFor(line.student) ?? eligibilityHoldFor(line.student);
   if (hold) return { kind: "held", reason: hold, workerId: state.subject?.workerId ?? null };
+  if (candidateTypeOf(line.student) === "external" && opts.candidateMoveEnabled !== true) {
+    return {
+      kind: "held",
+      reason: "candidate_move_off",
+      workerId: state.subject?.workerId ?? null,
+    };
+  }
   if (state.subject) {
     if (state.workerOnPhone === null) {
       return { kind: "held", reason: "phone_changed", workerId: state.subject.workerId };
@@ -686,10 +754,15 @@ export async function importCampusStudents(
       for (const r of rows) workersWithSubject.add(r.workerId);
     }
   }
-  // The students' own consent (#3125): no table, no consent, so nobody moves.
-  const consents = consentPresent
-    ? await liveMoveConsentsOf(db, [...byHash.values()])
-    : new Map<string, unknown>();
+  // The students' own consent (#3125), per path (#3127): no table, no consent, so nobody moves.
+  const workerIds = [...byHash.values()];
+  const consents: Record<MoveConsentPath, Map<string, unknown>> = consentPresent
+    ? {
+        rvm_student: await liveMoveConsentsOf(db, workerIds, "rvm_student"),
+        campus_candidate: await liveMoveConsentsOf(db, workerIds, "campus_candidate"),
+      }
+    : { rvm_student: new Map(), campus_candidate: new Map() };
+  const candidateMoveEnabled = opts.candidateMoveEnabled === true;
 
   const outcomes: StudentOutcome[] = [];
   const unmapped = new Map<
@@ -706,18 +779,25 @@ export async function importCampusStudents(
     const s = line.student;
     const hash = phoneHashes.get(s.source_id);
     const onPhone = hash ? byHash.get(hash) : undefined;
-    const decision = decideStudent(line, {
-      subject: subjects.get(s.source_id) ?? null,
-      workerOnPhone: onPhone ? { id: onPhone } : null,
-      workerOnPhoneHasSubject: onPhone ? workersWithSubject.has(onPhone) : false,
-      consented: onPhone ? consents.has(onPhone) : false,
-    });
+    const type = candidateTypeOf(s);
+    const decision = decideStudent(
+      line,
+      {
+        subject: subjects.get(s.source_id) ?? null,
+        workerOnPhone: onPhone ? { id: onPhone } : null,
+        workerOnPhoneHasSubject: onPhone ? workersWithSubject.has(onPhone) : false,
+        consented: onPhone ? consents[consentPathFor(type)].has(onPhone) : false,
+      },
+      { candidateMoveEnabled },
+    );
 
     // The owner rules on unmapped values for every student who qualifies, including those who
-    // have not signed up or agreed yet: they move as soon as they do.
+    // have not signed up or agreed yet: they move as soon as they do. Outside candidates held only
+    // by the switch count too, so a dry run with it off still shows what they would bring (#3127).
     const waiting =
       decision.kind === "held" &&
-      (WAITING_FOR_STUDENT as readonly string[]).includes(decision.reason);
+      ((WAITING_FOR_STUDENT as readonly string[]).includes(decision.reason) ||
+        decision.reason === "candidate_move_off");
     if (decision.kind !== "held" || waiting) {
       const mapped = mapCampusStudentProfile(s, mapping);
       for (const u of mapped.unmapped) {
@@ -740,7 +820,7 @@ export async function importCampusStudents(
     }
 
     if (!ctx) {
-      outcomes.push(plannedOutcome(s.source_id, decision));
+      outcomes.push(plannedOutcome(s.source_id, type, decision));
       continue;
     }
     outcomes.push(await applyOne(ctx, line, decision));
@@ -756,10 +836,20 @@ export async function importCampusStudents(
   };
   const heldByReason: Record<string, number> = {};
   const failedByReason: Record<string, number> = {};
+  const externals = {
+    lines: 0,
+    totals: { linked: 0, updated: 0, unchanged: 0, held: 0, failed: 0 },
+    heldByReason: {} as Record<string, number>,
+  };
   for (const o of outcomes) {
     totals[o.action] += 1;
     if (o.action === "held" && o.reason) bump(heldByReason, o.reason);
     if (o.action === "failed" && o.reason) bump(failedByReason, o.reason);
+    if (o.candidateType === "external") {
+      externals.lines += 1;
+      externals.totals[o.action] += 1;
+      if (o.action === "held" && o.reason) bump(externals.heldByReason, o.reason);
+    }
   }
   const problemsByKind: Record<string, number> = {};
   for (const p of bundle.problems) bump(problemsByKind, p.kind);
@@ -769,7 +859,16 @@ export async function importCampusStudents(
       .update(studentImportBatches)
       .set({
         status: totals.failed > 0 && totals.linked + totals.updated === 0 ? "failed" : "applied",
-        counts: { ...totals, held_by_reason: heldByReason, failed_by_reason: failedByReason },
+        counts: {
+          ...totals,
+          held_by_reason: heldByReason,
+          failed_by_reason: failedByReason,
+          externals: {
+            lines: externals.lines,
+            ...externals.totals,
+            held_by_reason: externals.heldByReason,
+          },
+        },
         finishedAt: new Date(),
       })
       .where(eq(studentImportBatches.id, batchId));
@@ -787,6 +886,7 @@ export async function importCampusStudents(
     },
     totals,
     heldByReason,
+    externals,
     failedByReason,
     problemsByKind,
     unmapped: [...unmapped.values()]
@@ -814,28 +914,21 @@ export async function importCampusStudents(
   };
 }
 
-function plannedOutcome(sourceId: string, d: StudentDecision): StudentOutcome {
+function plannedOutcome(
+  sourceId: string,
+  candidateType: CampusCandidateStudentType,
+  d: StudentDecision,
+): StudentOutcome {
+  const base = { sourceId, candidateType, fieldsWritten: [] as string[] };
   switch (d.kind) {
     case "held":
-      return {
-        sourceId,
-        action: "held",
-        reason: d.reason,
-        workerId: d.workerId,
-        fieldsWritten: [],
-      };
+      return { ...base, action: "held", reason: d.reason, workerId: d.workerId };
     case "link":
-      return { sourceId, action: "linked", reason: null, workerId: d.workerId, fieldsWritten: [] };
+      return { ...base, action: "linked", reason: null, workerId: d.workerId };
     case "update":
-      return { sourceId, action: "updated", reason: null, workerId: d.workerId, fieldsWritten: [] };
+      return { ...base, action: "updated", reason: null, workerId: d.workerId };
     case "unchanged":
-      return {
-        sourceId,
-        action: "unchanged",
-        reason: null,
-        workerId: d.workerId,
-        fieldsWritten: [],
-      };
+      return { ...base, action: "unchanged", reason: null, workerId: d.workerId };
   }
 }
 
@@ -857,13 +950,20 @@ async function ledgerRow(executor: Database, batchId: string, o: StudentOutcome)
 }
 
 /**
- * His consent, read again on his own transaction and held FOR SHARE: a withdrawal since the run
- * read it stops the write, and one arriving now waits for this transaction to end.
+ * His consent to this path's text (#3127), read again on his own transaction and held FOR SHARE:
+ * a withdrawal since the run read it stops the write, and one arriving now waits for this
+ * transaction to end.
  */
-async function consentStillLive(tx: Database, workerId: string): Promise<boolean> {
+async function consentStillLive(
+  tx: Database,
+  workerId: string,
+  path: MoveConsentPath,
+): Promise<boolean> {
+  const versions = [...MOVE_CONSENT_VERSIONS_BY_PATH[path]];
   const rows = (await tx.execute(dsql`
     SELECT 1 AS live FROM student_move_consents
     WHERE worker_id = ${workerId}::uuid AND withdrawn_at IS NULL
+      AND text_version = ANY(${dsql.param(versions)}::text[])
     LIMIT 1
     FOR SHARE
   `)) as unknown as { live?: unknown }[];
@@ -876,8 +976,9 @@ async function applyOne(
   decision: StudentDecision,
 ): Promise<StudentOutcome> {
   const sourceId = line.student.source_id;
+  const candidateType = candidateTypeOf(line.student);
   if (decision.kind === "held" || decision.kind === "unchanged") {
-    const o = plannedOutcome(sourceId, decision);
+    const o = plannedOutcome(sourceId, candidateType, decision);
     await ledgerRow(ctx.db, ctx.batchId, o);
     return o;
   }
@@ -885,7 +986,9 @@ async function applyOne(
     return await ctx.db.transaction(async (txRaw) => {
       const tx = txRaw as unknown as Database;
       const workerId = decision.workerId;
-      if (!(await consentStillLive(tx, workerId))) throw new ImportStepError("consent_withdrawn");
+      if (!(await consentStillLive(tx, workerId, consentPathFor(candidateType)))) {
+        throw new ImportStepError("consent_withdrawn");
+      }
       const mapped = mapCampusStudentProfile(line.student, ctx.mapping);
       const plan = await planFields(tx, ctx, workerId);
       const fields = await writeProfile(tx, ctx, workerId, line, mapped, plan);
@@ -909,6 +1012,7 @@ async function applyOne(
         });
       const o: StudentOutcome = {
         sourceId,
+        candidateType,
         action: decision.kind === "link" ? "linked" : "updated",
         reason: null,
         workerId,
@@ -927,6 +1031,7 @@ async function applyOne(
     );
     const o: StudentOutcome = {
       sourceId,
+      candidateType,
       action: "failed",
       reason: code,
       workerId: null,

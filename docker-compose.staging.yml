@@ -537,6 +537,10 @@ services:
       # Apply the `student_move_consents` migration before switching it on (on without it: the
       # routes answer 503). `:-false` because this bool rejects "".
       STUDENT_MOVE_CONSENT_ENABLED: ${STUDENT_MOVE_CONSENT_ENABLED:-false}
+      # OUTSIDE CAMPUS CANDIDATES MOVE (#3127). Off is today exactly: the consent routes refuse the
+      # outside-candidate text with a 404. Needs STUDENT_MOVE_CONSENT_ENABLED on too. No migration.
+      # `:-false` because this bool rejects "".
+      CAMPUS_CANDIDATE_MOVE_ENABLED: ${CAMPUS_CANDIDATE_MOVE_ENABLED:-false}
       # THE ADMIN AI-CALLS TAB (#2739). Off is today exactly: GET /admin/ai-traces and
       # /admin/ai-traces/:id are a neutral 404 for every admin role. On, super_admin alone
       # (read_ai_traces) reads the list and the per-call detail. Armed only by the production

@@ -4,7 +4,18 @@ For the worker app's consent screen and linked-account notice (#3126). ADR-0067,
 
 All three routes are worker-authed (the session's worker, never a body id). They answer `404` while `STUDENT_MOVE_CONSENT_ENABLED` is off, and `503` with it on and the migration not applied.
 
-## `GET /student-move/consent`
+## Two kinds of move (#3127)
+
+| Who                                              | Screen opened from                           | `for` on GET             | Text version          |
+| ------------------------------------------------ | -------------------------------------------- | ------------------------ | --------------------- |
+| An RVM student or alumnus                        | the move invitation                          | absent, or `rvm_student` | `student_move_v1`     |
+| A Campus candidate who is **not** an RVM student | the Campus nudge "Get more jobs on BadaBhai" | `campus_candidate`       | `campus_candidate_v1` |
+
+Each kind has its own text, and each reads only its own consent: agreeing to one never moves him as the other. The outside-candidate kind also needs `CAMPUS_CANDIDATE_MOVE_ENABLED`; while it is off, `GET ?for=campus_candidate` and an Agree with `campus_candidate_v1` are `404`.
+
+## `GET /student-move/consent[?for=rvm_student|campus_candidate]`
+
+Any other query value or parameter is `400`.
 
 ```json
 {
@@ -20,7 +31,7 @@ All three routes are worker-authed (the session's worker, never a body id). They
 
 ## `POST /student-move/consent` (Agree)
 
-Body `{"text_version": "student_move_v1"}`. Only the current version is accepted; anything else, or any other field, is `400`.
+Body `{"text_version": "student_move_v1"}`, or `{"text_version": "campus_candidate_v1"}` for an outside candidate. Only each kind's current version is accepted; anything else, or any other field, is `400`. The version names the kind.
 
 `201` `{"text_version": "…", "accepted_at": "…", "created": true}`. A repeat while his consent to the same text is live returns that consent with `created: false` and writes nothing.
 
@@ -30,7 +41,7 @@ The row records who (the worker), when (`accepted_at`), which text, plus the has
 
 ## `POST /student-move/consent/withdraw`
 
-`200` `{"withdrawn": true}` (or `false` when nothing was live). The import moves nothing more for him. What already moved is his BadaBhai data.
+`200` `{"withdrawn": true}` (or `false` when nothing was live). It withdraws both kinds. The import moves nothing more for him. What already moved is his BadaBhai data.
 
 A suspended worker cannot call it; `POST /consent/withdraw` (every consent) stays open to him.
 

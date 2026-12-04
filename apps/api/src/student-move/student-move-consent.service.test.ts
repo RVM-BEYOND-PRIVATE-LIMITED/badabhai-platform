@@ -1,7 +1,12 @@
 import { NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
-import { AcceptStudentMoveConsentSchema } from "./student-move-consent.controller";
 import {
+  AcceptStudentMoveConsentSchema,
+  StudentMoveConsentStateQuerySchema,
+} from "./student-move-consent.controller";
+import {
+  consentPathOf,
+  CURRENT_CAMPUS_CANDIDATE_CONSENT_VERSION,
   CURRENT_STUDENT_MOVE_CONSENT_VERSION,
   type LiveMoveConsent,
   type StudentMoveConsentRepository,
@@ -17,7 +22,12 @@ import { StudentMoveConsentService } from "./student-move-consent.service";
 const W = "5a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const AT = new Date("2026-12-04T05:00:00.000Z");
 
-function harness(opts: { on?: boolean; live?: LiveMoveConsent | null; linkedAt?: Date | null }) {
+function harness(opts: {
+  on?: boolean;
+  candidateOn?: boolean;
+  live?: LiveMoveConsent | null;
+  linkedAt?: Date | null;
+}) {
   let live = opts.live ?? null;
   const repo = {
     live: vi.fn(async () => live),
@@ -32,7 +42,10 @@ function harness(opts: { on?: boolean; live?: LiveMoveConsent | null; linkedAt?:
   const service = new StudentMoveConsentService(
     repo as unknown as StudentMoveConsentRepository,
     pii as never,
-    { STUDENT_MOVE_CONSENT_ENABLED: opts.on ?? true },
+    {
+      STUDENT_MOVE_CONSENT_ENABLED: opts.on ?? true,
+      CAMPUS_CANDIDATE_MOVE_ENABLED: opts.candidateOn ?? false,
+    },
   );
   return { service, repo, pii };
 }
@@ -119,5 +132,61 @@ describe("StudentMoveConsentService (#3125)", () => {
     ).toBe(false);
     expect(AcceptStudentMoveConsentSchema.safeParse({ ...ok, worker_id: W }).success).toBe(false);
     expect(AcceptStudentMoveConsentSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe("StudentMoveConsentService — outside Campus candidates (#3127)", () => {
+  const CAND = CURRENT_CAMPUS_CANDIDATE_CONSENT_VERSION;
+
+  it("each text names its path, and the two never mix", () => {
+    expect(consentPathOf(CURRENT_STUDENT_MOVE_CONSENT_VERSION)).toBe("rvm_student");
+    expect(consentPathOf(CAND)).toBe("campus_candidate");
+    expect(consentPathOf("student_move_v0")).toBeNull();
+  });
+
+  it("candidate switch off (the default): the candidate path is a 404, the RVM path is not", async () => {
+    const { service, repo } = harness({});
+    await expect(service.state(W, "campus_candidate")).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.accept(W, CAND, "1.2.3.4", "ua")).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(repo.live).not.toHaveBeenCalled();
+    expect((await service.state(W)).text_version).toBe(CURRENT_STUDENT_MOVE_CONSENT_VERSION);
+    expect(repo.live).toHaveBeenCalledWith(W, "rvm_student");
+  });
+
+  it("candidate switch on, main switch off: still a 404", async () => {
+    const { service } = harness({ on: false, candidateOn: true });
+    await expect(service.state(W, "campus_candidate")).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it("on: the candidate screen gets its own text and reads only its own consent", async () => {
+    const { service, repo } = harness({ candidateOn: true });
+    expect(await service.state(W, "campus_candidate")).toEqual({
+      text_version: CAND,
+      consent: null,
+      linked_at: null,
+    });
+    expect(repo.live).toHaveBeenCalledWith(W, "campus_candidate");
+  });
+
+  it("on: Agree with the candidate text records that text", async () => {
+    const { service, repo } = harness({ candidateOn: true });
+    const out = await service.accept(W, CAND, "1.2.3.4", "ua/1");
+    expect(out).toEqual({ text_version: CAND, accepted_at: AT.toISOString(), created: true });
+    expect(repo.live).toHaveBeenCalledWith(W, "campus_candidate");
+    expect(repo.record).toHaveBeenCalledWith(expect.objectContaining({ textVersion: CAND }));
+  });
+
+  it("the body takes either current text; the query takes either path and nothing else", () => {
+    expect(AcceptStudentMoveConsentSchema.safeParse({ text_version: CAND }).success).toBe(true);
+    expect(StudentMoveConsentStateQuerySchema.parse({})).toEqual({ for: "rvm_student" });
+    expect(StudentMoveConsentStateQuerySchema.parse({ for: "campus_candidate" })).toEqual({
+      for: "campus_candidate",
+    });
+    expect(StudentMoveConsentStateQuerySchema.safeParse({ for: "agency" }).success).toBe(false);
+    expect(
+      StudentMoveConsentStateQuerySchema.safeParse({ for: "rvm_student", x: "1" }).success,
+    ).toBe(false);
   });
 });

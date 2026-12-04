@@ -1714,6 +1714,13 @@ export const serverEnvSchema = z.object({
   // exists, whatever this says (no consent row: the student is held, nothing moves). APPLY THE
   // `student_move_consents` MIGRATION BEFORE THE SWITCH (on without it: the routes answer 503).
   STUDENT_MOVE_CONSENT_ENABLED: booleanFromString,
+  // #3127 — Campus candidates who are NOT RVM students move to BadaBhai after their own consent
+  // (switch-over phase 8). On: the consent routes also serve and accept the outside-candidate text
+  // (`GET /student-move/consent?for=campus_candidate`, `text_version: campus_candidate_v1`;
+  // STUDENT_MOVE_CONSENT_ENABLED must be on as well). DEFAULT OFF: that text is a neutral 404, and
+  // the import CLI (which reads the same name from its own shell) holds every external line
+  // `candidate_move_off`. No migration: it uses `student_move_consents`.
+  CAMPUS_CANDIDATE_MOVE_ENABLED: booleanFromString,
 
   // Admin Ops Portal auth (ADR-0025 ADMIN-1) — the 4th privileged principal (worker /
   // payer / ops-secret / admin). The admin session reuses the payer rolling/revocable

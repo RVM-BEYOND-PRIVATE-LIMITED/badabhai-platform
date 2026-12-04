@@ -474,6 +474,13 @@ describe("the four Phase-9 flags, as they reach the box", () => {
       /STUDENT_MOVE_CONSENT_ENABLED:\s*\$\{\{\s*vars\.STUDENT_MOVE_CONSENT_ENABLED\s*\}\}/,
       /envs:[^\n]*\bSTUDENT_MOVE_CONSENT_ENABLED\b/,
     ],
+    // #3127 — outside Campus candidates move. A plain boolean on the api only, a production
+    // Variable (#3147); needs STUDENT_MOVE_CONSENT_ENABLED on too. No migration.
+    [
+      "CAMPUS_CANDIDATE_MOVE_ENABLED",
+      /CAMPUS_CANDIDATE_MOVE_ENABLED:\s*\$\{\{\s*vars\.CAMPUS_CANDIDATE_MOVE_ENABLED\s*\}\}/,
+      /envs:[^\n]*\bCAMPUS_CANDIDATE_MOVE_ENABLED\b/,
+    ],
     // #2739 — the admin AI-calls tab (/admin/ai-traces). A plain boolean on the api only, turned on
     // in production ONLY by the environment secret, with the owner's sign-off.
     [
@@ -730,6 +737,8 @@ describe("the four Phase-9 flags, as they reach the box", () => {
     ["STUDENT_MOVE_ENABLED", "false"],
     // #3125 — off is today: the /student-move/consent routes are a 404, nothing names the table.
     ["STUDENT_MOVE_CONSENT_ENABLED", "false"],
+    // #3127 — off is today: the outside-candidate consent text is a 404, external lines are held.
+    ["CAMPUS_CANDIDATE_MOVE_ENABLED", "false"],
     // #2739 — off is today: both /admin/ai-traces routes are a neutral 404 for every role.
     ["ADMIN_AI_TRACE_READ_ENABLED", "false"],
     // #2752 — off is no Campus route at all: a neutral 404 before any token, address or audit.

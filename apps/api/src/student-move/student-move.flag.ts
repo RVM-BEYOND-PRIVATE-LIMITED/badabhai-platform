@@ -22,3 +22,24 @@ export type StudentMoveConsentConfig = Partial<Pick<ServerConfig, "STUDENT_MOVE_
 export function studentMoveConsentEnabled(config: StudentMoveConsentConfig | undefined): boolean {
   return config?.STUDENT_MOVE_CONSENT_ENABLED === true;
 }
+
+/** The one config key the outside-candidate move reads (#3127). */
+export type CampusCandidateMoveConfig = Partial<
+  Pick<ServerConfig, "CAMPUS_CANDIDATE_MOVE_ENABLED">
+>;
+
+/**
+ * `CAMPUS_CANDIDATE_MOVE_ENABLED` (#3127) — THE ONE READ of the switch for the API. Only `true`
+ * turns it on; unset, empty and a missing config object are off: the consent routes refuse the
+ * outside-candidate text (404), and the import holds every external line. The import CLI reads the
+ * same key from its environment ({@link campusCandidateMoveEnabledFromEnv}).
+ */
+export function campusCandidateMoveEnabled(config: CampusCandidateMoveConfig | undefined): boolean {
+  return config?.CAMPUS_CANDIDATE_MOVE_ENABLED === true;
+}
+
+/** The CLI's read of the same switch: `booleanFromString`'s "on" spellings, nothing else. */
+export function campusCandidateMoveEnabledFromEnv(env: NodeJS.ProcessEnv): boolean {
+  const v = env.CAMPUS_CANDIDATE_MOVE_ENABLED;
+  return v === "true" || v === "1";
+}
