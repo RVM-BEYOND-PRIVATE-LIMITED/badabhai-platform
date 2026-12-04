@@ -147,6 +147,40 @@ export class PayerCompanyProfileRepository {
   }
 
   /**
+   * #3121 — the company record's standing for `GET /payer/me`: whether a record names this payer
+   * id (the same existence fact as {@link hasProfileFor}) and whether that record holds a GSTIN.
+   * Existence of the ciphertext or its hash only: nothing is decrypted, no value leaves this layer.
+   *
+   * A company moved from Campus without a GSTIN has a record with none (the import writes the
+   * record and leaves the GSTIN empty); self-serve registration always writes one.
+   */
+  async companyRecordFor(payerId: string): Promise<{ hasProfile: boolean; hasGstin: boolean }> {
+    const [inEmployer, inAgency] = await Promise.all([
+      this.db
+        .select({
+          gstNumberEnc: employerProfiles.gstNumberEnc,
+          gstNumberHash: employerProfiles.gstNumberHash,
+        })
+        .from(employerProfiles)
+        .where(eq(employerProfiles.payerId, payerId))
+        .limit(1),
+      this.db
+        .select({
+          gstNumberEnc: agencyProfiles.gstNumberEnc,
+          gstNumberHash: agencyProfiles.gstNumberHash,
+        })
+        .from(agencyProfiles)
+        .where(eq(agencyProfiles.payerId, payerId))
+        .limit(1),
+    ]);
+    const rows = [...inEmployer, ...inAgency];
+    return {
+      hasProfile: rows.length > 0,
+      hasGstin: rows.some((r) => r.gstNumberEnc !== null || r.gstNumberHash !== null),
+    };
+  }
+
+  /**
    * Create-or-update the caller's company record on the caller's transaction. An
    * employer writes `employer_profiles`, an agency `agency_profiles`.
    *

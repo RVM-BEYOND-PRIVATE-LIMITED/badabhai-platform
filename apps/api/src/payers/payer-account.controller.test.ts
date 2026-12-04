@@ -27,10 +27,13 @@ function noopEvents(): EventsService {
   return { emit: vi.fn(async () => undefined) } as unknown as EventsService;
 }
 
-/** Company-profile stub: the tenant holds a record unless told otherwise. */
-function makeProfiles(hasProfile = true) {
+/**
+ * Company-profile stub: the tenant holds a record (with a GSTIN) unless told otherwise. #3121:
+ * `hasGstin: false` models a company moved from Campus without one.
+ */
+function makeProfiles(hasProfile = true, hasGstin = hasProfile) {
   return {
-    hasProfileFor: vi.fn(async () => hasProfile),
+    companyRecordFor: vi.fn(async () => ({ hasProfile, hasGstin })),
   } as unknown as import("./payer-company-profile.repository").PayerCompanyProfileRepository;
 }
 
@@ -312,6 +315,65 @@ describe("PayerAccountController — own contact on GET /payer/me (PROF-1)", () 
     expect((await noProfile.me(SELF)).registration_complete).toBe(false);
   });
 
+  describe("#3121 — the GSTIN reminder (gstin_missing)", () => {
+    function meWith(profiles: ReturnType<typeof makeProfiles>, orgs = makeOrgs()) {
+      const repo = {
+        findById: vi.fn(async () => rowFor(PAYER_A)),
+        decryptContact: vi.fn(() => ({
+          id: PAYER_A,
+          role: "employer" as const,
+          status: "active" as const,
+          email: "owner@self.example",
+          orgName: "Org",
+          phone: null,
+        })),
+        findOrgName: vi.fn(async () => "Anchor Org"),
+      } as unknown as PayersRepository;
+      return new PayerAccountController(
+        new PayerAccountService(repo, noopEvents(), orgs, profiles),
+      ).me(SELF);
+    }
+
+    it("a company moved from Campus with no GSTIN is reminded and stays registered (never held)", async () => {
+      const me = await meWith(makeProfiles(true, false));
+      expect(me.gstin_missing).toBe(true);
+      expect(me.registration_complete).toBe(true);
+    });
+
+    it("a moved company with a GSTIN on file gets no reminder", async () => {
+      const me = await meWith(makeProfiles(true, true));
+      expect(me.gstin_missing).toBe(false);
+      expect(me.registration_complete).toBe(true);
+    });
+
+    it("a company with no record at all is held at registration, not reminded", async () => {
+      const me = await meWith(makeProfiles(false));
+      expect(me.gstin_missing).toBe(false);
+      expect(me.registration_complete).toBe(false);
+    });
+
+    it("reads the TENANT's record (a team member inherits the company's reminder)", async () => {
+      const profiles = makeProfiles(true, false);
+      const me = await meWith(
+        profiles,
+        makeOrgs(undefined, () => PAYER_B),
+      );
+      expect(me.gstin_missing).toBe(true);
+      expect(profiles.companyRecordFor).toHaveBeenCalledExactlyOnceWith(PAYER_B);
+    });
+
+    it("a refused tenancy reads no company standing: not registered, no reminder, nothing read", async () => {
+      const profiles = makeProfiles(true, false);
+      const me = await meWith(
+        profiles,
+        makeOrgs(undefined, () => null),
+      );
+      expect(me.gstin_missing).toBe(false);
+      expect(me.registration_complete).toBe(false);
+      expect(profiles.companyRecordFor).not.toHaveBeenCalled();
+    });
+  });
+
   it("returns phoneLast4 = null when the payer has no phone on file", async () => {
     const result = await controllerWith({ phone: null }).me(SELF);
     expect(result.phoneLast4).toBeNull();
@@ -423,6 +485,7 @@ describe("PayerAccountController — org role on GET /payer/me (#2079)", () => {
         "phoneLast4",
         "postingOrgName",
         "registration_complete",
+        "gstin_missing",
         "role",
         "status",
       ].sort(),
