@@ -132,17 +132,17 @@ describe("the four Phase-9 flags, as they reach the box", () => {
   it.each([
     [
       "DOMAIN_MATCH_ENABLED",
-      /DOMAIN_MATCH_ENABLED:\s*\$\{\{\s*secrets\.DOMAIN_MATCH_ENABLED\s*\}\}/,
+      /DOMAIN_MATCH_ENABLED:\s*\$\{\{\s*vars\.DOMAIN_MATCH_ENABLED\s*\}\}/,
       /envs:[^\n]*\bDOMAIN_MATCH_ENABLED\b/,
     ],
     [
       "SKILL_CANONICALIZE_ENABLED",
-      /SKILL_CANONICALIZE_ENABLED:\s*\$\{\{\s*secrets\.SKILL_CANONICALIZE_ENABLED\s*\}\}/,
+      /SKILL_CANONICALIZE_ENABLED:\s*\$\{\{\s*vars\.SKILL_CANONICALIZE_ENABLED\s*\}\}/,
       /envs:[^\n]*\bSKILL_CANONICALIZE_ENABLED\b/,
     ],
     [
       "AI_ENABLE_REAL_CALLS",
-      /AI_ENABLE_REAL_CALLS:\s*\$\{\{\s*secrets\.AI_ENABLE_REAL_CALLS\s*\}\}/,
+      /AI_ENABLE_REAL_CALLS:\s*\$\{\{\s*vars\.AI_ENABLE_REAL_CALLS\s*\}\}/,
       /envs:[^\n]*\bAI_ENABLE_REAL_CALLS\b/,
     ],
     // #1350 — the section-8 override switch. Bridged like the three above because it is a
@@ -150,7 +150,7 @@ describe("the four Phase-9 flags, as they reach the box", () => {
     // decision and is deliberately not bridged at all.
     [
       "WORK_HISTORY_POLISH_ENABLED",
-      /WORK_HISTORY_POLISH_ENABLED:\s*\$\{\{\s*secrets\.WORK_HISTORY_POLISH_ENABLED\s*\}\}/,
+      /WORK_HISTORY_POLISH_ENABLED:\s*\$\{\{\s*vars\.WORK_HISTORY_POLISH_ENABLED\s*\}\}/,
       /envs:[^\n]*\bWORK_HISTORY_POLISH_ENABLED\b/,
     ],
     // RI-autofill kill switch (owner override B, 2026-09-20, of ruling D2). Bridged like
@@ -158,82 +158,82 @@ describe("the four Phase-9 flags, as they reach the box", () => {
     // half. Contrast AI_REAL_CALL_TASKS below, which stays a box-side scope decision.
     [
       "RESUME_AUTOFILL_ENABLED",
-      /RESUME_AUTOFILL_ENABLED:\s*\$\{\{\s*secrets\.RESUME_AUTOFILL_ENABLED\s*\}\}/,
+      /RESUME_AUTOFILL_ENABLED:\s*\$\{\{\s*vars\.RESUME_AUTOFILL_ENABLED\s*\}\}/,
       /envs:[^\n]*\bRESUME_AUTOFILL_ENABLED\b/,
     ],
     // Token-audit fix Q10 — a typed tenure answer resolves the form's experience gates. A plain
     // boolean; the environment secret is its one arming path, and absent it is today's form.
     [
       "FORM_TYPED_TENURE_DERIVE_ENABLED",
-      /FORM_TYPED_TENURE_DERIVE_ENABLED:\s*\$\{\{\s*secrets\.FORM_TYPED_TENURE_DERIVE_ENABLED\s*\}\}/,
+      /FORM_TYPED_TENURE_DERIVE_ENABLED:\s*\$\{\{\s*vars\.FORM_TYPED_TENURE_DERIVE_ENABLED\s*\}\}/,
       /envs:[^\n]*\bFORM_TYPED_TENURE_DERIVE_ENABLED\b/,
     ],
     // Audit fix F4 — a plain boolean that stops a model call whose output nothing uses. The
     // environment secret is its one arming path; absent, today's behaviour holds.
     [
       "RESUME_OPTION_MAP_REQUIRES_AUTOFILL",
-      /RESUME_OPTION_MAP_REQUIRES_AUTOFILL:\s*\$\{\{\s*secrets\.RESUME_OPTION_MAP_REQUIRES_AUTOFILL\s*\}\}/,
+      /RESUME_OPTION_MAP_REQUIRES_AUTOFILL:\s*\$\{\{\s*vars\.RESUME_OPTION_MAP_REQUIRES_AUTOFILL\s*\}\}/,
       /envs:[^\n]*\bRESUME_OPTION_MAP_REQUIRES_AUTOFILL\b/,
     ],
     // ADR-0045 — the general road. A plain boolean flag, and the ONLY way it turns on in
     // production is the environment secret, so the bridge is the switch.
     [
       "CHAT_GENERAL_ROAD_ENABLED",
-      /CHAT_GENERAL_ROAD_ENABLED:\s*\$\{\{\s*secrets\.CHAT_GENERAL_ROAD_ENABLED\s*\}\}/,
+      /CHAT_GENERAL_ROAD_ENABLED:\s*\$\{\{\s*vars\.CHAT_GENERAL_ROAD_ENABLED\s*\}\}/,
       /envs:[^\n]*\bCHAT_GENERAL_ROAD_ENABLED\b/,
     ],
     // Token-audit fix Q2 — off-topic chat kept out of the extraction, and no city from it. Plain
     // booleans; the environment secrets are their one arming path, and absent they are today.
     [
       "PROFILE_EXTRACT_SKIP_CHAT_TURNS_ENABLED",
-      /PROFILE_EXTRACT_SKIP_CHAT_TURNS_ENABLED:\s*\$\{\{\s*secrets\.PROFILE_EXTRACT_SKIP_CHAT_TURNS_ENABLED\s*\}\}/,
+      /PROFILE_EXTRACT_SKIP_CHAT_TURNS_ENABLED:\s*\$\{\{\s*vars\.PROFILE_EXTRACT_SKIP_CHAT_TURNS_ENABLED\s*\}\}/,
       /envs:[^\n]*\bPROFILE_EXTRACT_SKIP_CHAT_TURNS_ENABLED\b/,
     ],
     [
       "CHAT_SIDE_MESSAGE_CITY_GUARD_ENABLED",
-      /CHAT_SIDE_MESSAGE_CITY_GUARD_ENABLED:\s*\$\{\{\s*secrets\.CHAT_SIDE_MESSAGE_CITY_GUARD_ENABLED\s*\}\}/,
+      /CHAT_SIDE_MESSAGE_CITY_GUARD_ENABLED:\s*\$\{\{\s*vars\.CHAT_SIDE_MESSAGE_CITY_GUARD_ENABLED\s*\}\}/,
       /envs:[^\n]*\bCHAT_SIDE_MESSAGE_CITY_GUARD_ENABLED\b/,
     ],
     // ADR-0057 (#2311) — the profiling turn, understood. A plain boolean flag, turned on in
     // production ONLY by the environment secret, after the eval PASS and the box arming.
     [
       "CHAT_TURN_UNDERSTANDING_ENABLED",
-      /CHAT_TURN_UNDERSTANDING_ENABLED:\s*\$\{\{\s*secrets\.CHAT_TURN_UNDERSTANDING_ENABLED\s*\}\}/,
+      /CHAT_TURN_UNDERSTANDING_ENABLED:\s*\$\{\{\s*vars\.CHAT_TURN_UNDERSTANDING_ENABLED\s*\}\}/,
       /envs:[^\n]*\bCHAT_TURN_UNDERSTANDING_ENABLED\b/,
     ],
     // Token-audit fix F3 — the form offer before the model on a tapped Haan. A plain boolean;
     // the environment secret is its one arming path, and absent it is today's interview.
     [
       "CHAT_TRADE_OFFER_BEFORE_MODEL_ENABLED",
-      /CHAT_TRADE_OFFER_BEFORE_MODEL_ENABLED:\s*\$\{\{\s*secrets\.CHAT_TRADE_OFFER_BEFORE_MODEL_ENABLED\s*\}\}/,
+      /CHAT_TRADE_OFFER_BEFORE_MODEL_ENABLED:\s*\$\{\{\s*vars\.CHAT_TRADE_OFFER_BEFORE_MODEL_ENABLED\s*\}\}/,
       /envs:[^\n]*\bCHAT_TRADE_OFFER_BEFORE_MODEL_ENABLED\b/,
     ],
     // ADR-0048 (#1858) — the identity intake. A plain boolean flag, turned on in production ONLY
     // by the environment secret, in the same release that unroutes the app's /name screen.
     [
       "CHAT_IDENTITY_INTAKE_ENABLED",
-      /CHAT_IDENTITY_INTAKE_ENABLED:\s*\$\{\{\s*secrets\.CHAT_IDENTITY_INTAKE_ENABLED\s*\}\}/,
+      /CHAT_IDENTITY_INTAKE_ENABLED:\s*\$\{\{\s*vars\.CHAT_IDENTITY_INTAKE_ENABLED\s*\}\}/,
       /envs:[^\n]*\bCHAT_IDENTITY_INTAKE_ENABLED\b/,
     ],
     // ADR-0051 (#2027) — the free chat's KILL SWITCH. The feature is live on merge; the
     // environment secret is the ONLY way to turn it off in production, so the bridge is the lever.
     [
       "CHAT_FREE_CHAT_DISABLED",
-      /CHAT_FREE_CHAT_DISABLED:\s*\$\{\{\s*secrets\.CHAT_FREE_CHAT_DISABLED\s*\}\}/,
+      /CHAT_FREE_CHAT_DISABLED:\s*\$\{\{\s*vars\.CHAT_FREE_CHAT_DISABLED\s*\}\}/,
       /envs:[^\n]*\bCHAT_FREE_CHAT_DISABLED\b/,
     ],
     // #1801 — résumé skins. A plain boolean flag, turned on in production ONLY by the
     // environment secret, after migration 0128 is applied — so the bridge is the switch.
     [
       "RESUME_SKINS_ENABLED",
-      /RESUME_SKINS_ENABLED:\s*\$\{\{\s*secrets\.RESUME_SKINS_ENABLED\s*\}\}/,
+      /RESUME_SKINS_ENABLED:\s*\$\{\{\s*vars\.RESUME_SKINS_ENABLED\s*\}\}/,
       /envs:[^\n]*\bRESUME_SKINS_ENABLED\b/,
     ],
     // #1800 — the résumé QR scan. A plain boolean flag, turned on in production ONLY by the
     // environment secret, after migration 0129 and the badabhai.ai /r/* redirect.
     [
       "RESUME_QR_SCAN_ENABLED",
-      /RESUME_QR_SCAN_ENABLED:\s*\$\{\{\s*secrets\.RESUME_QR_SCAN_ENABLED\s*\}\}/,
+      /RESUME_QR_SCAN_ENABLED:\s*\$\{\{\s*vars\.RESUME_QR_SCAN_ENABLED\s*\}\}/,
       /envs:[^\n]*\bRESUME_QR_SCAN_ENABLED\b/,
     ],
     // ADR-0046 — the companion v2 phase gates. Plain boolean flags; production ON additionally
@@ -241,49 +241,49 @@ describe("the four Phase-9 flags, as they reach the box", () => {
     // the ai-service's AI_REAL_CALL_TASKS allowlist (an env action, not this bridge).
     [
       "CHAT_COMPANION_V2_ENABLED",
-      /CHAT_COMPANION_V2_ENABLED:\s*\$\{\{\s*secrets\.CHAT_COMPANION_V2_ENABLED\s*\}\}/,
+      /CHAT_COMPANION_V2_ENABLED:\s*\$\{\{\s*vars\.CHAT_COMPANION_V2_ENABLED\s*\}\}/,
       /envs:[^\n]*\bCHAT_COMPANION_V2_ENABLED\b/,
     ],
     [
       "CHAT_COMPANION_V2_EDIT_ENABLED",
-      /CHAT_COMPANION_V2_EDIT_ENABLED:\s*\$\{\{\s*secrets\.CHAT_COMPANION_V2_EDIT_ENABLED\s*\}\}/,
+      /CHAT_COMPANION_V2_EDIT_ENABLED:\s*\$\{\{\s*vars\.CHAT_COMPANION_V2_EDIT_ENABLED\s*\}\}/,
       /envs:[^\n]*\bCHAT_COMPANION_V2_EDIT_ENABLED\b/,
     ],
     [
       "CHAT_COMPANION_V2_NEW_RESUME_ENABLED",
-      /CHAT_COMPANION_V2_NEW_RESUME_ENABLED:\s*\$\{\{\s*secrets\.CHAT_COMPANION_V2_NEW_RESUME_ENABLED\s*\}\}/,
+      /CHAT_COMPANION_V2_NEW_RESUME_ENABLED:\s*\$\{\{\s*vars\.CHAT_COMPANION_V2_NEW_RESUME_ENABLED\s*\}\}/,
       /envs:[^\n]*\bCHAT_COMPANION_V2_NEW_RESUME_ENABLED\b/,
     ],
     [
       "CHAT_COMPANION_V2_FALTU_ENABLED",
-      /CHAT_COMPANION_V2_FALTU_ENABLED:\s*\$\{\{\s*secrets\.CHAT_COMPANION_V2_FALTU_ENABLED\s*\}\}/,
+      /CHAT_COMPANION_V2_FALTU_ENABLED:\s*\$\{\{\s*vars\.CHAT_COMPANION_V2_FALTU_ENABLED\s*\}\}/,
       /envs:[^\n]*\bCHAT_COMPANION_V2_FALTU_ENABLED\b/,
     ],
     [
       "CHAT_COMPANION_V2_CAREER_ENABLED",
-      /CHAT_COMPANION_V2_CAREER_ENABLED:\s*\$\{\{\s*secrets\.CHAT_COMPANION_V2_CAREER_ENABLED\s*\}\}/,
+      /CHAT_COMPANION_V2_CAREER_ENABLED:\s*\$\{\{\s*vars\.CHAT_COMPANION_V2_CAREER_ENABLED\s*\}\}/,
       /envs:[^\n]*\bCHAT_COMPANION_V2_CAREER_ENABLED\b/,
     ],
     // TD146 (WP6) — route precedence. A plain boolean flag; default false, so the bridge
     // holds it off until the environment secret exists and the owner turns it on.
     [
       "CHAT_COMPANION_V2_ROUTE_PRECEDENCE_ENABLED",
-      /CHAT_COMPANION_V2_ROUTE_PRECEDENCE_ENABLED:\s*\$\{\{\s*secrets\.CHAT_COMPANION_V2_ROUTE_PRECEDENCE_ENABLED\s*\}\}/,
+      /CHAT_COMPANION_V2_ROUTE_PRECEDENCE_ENABLED:\s*\$\{\{\s*vars\.CHAT_COMPANION_V2_ROUTE_PRECEDENCE_ENABLED\s*\}\}/,
       /envs:[^\n]*\bCHAT_COMPANION_V2_ROUTE_PRECEDENCE_ENABLED\b/,
     ],
     // ADR-0047 (owner decision 2026-09-30) — raw text to the model. A plain boolean read by
     // BOTH services, and the owner chose the environment secret as its one arming path, so the
-    // bridge is the switch: `gh secret set AI_RAW_PII_ENABLED --env production` plus a redeploy.
+    // bridge is the switch: `gh variable set AI_RAW_PII_ENABLED --env production` plus a redeploy.
     [
       "AI_RAW_PII_ENABLED",
-      /AI_RAW_PII_ENABLED:\s*\$\{\{\s*secrets\.AI_RAW_PII_ENABLED\s*\}\}/,
+      /AI_RAW_PII_ENABLED:\s*\$\{\{\s*vars\.AI_RAW_PII_ENABLED\s*\}\}/,
       /envs:[^\n]*\bAI_RAW_PII_ENABLED\b/,
     ],
     // ADR-0036 §8 (#1904) — the Matching V1 cutover gate. A plain boolean on the api only, and
     // the environment secret is its one arming path. No secret exists, so the bridge holds it off.
     [
       "MATCH_V1_ENABLED",
-      /MATCH_V1_ENABLED:\s*\$\{\{\s*secrets\.MATCH_V1_ENABLED\s*\}\}/,
+      /MATCH_V1_ENABLED:\s*\$\{\{\s*vars\.MATCH_V1_ENABLED\s*\}\}/,
       /envs:[^\n]*\bMATCH_V1_ENABLED\b/,
     ],
     // #1823 / ADR-0049 — company postings on the legacy feed (the interim union). A plain
@@ -291,56 +291,56 @@ describe("the four Phase-9 flags, as they reach the box", () => {
     // ADR-0049 pre-arm checklist — so the bridge is the switch.
     [
       "FEED_POSTINGS_UNION_ENABLED",
-      /FEED_POSTINGS_UNION_ENABLED:\s*\$\{\{\s*secrets\.FEED_POSTINGS_UNION_ENABLED\s*\}\}/,
+      /FEED_POSTINGS_UNION_ENABLED:\s*\$\{\{\s*vars\.FEED_POSTINGS_UNION_ENABLED\s*\}\}/,
       /envs:[^\n]*\bFEED_POSTINGS_UNION_ENABLED\b/,
     ],
     // ADR-0050 (#1957) — the agency twin sync's kill switch. A plain boolean on the api only;
     // the environment secret is its one arming path, so absent it holds the sync disarmed.
     [
       "AGENCY_TWIN_SYNC_ENABLED",
-      /AGENCY_TWIN_SYNC_ENABLED:\s*\$\{\{\s*secrets\.AGENCY_TWIN_SYNC_ENABLED\s*\}\}/,
+      /AGENCY_TWIN_SYNC_ENABLED:\s*\$\{\{\s*vars\.AGENCY_TWIN_SYNC_ENABLED\s*\}\}/,
       /envs:[^\n]*\bAGENCY_TWIN_SYNC_ENABLED\b/,
     ],
     // Owner ruling 2026-10-07 — the payer applicant pipeline board. A plain boolean on the api
     // only, turned on in production ONLY by the environment secret, after migration 0134.
     [
       "PAYER_APPLICANT_STAGES_ENABLED",
-      /PAYER_APPLICANT_STAGES_ENABLED:\s*\$\{\{\s*secrets\.PAYER_APPLICANT_STAGES_ENABLED\s*\}\}/,
+      /PAYER_APPLICANT_STAGES_ENABLED:\s*\$\{\{\s*vars\.PAYER_APPLICANT_STAGES_ENABLED\s*\}\}/,
       /envs:[^\n]*\bPAYER_APPLICANT_STAGES_ENABLED\b/,
     ],
     // Engine v1.1 (ADR-0061, #2613) — the "Level needed" applicant sort. A plain boolean on the
     // api only, turned on in production ONLY by the environment secret.
     [
       "LEVEL_NEEDED_SORT_ENABLED",
-      /LEVEL_NEEDED_SORT_ENABLED:\s*\$\{\{\s*secrets\.LEVEL_NEEDED_SORT_ENABLED\s*\}\}/,
+      /LEVEL_NEEDED_SORT_ENABLED:\s*\$\{\{\s*vars\.LEVEL_NEEDED_SORT_ENABLED\s*\}\}/,
       /envs:[^\n]*\bLEVEL_NEEDED_SORT_ENABLED\b/,
     ],
     // #2753 item 12 — the helper's name before sign-in (GET /referrals/helper). A plain boolean on
     // the api only, turned on in production ONLY by the environment secret, after the owner's OK.
     [
       "REFERRAL_HELPER_NAME_ENABLED",
-      /REFERRAL_HELPER_NAME_ENABLED:\s*\$\{\{\s*secrets\.REFERRAL_HELPER_NAME_ENABLED\s*\}\}/,
+      /REFERRAL_HELPER_NAME_ENABLED:\s*\$\{\{\s*vars\.REFERRAL_HELPER_NAME_ENABLED\s*\}\}/,
       /envs:[^\n]*\bREFERRAL_HELPER_NAME_ENABLED\b/,
     ],
     // #2753 item 3 — the brief's four availability answers on the options route. A plain boolean
     // on the api only, turned on in production ONLY by the environment secret.
     [
       "AVAILABILITY_ANSWERS_V2_ENABLED",
-      /AVAILABILITY_ANSWERS_V2_ENABLED:\s*\$\{\{\s*secrets\.AVAILABILITY_ANSWERS_V2_ENABLED\s*\}\}/,
+      /AVAILABILITY_ANSWERS_V2_ENABLED:\s*\$\{\{\s*vars\.AVAILABILITY_ANSWERS_V2_ENABLED\s*\}\}/,
       /envs:[^\n]*\bAVAILABILITY_ANSWERS_V2_ENABLED\b/,
     ],
     // #2753 — last active, one definition (worker_activity, migration 0168). A plain boolean on
     // the api only, turned on in production ONLY by the environment secret, after 0168.
     [
       "WORKER_ACTIVITY_ENABLED",
-      /WORKER_ACTIVITY_ENABLED:\s*\$\{\{\s*secrets\.WORKER_ACTIVITY_ENABLED\s*\}\}/,
+      /WORKER_ACTIVITY_ENABLED:\s*\$\{\{\s*vars\.WORKER_ACTIVITY_ENABLED\s*\}\}/,
       /envs:[^\n]*\bWORKER_ACTIVITY_ENABLED\b/,
     ],
     // #2753 item 6 — leave company search. A plain boolean on the api only, turned on in
     // production ONLY by the environment secret, after migration 0169.
     [
       "SEARCH_EXIT_ENABLED",
-      /SEARCH_EXIT_ENABLED:\s*\$\{\{\s*secrets\.SEARCH_EXIT_ENABLED\s*\}\}/,
+      /SEARCH_EXIT_ENABLED:\s*\$\{\{\s*vars\.SEARCH_EXIT_ENABLED\s*\}\}/,
       /envs:[^\n]*\bSEARCH_EXIT_ENABLED\b/,
     ],
     // #2753 item 2 — a trade form's experience band fills `worker_skill.months_bucketed`. A plain
@@ -348,21 +348,21 @@ describe("the four Phase-9 flags, as they reach the box", () => {
     // on in production ONLY by the environment secret, after the `engine_version` ruling.
     [
       "FORM_TENURE_MONTHS_ENABLED",
-      /FORM_TENURE_MONTHS_ENABLED:\s*\$\{\{\s*secrets\.FORM_TENURE_MONTHS_ENABLED\s*\}\}/,
+      /FORM_TENURE_MONTHS_ENABLED:\s*\$\{\{\s*vars\.FORM_TENURE_MONTHS_ENABLED\s*\}\}/,
       /envs:[^\n]*\bFORM_TENURE_MONTHS_ENABLED\b/,
     ],
     // #2753 item 9 — hire records. A plain boolean on the api only, turned on in production ONLY
     // by the environment secret, after the `hires` migration is applied.
     [
       "HIRE_RECORDS_ENABLED",
-      /HIRE_RECORDS_ENABLED:\s*\$\{\{\s*secrets\.HIRE_RECORDS_ENABLED\s*\}\}/,
+      /HIRE_RECORDS_ENABLED:\s*\$\{\{\s*vars\.HIRE_RECORDS_ENABLED\s*\}\}/,
       /envs:[^\n]*\bHIRE_RECORDS_ENABLED\b/,
     ],
     // #2753 item 11 — the pay-on-joining pilot's hire record. A plain boolean on the api only,
     // turned on in production ONLY by the environment secret, after migration 0171.
     [
       "PAY_ON_JOINING_RECORDS_ENABLED",
-      /PAY_ON_JOINING_RECORDS_ENABLED:\s*\$\{\{\s*secrets\.PAY_ON_JOINING_RECORDS_ENABLED\s*\}\}/,
+      /PAY_ON_JOINING_RECORDS_ENABLED:\s*\$\{\{\s*vars\.PAY_ON_JOINING_RECORDS_ENABLED\s*\}\}/,
       /envs:[^\n]*\bPAY_ON_JOINING_RECORDS_ENABLED\b/,
     ],
     // #2753 item 11 — the partner's share (whole percent). A plain tuning number, bridged like
@@ -376,7 +376,7 @@ describe("the four Phase-9 flags, as they reach the box", () => {
     // ONLY by the environment secret, after the `unlock_outcomes` migration is applied.
     [
       "UNLOCK_FOLLOWUP_ENABLED",
-      /UNLOCK_FOLLOWUP_ENABLED:\s*\$\{\{\s*secrets\.UNLOCK_FOLLOWUP_ENABLED\s*\}\}/,
+      /UNLOCK_FOLLOWUP_ENABLED:\s*\$\{\{\s*vars\.UNLOCK_FOLLOWUP_ENABLED\s*\}\}/,
       /envs:[^\n]*\bUNLOCK_FOLLOWUP_ENABLED\b/,
     ],
     // #2753 item 10 — the follow-up wait in days, a tuning number like the drive-request cap below;
@@ -391,12 +391,12 @@ describe("the four Phase-9 flags, as they reach the box", () => {
     // `still_looking_checks` migration is applied, the push after the owner widens ADR-0034.
     [
       "STILL_LOOKING_CHECK_ENABLED",
-      /STILL_LOOKING_CHECK_ENABLED:\s*\$\{\{\s*secrets\.STILL_LOOKING_CHECK_ENABLED\s*\}\}/,
+      /STILL_LOOKING_CHECK_ENABLED:\s*\$\{\{\s*vars\.STILL_LOOKING_CHECK_ENABLED\s*\}\}/,
       /envs:[^\n]*\bSTILL_LOOKING_CHECK_ENABLED\b/,
     ],
     [
       "STILL_LOOKING_PUSH_ENABLED",
-      /STILL_LOOKING_PUSH_ENABLED:\s*\$\{\{\s*secrets\.STILL_LOOKING_PUSH_ENABLED\s*\}\}/,
+      /STILL_LOOKING_PUSH_ENABLED:\s*\$\{\{\s*vars\.STILL_LOOKING_PUSH_ENABLED\s*\}\}/,
       /envs:[^\n]*\bSTILL_LOOKING_PUSH_ENABLED\b/,
     ],
     // #2753 item 5 — how often the check asks, a tuning number like the follow-up wait above;
@@ -410,14 +410,14 @@ describe("the four Phase-9 flags, as they reach the box", () => {
     // production ONLY by the environment secret, once the weekly figures ship.
     [
       "ADMIN_NUMBERS_ENABLED",
-      /ADMIN_NUMBERS_ENABLED:\s*\$\{\{\s*secrets\.ADMIN_NUMBERS_ENABLED\s*\}\}/,
+      /ADMIN_NUMBERS_ENABLED:\s*\$\{\{\s*vars\.ADMIN_NUMBERS_ENABLED\s*\}\}/,
       /envs:[^\n]*\bADMIN_NUMBERS_ENABLED\b/,
     ],
     // #2956 — an admin decides where each job shows (/admin/postings/audience). A plain boolean on
     // the api only, turned on in production ONLY by the environment secret, after 0190 is applied.
     [
       "ADMIN_JOB_AUDIENCE_ENABLED",
-      /ADMIN_JOB_AUDIENCE_ENABLED:\s*\$\{\{\s*secrets\.ADMIN_JOB_AUDIENCE_ENABLED\s*\}\}/,
+      /ADMIN_JOB_AUDIENCE_ENABLED:\s*\$\{\{\s*vars\.ADMIN_JOB_AUDIENCE_ENABLED\s*\}\}/,
       /envs:[^\n]*\bADMIN_JOB_AUDIENCE_ENABLED\b/,
     ],
     // #2774 — the nightly credit balance audit. A plain read-only boolean on the api, turned on in
@@ -431,14 +431,14 @@ describe("the four Phase-9 flags, as they reach the box", () => {
     // production only by its environment secret.
     [
       "RAZORPAY_RECONCILE_ENABLED",
-      /RAZORPAY_RECONCILE_ENABLED:\s*\$\{\{\s*secrets\.RAZORPAY_RECONCILE_ENABLED\s*\}\}/,
+      /RAZORPAY_RECONCILE_ENABLED:\s*\$\{\{\s*vars\.RAZORPAY_RECONCILE_ENABLED\s*\}\}/,
       /envs:[^\n]*\bRAZORPAY_RECONCILE_ENABLED\b/,
     ],
     // #2890 — the daily flow check. A plain read-only boolean on the api, turned on in production
     // only by its environment secret; its thresholds ride beside it as one key=value string.
     [
       "FLOW_CHECK_ENABLED",
-      /FLOW_CHECK_ENABLED:\s*\$\{\{\s*secrets\.FLOW_CHECK_ENABLED\s*\}\}/,
+      /FLOW_CHECK_ENABLED:\s*\$\{\{\s*vars\.FLOW_CHECK_ENABLED\s*\}\}/,
       /envs:[^\n]*\bFLOW_CHECK_ENABLED\b/,
     ],
     [
@@ -450,35 +450,35 @@ describe("the four Phase-9 flags, as they reach the box", () => {
     // on in production ONLY by the environment secret, after the `rvm_waiver_end_dates` migration.
     [
       "RVM_WAIVER_END_DATES_ENABLED",
-      /RVM_WAIVER_END_DATES_ENABLED:\s*\$\{\{\s*secrets\.RVM_WAIVER_END_DATES_ENABLED\s*\}\}/,
+      /RVM_WAIVER_END_DATES_ENABLED:\s*\$\{\{\s*vars\.RVM_WAIVER_END_DATES_ENABLED\s*\}\}/,
       /envs:[^\n]*\bRVM_WAIVER_END_DATES_ENABLED\b/,
     ],
     // #2967 — the daily synthetic run. A plain boolean on the api, on in production only by its
     // environment secret.
     [
       "FLOW_SYNTHETIC_RUN_ENABLED",
-      /FLOW_SYNTHETIC_RUN_ENABLED:\s*\$\{\{\s*secrets\.FLOW_SYNTHETIC_RUN_ENABLED\s*\}\}/,
+      /FLOW_SYNTHETIC_RUN_ENABLED:\s*\$\{\{\s*vars\.FLOW_SYNTHETIC_RUN_ENABLED\s*\}\}/,
       /envs:[^\n]*\bFLOW_SYNTHETIC_RUN_ENABLED\b/,
     ],
     // #2887 — the bulk student move. A plain boolean on the api only, turned on in production
     // ONLY by the environment secret, after the `student_move` migration is applied.
     [
       "STUDENT_MOVE_ENABLED",
-      /STUDENT_MOVE_ENABLED:\s*\$\{\{\s*secrets\.STUDENT_MOVE_ENABLED\s*\}\}/,
+      /STUDENT_MOVE_ENABLED:\s*\$\{\{\s*vars\.STUDENT_MOVE_ENABLED\s*\}\}/,
       /envs:[^\n]*\bSTUDENT_MOVE_ENABLED\b/,
     ],
     // #3125 — the student's own move consent. A plain boolean on the api only, turned on in
     // production ONLY by the environment secret, after the `student_move_consents` migration.
     [
       "STUDENT_MOVE_CONSENT_ENABLED",
-      /STUDENT_MOVE_CONSENT_ENABLED:\s*\$\{\{\s*secrets\.STUDENT_MOVE_CONSENT_ENABLED\s*\}\}/,
+      /STUDENT_MOVE_CONSENT_ENABLED:\s*\$\{\{\s*vars\.STUDENT_MOVE_CONSENT_ENABLED\s*\}\}/,
       /envs:[^\n]*\bSTUDENT_MOVE_CONSENT_ENABLED\b/,
     ],
     // #2739 — the admin AI-calls tab (/admin/ai-traces). A plain boolean on the api only, turned on
     // in production ONLY by the environment secret, with the owner's sign-off.
     [
       "ADMIN_AI_TRACE_READ_ENABLED",
-      /ADMIN_AI_TRACE_READ_ENABLED:\s*\$\{\{\s*secrets\.ADMIN_AI_TRACE_READ_ENABLED\s*\}\}/,
+      /ADMIN_AI_TRACE_READ_ENABLED:\s*\$\{\{\s*vars\.ADMIN_AI_TRACE_READ_ENABLED\s*\}\}/,
       /envs:[^\n]*\bADMIN_AI_TRACE_READ_ENABLED\b/,
     ],
     // #2755 part B — how many days after a week ends the numbers sweep freezes it, a tuning number
@@ -499,24 +499,24 @@ describe("the four Phase-9 flags, as they reach the box", () => {
     // one's arming path; absent, the bridge holds it off.
     [
       "JOB_AUDIENCE_ROLLOUT",
-      /JOB_AUDIENCE_ROLLOUT:\s*\$\{\{\s*secrets\.JOB_AUDIENCE_ROLLOUT\s*\}\}/,
+      /JOB_AUDIENCE_ROLLOUT:\s*\$\{\{\s*vars\.JOB_AUDIENCE_ROLLOUT\s*\}\}/,
       /envs:[^\n]*\bJOB_AUDIENCE_ROLLOUT\b/,
     ],
     [
       "CAMPUS_DRIVE_REQUESTS_ROLLOUT",
-      /CAMPUS_DRIVE_REQUESTS_ROLLOUT:\s*\$\{\{\s*secrets\.CAMPUS_DRIVE_REQUESTS_ROLLOUT\s*\}\}/,
+      /CAMPUS_DRIVE_REQUESTS_ROLLOUT:\s*\$\{\{\s*vars\.CAMPUS_DRIVE_REQUESTS_ROLLOUT\s*\}\}/,
       /envs:[^\n]*\bCAMPUS_DRIVE_REQUESTS_ROLLOUT\b/,
     ],
     // #2747 — the pre-pay facts on the company's applicant and search cards.
     [
       "APPLICANT_FACTS_ROLLOUT",
-      /APPLICANT_FACTS_ROLLOUT:\s*\$\{\{\s*secrets\.APPLICANT_FACTS_ROLLOUT\s*\}\}/,
+      /APPLICANT_FACTS_ROLLOUT:\s*\$\{\{\s*vars\.APPLICANT_FACTS_ROLLOUT\s*\}\}/,
       /envs:[^\n]*\bAPPLICANT_FACTS_ROLLOUT\b/,
     ],
     // #2747 — what a credit opens: open for good, the contact read, the full name on the résumé.
     [
       "CONTACT_RULES_ROLLOUT",
-      /CONTACT_RULES_ROLLOUT:\s*\$\{\{\s*secrets\.CONTACT_RULES_ROLLOUT\s*\}\}/,
+      /CONTACT_RULES_ROLLOUT:\s*\$\{\{\s*vars\.CONTACT_RULES_ROLLOUT\s*\}\}/,
       /envs:[^\n]*\bCONTACT_RULES_ROLLOUT\b/,
     ],
     // #2768 — open campus-drive requests per company. A tuning number like the one below;
@@ -529,33 +529,33 @@ describe("the four Phase-9 flags, as they reach the box", () => {
     // #2820 — the theme switch: the same grammar and the same arming path.
     [
       "THEME_ROLLOUT",
-      /THEME_ROLLOUT:\s*\$\{\{\s*secrets\.THEME_ROLLOUT\s*\}\}/,
+      /THEME_ROLLOUT:\s*\$\{\{\s*vars\.THEME_ROLLOUT\s*\}\}/,
       /envs:[^\n]*\bTHEME_ROLLOUT\b/,
     ],
     // #2747 — the outcome stages (`selected` / `hired`) on the applicant board.
     [
       "OUTCOME_STAGES_ROLLOUT",
-      /OUTCOME_STAGES_ROLLOUT:\s*\$\{\{\s*secrets\.OUTCOME_STAGES_ROLLOUT\s*\}\}/,
+      /OUTCOME_STAGES_ROLLOUT:\s*\$\{\{\s*vars\.OUTCOME_STAGES_ROLLOUT\s*\}\}/,
       /envs:[^\n]*\bOUTCOME_STAGES_ROLLOUT\b/,
     ],
     // #2747 — the outbound signal: a selected or hired mark on an RVM student, sent to RVM once.
     [
       "OUTBOUND_SIGNALS_ROLLOUT",
-      /OUTBOUND_SIGNALS_ROLLOUT:\s*\$\{\{\s*secrets\.OUTBOUND_SIGNALS_ROLLOUT\s*\}\}/,
+      /OUTBOUND_SIGNALS_ROLLOUT:\s*\$\{\{\s*vars\.OUTBOUND_SIGNALS_ROLLOUT\s*\}\}/,
       /envs:[^\n]*\bOUTBOUND_SIGNALS_ROLLOUT\b/,
     ],
     // #2749 item 10 — the new money rules, company by company (real checkout in, free packs and
     // the ops grant out). The environment secret is its one arming path; absent, it is off.
     [
       "CREDIT_CHECKOUT_ROLLOUT",
-      /CREDIT_CHECKOUT_ROLLOUT:\s*\$\{\{\s*secrets\.CREDIT_CHECKOUT_ROLLOUT\s*\}\}/,
+      /CREDIT_CHECKOUT_ROLLOUT:\s*\$\{\{\s*vars\.CREDIT_CHECKOUT_ROLLOUT\s*\}\}/,
       /envs:[^\n]*\bCREDIT_CHECKOUT_ROLLOUT\b/,
     ],
     // #2749 item 11 — the dropped products off sale. A plain boolean on the api only, turned on in
     // production ONLY by the environment secret, no later than PAYMENTS_ENABLE_REAL.
     [
       "RETIRED_PRODUCTS_OFF_SALE",
-      /RETIRED_PRODUCTS_OFF_SALE:\s*\$\{\{\s*secrets\.RETIRED_PRODUCTS_OFF_SALE\s*\}\}/,
+      /RETIRED_PRODUCTS_OFF_SALE:\s*\$\{\{\s*vars\.RETIRED_PRODUCTS_OFF_SALE\s*\}\}/,
       /envs:[^\n]*\bRETIRED_PRODUCTS_OFF_SALE\b/,
     ],
     // #2749 part 5b — real payments' master gate. Before this it reached the container only from
@@ -563,32 +563,32 @@ describe("the four Phase-9 flags, as they reach the box", () => {
     // the deploy preflight refuses it true without the three Razorpay secrets below.
     [
       "PAYMENTS_ENABLE_REAL",
-      /PAYMENTS_ENABLE_REAL:\s*\$\{\{\s*secrets\.PAYMENTS_ENABLE_REAL\s*\}\}/,
+      /PAYMENTS_ENABLE_REAL:\s*\$\{\{\s*vars\.PAYMENTS_ENABLE_REAL\s*\}\}/,
       /envs:[^\n]*\bPAYMENTS_ENABLE_REAL\b/,
     ],
     // #2750 — the brief's credit rules: the settings table, and later the cost, limits and grants.
     [
       "CREDIT_RULES_ROLLOUT",
-      /CREDIT_RULES_ROLLOUT:\s*\$\{\{\s*secrets\.CREDIT_RULES_ROLLOUT\s*\}\}/,
+      /CREDIT_RULES_ROLLOUT:\s*\$\{\{\s*vars\.CREDIT_RULES_ROLLOUT\s*\}\}/,
       /envs:[^\n]*\bCREDIT_RULES_ROLLOUT\b/,
     ],
     // Compulsory company registration (job-portal parity): off = optional, on = a company
     // without a record is held at the registration step. Same grammar and arming path.
     [
       "COMPANY_PROFILE_GATE_ROLLOUT",
-      /COMPANY_PROFILE_GATE_ROLLOUT:\s*\$\{\{\s*secrets\.COMPANY_PROFILE_GATE_ROLLOUT\s*\}\}/,
+      /COMPANY_PROFILE_GATE_ROLLOUT:\s*\$\{\{\s*vars\.COMPANY_PROFILE_GATE_ROLLOUT\s*\}\}/,
       /envs:[^\n]*\bCOMPANY_PROFILE_GATE_ROLLOUT\b/,
     ],
     // #2751 items 1-3 — the posting choice record (its bridge was missing until #2751 items 4-13).
     [
       "POSTING_CHOICE_ROLLOUT",
-      /POSTING_CHOICE_ROLLOUT:\s*\$\{\{\s*secrets\.POSTING_CHOICE_ROLLOUT\s*\}\}/,
+      /POSTING_CHOICE_ROLLOUT:\s*\$\{\{\s*vars\.POSTING_CHOICE_ROLLOUT\s*\}\}/,
       /envs:[^\n]*\bPOSTING_CHOICE_ROLLOUT\b/,
     ],
     // #2751 items 4-13 — Managed Hiring, company by company.
     [
       "MANAGED_HIRING_ROLLOUT",
-      /MANAGED_HIRING_ROLLOUT:\s*\$\{\{\s*secrets\.MANAGED_HIRING_ROLLOUT\s*\}\}/,
+      /MANAGED_HIRING_ROLLOUT:\s*\$\{\{\s*vars\.MANAGED_HIRING_ROLLOUT\s*\}\}/,
       /envs:[^\n]*\bMANAGED_HIRING_ROLLOUT\b/,
     ],
     // #2509 — the per-IP hourly cap on public payer auth. A plain tuning number, not a

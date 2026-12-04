@@ -53,7 +53,7 @@ done
 case "${AI_RAW_PII_ENABLED-}" in
   "" | true | false | 1 | 0) ;;
   *)
-    echo "::error::AI_RAW_PII_ENABLED must be exactly true, false, 1, 0 or empty (lowercase). Set the production secret to a literal (gh secret set AI_RAW_PII_ENABLED --env production --body true) and re-run. Nothing was deployed."
+    echo "::error::AI_RAW_PII_ENABLED must be exactly true, false, 1, 0 or empty (lowercase). Set the production variable to a literal (gh variable set AI_RAW_PII_ENABLED --env production --body true) and re-run. Nothing was deployed."
     exit 1
     ;;
 esac
@@ -65,7 +65,7 @@ esac
 case "${FEED_POSTINGS_UNION_ENABLED-}" in
   "" | true | false | 1 | 0) ;;
   *)
-    echo "::error::FEED_POSTINGS_UNION_ENABLED must be exactly true, false, 1, 0 or empty (lowercase). Set the production secret to a literal (gh secret set FEED_POSTINGS_UNION_ENABLED --env production --body true) and re-run. Nothing was deployed."
+    echo "::error::FEED_POSTINGS_UNION_ENABLED must be exactly true, false, 1, 0 or empty (lowercase). Set the production variable to a literal (gh variable set FEED_POSTINGS_UNION_ENABLED --env production --body true) and re-run. Nothing was deployed."
     exit 1
     ;;
 esac
@@ -97,7 +97,7 @@ fi
 case "${MATCH_V1_ENABLED-}" in
   "" | true | false | 1 | 0) ;;
   *)
-    echo "::error::MATCH_V1_ENABLED must be exactly true, false, 1, 0 or empty (lowercase). Set the production secret to a literal (gh secret set MATCH_V1_ENABLED --env production --body false) and re-run. Nothing was deployed."
+    echo "::error::MATCH_V1_ENABLED must be exactly true, false, 1, 0 or empty (lowercase). Set the production variable to a literal (gh variable set MATCH_V1_ENABLED --env production --body false) and re-run. Nothing was deployed."
     exit 1
     ;;
 esac
@@ -155,84 +155,84 @@ esac
 case "${JOB_AUDIENCE_ROLLOUT-}" in
   "" | off | pilot | on) ;;
   *)
-    echo "::error::JOB_AUDIENCE_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production secret (gh secret set JOB_AUDIENCE_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
+    echo "::error::JOB_AUDIENCE_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production variable (gh variable set JOB_AUDIENCE_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
     exit 1
     ;;
 esac
 case "${CAMPUS_DRIVE_REQUESTS_ROLLOUT-}" in
   "" | off | pilot | on) ;;
   *)
-    echo "::error::CAMPUS_DRIVE_REQUESTS_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production secret (gh secret set CAMPUS_DRIVE_REQUESTS_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
+    echo "::error::CAMPUS_DRIVE_REQUESTS_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production variable (gh variable set CAMPUS_DRIVE_REQUESTS_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
     exit 1
     ;;
 esac
 case "${APPLICANT_FACTS_ROLLOUT-}" in
   "" | off | pilot | on) ;;
   *)
-    echo "::error::APPLICANT_FACTS_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production secret (gh secret set APPLICANT_FACTS_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
+    echo "::error::APPLICANT_FACTS_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production variable (gh variable set APPLICANT_FACTS_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
     exit 1
     ;;
 esac
 case "${CONTACT_RULES_ROLLOUT-}" in
   "" | off | pilot | on) ;;
   *)
-    echo "::error::CONTACT_RULES_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production secret (gh secret set CONTACT_RULES_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
+    echo "::error::CONTACT_RULES_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production variable (gh variable set CONTACT_RULES_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
     exit 1
     ;;
 esac
 case "${THEME_ROLLOUT-}" in
   "" | off | pilot | on) ;;
   *)
-    echo "::error::THEME_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production secret (gh secret set THEME_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
+    echo "::error::THEME_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production variable (gh variable set THEME_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
     exit 1
     ;;
 esac
 case "${OUTCOME_STAGES_ROLLOUT-}" in
   "" | off | pilot | on) ;;
   *)
-    echo "::error::OUTCOME_STAGES_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production secret (gh secret set OUTCOME_STAGES_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
+    echo "::error::OUTCOME_STAGES_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production variable (gh variable set OUTCOME_STAGES_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
     exit 1
     ;;
 esac
 case "${CREDIT_RULES_ROLLOUT-}" in
   "" | off | pilot | on) ;;
   *)
-    echo "::error::CREDIT_RULES_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production secret (gh secret set CREDIT_RULES_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
+    echo "::error::CREDIT_RULES_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production variable (gh variable set CREDIT_RULES_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
     exit 1
     ;;
 esac
 case "${POSTING_CHOICE_ROLLOUT-}" in
   "" | off | pilot | on) ;;
   *)
-    echo "::error::POSTING_CHOICE_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production secret (gh secret set POSTING_CHOICE_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
+    echo "::error::POSTING_CHOICE_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production variable (gh variable set POSTING_CHOICE_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
     exit 1
     ;;
 esac
 case "${MANAGED_HIRING_ROLLOUT-}" in
   "" | off | pilot | on) ;;
   *)
-    echo "::error::MANAGED_HIRING_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production secret (gh secret set MANAGED_HIRING_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
+    echo "::error::MANAGED_HIRING_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production variable (gh variable set MANAGED_HIRING_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
     exit 1
     ;;
 esac
 case "${OUTBOUND_SIGNALS_ROLLOUT-}" in
   "" | off | pilot | on) ;;
   *)
-    echo "::error::OUTBOUND_SIGNALS_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production secret (gh secret set OUTBOUND_SIGNALS_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
+    echo "::error::OUTBOUND_SIGNALS_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production variable (gh variable set OUTBOUND_SIGNALS_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
     exit 1
     ;;
 esac
 case "${CREDIT_CHECKOUT_ROLLOUT-}" in
   "" | off | pilot | on) ;;
   *)
-    echo "::error::CREDIT_CHECKOUT_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production secret (gh secret set CREDIT_CHECKOUT_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
+    echo "::error::CREDIT_CHECKOUT_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production variable (gh variable set CREDIT_CHECKOUT_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
     exit 1
     ;;
 esac
 case "${COMPANY_PROFILE_GATE_ROLLOUT-}" in
   "" | off | pilot | on) ;;
   *)
-    echo "::error::COMPANY_PROFILE_GATE_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production secret (gh secret set COMPANY_PROFILE_GATE_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
+    echo "::error::COMPANY_PROFILE_GATE_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production variable (gh variable set COMPANY_PROFILE_GATE_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
     exit 1
     ;;
 esac
@@ -423,7 +423,7 @@ case "${PAYMENTS_ENABLE_REAL-}" in
     case "${RETIRED_PRODUCTS_OFF_SALE-}" in
       true | 1) ;;
       *)
-        echo "::error::PAYMENTS_ENABLE_REAL is true but RETIRED_PRODUCTS_OFF_SALE is not: the dropped products (plans, boosts, capacity, top-ups) have no real-payments path and must be off sale no later than real money (ADR-0065 hardening 7). Set RETIRED_PRODUCTS_OFF_SALE to true (gh secret set RETIRED_PRODUCTS_OFF_SALE --env production --body true) and re-run. Do not turn PAYMENTS_ENABLE_REAL off to get past this: paid orders would stop settling (docs/runbooks/2749-switch-on.md, Rollback). Nothing was deployed."
+        echo "::error::PAYMENTS_ENABLE_REAL is true but RETIRED_PRODUCTS_OFF_SALE is not: the dropped products (plans, boosts, capacity, top-ups) have no real-payments path and must be off sale no later than real money (ADR-0065 hardening 7). Set RETIRED_PRODUCTS_OFF_SALE to true (gh variable set RETIRED_PRODUCTS_OFF_SALE --env production --body true) and re-run. Do not turn PAYMENTS_ENABLE_REAL off to get past this: paid orders would stop settling (docs/runbooks/2749-switch-on.md, Rollback). Nothing was deployed."
         _bad_flags=1
         ;;
     esac
@@ -439,7 +439,7 @@ case "${PAYMENTS_ENABLE_REAL-}" in
     fi
     ;;
   1)
-    echo "::error::PAYMENTS_ENABLE_REAL must be exactly true, false or empty: the api reads 1 as on but payer-web reads only true, so the two would disagree. The api already reads this 1 as on, so set the literal true (gh secret set PAYMENTS_ENABLE_REAL --env production --body true) and re-run. Nothing was deployed."
+    echo "::error::PAYMENTS_ENABLE_REAL must be exactly true, false or empty: the api reads 1 as on but payer-web reads only true, so the two would disagree. The api already reads this 1 as on, so set the literal true (gh variable set PAYMENTS_ENABLE_REAL --env production --body true) and re-run. Nothing was deployed."
     _bad_flags=1
     ;;
 esac

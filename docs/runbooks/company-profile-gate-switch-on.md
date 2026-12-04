@@ -33,7 +33,7 @@ record at all is held. A tenancy refusal is a hold (fail closed — no organisat
    frontend issue raised alongside #3101.
 2. Pilot one company:
    ```
-   gh secret set COMPANY_PROFILE_GATE_ROLLOUT --env production --body pilot
+   gh variable set COMPANY_PROFILE_GATE_ROLLOUT --env production --body pilot
    INSERT INTO feature_pilot_payers (feature, payer_id, added_by, reason)
    VALUES ('company_profile_gate', '<payer id>', '<your name>', 'gate pilot');
    ```
@@ -46,7 +46,7 @@ record at all is held. A tenancy refusal is a hold (fail closed — no organisat
 ## Rollback
 
 ```
-gh secret set COMPANY_PROFILE_GATE_ROLLOUT --env production --body off
+gh variable set COMPANY_PROFILE_GATE_ROLLOUT --env production --body off
 ```
 and redeploy. The gate reads the switch per request, so nothing is stored and nothing needs
 cleaning: every company is immediately reachable again. Records already completed stay.
