@@ -61,6 +61,7 @@ vi.mock("../../lib/payer-api", () => ({
   getAgencyKyc: () => getAgencyKyc(),
   getPhoneProofStatus: () => getPhoneProofStatus(),
   getCompanyProfile: () => getCompanyProfile(),
+  getCompanyLogo: async () => null,
 }));
 vi.mock("../../lib/live-catalog", () => ({ getLiveCatalog: () => getLiveCatalog() }));
 vi.mock("../../lib/org-members", () => ({ listOrgMembers: () => listOrgMembers() }));

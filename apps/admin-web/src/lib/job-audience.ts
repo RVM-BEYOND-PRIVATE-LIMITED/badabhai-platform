@@ -76,15 +76,30 @@ export async function setAudience(input: {
   audience: JobAudience;
   reasonCode: PostingReasonCode;
   reasonText: string;
+  /** #3117 — branch/course targeting, only for a choice that includes Campus. */
+  rvmBranchIds?: number[];
+  rvmCourseIds?: string[];
+  /** #3117 — the interview set in the same one-step decision. `campus_drive` IS the drive. */
+  interviewMode?: "walk_in" | "campus_drive" | "remote";
+  interviewAddress?: string;
+  interviewAt?: string;
+  clearInterview?: boolean;
 }): Promise<AudienceResult[]> {
+  const body: Record<string, unknown> = {
+    posting_ids: input.postingIds,
+    audience: input.audience,
+    reason_code: input.reasonCode,
+    reason_text: input.reasonText,
+  };
+  if (input.rvmBranchIds !== undefined) body.rvm_branch_ids = input.rvmBranchIds;
+  if (input.rvmCourseIds !== undefined) body.rvm_course_ids = input.rvmCourseIds;
+  if (input.interviewMode !== undefined) body.interview_mode = input.interviewMode;
+  if (input.interviewAddress !== undefined) body.interview_address = input.interviewAddress;
+  if (input.interviewAt !== undefined) body.interview_at = input.interviewAt;
+  if (input.clearInterview === true) body.clear_interview = true;
   const res = await adminFetch("/admin/postings/audience", {
     method: "POST",
-    body: {
-      posting_ids: input.postingIds,
-      audience: input.audience,
-      reason_code: input.reasonCode,
-      reason_text: input.reasonText,
-    },
+    body,
     schema: bulkSchema,
   });
   return res.results;

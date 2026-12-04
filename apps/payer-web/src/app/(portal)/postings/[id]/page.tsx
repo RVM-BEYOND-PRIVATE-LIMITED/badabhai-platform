@@ -1,9 +1,13 @@
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { ACTION_ICON, Icon } from "@badabhai/icons";
-import { getCandidateFilters, getPostingDetail } from "../../../../lib/payer-api";
+import {
+  getCandidateFilters,
+  getCompanyLogo,
+  getPostingDetail,
+} from "../../../../lib/payer-api";
 import { requirePayer } from "../../../../lib/auth";
-import { Badge } from "../../../../components/ds";
+import { Avatar, Badge } from "../../../../components/ds";
 import { PageHeader, type PageHeaderAction } from "../../../../components/page-header";
 import { JobCardPreview } from "../../../../components/job-card-preview";
 import { toJobCardView } from "../../../../lib/job-card-view";
@@ -78,6 +82,8 @@ export default async function PostingDetailPage({
   if (!z.string().uuid().safeParse(id).success) notFound();
   const detail = await getPostingDetail(id);
   if (!detail) notFound();
+  // #3116 — the company's own logo on its job page; a failed read (bucket unset) leaves initials.
+  const logo = await getCompanyLogo().catch(() => null);
 
   const { summary, card, description } = detail;
   const view = toJobCardView(card);
@@ -140,6 +146,15 @@ export default async function PostingDetailPage({
   return (
     <div className="posting-layout posting-layout--detail">
       <div className="posting-layout__head">
+        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
+          <Avatar
+            src={logo?.logo_url ?? undefined}
+            name={session.displayLabel}
+            size={36}
+            brand={!logo?.logo_url}
+          />
+          <span className="panel__sub">{session.displayLabel}</span>
+        </div>
         <PageHeader
           back={{ href: "/postings", label: readOnly ? "Older postings" : "Postings" }}
           title={summary.roleTitle}

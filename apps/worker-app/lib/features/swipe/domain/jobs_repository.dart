@@ -1,3 +1,4 @@
+import '../../../core/api/api_models.dart';
 import 'job_detail.dart';
 
 /// Job-detail boundary for the REAL worker-visible posting surface
@@ -9,4 +10,7 @@ import 'job_detail.dart';
 /// (unknown/closed job) case.
 abstract interface class JobsRepository {
   Future<JobDetail> jobDetail(String jobId);
+
+  /// #3120 — Campus-only jobs as greyed cards (`GET /rvm-campus-jobs`).
+  Future<RvmCampusJobsPage> rvmCampusJobs({String? city});
 }

@@ -26,7 +26,13 @@ import { DetailList } from "../../../../components/detail-list";
 import { Stat } from "../../../../components/stat";
 import { InfoPopover } from "../../../../components/info-popover";
 import { JobDetailHeader } from "./job-detail-header";
+import { JobAdminFields } from "./job-admin-fields";
 import { audienceLabel } from "../columns";
+import {
+  employmentTypeLabel,
+  interviewModeLabel,
+  POSTED_BY_LABELS,
+} from "../../../../lib/job-design-vocabulary";
 import { ACTION_ICON, Icon } from "@badabhai/icons";
 
 /**
@@ -149,6 +155,12 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
         />
       ) : null}
 
+      {/* #3114 — the admin-only fields (interview, employment type, work location). The
+          company's form never shows them. */}
+      {can(session.capabilities, "manage_postings") && job.status !== "closed" ? (
+        <JobAdminFields postingId={job.id} job={job} />
+      ) : null}
+
       {job.status === "suspended" && (
         <section className="notice notice--bad notice--row" role="status">
           <span>
@@ -205,6 +217,34 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
               },
               { label: "Shift", value: job.shift ?? "not stated" },
               { label: "Needed by", value: job.needed_by ?? "not stated" },
+              // ADR-0071 (#3114) — the admin-only job design fields, shown read-only here.
+              { label: "Employment type", value: employmentTypeLabel(job.employment_type) },
+              {
+                label: "Interview",
+                value:
+                  job.interview_mode == null &&
+                  job.interview_address == null &&
+                  job.interview_at == null
+                    ? "not set"
+                    : [
+                        interviewModeLabel(job.interview_mode),
+                        job.interview_at
+                          ? new Date(job.interview_at).toLocaleString("en-IN")
+                          : null,
+                        job.interview_address,
+                      ]
+                        .filter(Boolean)
+                        .join(" · "),
+              },
+              {
+                label: "Posted by",
+                value:
+                  job.posted_by === "staff"
+                    ? `${POSTED_BY_LABELS.staff}${
+                        job.posted_by_staff_id ? ` (${job.posted_by_staff_id})` : ""
+                      } · created ${formatRelative(job.created_at)}`
+                    : POSTED_BY_LABELS.company,
+              },
               // #2746 — audience and RVM targeting/review, read here; an admin changes the audience in
               // the "Where this job shows" panel above (#2956, #2958).
               { label: "Audience", value: audienceLabel(job.audience) },

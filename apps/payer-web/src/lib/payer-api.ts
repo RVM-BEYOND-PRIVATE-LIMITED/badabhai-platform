@@ -140,11 +140,18 @@ import {
   type UpdatePostingInput,
 } from "./contracts";
 import { hasPrePayFacts } from "./prepay-facts";
-import { revealResultSchema } from "./contracts";
+import {
+  revealResultSchema,
+  companyLogoSchema,
+  companyLogoUploadUrlSchema,
+  type CompanyLogo,
+  type CompanyLogoUploadUrl,
+  type CompanyLogoContentType,
+} from "./contracts";
 import { assertNoAgencyPII } from "./assert-no-agency-pii";
 import type { ApplicantStage } from "./applicant-stages";
 import { cardFieldsFromPostingWire, type CardFields } from "./job-card-view";
-import { payerFetch } from "./payer-http";
+import { payerFetch, uploadToSignedUrl } from "./payer-http";
 import {
   isPayerStatus,
   PayerConflictError,
@@ -225,6 +232,46 @@ export async function updateCompanyProfile(
     method: "PATCH",
     body: input,
     schema: companyProfileWireSchema,
+  });
+}
+
+/**
+ * #3116 — the company's own logo, as a short-lived signed link. The API answers all-null while
+ * `COMPANY_LOGOS_BUCKET` is unset, so this read is honest in the dormant state.
+ */
+export async function getCompanyLogo(): Promise<CompanyLogo> {
+  return payerFetch("/payer/company-profile/logo", { schema: companyLogoSchema });
+}
+
+/** Ask for a signed upload link for ONE image type, then PUT it, then register the key. */
+export async function uploadCompanyLogo(input: {
+  bytes: ArrayBuffer;
+  contentType: CompanyLogoContentType;
+}): Promise<CompanyLogo> {
+  const signed: CompanyLogoUploadUrl = await payerFetch(
+    "/payer/company-profile/logo/upload-url",
+    {
+      method: "POST",
+      body: { content_type: input.contentType },
+      schema: companyLogoUploadUrlSchema,
+    },
+  );
+  await uploadToSignedUrl({
+    url: signed.upload_url,
+    bytes: input.bytes,
+    contentType: input.contentType,
+  });
+  return payerFetch("/payer/company-profile/logo", {
+    method: "PUT",
+    body: { storage_key: signed.storage_key },
+    schema: companyLogoSchema,
+  });
+}
+
+export async function deleteCompanyLogo(): Promise<{ removed: boolean }> {
+  return payerFetch("/payer/company-profile/logo", {
+    method: "DELETE",
+    schema: z.object({ removed: z.boolean() }),
   });
 }
 

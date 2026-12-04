@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 const getPostingDetail = vi.fn();
 vi.mock("../../../../lib/payer-api", () => ({
   getPostingDetail: (id: string) => getPostingDetail(id),
+  getCompanyLogo: async () => null,
 }));
 vi.mock("../../../../lib/auth", () => ({ requirePayer: async () => ({ payerId: "p" }) }));
 vi.mock("next/navigation", () => ({

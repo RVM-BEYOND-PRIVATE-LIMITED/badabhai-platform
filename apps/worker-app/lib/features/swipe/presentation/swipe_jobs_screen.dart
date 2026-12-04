@@ -428,6 +428,29 @@ class _FeedViewState extends State<_FeedView> with WidgetsBindingObserver {
                 onClearFilters: () =>
                     _setFilters(context.read<SwipeBloc>(), FilterSelection.initial),
               ),
+              // #3120 — Campus-only jobs are shown GREYED, separately from the
+              // feed (they never offer apply/unlock/share). The link is quiet:
+              // it is a pointer, not a third action dock.
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const Key('campusOnlyJobsLink'),
+                  onPressed: () => context.pushOnce(Routes.campusOnlyJobs),
+                  icon: Icon(
+                    Icons.school_outlined,
+                    size: 16,
+                    color: p.onBrandSurface70,
+                  ),
+                  label: Text(
+                    'RVM Campus students ke liye jobs',
+                    style: TextStyle(
+                      color: p.onBrandSurface70,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ),

@@ -5591,3 +5591,174 @@ class ResumeSkinChange extends Equatable {
   @override
   List<Object?> get props => <Object?>[skin, previousSkin, changed];
 }
+
+/// #3119/#3120 — the button a Campus-only card offers. A worker sees "Take our course"; a worker
+/// with an active RVM link sees "Apply on Campus". The API decides which; the app opens [url].
+class RvmCampusJobAction extends Equatable {
+  const RvmCampusJobAction({
+    required this.kind,
+    required this.label,
+    required this.url,
+  });
+
+  final String kind;
+  final String label;
+  final String url;
+
+  factory RvmCampusJobAction.fromJson(Map<String, dynamic> json) =>
+      RvmCampusJobAction(
+        kind: json['kind'] as String? ?? '',
+        label: json['label'] as String? ?? '',
+        url: json['url'] as String? ?? '',
+      );
+
+  @override
+  List<Object?> get props => <Object?>[kind, label, url];
+}
+
+/// #3120 — one Campus-only job as a GREYED card. No company name, no description, no venue: the
+/// company does not know its job is shown here, and these jobs never offer apply or unlock.
+class RvmCampusJobCard extends Equatable {
+  const RvmCampusJobCard({
+    required this.id,
+    required this.title,
+    required this.roleKind,
+    required this.city,
+    required this.state,
+    required this.payMin,
+    required this.payMax,
+    required this.payType,
+    required this.publishedAt,
+    required this.message,
+    required this.action,
+  });
+
+  final String id;
+  final String title;
+  final String? roleKind;
+  final String? city;
+  final String? state;
+  final int? payMin;
+  final int? payMax;
+  final String? payType;
+  final DateTime? publishedAt;
+  final String message;
+  final RvmCampusJobAction action;
+
+  factory RvmCampusJobCard.fromJson(Map<String, dynamic> json) {
+    final Map<String, dynamic> pay =
+        json['pay'] is Map<String, dynamic> ? json['pay'] as Map<String, dynamic> : const <String, dynamic>{};
+    return RvmCampusJobCard(
+      id: json['id'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      roleKind: json['role_kind'] as String?,
+      city: json['city'] as String?,
+      state: json['state'] as String?,
+      payMin: (pay['min'] as num?)?.toInt(),
+      payMax: (pay['max'] as num?)?.toInt(),
+      payType: pay['type'] as String?,
+      publishedAt: DateTime.tryParse(json['published_at'] as String? ?? ''),
+      message: json['message'] as String? ?? '',
+      action: RvmCampusJobAction.fromJson(
+        json['action'] is Map<String, dynamic>
+            ? json['action'] as Map<String, dynamic>
+            : const <String, dynamic>{},
+      ),
+    );
+  }
+
+  @override
+  List<Object?> get props => <Object?>[
+        id,
+        title,
+        roleKind,
+        city,
+        state,
+        payMin,
+        payMax,
+        payType,
+        publishedAt,
+        message,
+        action,
+      ];
+}
+
+/// #3120 — `GET /rvm-campus-jobs`. `viewer` says whether the caller is a worker or an RVM student;
+/// the cards already carry the right button either way.
+class RvmCampusJobsPage extends Equatable {
+  const RvmCampusJobsPage({required this.viewer, required this.jobs});
+
+  final String viewer;
+  final List<RvmCampusJobCard> jobs;
+
+  bool get isRvmStudent => viewer == 'rvm_student';
+
+  factory RvmCampusJobsPage.fromJson(Map<String, dynamic> json) =>
+      RvmCampusJobsPage(
+        viewer: json['viewer'] as String? ?? 'worker',
+        jobs: (json['jobs'] as List<dynamic>? ?? <dynamic>[])
+            .whereType<Map<String, dynamic>>()
+            .map(RvmCampusJobCard.fromJson)
+            .toList(growable: false),
+      );
+
+  @override
+  List<Object?> get props => <Object?>[viewer, jobs];
+}
+
+/// #3126 — `GET /student-move/consent`. The current text version, the worker's live consent to it
+/// (null when never given or withdrawn), and when his Campus record was linked to this account.
+///
+/// The whole route answers 404 while `STUDENT_MOVE_CONSENT_ENABLED` is off, so the screen and the
+/// linked-account notice simply do nothing when the feature is dormant.
+class StudentMoveConsentState extends Equatable {
+  const StudentMoveConsentState({
+    required this.textVersion,
+    required this.consent,
+    required this.linkedAt,
+  });
+
+  /// The text the app shows, and sends back on Agree.
+  final String textVersion;
+
+  /// His live consent, or null.
+  final StudentMoveConsent? consent;
+
+  /// When his Campus record was linked, or null (not linked yet).
+  final DateTime? linkedAt;
+
+  bool get hasConsented => consent != null;
+  bool get isLinked => linkedAt != null;
+
+  factory StudentMoveConsentState.fromJson(Map<String, dynamic> json) {
+    final Map<String, dynamic>? rawConsent =
+        json['consent'] is Map<String, dynamic>
+            ? json['consent'] as Map<String, dynamic>
+            : null;
+    return StudentMoveConsentState(
+      textVersion: json['text_version'] as String? ?? '',
+      consent: rawConsent == null ? null : StudentMoveConsent.fromJson(rawConsent),
+      linkedAt: DateTime.tryParse(json['linked_at'] as String? ?? ''),
+    );
+  }
+
+  @override
+  List<Object?> get props => <Object?>[textVersion, consent, linkedAt];
+}
+
+/// One live student-move consent row.
+class StudentMoveConsent extends Equatable {
+  const StudentMoveConsent({required this.textVersion, required this.acceptedAt});
+
+  final String textVersion;
+  final DateTime? acceptedAt;
+
+  factory StudentMoveConsent.fromJson(Map<String, dynamic> json) =>
+      StudentMoveConsent(
+        textVersion: json['text_version'] as String? ?? '',
+        acceptedAt: DateTime.tryParse(json['accepted_at'] as String? ?? ''),
+      );
+
+  @override
+  List<Object?> get props => <Object?>[textVersion, acceptedAt];
+}

@@ -14,7 +14,20 @@ import type { AudienceDecisionOutcome } from "./actions";
  * the selection. The openings band is in its own column because it usually decides the choice:
  * a few openings in a trade RVM trains → Campus only; many → Campus and BadaBhai.
  */
-export function AudienceTable({ rows }: { rows: readonly AudienceListItem[] }) {
+export function AudienceTable({
+  rows,
+  showWaiting = false,
+  showTargeting = false,
+  showInterview = false,
+  confirmLabel = "Save",
+}: {
+  rows: readonly AudienceListItem[];
+  /** #3118 — the approval queue shows how long each job has waited, oldest first. */
+  showWaiting?: boolean;
+  showTargeting?: boolean;
+  showInterview?: boolean;
+  confirmLabel?: string;
+}) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [outcomes, setOutcomes] = useState<ReadonlyMap<string, string>>(new Map());
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.posting_id));
@@ -36,7 +49,9 @@ export function AudienceTable({ rows }: { rows: readonly AudienceListItem[] }) {
     <section className="panel">
       <div className="panel__head">
         <div className="panel__text">
-          <h2 className="panel__title">Decide for the selected jobs</h2>
+          <h2 className="panel__title">
+            {showInterview || showTargeting ? "Decide and approve the selected jobs" : "Decide for the selected jobs"}
+          </h2>
           <p className="panel__sub">{selected.size} selected. Each job keeps its own outcome.</p>
         </div>
       </div>
@@ -44,6 +59,9 @@ export function AudienceTable({ rows }: { rows: readonly AudienceListItem[] }) {
         <AudienceChoice
           postingIds={[...selected]}
           shownTo={null}
+          showTargeting={showTargeting}
+          showInterview={showInterview}
+          confirmLabel={confirmLabel}
           {...(selected.size === 0 ? { disabledReason: "Select one or more jobs first." } : {})}
           onDecided={decided}
         />
@@ -66,6 +84,7 @@ export function AudienceTable({ rows }: { rows: readonly AudienceListItem[] }) {
               <th scope="col">Job</th>
               <th scope="col">Trade</th>
               <th scope="col">Openings</th>
+              {showWaiting ? <th scope="col">Waiting</th> : null}
               <th scope="col">Shown to</th>
               <th scope="col">RVM review</th>
               <th scope="col">Decided</th>
@@ -105,6 +124,20 @@ export function AudienceTable({ rows }: { rows: readonly AudienceListItem[] }) {
                   </span>
                 </td>
                 <td>{openingsLabel(row.vacancy_band)}</td>
+                {showWaiting ? (
+                  <td>
+                    {new Date(row.created_at).toLocaleDateString("en-IN")}
+                    <span className="table__meta">
+                      {Math.max(
+                        0,
+                        Math.floor(
+                          (Date.now() - new Date(row.created_at).getTime()) / 86_400_000,
+                        ),
+                      )}{" "}
+                      day(s)
+                    </span>
+                  </td>
+                ) : null}
                 <td>
                   <StatusPill
                     value={SHOWN_TO_LABELS[row.shown_to]}

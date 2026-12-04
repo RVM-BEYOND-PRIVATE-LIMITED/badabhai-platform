@@ -13,6 +13,13 @@ import 'app_session.dart';
 /// The role is chosen ONCE at login and never changes while signed in — there is
 /// no in-app switch. [signOut] revokes the server session (best-effort), wipes
 /// the bearer from secure storage (guaranteed), and clears back to Login.
+typedef _Resolved = ({
+  PayerAccount account,
+  bool registrationComplete,
+  List<String> profileMissingFields,
+  bool movedFromCampus,
+});
+
 class AppSessionCubit extends Cubit<AppSession?> {
   AppSessionCubit({
     PayerAuthApi? authApi,
@@ -53,10 +60,14 @@ class AppSessionCubit extends Cubit<AppSession?> {
   /// [_resolveAccount]).
   Future<void> signInFromLogin(PayerLoginResult result) async {
     final PayerRole role = result.payerRole;
-    final ({PayerAccount account, bool registrationComplete}) resolved =
-        await _resolveAccount(role);
-    _emitResolved(role, resolved.account,
-        registrationComplete: resolved.registrationComplete);
+    final _Resolved resolved = await _resolveAccount(role);
+    _emitResolved(
+      role,
+      resolved.account,
+      registrationComplete: resolved.registrationComplete,
+      profileMissingFields: resolved.profileMissingFields,
+      movedFromCampus: resolved.movedFromCampus,
+    );
   }
 
   /// #3105 — re-read `GET /payer/me` after the company profile is saved (or
@@ -76,6 +87,8 @@ class AppSessionCubit extends Cubit<AppSession?> {
         current.role,
         _accountFromMe(me),
         registrationComplete: me.registrationComplete,
+        profileMissingFields: me.profileMissingFields,
+        movedFromCampus: me.movedFromCampus,
       );
     } catch (_) {
       // Keep the current session untouched — the gate stays as it was.
@@ -92,10 +105,14 @@ class AppSessionCubit extends Cubit<AppSession?> {
     if (store == null || !store.hasSession) return; // stay null → Login
     final PayerRole role =
         store.role == 'agent' ? PayerRole.agency : PayerRole.company;
-    final ({PayerAccount account, bool registrationComplete}) resolved =
-        await _resolveAccount(role);
-    _emitResolved(role, resolved.account,
-        registrationComplete: resolved.registrationComplete);
+    final _Resolved resolved = await _resolveAccount(role);
+    _emitResolved(
+      role,
+      resolved.account,
+      registrationComplete: resolved.registrationComplete,
+      profileMissingFields: resolved.profileMissingFields,
+      movedFromCampus: resolved.movedFromCampus,
+    );
   }
 
   /// Emits [account] as a live session for [role] — but ONLY if the bearer is
@@ -110,6 +127,8 @@ class AppSessionCubit extends Cubit<AppSession?> {
     PayerRole role,
     PayerAccount account, {
     bool registrationComplete = true,
+    List<String> profileMissingFields = const <String>[],
+    bool movedFromCampus = false,
   }) {
     final PayerTokenStore? store = _tokenStore;
     if (store != null && !store.hasSession) return; // session died mid-resolve
@@ -118,6 +137,8 @@ class AppSessionCubit extends Cubit<AppSession?> {
       role: role,
       account: account,
       registrationComplete: registrationComplete,
+      profileMissingFields: profileMissingFields,
+      movedFromCampus: movedFromCampus,
     ));
   }
 
@@ -139,13 +160,13 @@ class AppSessionCubit extends Cubit<AppSession?> {
   /// NEUTRAL [_unknownAccount]. In MOCK / when no account api is wired, the
   /// canned [accountFor] projection. Never throws: a session always resolves to
   /// a shown identity.
-  Future<({PayerAccount account, bool registrationComplete})> _resolveAccount(
-    PayerRole role,
-  ) async {
+  Future<_Resolved> _resolveAccount(PayerRole role) async {
     if (kUseMocks || _accountApi == null) {
       return (
         account: accountFor(role),
         registrationComplete: true,
+        profileMissingFields: const <String>[],
+        movedFromCampus: false,
       );
     }
     try {
@@ -157,6 +178,9 @@ class AppSessionCubit extends Cubit<AppSession?> {
         account: _accountFromMe(me),
         // #3105 — only an EXPLICIT false holds the payer at onboarding.
         registrationComplete: me.registrationComplete,
+        // #3122 — the never-blocking company-details reminder.
+        profileMissingFields: me.profileMissingFields,
+        movedFromCampus: me.movedFromCampus,
       );
     } catch (_) {
       // #356 — NEVER the canned demo identity here. accountFor() returns
@@ -167,8 +191,10 @@ class AppSessionCubit extends Cubit<AppSession?> {
       // already hardened the credits path against ("never a fabricated 0").
       return (
         account: _unknownAccount(role),
-        // An unreadable `/me` must not invent an incomplete registration.
+        // An unreadable `/me` must not invent an incomplete registration or a reminder.
         registrationComplete: true,
+        profileMissingFields: const <String>[],
+        movedFromCampus: false,
       );
     }
   }

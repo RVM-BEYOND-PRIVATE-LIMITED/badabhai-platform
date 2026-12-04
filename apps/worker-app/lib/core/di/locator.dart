@@ -71,6 +71,9 @@ import '../../features/settings/domain/search_visibility_repository.dart';
 import '../../features/settings/presentation/cubit/account_delete_cubit.dart';
 import '../../features/settings/presentation/cubit/search_visibility_cubit.dart';
 import '../../features/still_looking/data/still_looking_repository_impl.dart';
+import '../../features/student_move/data/student_move_repository_impl.dart';
+import '../../features/student_move/domain/student_move_notice_gate.dart';
+import '../../features/student_move/domain/student_move_repository.dart';
 import '../../features/still_looking/domain/still_looking_prompt_gate.dart';
 import '../../features/still_looking/domain/still_looking_repository.dart';
 import '../../features/voice/data/record_package_voice_recorder.dart';
@@ -379,6 +382,10 @@ void setupLocator({ApiClient? apiClient, SecureKeyValueStore? secureStore}) {
   locator.registerLazySingleton<JobsRepository>(
     () => JobsRepositoryImpl(locator<ApiClient>(), locator<SessionRepository>()),
   );
+  locator.registerLazySingleton<StudentMoveRepository>(
+    () => StudentMoveRepositoryImpl(
+        locator<ApiClient>(), locator<SessionRepository>()),
+  );
   locator.registerLazySingleton<JobSearchRepository>(
     () => JobSearchRepositoryImpl(
         locator<ApiClient>(), locator<SessionRepository>()),
@@ -409,6 +416,11 @@ void setupLocator({ApiClient? apiClient, SecureKeyValueStore? secureStore}) {
   // ignored monthly card must not pop again on every return to the tabs.
   locator.registerLazySingleton<StillLookingPromptGate>(
     () => StillLookingPromptGate(),
+  );
+  // #3126 — the linked-account notice is once per launch per link; the shell
+  // can remount inside one launch, so it needs the same gate as above.
+  locator.registerLazySingleton<StudentMoveNoticeGate>(
+    () => StudentMoveNoticeGate(),
   );
   locator.registerLazySingleton<ThemeCubit>(
     () => ThemeCubit(locator<DisplayPrefsRepository>()),

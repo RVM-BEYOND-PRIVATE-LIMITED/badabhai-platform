@@ -79,6 +79,7 @@ vi.mock("next/link", () => ({
 vi.mock("../../../lib/payer-api", () => ({
   getPostings: () => getPostings(),
   getPostingDetail: (id: string) => getPostingDetail(id),
+  getCompanyLogo: async () => null,
   listMatchSkills: () => listMatchSkills(),
   getCapacity: () => getCapacity(),
   getJobPostingChatSessions: () => getJobPostingChatSessions(),

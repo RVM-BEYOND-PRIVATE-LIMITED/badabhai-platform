@@ -279,6 +279,20 @@ export const jobPostingDetailSchema = jobPostingListItemSchema.extend({
   applied_count: z.number(),
   skipped_count: z.number(),
   updated_at: z.string(),
+  /**
+   * ADR-0071 (#3113/#3114) — the one job design. `employment_type` is company-or-admin; the
+   * interview fields are admin-only; `posted_by` records who created the job. Optional so an
+   * older API build still parses; absent means the server omitted the block.
+   */
+  employment_type: z
+    .enum(["full_time", "part_time", "contract", "internship"])
+    .nullable()
+    .optional(),
+  interview_mode: z.enum(["walk_in", "campus_drive", "remote"]).nullable().optional(),
+  interview_address: z.string().nullable().optional(),
+  interview_at: z.string().nullable().optional(),
+  posted_by: z.enum(["company", "staff"]).optional(),
+  posted_by_staff_id: z.string().nullable().optional(),
 });
 export type JobPostingDetail = z.infer<typeof jobPostingDetailSchema>;
 
@@ -323,6 +337,30 @@ export async function listCompanyJobPostings(
 export function getJobPosting(id: string) {
   return adminFetch(`/admin/job-postings/${encodeURIComponent(id)}`, {
     schema: jobPostingDetailSchema,
+  });
+}
+
+/** What the admin edit route answers. A twin id resolves to its source row (#2566). */
+export const adminPostingActionResultSchema = z.object({
+  target_id: z.string(),
+  entity_type: z.enum(["job_posting", "job"]),
+  changed: z.boolean(),
+});
+export type AdminPostingActionResult = z.infer<typeof adminPostingActionResultSchema>;
+
+/** `PATCH /admin/postings/:id/edit` — the reason plus the changed fields (#2566/#3114). */
+export function adminUpdatePosting(
+  id: string,
+  input: { changes: Record<string, unknown>; reasonCode: string; reasonText: string },
+) {
+  return adminFetch(`/admin/postings/${encodeURIComponent(id)}/edit`, {
+    method: "PATCH",
+    body: {
+      changes: input.changes,
+      reason_code: input.reasonCode,
+      reason_text: input.reasonText,
+    },
+    schema: adminPostingActionResultSchema,
   });
 }
 

@@ -1118,6 +1118,27 @@ export const payerMeWireSchema = z.object({
    * the posting form unable to tell "no such field" from "no org to post under".
    */
   postingOrgName: z.string().nullable().optional(),
+  /**
+   * #3121 — the company-details reminder. Optional so an older API reads as "no reminder"; an
+   * explicit `gstin_missing` is kept for older clients that predate the list.
+   */
+  gstin_missing: z.boolean().optional(),
+  profile_missing_fields: z
+    .array(
+      z.enum([
+        "gst_number",
+        "phone",
+        "contact_person",
+        "hq_city",
+        "hq_state",
+        "industry",
+        "company_size",
+        "agency_type",
+        "terms_accepted",
+      ]),
+    )
+    .optional(),
+  moved_from_campus: z.boolean().optional(),
 });
 export type PayerMeWire = z.infer<typeof payerMeWireSchema>;
 
@@ -1190,6 +1211,27 @@ export const companyProfileWireSchema = z.object({
   profile_updated_at: z.string().nullish(),
 });
 export type CompanyProfile = z.infer<typeof companyProfileWireSchema>;
+/** #3116 — the company logo's short-lived read link and the upload handshake. */
+export const companyLogoSchema = z.object({
+  logo_url: z.string().nullable(),
+  expires_in: z.number().nullable(),
+  content_type: z.string().nullable(),
+  updated_at: z.string().nullable(),
+});
+export type CompanyLogo = z.infer<typeof companyLogoSchema>;
+
+export const companyLogoUploadUrlSchema = z.object({
+  upload_url: z.string(),
+  storage_key: z.string(),
+  expires_in: z.number(),
+});
+export type CompanyLogoUploadUrl = z.infer<typeof companyLogoUploadUrlSchema>;
+
+/** The API refuses anything else; the browser checks first for a fast message. */
+export const COMPANY_LOGO_CONTENT_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
+export type CompanyLogoContentType = (typeof COMPANY_LOGO_CONTENT_TYPES)[number];
+export const COMPANY_LOGO_MAX_BYTES = 1_048_576;
+
 
 const companyCitySchema = z.string().trim().min(1).max(80);
 const companyCityListSchema = z.array(companyCitySchema).max(50);

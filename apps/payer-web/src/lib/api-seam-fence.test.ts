@@ -4,14 +4,15 @@ import { fileURLToPath } from "node:url";
 import { dirname, join, relative } from "node:path";
 
 /**
- * API SEAM FENCE (#2542) — payer-web reaches the network in ONE place: `payerFetch`
- * (lib/payer-http.ts), which carries the visitor IP and the session token and nothing else. A raw
+ * API SEAM FENCE (#2542) — payer-web reaches the network in exactly TWO places, both in
+ * lib/payer-http.ts: `payerFetch` (the API, which carries the visitor IP and the session token)
+ * and `uploadToSignedUrl` (a presigned storage PUT, which must carry neither). A raw
  * `fetch(` anywhere else (the invite click ping was one) would skip the visitor IP — the API's
  * per-IP caps would bucket every visitor as this app again — or leak an origin to the browser.
  *
  * Counted in CODE only (comments stripped), over every shipped .ts/.tsx under src/.
  */
-const SEAMS: Readonly<Record<string, number>> = { "lib/payer-http.ts": 1 };
+const SEAMS: Readonly<Record<string, number>> = { "lib/payer-http.ts": 2 };
 
 const srcRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 

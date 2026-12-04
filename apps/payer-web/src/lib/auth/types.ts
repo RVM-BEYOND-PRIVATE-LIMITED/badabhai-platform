@@ -71,6 +71,13 @@ export interface PayerSession {
    * older API does not send it). A temporary password reads as `false` from the API.
    */
   readonly hasPassword?: boolean;
+  /**
+   * #3121 — the company-details reminder's facts. Absent on an older API; an empty/absent list
+   * means "nothing to ask for". Never blocks.
+   */
+  readonly gstinMissing?: boolean;
+  readonly profileMissingFields?: readonly string[];
+  readonly movedFromCampus?: boolean;
 }
 
 /**

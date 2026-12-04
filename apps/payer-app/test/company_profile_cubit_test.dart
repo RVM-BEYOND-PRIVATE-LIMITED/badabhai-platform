@@ -51,6 +51,19 @@ class _FakeApi implements PayerCompanyProfileApi {
   int submits = 0;
 
   @override
+  Future<CompanyLogo> fetchLogo() async => const CompanyLogo();
+
+  @override
+  Future<CompanyLogo> uploadLogo({
+    required List<int> bytes,
+    required String contentType,
+  }) async =>
+      const CompanyLogo();
+
+  @override
+  Future<void> deleteLogo() async {}
+
+  @override
   Future<CompanyProfile> fetchProfile() async {
     loads++;
     if (loadError != null) throw loadError!;

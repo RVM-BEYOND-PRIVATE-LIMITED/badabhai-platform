@@ -298,5 +298,9 @@ function sessionFromMe(me: z.infer<typeof payerMeWireSchema>): PayerSession {
     registrationComplete: me.registration_complete,
     // #3110 — same rollout-safety: only an explicit `false` holds the payer at set-password.
     hasPassword: me.has_password,
+    // #3121 — the never-blocking company-details reminder.
+    gstinMissing: me.gstin_missing === true,
+    profileMissingFields: me.profile_missing_fields ?? [],
+    movedFromCampus: me.moved_from_campus === true,
   };
 }
