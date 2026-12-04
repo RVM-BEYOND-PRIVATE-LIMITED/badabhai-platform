@@ -20,6 +20,13 @@ import { PayerCompanyProfileRepository } from "./payer-company-profile.repositor
  * they joined has one — only a company with no record at all is held. A memberless
  * payer (tenancy refusal) is held too: fail closed.
  *
+ * THE GSTIN IS A REMINDER, NEVER A HOLD (#3121, owner 3 Dec 2026). The gate asks for a company
+ * RECORD, not for a GSTIN in it. A company moved from Campus without a GSTIN comes across with a
+ * record that holds none (the Campus import writes it), so it passes here and `GET /payer/me`
+ * answers `gstin_missing: true` for the portal's reminder. New companies cannot reach that state:
+ * self-serve registration makes the GSTIN compulsory. Do not add a GSTIN check here without the
+ * owner — it would block every moved company (`payer-gstin-reminder.db.test.ts` pins this).
+ *
  * MOUNTING: beside `PayerAuthGuard` on every payer controller, LAST in each
  * `@UseGuards` list (after auth, switch and role guards) — the gate only ADDS the final
  * hold, so every existing neutral-404 and 403 keeps its exact meaning. `PayerAuthController`

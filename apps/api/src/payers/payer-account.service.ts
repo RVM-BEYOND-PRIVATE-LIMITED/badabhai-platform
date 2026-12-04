@@ -134,8 +134,15 @@ export class PayerAccountService {
     // Registration completeness is a COMPANY fact, read on the tenant (see
     // `PayerCompanyProfileGuard`): a team member inherits the company's record. A
     // refused tenancy (null key) has no company standing — least privilege reads false.
-    const registrationComplete =
-      tenancy.tenantKey !== null && (await this.profiles.hasProfileFor(tenancy.tenantKey));
+    const record =
+      tenancy.tenantKey !== null
+        ? await this.profiles.companyRecordFor(tenancy.tenantKey)
+        : { hasProfile: false, hasGstin: false };
+    const registrationComplete = record.hasProfile;
+    // #3121 — the GSTIN reminder: a registered company whose record holds no GSTIN (a company
+    // moved from Campus without one). Never a block: `registration_complete` stays true for it.
+    // A company with no record at all reads false here — the registration form asks for the GSTIN.
+    const gstinMissing = record.hasProfile && !record.hasGstin;
     // Mask the phone to its last 4 digits (or null when none is set). Digits-only so any
     // formatting in the stored value can't shift it.
     const phoneDigits = contact.phone?.replace(/\D/g, "") ?? "";
@@ -152,6 +159,7 @@ export class PayerAccountService {
       orgRole: org?.orgRole ?? null,
       postingOrgName,
       registration_complete: registrationComplete,
+      gstin_missing: gstinMissing,
       // A temporary password is NOT a usable one: the API refuses a session until it is
       // replaced (409 password_change_required), so it reads as absent here.
       has_password: row.passwordHash !== null && row.passwordRevokedAt === null,

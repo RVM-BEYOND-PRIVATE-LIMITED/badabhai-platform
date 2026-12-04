@@ -60,6 +60,16 @@ export const PayerMeSchema = z.object({
    */
   registration_complete: z.boolean(),
   /**
+   * #3121 — the GSTIN reminder. True when the caller's COMPANY (the tenant, as for
+   * `registration_complete`) has a company record that holds no GSTIN: in practice a company
+   * moved from Campus without one. The portal reminds the company once each time it opens the
+   * app until the GSTIN is filled in (`PATCH /payer/company-profile`), and NEVER blocks it:
+   * `registration_complete` stays true and `PayerCompanyProfileGuard` lets it through. False when
+   * there is no record at all (`registration_complete` false: the registration form asks for the
+   * GSTIN itself). Never the GSTIN. ADDITIVE.
+   */
+  gstin_missing: z.boolean(),
+  /**
    * Whether this login has a usable password (set, and not revoked). The web needs it to
    * offer "Create a password" during registration and "Change password" afterwards, and a
    * temporary password counts as NOT usable (it must be replaced before sign-in). ADDITIVE;
