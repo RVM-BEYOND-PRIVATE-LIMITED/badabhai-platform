@@ -25,8 +25,8 @@
  * `rehearsal`. `--agents` is a JSON array of Campus company source ids the placement team named
  * as agencies or contractors (created as `agent`). It refuses until migration `company_import` is
  * applied. Then each company's unused Campus balance becomes ONE `migrated` credit lot per bundle
- * line (`campus_conversion:<line key>`, once ever), valid `--credit-validity-days` (default and
- * floor 30; bundle v1 carries no plan expiry). Then each live Campus job becomes a posting through
+ * line (`campus_conversion:<line key>`, once ever), valid `--credit-validity-days` (default 90,
+ * owner ruling 3 Dec 2026: 90 days from the switch-over day; floor 30). Then each live Campus job becomes a posting through
  * Campus's own creator (`createForCampus`, origin `campus_imported`), held from BadaBhai workers
  * until an admin opens it (#2891), with the RVM approval recorded.
  *
@@ -101,6 +101,7 @@ import { writeSyntheticBundle } from "./campus-import/synthetic-bundle";
 import { importCompanies, type CompanyImportSummary } from "./campus-import/import-companies";
 import {
   importBalances,
+  DEFAULT_CONVERTED_VALIDITY_DAYS,
   MIN_CONVERTED_VALIDITY_DAYS,
   type BalanceImportSummary,
 } from "./campus-import/import-balances";
@@ -323,7 +324,7 @@ export function parseImportCampusCompaniesArgs(argv: readonly string[]): ImportC
     }
     agents = raw as string[];
   }
-  const creditValidityDays = Number(values["credit-validity-days"] ?? String(MIN_CONVERTED_VALIDITY_DAYS));
+  const creditValidityDays = Number(values["credit-validity-days"] ?? String(DEFAULT_CONVERTED_VALIDITY_DAYS));
   if (!Number.isInteger(creditValidityDays) || creditValidityDays < MIN_CONVERTED_VALIDITY_DAYS || creditValidityDays > 365) {
     throw new Error(`--credit-validity-days must be a whole number from ${MIN_CONVERTED_VALIDITY_DAYS} to 365`);
   }

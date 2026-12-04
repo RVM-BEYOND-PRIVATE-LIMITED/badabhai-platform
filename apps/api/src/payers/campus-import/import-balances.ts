@@ -24,6 +24,12 @@ import { lockRow, writeRow, FINISHED_STATES, type OpenBatch } from "./import-led
 /** The floor of a converted lot's validity (#2754 Money defaults). */
 export const MIN_CONVERTED_VALIDITY_DAYS = 30;
 
+/**
+ * The default validity of a converted lot: 90 days from the switch-over day (owner ruling 3 Dec
+ * 2026, answer file 01). `--credit-validity-days` still overrides it, never below the floor.
+ */
+export const DEFAULT_CONVERTED_VALIDITY_DAYS = 90;
+
 export function campusConversionKey(lineKey: string): string {
   return `campus_conversion:${lineKey}`;
 }
@@ -70,6 +76,16 @@ export async function importBalances(
 
       const decision = decideBalance(line, opts.planQuota);
       const detail: Record<string, unknown> = { line: line.line, plan_code: line.plan_code ?? null };
+      // #3121 — a payment from someone who never registered is LISTED, never converted. The admin
+      // list (GET admin/companies/import/unregistered-payments) reads these keys: Campus's payment
+      // id (look the payer up on Campus by it), the amount and when it was captured. The payer's
+      // phone and email are NOT stored here (the ledger is plain jsonb).
+      if (line.line === "payment_never_registered") {
+        const raw = line as { captured_at?: unknown };
+        detail.payment_source_id = line.payment_source_id ?? null;
+        detail.paise = line.paise ?? null;
+        detail.captured_at = typeof raw.captured_at === "string" ? raw.captured_at : null;
+      }
       if (!decision.convert) {
         await row(decision.reason === "plan_quota_unknown" ? "exception" : "skipped", null, decision.reason, detail);
         bump(summary.notConverted, decision.reason);

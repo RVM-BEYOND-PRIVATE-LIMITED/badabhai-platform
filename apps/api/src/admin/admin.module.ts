@@ -109,6 +109,10 @@ import { NameTokenService } from "./candidate-index/name-token.service";
 import { AdminCompaniesRepository } from "./companies/admin-companies.repository";
 import { AdminCompaniesService } from "./companies/admin-companies.service";
 import { AdminCompaniesController } from "./companies/admin-companies.controller";
+import {
+  AdminCompanyImportController,
+  AdminCompanyImportRepository,
+} from "./companies/admin-company-import.controller";
 import { AdminCreditRulesController } from "./credit-rules/admin-credit-rules.controller";
 import { CreditRulesModule } from "../credit-rules/credit-rules.module";
 import { AdminWaiversController } from "./waivers/admin-waivers.controller";
@@ -315,6 +319,8 @@ import { WorkerQualificationsRepository } from "../profiles/worker-qualification
     AdminCandidatesController,
     // #2564 (B10) — the company record (create / edit / archive / restore / list / detail).
     AdminCompaniesController,
+    // #3121 - the never-registered Campus payments, read from the company move's ledger.
+    AdminCompanyImportController,
     AdminCreditRulesController,
     AdminWaiversController,
     AdminTradeReleaseController,
@@ -329,6 +335,7 @@ import { WorkerQualificationsRepository } from "../profiles/worker-qualification
     AdminCorrectionsController,
   ],
   providers: [
+    AdminCompanyImportRepository,
     AdminCampusHeldRolesService,
     AdminRepository,
     AdminSessionService,

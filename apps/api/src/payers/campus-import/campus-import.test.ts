@@ -414,7 +414,7 @@ describe("the CLI arguments", () => {
       runBy: "prakash",
       testReason: "pilot_test",
       agents: [],
-      creditValidityDays: 30,
+      creditValidityDays: 90, // #3121: the default is 90 days from the switch-over day (owner, 3 Dec 2026)
       workerHoldLive: false,
     });
   });
