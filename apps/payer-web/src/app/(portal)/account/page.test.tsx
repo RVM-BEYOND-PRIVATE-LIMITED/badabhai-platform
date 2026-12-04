@@ -24,6 +24,7 @@ vi.mock("../../../lib/payer-api", () => ({
   getPhoneProofStatus: () => getPhoneProofStatus(),
   getAgencyKyc: vi.fn(),
   getCompanyProfile: () => getCompanyProfile(),
+  getCompanyLogo: async () => null,
 }));
 // The company panel is a client component; mock it to a marker so the page's WIRING
 // (profile -> props) is what this suite asserts. The panel itself is covered by its own suite.

@@ -292,6 +292,13 @@ export default async function CompaniesPage({
           </>
         }
         primaryAction={<AddCompany canCreate={mayManage} />}
+        secondaryActions={
+          mayManage ? (
+            <Link className="btn btn--ghost" href="/company-import">
+              Unregistered payments
+            </Link>
+          ) : null
+        }
         filters={
           <>
             <div className="segmented" role="group" aria-label="Kind">

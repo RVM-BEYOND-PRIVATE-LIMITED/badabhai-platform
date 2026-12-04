@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { ACTION_ICON, Icon } from "@badabhai/icons";
-import { getPostings } from "../../../lib/payer-api";
+import { getCompanyLogo, getPostings } from "../../../lib/payer-api";
 import { requirePayer } from "../../../lib/auth";
 import { getLiveCatalog } from "../../../lib/live-catalog";
 import { quotaTopUpTier } from "../../../lib/pricing-config";
@@ -56,6 +56,9 @@ export default async function PostingsPage() {
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
   }
+  // #3116 — the company's own logo. A failed/disabled read (the bucket unset answers 503) simply
+  // leaves the initials placeholder; it never breaks the list.
+  const logo = await getCompanyLogo().catch(() => null);
 
   // Outside the try: `redirect()` signals by throwing.
   if (isAgency && postings !== null && postings.length === 0) {
@@ -151,7 +154,13 @@ export default async function PostingsPage() {
           </div>
         </Card>
       ) : (
-        <PostingsManager postings={postings} readOnly={isAgency} topUpOffer={topUpOffer} />
+        <PostingsManager
+          postings={postings}
+          readOnly={isAgency}
+          topUpOffer={topUpOffer}
+          logoUrl={logo?.logo_url ?? null}
+          companyName={session.displayLabel}
+        />
       )}
     </div>
   );

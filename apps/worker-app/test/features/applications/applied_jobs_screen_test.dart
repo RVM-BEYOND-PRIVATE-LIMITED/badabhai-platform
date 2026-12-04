@@ -23,6 +23,10 @@ class _NotFoundJobsRepository implements JobsRepository {
   @override
   Future<JobDetail> jobDetail(String jobId) async =>
       throw const ServerFailure(404);
+
+  @override
+  Future<RvmCampusJobsPage> rvmCampusJobs({String? city}) async =>
+      const RvmCampusJobsPage(viewer: 'worker', jobs: <RvmCampusJobCard>[]);
 }
 
 AppliedJob _job(

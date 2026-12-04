@@ -28,6 +28,7 @@ import '../../job_posting_chat/presentation/job_posting_chat_screen.dart';
 import '../../jobs/presentation/jobs_screen.dart';
 import '../../jobs/presentation/post_job_screen.dart';
 import '../../account/presentation/account_screen.dart';
+import '../../company_profile/presentation/company_profile_screen.dart';
 import '../../referral/presentation/referral_screen.dart';
 import '../../../core/theme/bb_palette.dart';
 
@@ -63,6 +64,10 @@ class _AppShellState extends State<AppShell> {
   bool _online = true;
   String? _sub;
   RevealArgs? _revealed;
+
+  /// #3122 — the company-details reminder shows once each time the app opens; dismissing it
+  /// hides it for this launch only (a fresh launch shows it again while fields are missing).
+  bool _profileReminderDismissed = false;
 
   /// The chat session the 'aiPost' overlay should RESUME (ADR-0035 cross-device
   /// pickup), or null to start a fresh conversation. Cleared on [_back] so the
@@ -585,6 +590,26 @@ class _AppShellState extends State<AppShell> {
           child: Column(
             children: <Widget>[
               if (!_online) const _OfflineBanner(),
+              if (!_profileReminderDismissed &&
+                  widget.session.registrationComplete &&
+                  widget.session.profileMissingFields.isNotEmpty)
+                _ProfileReminderBanner(
+                  fields: widget.session.profileMissingFields,
+                  movedFromCampus: widget.session.movedFromCampus,
+                  onDismiss: () =>
+                      setState(() => _profileReminderDismissed = true),
+                  onOpen: () {
+                    setState(() => _profileReminderDismissed = true);
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        settings:
+                            const RouteSettings(name: 'payer/company-profile'),
+                        builder: (_) =>
+                            CompanyProfileScreen(role: widget.session.role),
+                      ),
+                    );
+                  },
+                ),
               Expanded(
                 child: SafeArea(
                   top: false,
@@ -607,6 +632,103 @@ class _AppShellState extends State<AppShell> {
   }
 }
 
+
+/// #3122 — the never-blocking company-details reminder. It names the fields the API says are
+/// still missing and opens the company profile; it never blocks, and it is dismissible.
+class _ProfileReminderBanner extends StatelessWidget {
+  const _ProfileReminderBanner({
+    required this.fields,
+    required this.movedFromCampus,
+    required this.onDismiss,
+    required this.onOpen,
+  });
+
+  final List<String> fields;
+  final bool movedFromCampus;
+  final VoidCallback onDismiss;
+  final VoidCallback onOpen;
+
+  static const Key bannerKey = Key('profile_reminder_banner');
+
+  static const Map<String, String> _labels = <String, String>{
+    'gst_number': 'GSTIN',
+    'phone': 'company phone',
+    'contact_person': 'contact person',
+    'hq_city': 'head-office city',
+    'hq_state': 'head-office state',
+    'industry': 'industry',
+    'company_size': 'company size',
+    'agency_type': 'agency type',
+    'terms_accepted': 'terms of service',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final BbPalette p = context.bb;
+    final String names = fields
+        .map((String f) => _labels[f] ?? f.replaceAll('_', ' '))
+        .join(', ');
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: Container(
+        key: bannerKey,
+        width: double.infinity,
+        color: p.warningBg,
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.gutter,
+          MediaQuery.paddingOf(context).top + AppSpacing.s2,
+          AppSpacing.gutter,
+          AppSpacing.s2,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Icon(Icons.info_rounded, size: 18, color: p.warning),
+            const SizedBox(width: AppSpacing.s2),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    movedFromCampus
+                        ? 'Finish the company details we moved from Campus'
+                        : 'Finish your company details',
+                    style: AppTypography.body(
+                      size: AppTypography.sizeSm,
+                      weight: FontWeight.w700,
+                      color: p.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Please add: $names. It does not block anything.',
+                    style: AppTypography.body(
+                      size: AppTypography.sizeSm,
+                      color: p.textPrimary,
+                    ),
+                  ),
+                  Row(
+                    children: <Widget>[
+                      TextButton(
+                        onPressed: onOpen,
+                        child: const Text('Go to company profile'),
+                      ),
+                      TextButton(
+                        onPressed: onDismiss,
+                        child: const Text('Dismiss'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// #2690 (rule 3) — one slim banner at the top of the shell while the last API
 /// call failed at the transport layer. It is NOT a toast: it stays until a

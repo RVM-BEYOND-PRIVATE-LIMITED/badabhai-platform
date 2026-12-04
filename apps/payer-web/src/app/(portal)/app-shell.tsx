@@ -51,12 +51,15 @@ export function AppShell({
   brand,
   header,
   footer,
+  reminder,
   children,
 }: {
   sections: NavSection[];
   brand: ReactNode;
   header: ReactNode;
   footer: ReactNode;
+  /** #3122 — the optional, never-blocking company-details reminder above the page. */
+  reminder?: ReactNode;
   children: ReactNode;
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -189,6 +192,8 @@ export function AppShell({
             />
             {header}
           </header>
+
+          {reminder ? <div className="pshell__reminder">{reminder}</div> : null}
 
           {/* The content column (`<main class="pshell__content">`), keyed on the PATH: a route change
             mounts a fresh one, so the new page enters; a query change keeps it (route-content.tsx,

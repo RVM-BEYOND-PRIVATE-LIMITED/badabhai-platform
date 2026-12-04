@@ -1,0 +1,112 @@
+"use client";
+
+import { useRef, useState, useTransition } from "react";
+import type { CompanyLogo } from "../../../lib/contracts";
+import { Avatar, Button, InlineNotice } from "../../../components/ds";
+import { removeCompanyLogoAction, uploadCompanyLogoAction } from "./company-logo-actions";
+
+/**
+ * #3116 — the company logo: a preview, "Upload / Replace" and "Remove". The image is stored in the
+ * API's private bucket; the URL shown here is a short-lived signed link. The logo is optional.
+ */
+export function CompanyLogoPanel({
+  initialLogo,
+  name,
+}: {
+  initialLogo: CompanyLogo;
+  name: string;
+}) {
+  const [logo, setLogo] = useState(initialLogo);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const input = useRef<HTMLInputElement>(null);
+  const previewUrl = useRef<string | null>(null);
+
+  function choose(next: File | null) {
+    setError(null);
+    setSaved(false);
+    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+    previewUrl.current = next ? URL.createObjectURL(next) : null;
+    setPreview(previewUrl.current);
+    setFile(next);
+  }
+
+  function upload() {
+    if (!file) return;
+    setError(null);
+    setSaved(false);
+    const data = new FormData();
+    data.set("logo", file);
+    startTransition(async () => {
+      const result = await uploadCompanyLogoAction(data);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setLogo(result.logo);
+      setSaved(true);
+      choose(null);
+      if (input.current) input.current.value = "";
+    });
+  }
+
+  function remove() {
+    setError(null);
+    setSaved(false);
+    startTransition(async () => {
+      const result = await removeCompanyLogoAction();
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setLogo(result.logo);
+      choose(null);
+    });
+  }
+
+  return (
+    <div>
+      <div className="form-grid" style={{ alignItems: "center" }}>
+        <Avatar
+          src={preview ?? logo.logo_url ?? undefined}
+          name={name}
+          size={72}
+          brand={!preview && !logo.logo_url}
+        />
+        <div>
+          <input
+            ref={input}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            aria-label="Company logo"
+            onChange={(e) => choose(e.target.files?.[0] ?? null)}
+          />
+          <p className="field__help">
+            PNG, JPEG or WebP, up to 1 MB. A square image looks best. The logo appears on your job
+            posts.
+          </p>
+          <div className="form-actions">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={upload}
+              disabled={!file || pending}
+            >
+              {pending ? "Saving…" : logo.logo_url ? "Replace logo" : "Upload logo"}
+            </Button>
+            {logo.logo_url ? (
+              <Button type="button" variant="ghost" onClick={remove} disabled={pending}>
+                Remove
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+      {error ? <InlineNotice tone="danger" title="Logo not saved">{error}</InlineNotice> : null}
+      {saved ? <InlineNotice tone="success" title="Logo saved">Your logo is now live.</InlineNotice> : null}
+    </div>
+  );
+}

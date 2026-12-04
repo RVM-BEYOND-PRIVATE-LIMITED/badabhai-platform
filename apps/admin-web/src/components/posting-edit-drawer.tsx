@@ -13,6 +13,16 @@ import {
   POSTING_REASON_CATEGORIES,
   POSTING_VACANCY_BANDS,
 } from "../lib/company-vocabulary";
+import {
+  EMPLOYMENT_TYPES,
+  EMPLOYMENT_TYPE_LABELS,
+  INTERVIEW_MODES,
+  INTERVIEW_MODE_LABELS,
+  interviewHasVenue,
+  isoToLocalInput,
+  localInputToIso,
+  type InterviewMode,
+} from "../lib/job-design-vocabulary";
 import { editPostingAction, readPostingDetailAction } from "../app/(portal)/companies/[id]/posting-actions";
 import { readMatchVocabularyAction } from "../app/(portal)/jobs/agency/[jobId]/match-skills/actions";
 import type { MatchSkillVocabulary } from "../lib/agency-jobs";
@@ -28,6 +38,10 @@ interface Draft {
   vacancyBand: string;
   requirements: string;
   benefits: string;
+  employmentType: string;
+  interviewMode: string;
+  interviewAddress: string;
+  interviewAt: string;
 }
 
 const listText = (values: string[] | null | undefined) => (values ?? []).join(", ");
@@ -50,6 +64,10 @@ function draftOf(posting: JobPostingDetail): Draft {
     vacancyBand: posting.vacancy_band,
     requirements: listText(posting.requirements),
     benefits: listText(posting.benefits),
+    employmentType: posting.employment_type ?? "",
+    interviewMode: posting.interview_mode ?? "",
+    interviewAddress: text(posting.interview_address),
+    interviewAt: isoToLocalInput(posting.interview_at),
   };
 }
 
@@ -66,6 +84,11 @@ const LABELS: Record<string, string> = {
   requirements: "Requirements",
   benefits: "Benefits",
   match_skill_ids: "Match skills",
+  employment_type: "Employment type",
+  interview_mode: "Interview mode",
+  interview_address: "Interview venue",
+  interview_at: "Interview date and time",
+  clear_interview: "Interview",
 };
 
 /**
@@ -299,6 +322,69 @@ export function PostingEditDrawer({
               </label>
             )}
 
+            {isAgencyJob ? null : (
+              <>
+                <label className="field" htmlFor={`${ids}-employment`}>
+                  <span className="field__label">Employment type</span>
+                  <select
+                    id={`${ids}-employment`}
+                    className="field__input"
+                    value={draft.employmentType}
+                    onChange={(e) => set({ employmentType: e.target.value })}
+                  >
+                    <option value="">Not set</option>
+                    {EMPLOYMENT_TYPES.map((type) => (
+                      <option key={type} value={type}>
+                        {EMPLOYMENT_TYPE_LABELS[type]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <div className="form-grid">
+                  <label className="field" htmlFor={`${ids}-interview-mode`}>
+                    <span className="field__label">Interview mode</span>
+                    <select
+                      id={`${ids}-interview-mode`}
+                      className="field__input"
+                      value={draft.interviewMode}
+                      onChange={(e) => set({ interviewMode: e.target.value })}
+                    >
+                      <option value="">Not set</option>
+                      {INTERVIEW_MODES.map((mode) => (
+                        <option key={mode} value={mode}>
+                          {INTERVIEW_MODE_LABELS[mode]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field" htmlFor={`${ids}-interview-at`}>
+                    <span className="field__label">Interview date and time</span>
+                    <input
+                      id={`${ids}-interview-at`}
+                      className="field__input"
+                      type="datetime-local"
+                      value={draft.interviewAt}
+                      onChange={(e) => set({ interviewAt: e.target.value })}
+                    />
+                  </label>
+                </div>
+                {interviewHasVenue((draft.interviewMode || null) as InterviewMode | null) ? (
+                  <label className="field" htmlFor={`${ids}-interview-address`}>
+                    <span className="field__label">Interview venue</span>
+                    <input
+                      id={`${ids}-interview-address`}
+                      className="field__input"
+                      maxLength={300}
+                      value={draft.interviewAddress}
+                      onChange={(e) => set({ interviewAddress: e.target.value })}
+                    />
+                    <span className="field__help">No phone number or email.</span>
+                  </label>
+                ) : null}
+              </>
+            )}
+
             <label className="field" htmlFor={`${ids}-requirements`}>
               <span className="field__label">Requirements</span>
               <input
@@ -430,6 +516,38 @@ function changesOf(
     changes.requirements = listOf(draft.requirements);
   if (draft.benefits.trim() !== listText(posting.benefits).trim())
     changes.benefits = listOf(draft.benefits);
+  if (!isAgencyJob) {
+    if (
+      draft.employmentType !== "" &&
+      draft.employmentType !== (posting.employment_type ?? "")
+    ) {
+      changes.employment_type = draft.employmentType;
+    }
+    const storedInterview =
+      posting.interview_mode != null ||
+      posting.interview_address != null ||
+      posting.interview_at != null;
+    if (draft.interviewMode === "") {
+      if (storedInterview) changes.clear_interview = true;
+    } else {
+      const venue = interviewHasVenue(draft.interviewMode as InterviewMode);
+      const nextAt = localInputToIso(draft.interviewAt);
+      const storedAt = posting.interview_at
+        ? new Date(posting.interview_at).toISOString()
+        : undefined;
+      if (
+        draft.interviewMode !== (posting.interview_mode ?? "") ||
+        (venue && draft.interviewAddress.trim() !== text(posting.interview_address).trim()) ||
+        nextAt !== storedAt
+      ) {
+        changes.interview_mode = draft.interviewMode;
+        if (venue && draft.interviewAddress.trim()) {
+          changes.interview_address = draft.interviewAddress.trim();
+        }
+        if (nextAt) changes.interview_at = nextAt;
+      }
+    }
+  }
   if (skillsTouched) changes.match_skill_ids = skillIds;
   if (clear.length > 0) changes.clear = clear;
   return changes;
@@ -453,6 +571,10 @@ function diffOf(
     vacancy_band: posting.vacancy_band,
     requirements: listText(posting.requirements),
     benefits: listText(posting.benefits),
+    employment_type: posting.employment_type ?? "",
+    interview_mode: posting.interview_mode ?? "",
+    interview_address: text(posting.interview_address),
+    interview_at: text(posting.interview_at),
   };
   const shown = (value: unknown): string => {
     if (value === null || value === undefined || value === "") return "—";

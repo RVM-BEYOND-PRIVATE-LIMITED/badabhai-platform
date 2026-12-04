@@ -17,6 +17,9 @@ class PayerMe extends Equatable {
     required this.phoneLast4,
     this.postingOrgName,
     this.registrationComplete = true,
+    this.gstinMissing = false,
+    this.profileMissingFields = const <String>[],
+    this.movedFromCampus = false,
   });
 
   final String id;
@@ -31,6 +34,12 @@ class PayerMe extends Equatable {
   /// ADDITIVE: an older API that omits the field reads as `true`, so it never
   /// traps an existing payer at onboarding.
   final bool registrationComplete;
+
+  /// #3122 — the never-blocking company-details reminder. The API names the compulsory
+  /// registration fields still missing; an absent/empty list means nothing to ask for.
+  final bool gstinMissing;
+  final List<String> profileMissingFields;
+  final bool movedFromCampus;
 
   /// ADR-0053 O-10 (#2189 / #2194) — the organisation name a posting this payer
   /// publishes carries: their TENANT's. Equals [orgName] for a solo payer and
@@ -54,6 +63,13 @@ class PayerMe extends Equatable {
         postingOrgName: json['postingOrgName'] as String?,
         // #3105 — absent on an older API → true (never force onboarding).
         registrationComplete: json['registration_complete'] as bool? ?? true,
+        // #3122 — additive; an older API reads as "no reminder".
+        gstinMissing: json['gstin_missing'] as bool? ?? false,
+        profileMissingFields: (json['profile_missing_fields'] as List<dynamic>?)
+                ?.whereType<String>()
+                .toList(growable: false) ??
+            const <String>[],
+        movedFromCampus: json['moved_from_campus'] as bool? ?? false,
       );
 
   @override
@@ -66,6 +82,9 @@ class PayerMe extends Equatable {
         phoneLast4,
         postingOrgName,
         registrationComplete,
+        gstinMissing,
+        profileMissingFields,
+        movedFromCampus,
       ];
 }
 

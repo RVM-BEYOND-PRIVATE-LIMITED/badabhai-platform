@@ -26,4 +26,14 @@ class JobsRepositoryImpl implements JobsRepository {
       throw mapError(error);
     }
   }
+
+  @override
+  Future<RvmCampusJobsPage> rvmCampusJobs({String? city}) async {
+    final String token = _requireToken();
+    try {
+      return await _api.getRvmCampusJobs(authToken: token, city: city);
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
 }

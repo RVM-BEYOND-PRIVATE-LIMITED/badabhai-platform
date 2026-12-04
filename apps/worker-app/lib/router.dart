@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import 'core/di/locator.dart';
+import 'core/error/failure.dart';
 import 'core/nav/tab_focus.dart';
 import 'core/referral/pending_referral_store.dart';
 import 'core/session/session_repository.dart';
@@ -60,7 +61,11 @@ import 'features/resume/presentation/building_screen.dart';
 import 'features/resume/presentation/resume_edit_screen.dart';
 import 'features/resume/presentation/resume_history_screen.dart';
 import 'features/resume/presentation/resume_preview_screen.dart';
+import 'features/student_move/domain/student_move_notice_gate.dart';
+import 'features/student_move/domain/student_move_repository.dart';
+import 'features/student_move/presentation/student_move_consent_screen.dart';
 import 'features/swipe/domain/job_detail.dart';
+import 'features/swipe/presentation/campus_only_jobs_screen.dart';
 import 'features/swipe/presentation/job_detail_screen.dart';
 import 'features/swipe/presentation/swipe_jobs_screen.dart';
 
@@ -89,6 +94,11 @@ class Routes {
   static const String devices = '/profile/settings/devices';
 
   static const String consent = '/consent';
+
+  /// #3126 — the RVM student's consent to move his Campus profile into
+  /// BadaBhai. Full-screen, reached from the RVM nudge; it does not greet every
+  /// worker (a non-student has nothing to move).
+  static const String studentMoveConsent = '/student-move-consent';
 
   /// The ONE app-level destination for a suspended account (#2687). Reached
   /// from every refusal point (phone-code verify, PIN unlock, token refresh,
@@ -172,6 +182,9 @@ class Routes {
   /// from the Jobs feed header (no bottom bar).
   static const String jobSearch = '/jobs/search';
   static const String jobDetail = '/jobs/detail'; // + '/<jobId>'  (no bar)
+
+  /// #3120 — greyed Campus-only jobs, pushed full-screen from the Jobs header.
+  static const String campusOnlyJobs = '/jobs/campus-only';
   static const String resumeEdit = '/resume/edit'; // (no bar)
 
   /// Extracted-profile review + correction surface (issue #1595, §8.4) —
@@ -565,6 +578,12 @@ GoRouter _buildRouter() {
         path: Routes.employerSharing,
         builder: (_, __) => const EmployerSharingPromptScreen(),
       ),
+      // #3126 — the RVM student's own consent to the profile move. Full-screen,
+      // no bottom bar, and never part of the onboarding sequence.
+      GoRoute(
+        path: Routes.studentMoveConsent,
+        builder: (_, __) => const StudentMoveConsentScreen(),
+      ),
       GoRoute(path: Routes.name, builder: (_, __) => const NameScreen()),
       GoRoute(
         path: Routes.resumeUpload,
@@ -723,6 +742,15 @@ GoRouter _buildRouter() {
                     path: 'search',
                     parentNavigatorKey: _rootNavKey,
                     builder: (_, __) => const JobSearchScreen(),
+                  ),
+                  // #3120 — the greyed Campus-only cards, full-screen on the
+                  // ROOT navigator so the bottom bar does not show. The PATH is
+                  // nested (`/jobs/campus-only`); an absolute path here would
+                  // pass CI but 404 at runtime.
+                  GoRoute(
+                    path: 'campus-only',
+                    parentNavigatorKey: _rootNavKey,
+                    builder: (_, __) => const CampusOnlyJobsScreen(),
                   ),
                   GoRoute(
                     path: 'detail/:jobId',
@@ -954,6 +982,40 @@ class _ShellScaffoldState extends State<_ShellScaffold>
     final bool availability =
         sharing ? false : await _maybePromptAvailability();
     await _maybeStillLooking(showCard: !sharing && !availability);
+    // #3126 — the linked-account notice is a non-modal SnackBar, so it never
+    // competes with the modals above; it may announce while one is open.
+    unawaited(_maybeStudentMoveLinkedNotice());
+  }
+
+  /// #3126 — "Your RVM Campus profile is now linked", once per launch per link.
+  ///
+  /// The state route answers 404 while the student-move feature is off; that is
+  /// silence, not an error. Any other failure is also ignored — a notice is not
+  /// worth interrupting the worker for.
+  Future<void> _maybeStudentMoveLinkedNotice() async {
+    if (!locator.isRegistered<StudentMoveRepository>() ||
+        !locator.isRegistered<StudentMoveNoticeGate>()) {
+      return;
+    }
+    try {
+      final state = await locator<StudentMoveRepository>().state();
+      final DateTime? linkedAt = state.linkedAt;
+      if (linkedAt == null) return;
+      if (!locator<StudentMoveNoticeGate>().claim(linkedAt.toIso8601String())) {
+        return;
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Your RVM Campus profile is now linked'),
+          duration: Duration(seconds: 4),
+        ),
+      );
+    } on ServerFailure {
+      // 404 = the feature is off; anything else is not worth a notice.
+    } on Failure {
+      // Silent: a notice must never make the app feel broken.
+    }
   }
 
   /// The still-looking cubit over the app's own repositories, or null when a

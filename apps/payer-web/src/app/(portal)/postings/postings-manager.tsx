@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ACTION_ICON, Icon, type IconName } from "@badabhai/icons";
 import type { PostingSummary } from "../../../lib/contracts";
-import { Badge, Button, Card, Dialog } from "../../../components/ds";
+import { Avatar, Badge, Button, Card, Dialog } from "../../../components/ds";
 import { PortalLink } from "../../../components/portal-link";
 import { formatInr } from "../../../lib/format";
 import { postingsErrorMessage } from "../../../lib/postings-messages";
@@ -199,11 +199,16 @@ export function PostingsManager({
   postings,
   readOnly = false,
   topUpOffer,
+  logoUrl = null,
+  companyName = "",
 }: {
   postings: PostingSummary[];
   readOnly?: boolean;
   /** The priced slot top-up on offer, or null when the catalog sells none. */
   topUpOffer: TopUpOffer | null;
+  /** #3116 — the company's own logo (a short-lived signed link), shown on its job list. */
+  logoUrl?: string | null;
+  companyName?: string;
 }) {
   // Rows RENDER FROM PROPS (each action's revalidatePath refreshes the RSC payload —
   // a local full copy would silently discard it). Only per-row action results are
@@ -383,6 +388,7 @@ export function PostingsManager({
             <Card key={p.id} padding="md" className="posting-card">
               <div className="posting-card__main">
                 <div className="posting-card__head">
+                  <Avatar src={logoUrl ?? undefined} name={companyName} size={32} />
                   <PortalLink
                     className="posting-card__title"
                     href={`/postings/${p.id}`}

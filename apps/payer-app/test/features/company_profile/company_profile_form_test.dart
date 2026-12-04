@@ -19,6 +19,19 @@ class _FakeProfileApi implements PayerCompanyProfileApi {
   int submits = 0;
 
   @override
+  Future<CompanyLogo> fetchLogo() async => const CompanyLogo();
+
+  @override
+  Future<CompanyLogo> uploadLogo({
+    required List<int> bytes,
+    required String contentType,
+  }) async =>
+      const CompanyLogo();
+
+  @override
+  Future<void> deleteLogo() async {}
+
+  @override
   Future<CompanyProfile> fetchProfile() async => profile;
 
   @override
@@ -49,6 +62,10 @@ CompanyProfile _profile({bool employer = true}) => CompanyProfile(
 BbField _field(WidgetTester tester, String label) => tester
     .widgetList<BbField>(find.byType(BbField))
     .firstWhere((BbField f) => f.label == label);
+
+BbSelect<String> _select(WidgetTester tester, String label) => tester
+    .widgetList<BbSelect<String>>(find.byType(BbSelect<String>))
+    .firstWhere((BbSelect<String> s) => s.label == label);
 
 void main() {
   setUp(() async {
@@ -83,8 +100,12 @@ void main() {
     expect(find.text('Company size'), findsOneWidget);
     expect(find.text('Agency type'), findsNothing);
 
-    // Non-PII prefill.
-    expect(_field(tester, 'Head-office city').controller?.text, 'Pune');
+    // Non-PII prefill. Head office is a closed State → City picker, not text.
+    expect(_select(tester, 'Head-office state').value, 'Maharashtra');
+    expect(_select(tester, 'Head-office city').value, 'Pune');
+    expect(_select(tester, 'Head-office state').items, contains('Karnataka'));
+    expect(_select(tester, 'Head-office city').items, contains('Mumbai'));
+    expect(find.text('Hiring locations (optional)'), findsNothing);
     expect(_field(tester, 'Industry').controller?.text, 'Manufacturing');
     // PII is never returned: these always start blank and must be re-entered.
     expect(_field(tester, 'GSTIN').controller?.text, isEmpty);
@@ -100,6 +121,18 @@ void main() {
     expect(find.text('Recruiters (optional)'), findsOneWidget);
     expect(find.text('Industry'), findsNothing);
     expect(find.text('Company size'), findsNothing);
+  });
+
+  testWidgets('changing the state clears a city that no longer belongs to it',
+      (WidgetTester tester) async {
+    await pump(tester, role: PayerRole.company, employer: true);
+
+    _select(tester, 'Head-office state').onChanged('Karnataka');
+    await tester.pumpAndSettle();
+
+    final BbSelect<String> city = _select(tester, 'Head-office city');
+    expect(city.value, isEmpty);
+    expect(city.items, contains('Bengaluru'));
   });
 
   testWidgets('an empty form is refused at its fields before any save',

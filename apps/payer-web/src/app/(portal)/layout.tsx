@@ -13,6 +13,7 @@ import { PortalLink } from "../../components/portal-link";
 import { AccountMenu } from "./account-menu";
 import { BalanceChip } from "./balance-chip";
 import { AppShell } from "./app-shell";
+import { ProfileReminder } from "./profile-reminder";
 import { navSections } from "./nav-model";
 import { PortalBreadcrumb } from "./portal-breadcrumb";
 import { PageTitleHeading } from "./page-title-heading";
@@ -140,6 +141,15 @@ export default async function PortalLayout({ children }: { children: ReactNode }
             />
           </div>
         </>
+      }
+      reminder={
+        session.registrationComplete === true &&
+        (session.profileMissingFields?.length ?? 0) > 0 ? (
+          <ProfileReminder
+            missingFields={session.profileMissingFields ?? []}
+            movedFromCampus={session.movedFromCampus === true}
+          />
+        ) : null
       }
       footer={
         <div className="pshell__whoami">

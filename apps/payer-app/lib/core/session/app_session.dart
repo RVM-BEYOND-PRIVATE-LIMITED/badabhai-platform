@@ -61,6 +61,8 @@ class AppSession extends Equatable {
     required this.role,
     required this.account,
     this.registrationComplete = true,
+    this.profileMissingFields = const <String>[],
+    this.movedFromCampus = false,
   });
 
   final PayerRole role;
@@ -75,8 +77,18 @@ class AppSession extends Equatable {
   /// only an explicit server `false` gates.
   final bool registrationComplete;
 
+  /// #3122 — the company-details reminder's facts. Empty on an older API; never blocks.
+  final List<String> profileMissingFields;
+  final bool movedFromCampus;
+
   bool get isAgency => role.isAgency;
 
   @override
-  List<Object?> get props => <Object?>[role, account, registrationComplete];
+  List<Object?> get props => <Object?>[
+        role,
+        account,
+        registrationComplete,
+        profileMissingFields,
+        movedFromCampus,
+      ];
 }

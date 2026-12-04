@@ -187,6 +187,35 @@ class CompanyProfileInput {
   }
 }
 
+/// #3116 — the company's logo, as a short-lived signed link plus its stored type.
+class CompanyLogo {
+  const CompanyLogo({
+    this.logoUrl,
+    this.contentType,
+    this.updatedAt,
+  });
+
+  final String? logoUrl;
+  final String? contentType;
+  final String? updatedAt;
+
+  bool get hasLogo => logoUrl != null && logoUrl!.isNotEmpty;
+
+  factory CompanyLogo.fromJson(Map<String, dynamic> json) => CompanyLogo(
+        logoUrl: json['logo_url'] as String?,
+        contentType: json['content_type'] as String?,
+        updatedAt: json['updated_at'] as String?,
+      );
+}
+
+/// The image types the API accepts; the same limits as the web upload (#3115).
+const List<String> kCompanyLogoContentTypes = <String>[
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+];
+const int kCompanyLogoMaxBytes = 1048576;
+
 /// The company-registration data seam: `GET` and `POST /payer/company-profile`.
 /// Kept OFF [PayerApiClient] (that interface carries no company record) so it is
 /// additive; picked MOCK vs REAL in the locator, mirroring the account seam.
@@ -199,6 +228,18 @@ abstract interface class PayerCompanyProfileApi {
   /// A duplicate GSTIN is a 409 ([PayerApiException.isConflict]); a field refusal
   /// is a 400 carrying [PayerApiException.fieldErrors].
   Future<CompanyProfile> submitProfile(CompanyProfileInput input);
+
+  /// #3116 — the company's own logo. A missing/disabled logo store reads as an empty logo.
+  Future<CompanyLogo> fetchLogo();
+
+  /// Mint an upload link, PUT the bytes, then register the key.
+  Future<CompanyLogo> uploadLogo({
+    required List<int> bytes,
+    required String contentType,
+  });
+
+  /// Remove the company's logo. Removing one that is not there is not an error.
+  Future<void> deleteLogo();
 }
 
 /// REAL `GET/POST /payer/company-profile` over [PayerHttp].
@@ -224,6 +265,47 @@ class HttpPayerCompanyProfileApi implements PayerCompanyProfileApi {
     );
     if (!res.isSuccess) throw _failure(res);
     return CompanyProfile.fromJson(res.body);
+  }
+
+  @override
+  Future<CompanyLogo> fetchLogo() async {
+    final PayerResponse res =
+        await _http.send(PayerMethod.get, '/payer/company-profile/logo');
+    if (!res.isSuccess) throw _failure(res);
+    return CompanyLogo.fromJson(res.body);
+  }
+
+  @override
+  Future<CompanyLogo> uploadLogo({
+    required List<int> bytes,
+    required String contentType,
+  }) async {
+    final PayerResponse signed = await _http.send(
+      PayerMethod.post,
+      '/payer/company-profile/logo/upload-url',
+      body: <String, dynamic>{'content_type': contentType},
+    );
+    if (!signed.isSuccess) throw _failure(signed);
+    final String? uploadUrl = signed.body['upload_url'] as String?;
+    final String? storageKey = signed.body['storage_key'] as String?;
+    if (uploadUrl == null || storageKey == null) {
+      throw const PayerApiException(502);
+    }
+    await _http.uploadBytes(Uri.parse(uploadUrl), bytes, contentType);
+    final PayerResponse registered = await _http.send(
+      PayerMethod.put,
+      '/payer/company-profile/logo',
+      body: <String, dynamic>{'storage_key': storageKey},
+    );
+    if (!registered.isSuccess) throw _failure(registered);
+    return CompanyLogo.fromJson(registered.body);
+  }
+
+  @override
+  Future<void> deleteLogo() async {
+    final PayerResponse res =
+        await _http.send(PayerMethod.delete, '/payer/company-profile/logo');
+    if (!res.isSuccess) throw _failure(res);
   }
 
   /// A refused call as a typed [PayerApiException]: the machine `code`/`reason`
@@ -327,5 +409,27 @@ class MockPayerCompanyProfileApi implements PayerCompanyProfileApi {
       profileUpdatedAt: '2026-12-02T00:00:00.000Z',
     );
     return _profile!;
+  }
+
+  CompanyLogo _logo = const CompanyLogo();
+
+  @override
+  Future<CompanyLogo> fetchLogo() async => _logo;
+
+  @override
+  Future<CompanyLogo> uploadLogo({
+    required List<int> bytes,
+    required String contentType,
+  }) async {
+    _logo = const CompanyLogo(
+      logoUrl: 'https://example.test/company-logo.png',
+      contentType: 'image/png',
+    );
+    return _logo;
+  }
+
+  @override
+  Future<void> deleteLogo() async {
+    _logo = const CompanyLogo();
   }
 }

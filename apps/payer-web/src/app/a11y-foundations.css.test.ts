@@ -1340,7 +1340,12 @@ describe("W3-A · 7 — in-page link targets clear the sticky header", () => {
     // The legacy /agency/dashboard#agency-vacancies deep link keeps its fragment through the
     // redirect to /dashboard.
     fragments.add("agency-vacancies");
-    expect([...fragments].sort()).toEqual(["agency-vacancies", "batch-invites", "hiring-capacity"]);
+    expect([...fragments].sort()).toEqual([
+      "agency-vacancies",
+      "batch-invites",
+      "company-profile",
+      "hiring-capacity",
+    ]);
 
     for (const frag of fragments) {
       const idForms = [`id="${frag}"`, ...(frag === anchorConst ? ["id={HIRING_CAPACITY_ANCHOR}"] : [])];

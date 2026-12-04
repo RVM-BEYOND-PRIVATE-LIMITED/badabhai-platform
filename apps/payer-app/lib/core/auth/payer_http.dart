@@ -19,7 +19,7 @@ import 'payer_token_store.dart';
 const Duration kRequestTimeout = Duration(seconds: 15);
 
 /// HTTP verbs [PayerHttp] speaks.
-enum PayerMethod { get, post, patch, delete }
+enum PayerMethod { get, post, put, patch, delete }
 
 /// A decoded payer-API response: the HTTP status + the parsed JSON body (`{}`
 /// when empty / non-object). Mirrors the worker app's `AuthResponse`.
@@ -222,6 +222,7 @@ class PayerHttp {
           PayerMethod.get => _client.get(uri, headers: headers),
           PayerMethod.post =>
             _client.post(uri, headers: headers, body: encoded),
+          PayerMethod.put => _client.put(uri, headers: headers, body: encoded),
           PayerMethod.patch =>
             _client.patch(uri, headers: headers, body: encoded),
           PayerMethod.delete =>
@@ -264,6 +265,29 @@ class PayerHttp {
     // Unreachable: the loop always returns a response or rethrows on the last
     // attempt. Present so the analyzer sees a definite return.
     throw StateError('payer request retry loop exited without a result');
+  }
+
+  /// PUT raw bytes to a PRESIGNED storage URL (the company logo, #3116).
+  ///
+  /// Deliberately NOT [send]: a storage URL carries its own signature, so the payer Bearer
+  /// token, the app-build headers and the idempotency key must not be sent to it. A non-2xx is
+  /// a transport failure for the caller; the API re-checks what was uploaded when it registers
+  /// the key.
+  Future<void> uploadBytes(
+    Uri url,
+    List<int> bytes,
+    String contentType,
+  ) async {
+    final http.Response res = await _client
+        .put(
+          url,
+          headers: <String, String>{'content-type': contentType},
+          body: bytes,
+        )
+        .timeout(kRequestTimeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw http.ClientException('storage upload failed', url);
+    }
   }
 
   /// Adopts the rolling session token `PayerAuthGuard` returns in the

@@ -1699,6 +1699,47 @@ class ApiClient {
     return JobSearchPage.fromJson(json);
   }
 
+  /// #3120 — Campus-only jobs as GREYED cards (`GET /rvm-campus-jobs`). Worker-scoped
+  /// (`WorkerAuthGuard + ConsentGuard`). The response says whether the caller is an RVM
+  /// student; the cards carry the right button ("Take our course" or "Apply on Campus").
+  Future<RvmCampusJobsPage> getRvmCampusJobs({
+    required String authToken,
+    String? city,
+    int limit = 20,
+  }) async {
+    final Map<String, String> queryParams = <String, String>{
+      'limit': limit.toString(),
+    };
+    if (city != null && city.isNotEmpty) queryParams['city'] = city;
+    final Uri uri = Uri(path: '/rvm-campus-jobs', queryParameters: queryParams);
+    final Map<String, dynamic> json =
+        await _get(uri.toString(), authToken: authToken);
+    return RvmCampusJobsPage.fromJson(json);
+  }
+
+  /// #3126 — the student-move consent state (`GET /student-move/consent`). A 404 means the feature
+  /// is off; callers treat it as "nothing to show", never an error.
+  Future<StudentMoveConsentState> studentMoveConsent({
+    required String authToken,
+  }) async {
+    final Map<String, dynamic> json =
+        await _get('/student-move/consent', authToken: authToken);
+    return StudentMoveConsentState.fromJson(json);
+  }
+
+  /// #3126 — Agree to the student move. Only the current text version is accepted; "Not now"
+  /// writes nothing and never calls this.
+  Future<void> acceptStudentMoveConsent({
+    required String authToken,
+    required String textVersion,
+  }) async {
+    await _post(
+      '/student-move/consent',
+      <String, dynamic>{'text_version': textVersion},
+      authToken: authToken,
+    );
+  }
+
   /// Fetches the FULL worker-visible posting for one job (GET /jobs/:jobId —
   /// the ADR-0024 addendum, 2026-07-16). Worker-scoped — requires [authToken]
   /// (WorkerAuthGuard + ConsentGuard: a 401 means re-login, a 403 means consent

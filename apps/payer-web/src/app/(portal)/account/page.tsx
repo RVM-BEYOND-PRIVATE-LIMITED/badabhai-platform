@@ -1,7 +1,12 @@
 import { ACTION_ICON, Icon } from "@badabhai/icons";
 import { requirePayer } from "../../../lib/auth";
 import { agencyFlags } from "../../../lib/config";
-import { getAgencyKyc, getCompanyProfile, getPhoneProofStatus } from "../../../lib/payer-api";
+import {
+  getAgencyKyc,
+  getCompanyLogo,
+  getCompanyProfile,
+  getPhoneProofStatus,
+} from "../../../lib/payer-api";
 import { isPayerForbiddenError, isPayerStatus } from "../../../lib/payer-errors";
 import { maskLast4 } from "../../../lib/masking";
 import type { AgencyKyc, CompanyProfile } from "../../../lib/contracts";
@@ -12,6 +17,7 @@ import { PortalLink } from "../../../components/portal-link";
 import { RetryButton } from "../../../components/retry-button";
 import { AccountForm } from "./account-form";
 import { CompanyProfilePanel } from "./company-profile-panel";
+import { CompanyLogoPanel } from "./company-logo-panel";
 import { COMPANY_PROFILE_DESCRIPTION } from "./company-profile-messages";
 import { EMAIL_SUPPORT_HELPER } from "./messages";
 
@@ -94,6 +100,9 @@ export default async function AccountPage() {
   // Self-serve company profile (#3098): `null` on any read failure so the account page still
   // renders; the company panel then offers a neutral retry instead of faking a blank profile.
   const companyProfile: CompanyProfile | null = await getCompanyProfile().catch(() => null);
+  // #3116 — the logo is dormant while COMPANY_LOGOS_BUCKET is unset (the API answers 503), so a
+  // failed read hides the panel rather than breaking the account page.
+  const companyLogo = await getCompanyLogo().catch(() => null);
 
   // Agency-only: read the caller's OWN masked KYC status. `null` = not enabled (404) or a
   // transient failure → the KYC card is HIDDEN, never faked. A 403 = recruiter on the
@@ -163,7 +172,7 @@ export default async function AccountPage() {
         </div>
       </section>
 
-      <section className="panel">
+      <section className="panel anchor-target" id="company-profile">
         <div className="panel__head">
           <div className="panel__text">
             <h2 className="panel__title">Company profile</h2>
@@ -171,6 +180,14 @@ export default async function AccountPage() {
           </div>
         </div>
         <div className="panel__body">
+          {companyLogo ? (
+            <section aria-labelledby="company-logo-heading" style={{ marginBottom: "1.25rem" }}>
+              <h3 className="panel__title" id="company-logo-heading" style={{ fontSize: "1rem" }}>
+                Company logo
+              </h3>
+              <CompanyLogoPanel initialLogo={companyLogo} name={session.displayLabel} />
+            </section>
+          ) : null}
           {companyProfile ? (
             <CompanyProfilePanel profile={companyProfile} />
           ) : (

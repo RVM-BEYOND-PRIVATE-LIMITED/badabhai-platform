@@ -61,6 +61,10 @@ dependencies:
   # the transcript to the draft endpoint. No audio leaves through this plugin;
   # only the recognised text is POSTed.
   speech_to_text: ^7.4.0
+  # #3116 — the company chooses a logo from the gallery. The picked image is downscaled and
+  # checked against the API's 1 MB cap before the signed upload; nothing leaves the device until
+  # the payer taps Upload.
+  image_picker: ^1.1.2
 
 dev_dependencies:
   flutter_test:

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/data/company_profile_api.dart';
+import '../../../core/data/indian_locations.dart';
 import '../../../core/di/locator.dart';
 import '../../../core/session/app_session.dart';
 import '../../../core/session/app_session_cubit.dart';
@@ -199,14 +201,8 @@ class _CompanyProfileFormState extends State<_CompanyProfileForm> {
   final TextEditingController _email = TextEditingController();
   late final TextEditingController _website =
       TextEditingController(text: widget.profile.website ?? '');
-  late final TextEditingController _hqCity =
-      TextEditingController(text: widget.profile.hqCity ?? '');
-  late final TextEditingController _hqState =
-      TextEditingController(text: widget.profile.hqState ?? '');
   late final TextEditingController _industry =
       TextEditingController(text: widget.profile.industry ?? '');
-  late final TextEditingController _hiringLocations =
-      TextEditingController(text: widget.profile.hiringLocations.join(', '));
   late final TextEditingController _operatingCities =
       TextEditingController(text: widget.profile.operatingCities.join(', '));
   late final TextEditingController _recruiterCount = TextEditingController(
@@ -220,13 +216,268 @@ class _CompanyProfileFormState extends State<_CompanyProfileForm> {
     kCompanySizeBands,
   );
   late String? _agencyType = _known(widget.profile.agencyType, kAgencyTypes);
+
+  // Head office is picked from closed lists, never typed. The state keeps its
+  // stored value even if it predates the current list; the city list follows
+  // the chosen state (and keeps a stored city that is not a suggestion).
+  late String? _hqState = _storedState(widget.profile.hqState);
+  late String? _hqCity = _nonBlank(widget.profile.hqCity);
   bool _termsAccepted = false;
   Map<String, String> _clientErrors = const <String, String>{};
+
+  // #3116 — the company logo. Loaded separately from the profile (it has its own read), and
+  // uploaded through the signed-link handshake before it is registered.
+  final ImagePicker _picker = ImagePicker();
+  CompanyLogo? _logo;
+  Uint8List? _pickedLogo;
+  String? _pickedLogoType;
+  bool _logoBusy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLogo();
+  }
+
+  Future<void> _loadLogo() async {
+    try {
+      final CompanyLogo logo =
+          await locator<PayerCompanyProfileApi>().fetchLogo();
+      if (mounted) setState(() => _logo = logo);
+    } catch (_) {
+      // The logo is optional and its store may be dormant; the form still works.
+    }
+  }
+
+  Future<void> _pickLogo() async {
+    try {
+      final XFile? picked = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 90,
+      );
+      if (picked == null) return;
+      final Uint8List bytes = await picked.readAsBytes();
+      if (bytes.length > kCompanyLogoMaxBytes) {
+        if (mounted) {
+          showBbToast(
+            context,
+            title: 'Image too large',
+            message: 'Choose a PNG, JPEG or WebP image up to 1 MB.',
+            tone: BbToastTone.error,
+            icon: Icons.error_rounded,
+          );
+        }
+        return;
+      }
+      final String? type = picked.mimeType ?? _logoTypeFromName(picked.name);
+      if (type == null || !kCompanyLogoContentTypes.contains(type)) {
+        if (mounted) {
+          showBbToast(
+            context,
+            title: 'Unsupported image',
+            message: 'Choose a PNG, JPEG or WebP image.',
+            tone: BbToastTone.error,
+            icon: Icons.error_rounded,
+          );
+        }
+        return;
+      }
+      setState(() {
+        _pickedLogo = bytes;
+        _pickedLogoType = type;
+      });
+    } catch (_) {
+      if (mounted) {
+        showBbToast(
+          context,
+          title: 'Could not open the image',
+          message: 'Try choosing another image.',
+          tone: BbToastTone.error,
+          icon: Icons.error_rounded,
+        );
+      }
+    }
+  }
+
+  static String? _logoTypeFromName(String name) {
+    final String lower = name.toLowerCase();
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    return null;
+  }
+
+  Future<void> _uploadLogo() async {
+    final Uint8List? bytes = _pickedLogo;
+    final String? type = _pickedLogoType;
+    if (bytes == null || type == null || _logoBusy) return;
+    setState(() => _logoBusy = true);
+    try {
+      final CompanyLogo logo = await locator<PayerCompanyProfileApi>()
+          .uploadLogo(bytes: bytes, contentType: type);
+      if (!mounted) return;
+      setState(() {
+        _logo = logo;
+        _pickedLogo = null;
+        _pickedLogoType = null;
+      });
+      showBbToast(
+        context,
+        title: 'Logo saved',
+        message: 'Your logo is now live on your job posts.',
+      );
+    } catch (_) {
+      if (mounted) {
+        showBbToast(
+          context,
+          title: 'Logo not saved',
+          message: 'Use a PNG, JPEG or WebP image up to 1 MB and try again.',
+          tone: BbToastTone.error,
+          icon: Icons.error_rounded,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _logoBusy = false);
+    }
+  }
+
+  Future<void> _removeLogo() async {
+    if (_logoBusy) return;
+    setState(() => _logoBusy = true);
+    try {
+      await locator<PayerCompanyProfileApi>().deleteLogo();
+      if (!mounted) return;
+      setState(() {
+        _logo = const CompanyLogo();
+        _pickedLogo = null;
+        _pickedLogoType = null;
+      });
+    } catch (_) {
+      if (mounted) {
+        showBbToast(
+          context,
+          title: 'Logo not removed',
+          message: 'Try again shortly.',
+          tone: BbToastTone.error,
+          icon: Icons.error_rounded,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _logoBusy = false);
+    }
+  }
+
+  Widget _logoSection(BbPalette p) {
+    final ImageProvider? image = _pickedLogo != null
+        ? MemoryImage(_pickedLogo!)
+        : (_logo?.hasLogo == true ? NetworkImage(_logo!.logoUrl!) : null);
+    return _Section(
+      title: 'Company logo',
+      children: <Widget>[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            CircleAvatar(
+              radius: 32,
+              backgroundColor: p.actionTint,
+              backgroundImage: image,
+              child: image == null
+                  ? Icon(Icons.business_rounded, color: p.action, size: 28)
+                  : null,
+            ),
+            const SizedBox(width: AppSpacing.s3),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'PNG, JPEG or WebP, up to 1 MB. A square image looks best.',
+                    style: AppTypography.body(
+                      size: AppTypography.sizeXs,
+                      color: p.textMuted,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.s2),
+                  Wrap(
+                    spacing: AppSpacing.s2,
+                    runSpacing: AppSpacing.s2,
+                    children: <Widget>[
+                      BbButton(
+                        label: _pickedLogo == null
+                            ? (_logo?.hasLogo == true ? 'Replace' : 'Upload')
+                            : 'Choose again',
+                        size: BbButtonSize.sm,
+                        variant: BbButtonVariant.secondary,
+                        onPressed: _logoBusy ? null : _pickLogo,
+                      ),
+                      if (_pickedLogo != null)
+                        BbButton(
+                          label: 'Save logo',
+                          size: BbButtonSize.sm,
+                          loading: _logoBusy,
+                          onPressed: _logoBusy ? null : _uploadLogo,
+                        ),
+                      if (_logo?.hasLogo == true && _pickedLogo == null)
+                        BbButton(
+                          label: 'Remove',
+                          size: BbButtonSize.sm,
+                          variant: BbButtonVariant.ghost,
+                          onPressed: _logoBusy ? null : _removeLogo,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 
   bool get _employer => widget.role != PayerRole.agency;
 
   static String? _known(String? value, List<String> allowed) =>
       value != null && allowed.contains(value) ? value : null;
+
+  static String? _nonBlank(String? value) {
+    final String? trimmed = value?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
+  }
+
+  static String? _storedState(String? value) {
+    final String? trimmed = _nonBlank(value);
+    return trimmed == null ? null : (canonicalIndianState(trimmed) ?? trimmed);
+  }
+
+  List<String> get _stateOptions => <String>[
+        ...kIndianStates,
+        if (_hqState != null && !kIndianStates.contains(_hqState)) _hqState!,
+      ];
+
+  List<String> get _cityOptions {
+    final List<String> suggestions =
+        _hqState == null ? const <String>[] : citiesForIndianState(_hqState!);
+    return <String>[
+      ...suggestions,
+      if (_hqCity != null && !suggestions.contains(_hqCity)) _hqCity!,
+    ];
+  }
+
+  /// Hiring locations are no longer a field of their own. Preserve a stored
+  /// multi-city list; when the old list simply mirrored the old HQ city, follow
+  /// the newly picked HQ city. An empty list lets the API default it to HQ.
+  List<String> get _hiringLocationsForSave {
+    final List<String> existing = widget.profile.hiringLocations;
+    if (existing.isEmpty) return const <String>[];
+    final String? oldHq = _nonBlank(widget.profile.hqCity);
+    if (existing.length == 1 && existing.first == oldHq && _hqCity != null) {
+      return <String>[_hqCity!];
+    }
+    return existing;
+  }
 
   @override
   void dispose() {
@@ -236,10 +487,7 @@ class _CompanyProfileFormState extends State<_CompanyProfileForm> {
     _address.dispose();
     _email.dispose();
     _website.dispose();
-    _hqCity.dispose();
-    _hqState.dispose();
     _industry.dispose();
-    _hiringLocations.dispose();
     _operatingCities.dispose();
     _recruiterCount.dispose();
     super.dispose();
@@ -276,15 +524,14 @@ class _CompanyProfileFormState extends State<_CompanyProfileForm> {
       gstNumber: _gst.text,
       phone: normalizeIndianMobileToE164(_phone.text) ?? _phone.text,
       contactPerson: _contact.text,
-      hqCity: _hqCity.text,
-      hqState: _hqState.text,
+      hqCity: _hqCity ?? '',
+      hqState: _hqState ?? '',
       address: _address.text,
       website: _website.text,
       email: _email.text,
       industry: _employer ? _industry.text : null,
       companySize: _employer ? _companySize : null,
-      hiringLocations:
-          _employer ? _cities(_hiringLocations.text) : const <String>[],
+      hiringLocations: _employer ? _hiringLocationsForSave : const <String>[],
       agencyType: _employer ? null : _agencyType,
       operatingCities:
           _employer ? const <String>[] : _cities(_operatingCities.text),
@@ -332,13 +579,13 @@ class _CompanyProfileFormState extends State<_CompanyProfileForm> {
     if (_count(contact) < 2 || contact.length > 100) {
       errors['contact_person'] = 'Enter the contact person’s name.';
     }
-    final String city = _hqCity.text.trim();
+    final String city = _hqCity?.trim() ?? '';
     if (_count(city) < 2 || city.length > 100) {
-      errors['hq_city'] = 'Enter the head-office city.';
+      errors['hq_city'] = 'Choose the head-office city.';
     }
-    final String state = _hqState.text.trim();
+    final String state = _hqState?.trim() ?? '';
     if (_count(state) < 2 || state.length > 100) {
-      errors['hq_state'] = 'Enter the head-office state.';
+      errors['hq_state'] = 'Choose the head-office state.';
     }
     final String website = _website.text.trim();
     if (website.isNotEmpty && !_isHttpUrl(website)) {
@@ -409,6 +656,8 @@ class _CompanyProfileFormState extends State<_CompanyProfileForm> {
             ),
             const SizedBox(height: AppSpacing.s4),
           ],
+          _logoSection(p),
+          const SizedBox(height: AppSpacing.s4),
           _Section(
             title: 'Registration',
             children: <Widget>[
@@ -451,17 +700,46 @@ class _CompanyProfileFormState extends State<_CompanyProfileForm> {
                 errorText: _error('contact_person'),
                 onChanged: (_) => _clear('contact_person'),
               ),
-              BbField(
-                label: 'Head-office city',
-                controller: _hqCity,
-                errorText: _error('hq_city'),
-                onChanged: (_) => _clear('hq_city'),
-              ),
-              BbField(
+              BbSelect<String>(
+                key: ValueKey<String>('hq-state-${_hqState ?? ''}'),
                 label: 'Head-office state',
-                controller: _hqState,
+                value: _hqState ?? '',
+                items: <String>['', ..._stateOptions],
+                labelOf: (String value) =>
+                    value.isEmpty ? 'Select state' : value,
                 errorText: _error('hq_state'),
-                onChanged: (_) => _clear('hq_state'),
+                onChanged: (String? selected) {
+                  final String? next =
+                      selected == null || selected.isEmpty ? null : selected;
+                  setState(() {
+                    _hqState = next;
+                    // A city from the previous state is no longer valid.
+                    final List<String> cities = next == null
+                        ? const <String>[]
+                        : citiesForIndianState(next);
+                    if (_hqCity != null && !cities.contains(_hqCity)) {
+                      _hqCity = null;
+                    }
+                  });
+                  _clear('hq_state');
+                },
+              ),
+              BbSelect<String>(
+                key: ValueKey<String>(
+                  'hq-city-${_hqState ?? ''}-${_hqCity ?? ''}',
+                ),
+                label: 'Head-office city',
+                value: _hqCity ?? '',
+                items: <String>['', ..._cityOptions],
+                labelOf: (String value) => value.isEmpty
+                    ? (_hqState == null ? 'Select state first' : 'Select city')
+                    : value,
+                errorText: _error('hq_city'),
+                onChanged: (String? selected) {
+                  if (selected == null || selected.isEmpty) return;
+                  setState(() => _hqCity = selected);
+                  _clear('hq_city');
+                },
               ),
             ],
           ),
@@ -485,13 +763,6 @@ class _CompanyProfileFormState extends State<_CompanyProfileForm> {
                     setState(() => _companySize = band);
                     _clear('company_size');
                   },
-                ),
-                BbField(
-                  label: 'Hiring locations (optional)',
-                  controller: _hiringLocations,
-                  hint: 'Comma-separated cities',
-                  errorText: _error('hiring_locations'),
-                  onChanged: (_) => _clear('hiring_locations'),
                 ),
               ],
             )

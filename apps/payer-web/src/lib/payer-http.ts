@@ -247,3 +247,27 @@ function fieldIssuesIn(body: unknown): ApiFieldIssue[] {
   }
   return issues;
 }
+
+/**
+ * PUT one file to a PRESIGNED storage URL (the company logo, #3115/#3116).
+ *
+ * This is the second and last network entry point in the app. It is deliberately NOT `payerFetch`:
+ * a storage URL already carries its own signature, so the payer Bearer token and the visitor IP
+ * must not be sent to the storage host. The signed URL is short-lived and scoped to one object.
+ */
+export async function uploadToSignedUrl(input: {
+  url: string;
+  bytes: ArrayBuffer;
+  contentType: string;
+}): Promise<void> {
+  const res = await fetch(input.url, {
+    method: "PUT",
+    body: new Blob([input.bytes], { type: input.contentType }),
+    headers: { "content-type": input.contentType },
+    redirect: "error",
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new PayerHttpError("company logo upload", res.status);
+  }
+}

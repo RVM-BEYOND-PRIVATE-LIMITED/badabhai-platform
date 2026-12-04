@@ -25,6 +25,14 @@ const decision = z.object({
   postingIds: z.array(z.string().uuid()).min(1).max(100),
   audience: z.enum(JOB_AUDIENCES),
   reason,
+  // #3117 — branch/course targeting (only meaningful when the choice includes Campus).
+  rvmBranchIds: z.array(z.number().int().positive()).max(50).optional(),
+  rvmCourseIds: z.array(z.string().trim().min(1).max(128)).max(100).optional(),
+  // #3117 — the interview set in the same one-step decision.
+  interviewMode: z.enum(["walk_in", "campus_drive", "remote"]).optional(),
+  interviewAddress: z.string().trim().min(1).max(300).optional(),
+  interviewAt: z.string().datetime({ offset: true }).optional(),
+  clearInterview: z.boolean().optional(),
 });
 
 /** A decision's outcome for the dialog, plus each job's own outcome (a batch shows them). */
@@ -49,6 +57,20 @@ export async function decideAudienceAction(input: unknown): Promise<AudienceDeci
       audience,
       reasonCode: why.category,
       reasonText: why.text,
+      ...(parsed.data.rvmBranchIds !== undefined
+        ? { rvmBranchIds: parsed.data.rvmBranchIds }
+        : {}),
+      ...(parsed.data.rvmCourseIds !== undefined
+        ? { rvmCourseIds: parsed.data.rvmCourseIds }
+        : {}),
+      ...(parsed.data.interviewMode !== undefined
+        ? { interviewMode: parsed.data.interviewMode }
+        : {}),
+      ...(parsed.data.interviewAddress !== undefined
+        ? { interviewAddress: parsed.data.interviewAddress }
+        : {}),
+      ...(parsed.data.interviewAt !== undefined ? { interviewAt: parsed.data.interviewAt } : {}),
+      ...(parsed.data.clearInterview === true ? { clearInterview: true } : {}),
     });
     const results = raw.map((r) => ({
       postingId: r.posting_id,
