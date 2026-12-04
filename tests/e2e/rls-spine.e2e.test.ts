@@ -367,6 +367,9 @@ const LOCKED_TABLES = [
   // #3115: a company's logo (a payer id, a server-minted storage key, a content type, a size,
   // times). RLS+FORCE+REVOKE in the hand-written tail of `*_payer_logos`.
   "payer_logos",
+  // #3125: the student's own consent to the move (a worker id, a text version code, times, an IP
+  // hash, a user agent). RLS+FORCE+REVOKE in the hand-written tail of `*_student_move_consents`.
+  "student_move_consents",
 ] as const;
 
 // The three network-reachable PostgREST roles Supabase ships.

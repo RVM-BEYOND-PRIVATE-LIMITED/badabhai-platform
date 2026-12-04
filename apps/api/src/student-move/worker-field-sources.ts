@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { sql as dsql } from "drizzle-orm";
-import { studentVisibilityPresent, type Database } from "@badabhai/db";
+import { studentVisibilityPresent, type Database, type WorkerFieldSource } from "@badabhai/db";
 import { DATABASE } from "../database/database.module";
 
 /**
@@ -65,6 +65,35 @@ export class WorkerFieldSourcesRepository {
     `)) as unknown as { field_key: string }[];
     const theirs = new Set(rows.map((r) => r.field_key));
     return new Set(fields.filter((k) => !theirs.has(k)));
+  }
+
+  /** The stored source of each of `keys` that has a marker (an unmarked key is absent). */
+  async sourcesOf(
+    workerId: string,
+    keys: readonly string[],
+    executor: Database = this.db,
+  ): Promise<Map<string, WorkerFieldSource>> {
+    const fields = checkedKeys(keys);
+    const rows = (await executor.execute(dsql`
+      SELECT field_key, source FROM worker_field_sources
+      WHERE worker_id = ${workerId}::uuid AND field_key = ANY(${dsql.param(fields)}::text[])
+    `)) as unknown as { field_key: string; source: WorkerFieldSource }[];
+    return new Map(rows.map((r) => [r.field_key, r.source]));
+  }
+
+  /**
+   * #3125 — a linked worker already holds his own data in these fields: record them as his. Never
+   * flips a marker the import wrote (that is a field the import may still rewrite).
+   */
+  async markWorkerOwned(tx: Database, workerId: string, keys: readonly string[]): Promise<void> {
+    const fields = checkedKeys(keys);
+    if (fields.length === 0) return;
+    await tx.execute(dsql`
+      INSERT INTO worker_field_sources (worker_id, field_key, source, batch_id, updated_at)
+      SELECT ${workerId}::uuid, k, 'worker', NULL, now()
+      FROM unnest(${dsql.param(fields)}::text[]) AS k
+      ON CONFLICT (worker_id, field_key) DO NOTHING
+    `);
   }
 
   /** May the import write this one field? False once the worker has edited it. */

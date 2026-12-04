@@ -2535,6 +2535,34 @@ export const SCHEMA_REQUIREMENTS: readonly SchemaRequirement[] = [
       "SILENT. An open grant lets any PostgREST role read or rewrite which object is a " +
       "company's logo, pointing a company's page at another company's image",
   },
+  // Migration 0203 (#3125) — the student's own consent to the move. The /student-move/consent
+  // routes (behind STUDENT_MOVE_CONSENT_ENABLED) and the import CLI name the table; both ask for
+  // it first. APPLY BEFORE THE SWITCH.
+  {
+    id: "0203-student-move-consents",
+    migration: "0203_student_move_consents",
+    kind: "table",
+    table: "student_move_consents",
+    requiredBy:
+      "StudentMoveConsentService (GET / POST /student-move/consent, POST " +
+      "/student-move/consent/withdraw) and import-campus-students.cli --apply",
+    failureMode:
+      "The routes answer 503 with STUDENT_MOVE_CONSENT_ENABLED on; the import dry run holds every " +
+      "student and --apply is refused. Nobody can agree, so nobody moves. Old builds never name it",
+  },
+  {
+    id: "0203-student-move-consents-rls",
+    migration: "0203_student_move_consents",
+    kind: "rls",
+    table: "student_move_consents",
+    requiredBy:
+      "no code path - the FORCE + four REVOKEs are HAND-APPENDED to the migration (drizzle-kit " +
+      "models ENABLE and nothing else), so they are exactly the part a hand-run apply or a " +
+      "regenerate drops, and nothing in ordinary CI notices",
+    failureMode:
+      "SILENT. An open grant lets any PostgREST role read which workers agreed to the move, or " +
+      "insert a consent row, which would move a student who never agreed",
+  },
 ] as const;
 
 /** What the live database actually has, keyed by requirement id. */

@@ -10,8 +10,10 @@
  *   Roll back:  … --rollback <batch id>
  *
  * Writing (--apply, --rollback) needs STUDENT_MOVE_ENABLED=true and the 0182 tables, and against
- * production the ops guard's flag + env pair. The export passphrase comes ONLY from the
- * environment and is never printed.
+ * production the ops guard's flag + env pair. --apply also needs the `student_move_consents` table
+ * (#3125): it moves only students who signed in on their own phone and agreed to the move, and
+ * LINKS each to the worker he already is (it creates no worker). The export passphrase comes ONLY
+ * from the environment and is never printed.
  */
 import { writeFile } from "node:fs/promises";
 import type { ServerConfig } from "@badabhai/config";

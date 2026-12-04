@@ -4,12 +4,9 @@ import {
   studentImportBatches,
   studentImportRows,
   studentImportSubjects,
-  studentVisibility,
   workerCertificates,
   workerEmployment,
   workerEmploymentRole,
-  workerInstituteLinks,
-  workerOrigins,
   workerProfiles,
   workers,
   workerSkills,
@@ -17,10 +14,12 @@ import {
   type Database,
 } from "@badabhai/db";
 import type { EventsService } from "../events/events.service";
-import { recordImportedConsent } from "../student-move/imported-consent";
-import { WorkersRepository } from "../workers/workers.repository";
 import { StudentImportRepository } from "./student-import.repository";
 import { WorkerFieldSourcesRepository } from "../student-move/worker-field-sources";
+import {
+  liveMoveConsentsOf,
+  studentMoveConsentsPresent,
+} from "../student-move/student-move-consent";
 import type {
   CampusStudentBundle,
   CampusStudentLine,
@@ -42,24 +41,29 @@ import {
  * transaction with his ledger row. A failure rolls back that student only and is a `failed`
  * ledger row with a reason code; the run goes on.
  *
+ * CONSENT FIRST, LINKED NOT SKIPPED (#3125, ADR-0067 amendment of 3 Dec 2026). The import creates
+ * no worker. A student moves only once he has signed in to BadaBhai on his own phone and agreed
+ * to the move in the worker app (`student_move_consents`). His Campus record is then LINKED to that
+ * worker, whether he signed up for the move or was a BadaBhai worker long before.
+ *
  * WHAT IS HELD (a `held` ledger row, nothing else written):
  *   - his phone is not a usable mobile of his own (`phone_missing`, `phone_not_mobile`,
  *     `phone_shared`, `phone_company_number`) — one phone is one person, the placement team
  *     resolves those first;
  *   - Campus says he is under 18 (`under_18`);
- *   - his phone already belongs to a BadaBhai worker the import did not create
- *     (`already_badabhai_worker`): an existing worker is never hidden or overwritten;
+ *   - he is not shown to qualify ({@link eligibilityHoldFor}): a current student without the
+ *     Student API's jobs access, or a value the bundle does not carry — never a guess;
+ *   - no BadaBhai account on his phone yet (`awaiting_sign_up`), or an account that has not agreed
+ *     to the move, or has withdrawn (`awaiting_consent`);
  *   - his phone belongs to another moved student (`phone_shared`), or his phone changed on Campus
  *     since he was moved (`phone_changed`): a login never moves without the person.
  *
- * A NEW STUDENT becomes a `pending` worker (no `worker.created`, no welcome, no grant: his first
- * sign-in activates the row), with origin institute/rvm, his institute link when Campus sent a
- * student reference, his profile, an ACTIVE consent row from the import (owner ruling; sign-in
- * still asks him BadaBhai's own notice and the 18+ tick once), and his visibility row OFF.
+ * A LINK writes, on the worker he already is, only the fields that are not his own. A field is his
+ * when he marked it by editing it, or when he already holds data in it (then it is marked `worker`
+ * now, so no later sync ever writes it). No origin, institute link, consent row or visibility row
+ * is written: those would re-label or hide a worker, and an existing worker is never hidden.
  *
- * A CHANGED STUDENT (same Campus id, new content) gets only the fields nobody marked as his own
- * edit on BadaBhai (`worker_field_sources`), and only on rows the import itself wrote. His consent
- * and visibility are never touched again.
+ * A CHANGED STUDENT (same Campus id, new content, consent still live) gets the same rule again.
  *
  * Writes nothing in a dry run: the same decisions and mapping, reported.
  *
@@ -85,7 +89,11 @@ export interface ImportCrypto {
   hashPhone(phoneE164: string): string;
 }
 
-export type StudentAction = "created" | "updated" | "unchanged" | "held" | "failed";
+/**
+ * What the run did to one student. `linked` is his first write onto the worker he already is
+ * (ledger action `updated`, reason `linked`: the 0182 ledger's closed action list is unchanged).
+ */
+export type StudentAction = "linked" | "updated" | "unchanged" | "held" | "failed";
 
 export interface StudentOutcome {
   readonly sourceId: string;
@@ -98,6 +106,11 @@ export interface StudentOutcome {
 export interface ImportReport {
   readonly mode: "dry_run" | "apply";
   readonly batchId: string | null;
+  /**
+   * Whether `student_move_consents` exists. Missing, no student has agreed yet: every student who
+   * qualifies is held `awaiting_consent` / `awaiting_sign_up`, and `--apply` is refused.
+   */
+  readonly consentRecords: "present" | "missing";
   readonly manifest: {
     readonly generatedAt: string;
     readonly scope: unknown;
@@ -169,6 +182,40 @@ export function holdReasonFor(student: CampusStudentLine): string | null {
   return null;
 }
 
+/** Why a student is not shown to qualify for the move (#3125). */
+export type EligibilityHold =
+  /** A current student whose Student API jobs access is closed (the full fee is not paid). */
+  | "no_jobs_access"
+  /** A current student whose row carries no jobs access (a legacy-sourced row sends null). */
+  | "fee_status_unknown"
+  /** An alumnus: the bundle carries no "course completed" value to check. */
+  | "course_completion_unknown"
+  /** Campus sent no current/alumnus status. */
+  | "rvm_status_unknown";
+
+/**
+ * WHO MOVES (owner, 3 Dec 2026): current students who have paid the full fee (the Student API's
+ * jobs access, RVMBeyond_jobportal#216) and alumni who COMPLETED the course. Read only from what
+ * the bundle carries; a value it does not carry holds the student with its own reason code (the
+ * report counts them for the owner), never a guess:
+ *   - `rvm.jobs_access` is sent only for a student who handed off through the Student API; a
+ *     legacy-sourced row sends null, and the bundle never carries the full-fee flag itself;
+ *   - bundle v1 has no "course completed" value: `alumnus` is RVM's classification (the Student
+ *     API's `is_alumni`, or the legacy sync's `rvm_og`), not a completion record.
+ * Pure: exported for the tests.
+ */
+export function eligibilityHoldFor(student: CampusStudentLine): EligibilityHold | null {
+  switch (student.rvm?.status) {
+    case "current":
+      if (student.rvm.jobs_access === true) return null;
+      return student.rvm.jobs_access === false ? "no_jobs_access" : "fee_status_unknown";
+    case "alumnus":
+      return "course_completion_unknown";
+    default:
+      return "rvm_status_unknown";
+  }
+}
+
 /** What BadaBhai already holds for one line. */
 export interface StudentState {
   /** The ledger's subject for his Campus id. */
@@ -177,17 +224,22 @@ export interface StudentState {
   readonly workerOnPhone: { readonly id: string } | null;
   /** Whether a subject (any Campus id) already maps to that worker. */
   readonly workerOnPhoneHasSubject: boolean;
+  /** Whether the worker on his phone has a live move consent (`student_move_consents`). */
+  readonly consented: boolean;
 }
+
+/** The reasons a student who qualifies is held until he acts himself. */
+export const WAITING_FOR_STUDENT = ["awaiting_sign_up", "awaiting_consent"] as const;
 
 export type StudentDecision =
   | { readonly kind: "held"; readonly reason: string; readonly workerId: string | null }
-  | { readonly kind: "create" }
+  | { readonly kind: "link"; readonly workerId: string }
   | { readonly kind: "update"; readonly workerId: string }
   | { readonly kind: "unchanged"; readonly workerId: string };
 
 /** Decides one line from what BadaBhai holds. Pure: exported for the tests. */
 export function decideStudent(line: ParsedStudentLine, state: StudentState): StudentDecision {
-  const hold = holdReasonFor(line.student);
+  const hold = holdReasonFor(line.student) ?? eligibilityHoldFor(line.student);
   if (hold) return { kind: "held", reason: hold, workerId: state.subject?.workerId ?? null };
   if (state.subject) {
     if (state.workerOnPhone === null) {
@@ -196,35 +248,25 @@ export function decideStudent(line: ParsedStudentLine, state: StudentState): Stu
     if (state.workerOnPhone.id !== state.subject.workerId) {
       return { kind: "held", reason: "phone_shared", workerId: state.subject.workerId };
     }
+    // Withdrawn since he moved: nothing more moves (what moved is his BadaBhai data now).
+    if (!state.consented) {
+      return { kind: "held", reason: "awaiting_consent", workerId: state.subject.workerId };
+    }
     if (state.subject.contentHash === line.contentHash) {
       return { kind: "unchanged", workerId: state.subject.workerId };
     }
     return { kind: "update", workerId: state.subject.workerId };
   }
   if (state.workerOnPhone) {
-    return {
-      kind: "held",
-      reason: state.workerOnPhoneHasSubject ? "phone_shared" : "already_badabhai_worker",
-      workerId: null,
-    };
+    if (state.workerOnPhoneHasSubject) {
+      return { kind: "held", reason: "phone_shared", workerId: null };
+    }
+    // No worker id on the ledger before he agrees: the run records no link he has not made.
+    if (!state.consented) return { kind: "held", reason: "awaiting_consent", workerId: null };
+    return { kind: "link", workerId: state.workerOnPhone.id };
   }
-  return { kind: "create" };
-}
-
-/** A Campus consent text version as `recordImportedConsent` accepts it. */
-export function campusConsentVersionOf(student: CampusStudentLine): {
-  version: string;
-  givenAt: Date | null;
-} {
-  const records = (student.consent?.campus_records ?? [])
-    .filter((r) => typeof r.text_version === "string" && r.text_version.trim().length > 0)
-    .map((r) => ({ version: r.text_version!.trim(), at: r.given_at ? new Date(r.given_at) : null }))
-    .sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0));
-  const newest = records[0];
-  const raw = newest?.version ?? "bulk_move_ruling";
-  const version = raw.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 64);
-  const givenAt = newest?.at && !Number.isNaN(newest.at.getTime()) ? newest.at : null;
-  return { version: version.length > 0 ? version : "bulk_move_ruling", givenAt };
+  // He can only agree in the worker app, signed in on his own phone: no account, no consent.
+  return { kind: "held", reason: "awaiting_sign_up", workerId: null };
 }
 
 function clean(value: string | null | undefined, max: number): string | null {
@@ -279,94 +321,95 @@ interface WriteContext {
   readonly crypto: ImportCrypto;
   readonly sources: WorkerFieldSourcesRepository;
   readonly batchId: string;
-  readonly manifestGeneratedAt: Date | null;
   readonly now: Date;
   readonly mapping: CampusMappingContext;
 }
 
-/** Writes one new student. Returns the new worker id and the fields written. */
-async function createStudent(
-  tx: Database,
-  ctx: WriteContext,
-  line: ParsedStudentLine,
-  mapped: MappedStudentProfile,
-): Promise<{ workerId: string; fields: string[] }> {
-  const s = line.student;
-  const phoneE164 = `+91${s.phone.value!}`;
-  const name = clean(s.name, 120);
-  const city = clean(s.city, 80);
-  // The one race-safe worker insert (a `pending` row: his own OTP sign-in activates it). A row
-  // someone else created on this phone since the run read it is not his to take: fail the line.
-  const { worker, created } = await new WorkersRepository(ctx.db).createOrGetByPhoneHash(
-    {
-      phoneE164: ctx.crypto.encrypt(phoneE164),
-      phoneHash: ctx.crypto.hashPhone(phoneE164),
-      fullName: name ? ctx.crypto.encrypt(name) : null,
-      currentCity: city,
-      status: "pending",
-    },
-    tx,
-  );
-  if (!created) throw new ImportStepError("phone_race");
-  const workerId = worker.id;
+/**
+ * The import fields in which the worker already holds data of his own, whatever the markers say:
+ * his city, any profile row the import did not write (role, experience, skills), a match skill
+ * that is not the import's `ops` row, any job or certificate row.
+ */
+async function fieldsWithOwnData(tx: Database, workerId: string): Promise<Set<ImportFieldKey>> {
+  const rows = (await tx.execute(dsql`
+    SELECT
+      (${workers.currentCity} IS NOT NULL AND btrim(${workers.currentCity}) <> '') AS city,
+      EXISTS (
+        SELECT 1 FROM ${workerProfiles}
+        WHERE ${workerProfiles.workerId} = ${workers.id}
+          AND coalesce(${workerProfiles.rawProfile} ->> 'import_source', '') <> ${PROFILE_MARK}
+      ) AS profile,
+      EXISTS (
+        SELECT 1 FROM ${workerSkills}
+        WHERE ${workerSkills.workerId} = ${workers.id} AND ${workerSkills.source} <> 'ops'
+      ) AS skills,
+      EXISTS (
+        SELECT 1 FROM ${workerEmployment} WHERE ${workerEmployment.workerId} = ${workers.id}
+      ) AS jobs,
+      EXISTS (
+        SELECT 1 FROM ${workerCertificates} WHERE ${workerCertificates.workerId} = ${workers.id}
+      ) AS certs
+    FROM ${workers}
+    WHERE ${workers.id} = ${workerId}::uuid
+  `)) as unknown as {
+    city: boolean;
+    profile: boolean;
+    skills: boolean;
+    jobs: boolean;
+    certs: boolean;
+  }[];
+  const r = rows[0];
+  if (!r) throw new ImportStepError("worker_missing");
+  const own = new Set<ImportFieldKey>();
+  if (r.city) own.add("current_city");
+  if (r.profile) own.add("role").add("experience").add("skills");
+  if (r.skills) own.add("skills");
+  if (r.jobs) own.add("work_history");
+  if (r.certs) own.add("certifications");
+  return own;
+}
 
-  await tx
-    .insert(workerOrigins)
-    .values({ workerId, kind: "institute", ref: "rvm" })
-    .onConflictDoNothing();
-
-  const studentRef = clean(s.student_ref, 128)?.toLowerCase() ?? null;
-  const course = clean(s.rvm?.course, 200);
-  const branch = clean(s.rvm?.branch?.name, 200);
-  const studentStatus =
-    s.rvm?.status === "current"
-      ? "current_student"
-      : s.rvm?.status === "alumnus"
-        ? "alumnus"
-        : null;
-  if (studentRef && course && branch && studentStatus) {
-    await tx
-      .insert(workerInstituteLinks)
-      .values({
-        workerId,
-        instituteCode: "rvm",
-        studentRef,
-        status: "active",
-        studentStatus,
-        course,
-        branch,
-        linkedAt: ctx.now,
-        syncedAt: ctx.now,
-      })
-      .onConflictDoNothing();
-  }
-
-  const fields = await writeProfile(
-    tx,
-    ctx,
-    workerId,
-    line,
-    mapped,
-    new Set(IMPORT_FIELD_KEYS),
-    true,
-  );
-
-  const consent = campusConsentVersionOf(s);
-  await recordImportedConsent(tx, workerId, {
-    campusConsentVersion: consent.version,
-    campusConsentedAt: consent.givenAt ?? ctx.manifestGeneratedAt ?? ctx.now,
-  });
-
-  await tx
-    .insert(studentVisibility)
-    .values({ workerId, visible: false, batchId: ctx.batchId })
-    .onConflictDoNothing();
-  return { workerId, fields };
+/** Which fields this run may write (`allowed`), and which of those the import already wrote. */
+interface FieldPlan {
+  readonly allowed: ReadonlySet<string>;
+  readonly ours: ReadonlySet<string>;
 }
 
 /**
- * Writes the profile fields in `allowed`. On an update (`fresh` false) only the profile row the
- * import itself wrote is touched; a profile the worker built on BadaBhai is never rewritten.
+ * NEVER OVERWRITE THE WORKER'S OWN DATA (#3125). Per field:
+ *   - marked `worker` (he edited it): never written;
+ *   - marked `campus_import` (the import wrote it): rewritten from Campus;
+ *   - unmarked and he holds data in it: his. It is marked `worker` NOW, which records its source
+ *     and keeps every later sync off it, and it is not written;
+ *   - unmarked and empty: the import may fill it.
+ */
+async function planFields(tx: Database, ctx: WriteContext, workerId: string): Promise<FieldPlan> {
+  const markers = await ctx.sources.sourcesOf(workerId, IMPORT_FIELD_KEYS, tx);
+  const own = await fieldsWithOwnData(tx, workerId);
+  const allowed = new Set<string>();
+  const ours = new Set<string>();
+  const his: string[] = [];
+  for (const key of IMPORT_FIELD_KEYS) {
+    const marker = markers.get(key);
+    if (marker === "worker") continue;
+    if (marker === "campus_import") {
+      allowed.add(key);
+      ours.add(key);
+    } else if (own.has(key)) {
+      his.push(key);
+    } else {
+      allowed.add(key);
+    }
+  }
+  await ctx.sources.markWorkerOwned(tx, workerId, his);
+  return { allowed, ours };
+}
+
+/**
+ * Writes the fields the plan allows and marks each one written `campus_import`. A field the
+ * import has not written before is written only when Campus has a value for it: an empty Campus
+ * field claims nothing. The profile row is the import's own (marked in raw_profile) or a new one
+ * when the worker has none; a profile row the worker built is never touched.
  */
 async function writeProfile(
   tx: Database,
@@ -374,20 +417,30 @@ async function writeProfile(
   workerId: string,
   line: ParsedStudentLine,
   mapped: MappedStudentProfile,
-  allowed: ReadonlySet<string>,
-  fresh: boolean,
+  plan: FieldPlan,
 ): Promise<string[]> {
   const s = line.student;
+  const { allowed, ours } = plan;
   const written: string[] = [];
   const city = clean(s.city, 80);
   const roleLabel = clean(s.profile?.job_role, 80);
   const domainLabel = clean(s.profile?.job_domain, 80);
+  const skillNames = profileSkillNames(s);
   const totalYears =
     mapped.totalExperienceMonths === null
       ? null
       : Math.round((mapped.totalExperienceMonths / 12) * 10) / 10;
+  const jobs = employmentRows(s);
+  const has: Record<ImportFieldKey, boolean> = {
+    current_city: city !== null,
+    role: roleLabel !== null || domainLabel !== null,
+    skills: skillNames.length > 0 || mapped.skills.length > 0,
+    experience: totalYears !== null,
+    work_history: jobs.length > 0,
+    certifications: mapped.certificates.length > 0,
+  };
+  const writes = (key: ImportFieldKey): boolean => allowed.has(key) && (ours.has(key) || has[key]);
 
-  // The profile row: the import's own (marked in raw_profile), or a new one for a new student.
   const [latest] = await tx
     .select({ id: workerProfiles.id, rawProfile: workerProfiles.rawProfile })
     .from(workerProfiles)
@@ -398,40 +451,35 @@ async function writeProfile(
     latest !== undefined &&
     (latest.rawProfile as Record<string, unknown> | null)?.import_source === PROFILE_MARK;
 
-  const profileValues = {
-    skills: profileSkillNames(s),
-    experience: totalYears === null ? {} : { total_years: totalYears },
-    rawProfile: {
-      import_source: PROFILE_MARK,
-      ...(roleLabel ? { role_label: roleLabel } : {}),
-      ...(domainLabel ? { domain_label: domainLabel } : {}),
-    },
-    locationPreference: city ? { current_city: city } : {},
+  const profileKeys = (["role", "skills", "experience"] as const).filter(writes);
+  const rawProfile = {
+    import_source: PROFILE_MARK,
+    ...(roleLabel ? { role_label: roleLabel } : {}),
+    ...(domainLabel ? { domain_label: domainLabel } : {}),
   };
-
-  if (fresh || latest === undefined) {
+  if (profileKeys.length > 0 && latest === undefined) {
     await tx.insert(workerProfiles).values({
       workerId,
       profileStatus: "confirmed",
       confirmedAt: ctx.now,
-      ...profileValues,
+      skills: writes("skills") ? skillNames : [],
+      experience: writes("experience") && totalYears !== null ? { total_years: totalYears } : {},
+      rawProfile: writes("role") ? rawProfile : { import_source: PROFILE_MARK },
+      locationPreference: writes("current_city") && city ? { current_city: city } : {},
     });
-    written.push("role", "skills", "experience");
-  } else if (ownsLatest) {
+    written.push(...profileKeys);
+  } else if (profileKeys.length > 0 && ownsLatest) {
     const set: Partial<typeof workerProfiles.$inferInsert> = {};
-    if (allowed.has("skills")) set.skills = profileValues.skills;
-    if (allowed.has("experience")) set.experience = profileValues.experience;
-    if (allowed.has("role")) set.rawProfile = profileValues.rawProfile;
-    if (Object.keys(set).length > 0) {
-      await tx.update(workerProfiles).set(set).where(eq(workerProfiles.id, latest.id));
-      if (set.skills) written.push("skills");
-      if (set.experience) written.push("experience");
-      if (set.rawProfile) written.push("role");
-    }
+    if (writes("skills")) set.skills = skillNames;
+    if (writes("experience"))
+      set.experience = totalYears === null ? {} : { total_years: totalYears };
+    if (writes("role")) set.rawProfile = rawProfile;
+    await tx.update(workerProfiles).set(set).where(eq(workerProfiles.id, latest!.id));
+    written.push(...profileKeys);
   }
 
   // Match skills: `ops` rows, which a rebuild keeps and the worker's own skill edit clears.
-  if (allowed.has("skills")) {
+  if (writes("skills")) {
     const ids = mapped.skills.map((m) => m.skillId);
     await tx
       .delete(workerSkills)
@@ -468,10 +516,10 @@ async function writeProfile(
           setWhere: dsql`${workerSkills.source} IN ('ops', 'derived_coarse')`,
         });
     }
-    if (!written.includes("skills")) written.push("skills");
+    written.push("skills");
   }
 
-  if (allowed.has("certifications")) {
+  if (writes("certifications")) {
     await tx.delete(workerCertificates).where(eq(workerCertificates.workerId, workerId));
     let order = 0;
     for (const c of mapped.certificates) {
@@ -486,10 +534,10 @@ async function writeProfile(
     written.push("certifications");
   }
 
-  if (allowed.has("work_history")) {
+  if (writes("work_history")) {
     await tx.delete(workerEmployment).where(eq(workerEmployment.workerId, workerId));
     let order = 0;
-    for (const e of employmentRows(s)) {
+    for (const e of jobs) {
       const [job] = await tx
         .insert(workerEmployment)
         .values({
@@ -514,10 +562,8 @@ async function writeProfile(
     written.push("work_history");
   }
 
-  if (!fresh && allowed.has("current_city") && city) {
+  if (writes("current_city") && city) {
     await tx.update(workers).set({ currentCity: city }).where(eq(workers.id, workerId));
-    written.push("current_city");
-  } else if (fresh && city) {
     written.push("current_city");
   }
 
@@ -561,8 +607,14 @@ export async function importCampusStudents(
     throw new StudentImportRefused("the bundle is a since export: run it with --since");
   }
   const present = await tablesPresent(db);
+  const consentPresent = present && (await studentMoveConsentsPresent(db));
   if (opts.apply) {
     if (!present) throw new StudentImportRefused("the 0182 student-move tables are missing");
+    if (!consentPresent) {
+      throw new StudentImportRefused(
+        "the student_move_consents table is missing: no student can have agreed to the move yet",
+      );
+    }
     if (!opts.batchLabel) throw new StudentImportRefused("--apply needs --batch <label>");
   }
 
@@ -573,8 +625,6 @@ export async function importCampusStudents(
 
   const lines = bundle.students.slice(0, opts.limit ?? bundle.students.length);
   const sources = new WorkerFieldSourcesRepository(db);
-  const generatedAt = new Date(bundle.manifest.generated_at);
-  const manifestGeneratedAt = Number.isNaN(generatedAt.getTime()) ? null : generatedAt;
 
   let batchId: string | null = null;
   if (opts.apply) {
@@ -636,6 +686,10 @@ export async function importCampusStudents(
       for (const r of rows) workersWithSubject.add(r.workerId);
     }
   }
+  // The students' own consent (#3125): no table, no consent, so nobody moves.
+  const consents = consentPresent
+    ? await liveMoveConsentsOf(db, [...byHash.values()])
+    : new Map<string, unknown>();
 
   const outcomes: StudentOutcome[] = [];
   const unmapped = new Map<
@@ -646,9 +700,7 @@ export async function importCampusStudents(
     string,
     { field: "job_role" | "course"; value: string; students: Set<string> }
   >();
-  const ctx: WriteContext | null = batchId
-    ? { db, crypto, sources, batchId, manifestGeneratedAt, now, mapping }
-    : null;
+  const ctx: WriteContext | null = batchId ? { db, crypto, sources, batchId, now, mapping } : null;
 
   for (const line of lines) {
     const s = line.student;
@@ -658,9 +710,15 @@ export async function importCampusStudents(
       subject: subjects.get(s.source_id) ?? null,
       workerOnPhone: onPhone ? { id: onPhone } : null,
       workerOnPhoneHasSubject: onPhone ? workersWithSubject.has(onPhone) : false,
+      consented: onPhone ? consents.has(onPhone) : false,
     });
 
-    if (decision.kind !== "held") {
+    // The owner rules on unmapped values for every student who qualifies, including those who
+    // have not signed up or agreed yet: they move as soon as they do.
+    const waiting =
+      decision.kind === "held" &&
+      (WAITING_FOR_STUDENT as readonly string[]).includes(decision.reason);
+    if (decision.kind !== "held" || waiting) {
       const mapped = mapCampusStudentProfile(s, mapping);
       for (const u of mapped.unmapped) {
         const key = `${u.field}|${u.value.toLowerCase()}`;
@@ -689,7 +747,7 @@ export async function importCampusStudents(
   }
 
   const totals = {
-    created: 0,
+    linked: 0,
     updated: 0,
     unchanged: 0,
     held: 0,
@@ -710,7 +768,7 @@ export async function importCampusStudents(
     await db
       .update(studentImportBatches)
       .set({
-        status: totals.failed > 0 && totals.created + totals.updated === 0 ? "failed" : "applied",
+        status: totals.failed > 0 && totals.linked + totals.updated === 0 ? "failed" : "applied",
         counts: { ...totals, held_by_reason: heldByReason, failed_by_reason: failedByReason },
         finishedAt: new Date(),
       })
@@ -720,6 +778,7 @@ export async function importCampusStudents(
   return {
     mode: opts.apply ? "apply" : "dry_run",
     batchId,
+    consentRecords: consentPresent ? "present" : "missing",
     manifest: {
       generatedAt: bundle.manifest.generated_at,
       scope: bundle.manifest.scope,
@@ -765,8 +824,8 @@ function plannedOutcome(sourceId: string, d: StudentDecision): StudentOutcome {
         workerId: d.workerId,
         fieldsWritten: [],
       };
-    case "create":
-      return { sourceId, action: "created", reason: null, workerId: null, fieldsWritten: [] };
+    case "link":
+      return { sourceId, action: "linked", reason: null, workerId: d.workerId, fieldsWritten: [] };
     case "update":
       return { sourceId, action: "updated", reason: null, workerId: d.workerId, fieldsWritten: [] };
     case "unchanged":
@@ -780,21 +839,35 @@ function plannedOutcome(sourceId: string, d: StudentDecision): StudentOutcome {
   }
 }
 
-async function ledgerRow(
-  executor: Database,
-  batchId: string,
-  o: StudentOutcome,
-  workerCreated: boolean,
-): Promise<void> {
+/**
+ * One ledger row. A link is recorded as action `updated`, reason `linked` (the 0182 action list is
+ * closed); the import never creates a worker now, so `worker_created` is always false.
+ */
+async function ledgerRow(executor: Database, batchId: string, o: StudentOutcome): Promise<void> {
+  const linked = o.action === "linked";
   await executor.insert(studentImportRows).values({
     batchId,
     sourceId: o.sourceId,
     workerId: o.workerId,
-    action: o.action,
-    reason: o.reason,
-    workerCreated,
+    action: linked ? "updated" : o.action,
+    reason: linked ? "linked" : o.reason,
+    workerCreated: false,
     fieldsWritten: [...o.fieldsWritten],
   });
+}
+
+/**
+ * His consent, read again on his own transaction and held FOR SHARE: a withdrawal since the run
+ * read it stops the write, and one arriving now waits for this transaction to end.
+ */
+async function consentStillLive(tx: Database, workerId: string): Promise<boolean> {
+  const rows = (await tx.execute(dsql`
+    SELECT 1 AS live FROM student_move_consents
+    WHERE worker_id = ${workerId}::uuid AND withdrawn_at IS NULL
+    LIMIT 1
+    FOR SHARE
+  `)) as unknown as { live?: unknown }[];
+  return rows.length > 0;
 }
 
 async function applyOne(
@@ -805,22 +878,17 @@ async function applyOne(
   const sourceId = line.student.source_id;
   if (decision.kind === "held" || decision.kind === "unchanged") {
     const o = plannedOutcome(sourceId, decision);
-    await ledgerRow(ctx.db, ctx.batchId, o, false);
+    await ledgerRow(ctx.db, ctx.batchId, o);
     return o;
   }
   try {
     return await ctx.db.transaction(async (txRaw) => {
       const tx = txRaw as unknown as Database;
+      const workerId = decision.workerId;
+      if (!(await consentStillLive(tx, workerId))) throw new ImportStepError("consent_withdrawn");
       const mapped = mapCampusStudentProfile(line.student, ctx.mapping);
-      let workerId: string;
-      let fields: string[];
-      if (decision.kind === "create") {
-        ({ workerId, fields } = await createStudent(tx, ctx, line, mapped));
-      } else {
-        workerId = decision.workerId;
-        const allowed = await ctx.sources.importableFields(workerId, IMPORT_FIELD_KEYS, tx);
-        fields = await writeProfile(tx, ctx, workerId, line, mapped, allowed, false);
-      }
+      const plan = await planFields(tx, ctx, workerId);
+      const fields = await writeProfile(tx, ctx, workerId, line, mapped, plan);
       await tx
         .insert(studentImportSubjects)
         .values({
@@ -841,12 +909,12 @@ async function applyOne(
         });
       const o: StudentOutcome = {
         sourceId,
-        action: decision.kind === "create" ? "created" : "updated",
+        action: decision.kind === "link" ? "linked" : "updated",
         reason: null,
         workerId,
         fieldsWritten: fields,
       };
-      await ledgerRow(tx, ctx.batchId, o, decision.kind === "create");
+      await ledgerRow(tx, ctx.batchId, o);
       return o;
     });
   } catch (err) {
@@ -864,7 +932,7 @@ async function applyOne(
       workerId: null,
       fieldsWritten: [],
     };
-    await ledgerRow(ctx.db, ctx.batchId, o, false);
+    await ledgerRow(ctx.db, ctx.batchId, o);
     return o;
   }
 }
@@ -883,8 +951,9 @@ export interface RollbackReport {
 /**
  * Undoes one run as far as is safe: every worker THAT RUN CREATED who has still never signed in
  * (`pending`) is deleted (his profile, consent, markers, subject and visibility go with him).
- * A worker who signed in since is a person using BadaBhai and is kept; an updated student's
- * changes are reported, not reverted. Idempotent.
+ * A worker who signed in since is a person using BadaBhai and is kept; an updated or linked
+ * student's changes are reported, not reverted. Since #3125 the import creates no worker, so only
+ * a run from before it can remove one. Idempotent.
  */
 export async function rollbackStudentImport(
   db: Database,

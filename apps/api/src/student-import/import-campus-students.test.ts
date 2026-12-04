@@ -2,26 +2,34 @@ import { describe, expect, it } from "vitest";
 import { parseStudentLines, type ParsedStudentLine } from "./campus-student-bundle";
 import { parseImportCampusStudentsArgs } from "./import-campus-students.args";
 import {
-  campusConsentVersionOf,
   decideStudent,
+  eligibilityHoldFor,
   holdReasonFor,
   type StudentState,
 } from "./import-campus-students";
-import { syntheticStudent } from "./student-bundle.test-support";
+import { PAID_CURRENT_RVM, syntheticStudent } from "./student-bundle.test-support";
 
 /**
- * #2887 — the import's decisions (pure) and its arguments. The DB writes, the rollback and the
- * end-to-end proof run against Postgres in `campus-link/institute-tag-rules.db.test.ts`.
+ * #2887 / #3125 — the import's decisions (pure) and its arguments. The DB writes, the rollback and
+ * the end-to-end proof run against Postgres in `campus-link/institute-tag-rules.db.test.ts`.
  */
 
+/** A student who qualifies (paid, Student API) unless `over` says otherwise. */
 function line(
   over: Record<string, unknown> = {},
   phone: string | null = "9876500001",
 ): ParsedStudentLine {
-  const parsed = parseStudentLines(JSON.stringify(syntheticStudent("cand-1", phone, over)));
+  const parsed = parseStudentLines(
+    JSON.stringify(syntheticStudent("cand-1", phone, { rvm: PAID_CURRENT_RVM, ...over })),
+  );
   return parsed.students[0]!;
 }
-const empty: StudentState = { subject: null, workerOnPhone: null, workerOnPhoneHasSubject: false };
+const empty: StudentState = {
+  subject: null,
+  workerOnPhone: null,
+  workerOnPhoneHasSubject: false,
+  consented: false,
+};
 
 describe("holdReasonFor", () => {
   it.each([
@@ -40,84 +48,149 @@ describe("holdReasonFor", () => {
   });
 });
 
-describe("decideStudent", () => {
-  const l = line();
-  it("a new phone and a new Campus id: create", () => {
-    expect(decideStudent(l, empty)).toEqual({ kind: "create" });
+describe("eligibilityHoldFor — #3125 who moves, from what the bundle carries", () => {
+  const rvm = (over: Record<string, unknown>) => line({ rvm: { ...PAID_CURRENT_RVM, ...over } });
+
+  it("a current student with the Student API's jobs access (full fee paid) qualifies", () => {
+    expect(eligibilityHoldFor(line().student)).toBeNull();
   });
 
-  it("an existing BadaBhai worker on his phone is never taken over", () => {
-    expect(decideStudent(l, { ...empty, workerOnPhone: { id: "w-1" } })).toEqual({
+  it("a current student whose jobs access is closed does not", () => {
+    expect(eligibilityHoldFor(rvm({ jobs_access: false }).student)).toBe("no_jobs_access");
+  });
+
+  it("a legacy-sourced current student (jobs access null or absent) is held, never guessed", () => {
+    expect(eligibilityHoldFor(rvm({ status_source: "legacy", jobs_access: null }).student)).toBe(
+      "fee_status_unknown",
+    );
+    const { jobs_access: _omit, ...noAccess } = PAID_CURRENT_RVM;
+    expect(eligibilityHoldFor(line({ rvm: noAccess }).student)).toBe("fee_status_unknown");
+    // The repo's own default fixture is such a row.
+    const legacy = parseStudentLines(JSON.stringify(syntheticStudent("cand-2", "9876500002")));
+    expect(eligibilityHoldFor(legacy.students[0]!.student)).toBe("fee_status_unknown");
+  });
+
+  it("an alumnus is held: bundle v1 carries no course-completed value", () => {
+    expect(eligibilityHoldFor(rvm({ status: "alumnus" }).student)).toBe(
+      "course_completion_unknown",
+    );
+    expect(eligibilityHoldFor(rvm({ status: "alumnus", jobs_access: true }).student)).toBe(
+      "course_completion_unknown",
+    );
+  });
+
+  it("no RVM status at all is held", () => {
+    expect(eligibilityHoldFor(line({ rvm: null }).student)).toBe("rvm_status_unknown");
+    expect(eligibilityHoldFor(rvm({ status: null }).student)).toBe("rvm_status_unknown");
+  });
+
+  it("a malformed jobs access is a line error, not a value", () => {
+    const parsed = parseStudentLines(
+      JSON.stringify(
+        syntheticStudent("cand-3", "9876500003", {
+          rvm: { ...PAID_CURRENT_RVM, jobs_access: "yes" },
+        }),
+      ),
+    );
+    expect(parsed.students).toEqual([]);
+    expect(parsed.lineErrors[0]!.issues.join(" ")).toMatch(/rvm\.jobs_access/);
+  });
+});
+
+describe("decideStudent — consent first, linked not skipped (#3125)", () => {
+  const l = line();
+
+  it("no BadaBhai account on his phone: held until he signs up and agrees (nothing created)", () => {
+    expect(decideStudent(l, empty)).toEqual({
       kind: "held",
-      reason: "already_badabhai_worker",
+      reason: "awaiting_sign_up",
       workerId: null,
     });
   });
 
-  it("a phone another moved student holds: held as shared", () => {
-    expect(
-      decideStudent(l, { ...empty, workerOnPhone: { id: "w-1" }, workerOnPhoneHasSubject: true }),
-    ).toEqual({ kind: "held", reason: "phone_shared", workerId: null });
+  it("an existing worker who has not agreed: held, and the ledger names no worker", () => {
+    expect(decideStudent(l, { ...empty, workerOnPhone: { id: "w-1" } })).toEqual({
+      kind: "held",
+      reason: "awaiting_consent",
+      workerId: null,
+    });
   });
 
-  it("the same record again: unchanged; a changed record: update", () => {
+  it("an existing worker who agreed: LINKED to that worker, never skipped", () => {
+    expect(decideStudent(l, { ...empty, workerOnPhone: { id: "w-1" }, consented: true })).toEqual({
+      kind: "link",
+      workerId: "w-1",
+    });
+  });
+
+  it("no decision anywhere is the old `already_badabhai_worker` hold", () => {
+    for (const consented of [true, false]) {
+      const d = decideStudent(l, { ...empty, workerOnPhone: { id: "w-1" }, consented });
+      expect(JSON.stringify(d)).not.toContain("already_badabhai_worker");
+    }
+  });
+
+  it("a phone another moved student holds: held as shared, consent or not", () => {
+    for (const consented of [true, false]) {
+      expect(
+        decideStudent(l, {
+          ...empty,
+          workerOnPhone: { id: "w-1" },
+          workerOnPhoneHasSubject: true,
+          consented,
+        }),
+      ).toEqual({ kind: "held", reason: "phone_shared", workerId: null });
+    }
+  });
+
+  it("the same record again: unchanged; a changed record: update — both only with consent", () => {
     const subject = { workerId: "w-1", contentHash: l.contentHash };
-    const state = { subject, workerOnPhone: { id: "w-1" }, workerOnPhoneHasSubject: true };
+    const state = {
+      subject,
+      workerOnPhone: { id: "w-1" },
+      workerOnPhoneHasSubject: true,
+      consented: true,
+    };
     expect(decideStudent(l, state)).toEqual({ kind: "unchanged", workerId: "w-1" });
     expect(decideStudent(line({ city: "Nashik" }), state)).toEqual({
       kind: "update",
+      workerId: "w-1",
+    });
+    // Withdrawn since he moved: nothing more moves.
+    expect(decideStudent(line({ city: "Nashik" }), { ...state, consented: false })).toEqual({
+      kind: "held",
+      reason: "awaiting_consent",
       workerId: "w-1",
     });
   });
 
   it("his phone changed on Campus since the move: held, the login never moves", () => {
     const subject = { workerId: "w-1", contentHash: "x" };
-    expect(
-      decideStudent(l, { subject, workerOnPhone: null, workerOnPhoneHasSubject: false }),
-    ).toEqual({
+    expect(decideStudent(l, { ...empty, subject, consented: true })).toEqual({
       kind: "held",
       reason: "phone_changed",
       workerId: "w-1",
     });
     expect(
-      decideStudent(l, { subject, workerOnPhone: { id: "w-2" }, workerOnPhoneHasSubject: true }),
+      decideStudent(l, {
+        subject,
+        workerOnPhone: { id: "w-2" },
+        workerOnPhoneHasSubject: true,
+        consented: true,
+      }),
     ).toEqual({ kind: "held", reason: "phone_shared", workerId: "w-1" });
   });
 
-  it("a hold reason wins over everything", () => {
-    expect(decideStudent(line({ adult: false }), empty)).toEqual({
+  it("a phone or age hold, then eligibility, win over consent", () => {
+    const agreed = { ...empty, workerOnPhone: { id: "w-1" }, consented: true };
+    expect(decideStudent(line({ adult: false }), agreed)).toEqual({
       kind: "held",
       reason: "under_18",
       workerId: null,
     });
-  });
-});
-
-describe("campusConsentVersionOf", () => {
-  it("the newest Campus consent record's version and date, made safe", () => {
-    const s = line({
-      consent: {
-        basis: "bulk_move_ruling",
-        campus_records: [
-          { purpose: "rvm_jobs_access", text_version: "v1", given_at: "2026-01-01T00:00:00Z" },
-          {
-            purpose: "rvm_jobs_access",
-            text_version: "v2 (Hindi)",
-            given_at: "2026-06-01T00:00:00Z",
-          },
-        ],
-      },
-    }).student;
-    const out = campusConsentVersionOf(s);
-    expect(out.version).toBe("v2__Hindi_");
-    expect(out.givenAt?.toISOString()).toBe("2026-06-01T00:00:00.000Z");
-  });
-
-  it("no Campus record: the ruling's version and no date (the run's date is used)", () => {
-    expect(campusConsentVersionOf(line().student)).toEqual({
-      version: "bulk_move_ruling",
-      givenAt: null,
-    });
+    expect(
+      decideStudent(line({ rvm: { ...PAID_CURRENT_RVM, jobs_access: false } }), agreed),
+    ).toEqual({ kind: "held", reason: "no_jobs_access", workerId: null });
   });
 });
 

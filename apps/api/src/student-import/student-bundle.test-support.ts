@@ -11,6 +11,19 @@ import { join } from "node:path";
 
 export const TEST_PASSPHRASE = "correct horse battery staple";
 
+/**
+ * #3125 — a current student who qualifies: handed off through RVM's Student API with jobs access
+ * open (full fee paid). The default fixture is a legacy row (`jobs_access: null`), which is held.
+ */
+export const PAID_CURRENT_RVM = {
+  status: "current",
+  status_source: "student_api",
+  course: "AutoCAD Mechanical",
+  trade: null,
+  branch: { id: 2, name: "Pune" },
+  jobs_access: true,
+} as const;
+
 export function encryptBundleText(text: string, key: Buffer): Buffer {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv, { authTagLength: 16 });

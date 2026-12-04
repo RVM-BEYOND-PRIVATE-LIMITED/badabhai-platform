@@ -135,3 +135,18 @@ The CLI reads Campus's export (bundle format v1, RVMBeyond_jobportal#197): it de
   job, through a short-lived link (phase 4); for every other job it sees the BadaBhai AI résumé.
 - **Outside Campus candidates** (`candidate_student_type = external`) are nudged to BadaBhai, and
   move only with their own consent (phase 8, #3127).
+
+### How #3125 implements it (supersedes §2.4 and the "new student" part of §2.6 for every new run)
+
+- **Consent store:** `student_move_consents` (migration `0203`), not `worker_consents`, whose latest
+  row is the worker's BadaBhai consent. Append-only: who (the worker), when, text version; a
+  withdrawal stamps every live row. Worker routes `/student-move/consent` behind
+  `STUDENT_MOVE_CONSENT_ENABLED` (`docs/api/student-move-consent-api-reference.md`).
+- **No worker is created by the import.** The student agrees in the worker app, signed in on his own
+  phone, so every move is a link to the worker he already is. No `pending` row, imported consent,
+  origin, institute link or visibility row is written; a linked worker is an ordinary worker.
+- **Never overwrite:** a field he edited, or already holds data in, is marked `worker` and skipped;
+  an empty field is filled and marked `campus_import`. An empty Campus value claims nothing.
+- **Who moves, from bundle v1:** a current student with `rvm.jobs_access = true`. Held with a reason
+  code, never guessed: a legacy-sourced row (`jobs_access` null, `fee_status_unknown`) and every
+  alumnus (`course_completion_unknown`: the bundle carries no completion value).

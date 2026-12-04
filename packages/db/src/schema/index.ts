@@ -81,6 +81,7 @@ import {
   studentImportBatches,
   studentImportRows,
   studentImportSubjects,
+  studentMoveConsents,
   studentVisibility,
   workerFieldSources,
 } from "./student-move";
@@ -611,6 +612,8 @@ export const schema = {
   studentImportSubjects,
   workerFieldSources,
   studentVisibility,
+  // #3125 - the student's own consent to the move (read only while STUDENT_MOVE_CONSENT_ENABLED is on, or by the import CLI).
+  studentMoveConsents,
   // #2755 item 9 - launch test A records (read and written only while ADMIN_NUMBERS_ENABLED is on).
   launchTestCohort,
   launchTestShares,

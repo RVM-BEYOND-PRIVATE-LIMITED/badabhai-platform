@@ -1126,6 +1126,17 @@ describe("loadServerConfig", () => {
     expect(() => loadServerConfig({ STUDENT_MOVE_ENABLED: "yes" })).toThrow();
   });
 
+  it("STUDENT_MOVE_CONSENT_ENABLED (#3125) is OFF by default and for the empty string", () => {
+    // Off: the three /student-move/consent routes are a 404 and nothing names the table.
+    const key = "STUDENT_MOVE_CONSENT_ENABLED";
+    expect(loadServerConfig({})[key]).toBe(false);
+    expect(loadServerConfig({ [key]: "" })[key]).toBe(false);
+    expect(loadServerConfig({ [key]: "false" })[key]).toBe(false);
+    expect(loadServerConfig({ [key]: "true" })[key]).toBe(true);
+    expect(loadServerConfig({ [key]: "1" })[key]).toBe(true);
+    expect(() => loadServerConfig({ [key]: "yes" })).toThrow();
+  });
+
   it("NUMBERS_FREEZE_AFTER_DAYS (#2755 part B) defaults to 3 (also when empty) and is at least 1", () => {
     expect(loadServerConfig({}).NUMBERS_FREEZE_AFTER_DAYS).toBe(3);
     expect(loadServerConfig({ NUMBERS_FREEZE_AFTER_DAYS: "" }).NUMBERS_FREEZE_AFTER_DAYS).toBe(3);

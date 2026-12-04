@@ -214,8 +214,51 @@ export const studentVisibility = pgTable(
   ],
 ).enableRLS();
 
+// ---------------------------------------------------------------------------
+// #3125 — the student's own consent to the move (ADR-0067 amendment, 3 Dec 2026: "nothing moves
+// and no AI runs without the student's consent, stored on BadaBhai: who, when, text version").
+//
+// NOT `worker_consents`: that table's LATEST row is the worker's BadaBhai consent, read by every
+// processing gate, so a move consent written there would replace a linked worker's own notice
+// acceptance. This is a separate, append-only record: one row per Agree, `withdrawn_at` set on
+// every live row by a withdrawal. A worker has given it while he has a row with no `withdrawn_at`.
+//
+// Who: the signed-in worker (his OTP proved the phone the import matches). When: `accepted_at`.
+// Which text: `text_version`, a closed code the API accepts. `ip_hash` and `user_agent` are the
+// same evidence `worker_consents` keeps. Read and written only while STUDENT_MOVE_CONSENT_ENABLED
+// is on (the routes) or by the import CLI. RLS forced, every role revoked (the migration's tail).
+// ---------------------------------------------------------------------------
+
+export const studentMoveConsents = pgTable(
+  "student_move_consents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workerId: uuid("worker_id")
+      .notNull()
+      .references(() => workers.id, { onDelete: "cascade" }),
+    textVersion: text("text_version").notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }).notNull().defaultNow(),
+    withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
+    ipHash: text("ip_hash"),
+    userAgent: text("user_agent"),
+  },
+  (t) => [
+    index("student_move_consents_worker_idx").on(t.workerId),
+    check("student_move_consents_version_chk", sql`${t.textVersion} ~ '^[a-z0-9_]{1,64}$'`),
+    check(
+      "student_move_consents_withdrawn_chk",
+      sql`${t.withdrawnAt} IS NULL OR ${t.withdrawnAt} >= ${t.acceptedAt}`,
+    ),
+    check(
+      "student_move_consents_user_agent_chk",
+      sql`${t.userAgent} IS NULL OR char_length(${t.userAgent}) <= 512`,
+    ),
+  ],
+).enableRLS();
+
 export type StudentImportBatchRow = typeof studentImportBatches.$inferSelect;
 export type StudentImportRowRow = typeof studentImportRows.$inferSelect;
 export type StudentImportSubjectRow = typeof studentImportSubjects.$inferSelect;
 export type WorkerFieldSourceRow = typeof workerFieldSources.$inferSelect;
 export type StudentVisibilityRow = typeof studentVisibility.$inferSelect;
+export type StudentMoveConsentRow = typeof studentMoveConsents.$inferSelect;

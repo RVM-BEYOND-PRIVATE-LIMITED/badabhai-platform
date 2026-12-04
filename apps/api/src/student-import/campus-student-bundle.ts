@@ -95,6 +95,9 @@ export const CampusStudentLineSchema = z.looseObject({
   rvm: z
     .looseObject({
       status: z.enum(["current", "alumnus"]).nullish(),
+      // #3125 — RVM's Student API jobs access (RVMBeyond_jobportal#216): true only when the full
+      // fee is paid. Sent only with `status_source: "student_api"`; null for a legacy-sourced row.
+      jobs_access: z.boolean().nullish(),
       course: MaybeString,
       trade: MaybeString,
       branch: z.looseObject({ id: z.number().nullish(), name: MaybeString }).nullish(),
