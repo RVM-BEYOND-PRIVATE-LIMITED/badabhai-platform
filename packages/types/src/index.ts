@@ -1079,12 +1079,17 @@ export const WORKER_APP_SCREEN_TEMPLATES = Object.freeze([
   // 2026-11-04 — the employer-sharing notice prompt: shown once to an existing worker on app
   // open, and pushed from the Settings switch's ON direction.
   "/employer-sharing", // Routes.employerSharing
+  // #3126 — the RVM student's consent to move his Campus profile into BadaBhai, opened from the
+  // Campus move invitation. Top-level, no bottom nav, and never part of onboarding.
+  "/student-move-consent", // Routes.studentMoveConsent
   // The referral deep link. Declared inline in the route tree rather than as a `Routes`
   // constant, because nothing in the app navigates to it — the platform delivers it.
   "/i/:id", // GoRoute(path: '/i/:code')
   // --- Shell branches (persistent bottom nav) and their sub-routes ---
   "/jobs", // Routes.jobs
   "/jobs/search", // Routes.jobSearch
+  // #3120 — the greyed Campus-only cards, pushed full-screen from the Jobs header.
+  "/jobs/campus-only", // Routes.campusOnlyJobs
   "/jobs/detail/:id", // Routes.jobDetail + '/<jobId>'
   "/resume", // Routes.resume
   "/resume/edit", // Routes.resumeEdit
