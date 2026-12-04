@@ -86,6 +86,9 @@
  * `paid_plan_never_posted` lines; a plan code missing from it is an exception, never a guess.
  */
 import { readFileSync } from "node:fs";
+import { StorageService } from "../storage/storage.service";
+import { PayerLogoRepository } from "./payer-logo.repository";
+import { fetchLogoOverHttps, formatLogoSummary, importLogos } from "./campus-import/import-logos";
 import { parseArgs } from "node:util";
 import { loadServerConfig, type ServerConfig } from "@badabhai/config";
 import { PRODUCTION_WRITE_FLAG, createDbClient, enforceOpsGuard } from "@badabhai/db";
@@ -455,6 +458,28 @@ async function apply(
       validityDays: args.creditValidityDays,
     });
     log(formatBalanceSummary(balances));
+    // #3121 — copy each moved company's Campus logo into the private company-logos bucket. Never
+    // overwrites an existing logo, never fatal, dormant while COMPANY_LOGOS_BUCKET is empty.
+    if (!config.COMPANY_LOGOS_BUCKET) {
+      log("logos: NOT COPIED — COMPANY_LOGOS_BUCKET is not set on this box");
+    } else {
+      const storage = new StorageService(config);
+      const logoRepo = new PayerLogoRepository(db);
+      const logos = await importLogos(
+        {
+          bucket: config.COMPANY_LOGOS_BUCKET,
+          fetchLogo: fetchLogoOverHttps,
+          upload: (key, bytes, type, bucket) => storage.uploadObject(key, bytes, type, bucket),
+          hasLogo: async (payerId) => (await logoRepo.find(payerId)) !== null,
+          record: async (payerId, logo) => {
+            await logoRepo.upsert(payerId, logo);
+          },
+        },
+        bundle,
+        summary.placed,
+      );
+      log(formatLogoSummary(logos));
+    }
     if (!args.workerHoldLive) {
       log(
         "jobs: NOT IMPORTED — pass --worker-hold-live only after the production build contains " +
