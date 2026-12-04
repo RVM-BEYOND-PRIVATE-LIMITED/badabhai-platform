@@ -693,6 +693,12 @@ export const serverEnvSchema = z.object({
   RVM_STUDENT_API_TOKEN: optionalSecret(z.string().min(16)),
   // A read slower than this counts as RVM being down: retryable, and nothing is created.
   RVM_STUDENT_API_TIMEOUT_MS: positiveIntFromString(5_000),
+  // #3119 (switch-over phase 4) — where the greyed "for RVM Campus students only" card sends a
+  // BadaBhai worker to take a course (owner, 3 Dec 2026: RVM's main website for now).
+  RVM_COURSE_URL: z.string().url().default("https://rvmcad.org"),
+  // #3119 — the Campus site an RVM student's "Apply on Campus" opens:
+  // `<base>/jobs/badabhai/<posting id>`, which Campus redirects to its copy of the job.
+  CAMPUS_JOBS_BASE_URL: z.string().url().default("https://jobs.rvmcad.org"),
   // How long a confirmed RVM consent stands before a company's open re-reads it (#2752 part C).
   // A linked student opens only while RVM still answers for him, so this bounds how long a
   // withdrawal RVM has not told Campus about can go unnoticed. Seconds.

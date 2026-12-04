@@ -5,6 +5,9 @@ import { PostingTradesModule } from "../posting-trades/posting-trades.module";
 import { JobsController } from "./jobs.controller";
 import { JobsService } from "./jobs.service";
 import { JobsRepository } from "./jobs.repository";
+import { RvmCampusJobsController } from "./rvm-campus-jobs.controller";
+import { RvmCampusJobsRepository } from "./rvm-campus-jobs.repository";
+import { RvmCampusJobsService } from "./rvm-campus-jobs.service";
 
 /**
  * Worker-scoped job detail read (ADR-0024 final addendum, 2026-07-16): the
@@ -27,8 +30,9 @@ import { JobsRepository } from "./jobs.repository";
  */
 @Module({
   imports: [AuthModule, EventsModule, PostingTradesModule],
-  controllers: [JobsController],
-  providers: [JobsService, JobsRepository],
+  // #3119 — the greyed "for RVM Campus students only" cards (the course funnel).
+  controllers: [JobsController, RvmCampusJobsController],
+  providers: [JobsService, JobsRepository, RvmCampusJobsService, RvmCampusJobsRepository],
   // ADR-0044 — the post-completion chat companion counts "new jobs for your profile" with the SAME
   // membership rule this module's job search uses (#1240: `reach_skill_ids` overlap,
   // applied/skipped excluded), so the chat and the search can never disagree about which jobs
