@@ -28,13 +28,38 @@ function noopEvents(): EventsService {
 }
 
 /**
- * Company-profile stub: the tenant holds a record (with a GSTIN) unless told otherwise. #3121:
- * `hasGstin: false` models a company moved from Campus without one.
+ * Company-profile stub: the tenant holds a complete employer record (with a GSTIN) and has
+ * accepted the terms unless told otherwise. #3121: `hasGstin: false` models a company moved from
+ * Campus without one; `opts.moved` a company the Campus import placed; `opts.lacking` other
+ * empty fields; `opts.terms: false` a company that never accepted the terms on BadaBhai.
  */
-function makeProfiles(hasProfile = true, hasGstin = hasProfile) {
+function makeProfiles(
+  hasProfile = true,
+  hasGstin = hasProfile,
+  opts: { moved?: boolean; terms?: boolean; lacking?: string[] } = {},
+) {
+  const has = {
+    gst_number: hasGstin,
+    phone: true,
+    contact_person: true,
+    hq_city: true,
+    hq_state: true,
+    industry: true,
+    company_size: true,
+    agency_type: false,
+  };
+  for (const field of opts.lacking ?? []) (has as Record<string, boolean>)[field] = false;
   return {
-    companyRecordFor: vi.fn(async () => ({ hasProfile, hasGstin })),
-  } as unknown as import("./payer-company-profile.repository").PayerCompanyProfileRepository;
+    companyRecordFor: vi.fn(async () =>
+      hasProfile ? { kind: "employer" as const, has } : { kind: null, has: null },
+    ),
+    isMovedFromCampus: vi.fn(async () => opts.moved ?? false),
+    termsAccepted: vi.fn(async () => opts.terms ?? true),
+  } as unknown as import("./payer-company-profile.repository").PayerCompanyProfileRepository & {
+    companyRecordFor: ReturnType<typeof vi.fn>;
+    isMovedFromCampus: ReturnType<typeof vi.fn>;
+    termsAccepted: ReturnType<typeof vi.fn>;
+  };
 }
 
 const CTX: RequestContext = { requestId: "req-1", correlationId: "corr-1" };
@@ -315,7 +340,7 @@ describe("PayerAccountController — own contact on GET /payer/me (PROF-1)", () 
     expect((await noProfile.me(SELF)).registration_complete).toBe(false);
   });
 
-  describe("#3121 — the GSTIN reminder (gstin_missing)", () => {
+  describe("#3121 — the company-details reminder (gstin_missing, profile_missing_fields)", () => {
     function meWith(profiles: ReturnType<typeof makeProfiles>, orgs = makeOrgs()) {
       const repo = {
         findById: vi.fn(async () => rowFor(PAYER_A)),
@@ -371,6 +396,52 @@ describe("PayerAccountController — own contact on GET /payer/me (PROF-1)", () 
       expect(me.gstin_missing).toBe(false);
       expect(me.registration_complete).toBe(false);
       expect(profiles.companyRecordFor).not.toHaveBeenCalled();
+    });
+
+    it("a moved company with NO record (matched onto an unregistered account) is registered, never held, and asked for everything", async () => {
+      const me = await meWith(makeProfiles(false, false, { moved: true, terms: false }));
+      expect(me.registration_complete).toBe(true);
+      expect(me.moved_from_campus).toBe(true);
+      expect(me.gstin_missing).toBe(true);
+      expect(me.profile_missing_fields).toEqual([
+        "gst_number",
+        "phone",
+        "contact_person",
+        "hq_city",
+        "hq_state",
+        "industry",
+        "company_size",
+        "terms_accepted",
+      ]);
+    });
+
+    it("a moved company with a record lists only what it lacks, terms included", async () => {
+      const me = await meWith(
+        makeProfiles(true, true, { moved: true, terms: false, lacking: ["hq_city", "hq_state"] }),
+      );
+      expect(me.profile_missing_fields).toEqual(["hq_city", "hq_state", "terms_accepted"]);
+      expect(me.gstin_missing).toBe(false);
+    });
+
+    it("an EXISTING BadaBhai company with gaps is nudged too (not moved)", async () => {
+      const me = await meWith(makeProfiles(true, false, { terms: false, lacking: ["hq_state"] }));
+      expect(me.moved_from_campus).toBe(false);
+      expect(me.registration_complete).toBe(true);
+      expect(me.profile_missing_fields).toEqual(["gst_number", "hq_state", "terms_accepted"]);
+    });
+
+    it("a complete company that accepted the terms has nothing to be reminded of", async () => {
+      const me = await meWith(makeProfiles());
+      expect(me.profile_missing_fields).toEqual([]);
+      expect(me.gstin_missing).toBe(false);
+    });
+
+    it("a company that is not registered and not moved gets an empty list (registration asks for everything)", async () => {
+      const profiles = makeProfiles(false, false, { terms: false });
+      const me = await meWith(profiles);
+      expect(me.registration_complete).toBe(false);
+      expect(me.profile_missing_fields).toEqual([]);
+      expect(profiles.termsAccepted).not.toHaveBeenCalled();
     });
   });
 
@@ -486,6 +557,8 @@ describe("PayerAccountController — org role on GET /payer/me (#2079)", () => {
         "postingOrgName",
         "registration_complete",
         "gstin_missing",
+        "profile_missing_fields",
+        "moved_from_campus",
         "role",
         "status",
       ].sort(),

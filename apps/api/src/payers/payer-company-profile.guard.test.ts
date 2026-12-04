@@ -13,6 +13,7 @@ function setup(
     tenantKey?: string | null;
     resolveThrows?: boolean;
     hasProfile?: boolean;
+    moved?: boolean;
   } = {},
 ) {
   const resolve = vi.fn(async () => {
@@ -20,10 +21,11 @@ function setup(
     return { tenantKey: opts.tenantKey === undefined ? "tenant-1" : opts.tenantKey };
   });
   const hasProfileFor = vi.fn(async () => opts.hasProfile ?? true);
+  const isMovedFromCampus = vi.fn(async () => opts.moved ?? false);
   const stateForPayer = vi.fn(async () => opts.state ?? "off");
   const guard = new PayerCompanyProfileGuard(
     { resolve } as never,
-    { hasProfileFor } as never,
+    { hasProfileFor, isMovedFromCampus } as never,
     { stateForPayer } as never,
   );
   const ctxFor = (method: string, path: string, payerId: string | null) =>
@@ -36,7 +38,7 @@ function setup(
         }),
       }),
     }) as never;
-  return { guard, resolve, hasProfileFor, stateForPayer, ctxFor };
+  return { guard, resolve, hasProfileFor, isMovedFromCampus, stateForPayer, ctxFor };
 }
 
 describe("PayerCompanyProfileGuard — compulsory registration gate", () => {
@@ -81,6 +83,29 @@ describe("PayerCompanyProfileGuard — compulsory registration gate", () => {
     expect((err as ForbiddenException).getResponse()).toMatchObject({
       code: "COMPANY_PROFILE_INCOMPLETE",
     });
+  });
+
+  it("#3121: a company MOVED FROM CAMPUS with no record passes (reminded, never held)", async () => {
+    const { guard, isMovedFromCampus, ctxFor } = setup({
+      state: "on",
+      hasProfile: false,
+      moved: true,
+    });
+    await expect(guard.canActivate(ctxFor("GET", "/payer/credits", "p1"))).resolves.toBe(true);
+    expect(isMovedFromCampus).toHaveBeenCalledExactlyOnceWith("tenant-1");
+  });
+
+  it("#3121: a company with a record never needs the moved check", async () => {
+    const { guard, isMovedFromCampus, ctxFor } = setup({ state: "on", hasProfile: true });
+    await expect(guard.canActivate(ctxFor("GET", "/payer/credits", "p1"))).resolves.toBe(true);
+    expect(isMovedFromCampus).not.toHaveBeenCalled();
+  });
+
+  it("#3121: a brand-new company (no record, not moved) is still held", async () => {
+    const { guard, ctxFor } = setup({ state: "on", hasProfile: false, moved: false });
+    await expect(guard.canActivate(ctxFor("GET", "/payer/credits", "p1"))).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 
   it("a tenancy resolve failure holds the request closed (fail closed, same code)", async () => {

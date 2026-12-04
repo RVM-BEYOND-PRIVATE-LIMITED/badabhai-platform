@@ -28,6 +28,8 @@ import {
   type PayerUpdateDto,
 } from "./payer-account.dto";
 import {
+  PayerAcceptTermsSchema,
+  type PayerAcceptTermsDto,
   PayerCompanyProfileBodySchema,
   PayerCompanyProfilePatchSchema,
   type PayerCompanyProfileDto,
@@ -179,6 +181,23 @@ export class PayerAccountController {
     @Ctx() ctx: RequestContext,
   ): Promise<PayerCompanyProfileResponse> {
     return this.companyProfile.updateOwnProfile(payer.id, dto, ctx);
+  }
+
+  /**
+   * #3121 — accept the Terms of Service and Privacy Policy from the company-details reminder (a
+   * company moved from Campus, or one registered before acceptance was recorded). The body must
+   * say `{ "terms_accepted": true }`; anything else is a 400. Never a block: until this is
+   * called, `GET /payer/me` keeps `terms_accepted` in `profile_missing_fields`.
+   */
+  @Post("company-profile/terms")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  acceptTerms(
+    @CurrentPayer() payer: AuthenticatedPayer,
+    @Body(new ZodValidationPipe(PayerAcceptTermsSchema)) _dto: PayerAcceptTermsDto,
+    @Ctx() ctx: RequestContext,
+  ): Promise<{ terms_accepted: true }> {
+    return this.companyProfile.acceptTerms(payer.id, ctx);
   }
 
   // ── #3115 — the company's logo (private bucket, short-lived links; 503 while it is not set up) ──

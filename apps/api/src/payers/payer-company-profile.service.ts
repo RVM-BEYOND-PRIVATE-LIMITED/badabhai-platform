@@ -183,6 +183,9 @@ export class PayerCompanyProfileService {
           requestId: ctx.requestId,
           tx,
         });
+        // #3121 — the terms box this route refuses to save without, recorded as its own fact so
+        // the reminder can tell who has accepted (one per company; a re-registration dedupes).
+        await this.emitTermsAccepted(payerId, "registration", ctx, tx);
       });
     } catch (err) {
       // The race the read check cannot close: two companies registering one GSTIN.
@@ -204,7 +207,8 @@ export class PayerCompanyProfileService {
    * Refusals: an archived/suspended account (403), a field belonging to the other kind
    * (400), a GSTIN already held by another company (409), and no record at all (409 —
    * registration comes first; a partial row would be a company missing its compulsory
-   * fields). Emits the same completion event with the changed KEYS only.
+   * fields — EXCEPT a company moved from Campus, whose first edit creates its record, #3121).
+   * Emits the same completion event with the changed KEYS only.
    */
   async updateOwnProfile(
     payerId: string,
@@ -217,7 +221,11 @@ export class PayerCompanyProfileService {
       throw new ForbiddenException(barredPayerMessage(row.status));
     }
     const existing = await this.profiles.findProfile(row.role, payerId);
-    if (!existing) {
+    // #3121 — a company moved from Campus may have no record (the import matched it onto an
+    // account that never registered). The reminder saves its details one at a time, so its first
+    // edit creates the record. Everyone else registers first (a partial row would be a new
+    // company missing its compulsory fields).
+    if (!existing && !(await this.profiles.isMovedFromCampus(payerId))) {
       throw new ConflictException("Complete your company profile before editing it");
     }
 
@@ -283,6 +291,40 @@ export class PayerCompanyProfileService {
     }
 
     return this.getOwnProfile(payerId);
+  }
+
+  /**
+   * #3121 — the company accepts the Terms of Service and Privacy Policy from the reminder
+   * (`POST /payer/company-profile/terms`): a company moved from Campus, or one registered before
+   * acceptance was recorded, never accepted them on BadaBhai. Never a block — the reminder asks
+   * until `terms_accepted` leaves `profile_missing_fields`. Idempotent: one event per company.
+   */
+  async acceptTerms(payerId: string, ctx: RequestContext): Promise<{ terms_accepted: true }> {
+    const row = await this.payers.findById(payerId);
+    if (!row) throw new NotFoundException("Payer account not found");
+    if (isBarredPayerStatus(row.status)) {
+      throw new ForbiddenException(barredPayerMessage(row.status));
+    }
+    await this.emitTermsAccepted(payerId, "reminder", ctx);
+    return { terms_accepted: true };
+  }
+
+  private async emitTermsAccepted(
+    payerId: string,
+    source: "registration" | "reminder",
+    ctx: RequestContext,
+    tx?: Database,
+  ): Promise<void> {
+    await this.events.emit({
+      event_name: "payer.terms_accepted",
+      actor: { actor_type: "payer", actor_id: payerId },
+      subject: { subject_type: "payer", subject_id: payerId },
+      payload: { payer_id: payerId, source },
+      correlationId: ctx.correlationId,
+      requestId: ctx.requestId,
+      idempotencyKey: `payer.terms_accepted:${payerId}`,
+      ...(tx ? { tx } : {}),
+    });
   }
 
   /**

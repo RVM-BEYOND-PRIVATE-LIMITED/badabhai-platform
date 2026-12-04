@@ -12,6 +12,7 @@ import { PayerSecurityNoticeService } from "./payer-security-notice.service";
 import { PayerTenantScopeService, type PayerSelfTenancy } from "./payer-tenant-scope.service";
 import { PayerMeSchema, type PayerMeDto, type PayerUpdateDto } from "./payer-account.dto";
 import { PayerCompanyProfileRepository } from "./payer-company-profile.repository";
+import { missingProfileFields } from "./company-profile-gaps";
 import type { TenantKey } from "./payer-tenant-scope";
 
 /**
@@ -134,15 +135,7 @@ export class PayerAccountService {
     // Registration completeness is a COMPANY fact, read on the tenant (see
     // `PayerCompanyProfileGuard`): a team member inherits the company's record. A
     // refused tenancy (null key) has no company standing — least privilege reads false.
-    const record =
-      tenancy.tenantKey !== null
-        ? await this.profiles.companyRecordFor(tenancy.tenantKey)
-        : { hasProfile: false, hasGstin: false };
-    const registrationComplete = record.hasProfile;
-    // #3121 — the GSTIN reminder: a registered company whose record holds no GSTIN (a company
-    // moved from Campus without one). Never a block: `registration_complete` stays true for it.
-    // A company with no record at all reads false here — the registration form asks for the GSTIN.
-    const gstinMissing = record.hasProfile && !record.hasGstin;
+    const standing = await this.companyStanding(tenancy.tenantKey, contact.role);
     // Mask the phone to its last 4 digits (or null when none is set). Digits-only so any
     // formatting in the stored value can't shift it.
     const phoneDigits = contact.phone?.replace(/\D/g, "") ?? "";
@@ -158,12 +151,59 @@ export class PayerAccountService {
       orgId: org?.orgId ?? null,
       orgRole: org?.orgRole ?? null,
       postingOrgName,
-      registration_complete: registrationComplete,
-      gstin_missing: gstinMissing,
+      ...standing,
       // A temporary password is NOT a usable one: the API refuses a session until it is
       // replaced (409 password_change_required), so it reads as absent here.
       has_password: row.passwordHash !== null && row.passwordRevokedAt === null,
     });
+  }
+
+  /**
+   * The company's registration standing, read on the TENANT (see `PayerCompanyProfileGuard`): a
+   * team member inherits the company's record. A refused tenancy (null key) has no company
+   * standing — least privilege: not registered, nothing to remind, nothing read.
+   *
+   * #3121 — a company MOVED FROM CAMPUS counts as registered even with no record (the import
+   * matched it onto an account that never registered), so it is never held at registration.
+   * Every registered company — moved or not — gets the list of compulsory details it still lacks
+   * (`profile_missing_fields`, terms included) for the portal's reminder, which never blocks. A
+   * company not registered at all gets an empty list: the registration form asks for everything.
+   */
+  private async companyStanding(
+    tenantKey: TenantKey | null,
+    kind: Payer["role"],
+  ): Promise<
+    Pick<
+      PayerMeDto,
+      "registration_complete" | "gstin_missing" | "profile_missing_fields" | "moved_from_campus"
+    >
+  > {
+    if (tenantKey === null) {
+      return {
+        registration_complete: false,
+        gstin_missing: false,
+        profile_missing_fields: [],
+        moved_from_campus: false,
+      };
+    }
+    const [record, moved] = await Promise.all([
+      this.profiles.companyRecordFor(tenantKey),
+      this.profiles.isMovedFromCampus(tenantKey),
+    ]);
+    const registered = record.kind !== null || moved;
+    const missing = registered
+      ? missingProfileFields(
+          record.kind ?? kind,
+          record.has,
+          await this.profiles.termsAccepted(tenantKey),
+        )
+      : [];
+    return {
+      registration_complete: registered,
+      gstin_missing: missing.includes("gst_number"),
+      profile_missing_fields: missing,
+      moved_from_campus: moved,
+    };
   }
 
   /**

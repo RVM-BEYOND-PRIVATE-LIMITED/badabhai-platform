@@ -546,7 +546,8 @@ describe("ONE choice: the Team page guard, the session claim and GET /payer/me a
       findOrgName: vi.fn(async (id: string) => (id === TEAM_ANCHOR ? "Anchor Org" : undefined)),
     } as unknown as PayersRepository;
     const me = await new PayerAccountService(payers, {} as never, svc, {
-      companyRecordFor: vi.fn(async () => ({ hasProfile: true, hasGstin: true })),
+      companyRecordFor: vi.fn(async () => ({ kind: null, has: null })),
+      isMovedFromCampus: vi.fn(async () => false),
     } as never).getOwnAccount(ACTOR);
 
     return {

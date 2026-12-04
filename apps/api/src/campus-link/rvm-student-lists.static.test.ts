@@ -116,6 +116,7 @@ const COMPANY_ROUTES: Readonly<Record<string, RvmListClass>> = {
   "GET /payer/capacity": NONE,
   "GET /payer/company-profile": NONE, // the caller's own record (own details, phone masked)
   "PATCH /payer/company-profile": NONE, // the caller's own record (partial edit)
+  "POST /payer/company-profile/terms": NONE, // #3121 the caller's own terms acceptance
   // #3115 — the caller's own logo (a signed link to its own image); no worker or student data.
   "POST /payer/company-profile/logo/upload-url": NONE,
   "PUT /payer/company-profile/logo": NONE,
