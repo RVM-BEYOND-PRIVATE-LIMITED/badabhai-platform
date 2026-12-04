@@ -305,7 +305,7 @@ sale no later than the moment packs cost money. The deploy preflight enforces it
 redeploy as step 4b:
 
 ```sh
-gh secret set RETIRED_PRODUCTS_OFF_SALE --env production --body true
+gh variable set RETIRED_PRODUCTS_OFF_SALE --env production --body true
 ```
 
 then redeploy. Check: `GET /payer/pricing/catalog` lists credit packs only (no `job_posting`,
@@ -361,8 +361,8 @@ the checkout skips the invoice gate (no 503 `INVOICES_UNAVAILABLE`, no 409
 Set the rollout first and the master gate last, then one redeploy:
 
 ```sh
-gh secret set CREDIT_CHECKOUT_ROLLOUT --env production --body pilot
-gh secret set PAYMENTS_ENABLE_REAL --env production --body true
+gh variable set CREDIT_CHECKOUT_ROLLOUT --env production --body pilot
+gh variable set PAYMENTS_ENABLE_REAL --env production --body true
 ```
 
 The deploy log shows a `::warning::` that real payments are armed with a TEST key: expected here.
@@ -391,7 +391,7 @@ its key secret) and the webhook above, with a new secret. Then:
    with a test secret passes the preflight, but Razorpay refuses the order):
 
    ```sh
-   gh secret set CREDIT_CHECKOUT_ROLLOUT --env production --body off
+   gh variable set CREDIT_CHECKOUT_ROLLOUT --env production --body off
    ```
 
    then redeploy, and allow open test checkouts to finish (at least an hour). Real payments stay
@@ -410,7 +410,7 @@ its key secret) and the webhook above, with a new secret. Then:
 3. Open the pilot again, then redeploy:
 
    ```sh
-   gh secret set CREDIT_CHECKOUT_ROLLOUT --env production --body pilot
+   gh variable set CREDIT_CHECKOUT_ROLLOUT --env production --body pilot
    ```
 
    The deploy log shows **no** test-key warning. Check `GET /admin/finance/summary` again
@@ -448,7 +448,7 @@ Plan section 14: one live payment proved before launch.
 When the pilot is proved **and the "Before step 6" boxes are ticked**:
 
 ```sh
-gh secret set CREDIT_CHECKOUT_ROLLOUT --env production --body on
+gh variable set CREDIT_CHECKOUT_ROLLOUT --env production --body on
 ```
 
 then redeploy. Every company: real checkout open (`checkout: "real"`), free mock packs closed;
@@ -460,7 +460,7 @@ can stay.
 **The only way to stop sales is the rollout back to `off`, with `PAYMENTS_ENABLE_REAL` left ON:**
 
 ```sh
-gh secret set CREDIT_CHECKOUT_ROLLOUT --env production --body off
+gh variable set CREDIT_CHECKOUT_ROLLOUT --env production --body off
 ```
 
 then redeploy (or, for one company, delete its `feature_pilot_payers` row: no redeploy). No code
@@ -497,7 +497,7 @@ Turn real payments off only after every open order is reconciled:
    4c). Not paid: nothing to do. Captured: settle
    it while real payments are still live (a webhook redelivery, or the buyer's `/verify`), or
    refund it in the dashboard.
-4. Only when the list holds no captured payment: `gh secret set PAYMENTS_ENABLE_REAL --env
+4. Only when the list holds no captured payment: `gh variable set PAYMENTS_ENABLE_REAL --env
 production --body false`, then redeploy. From then on the free mock packs reopen for every
    company (production as before #2749), unless `CREDIT_CHECKOUT_ROLLOUT` is `on`.
 

@@ -100,7 +100,7 @@ NestJS boot assertion).
   `${NAME:-off}` in `docker-compose.staging.yml`, and bridged from the GitHub `production` secrets
   of the same names (`ci.yml` `env:` + `envs:`); **absent = `off`**.
   `scripts/deploy/staging-deploy.sh` accepts exactly `off`, `pilot`, `on` and empty, and refuses
-  anything else before a container moves. Arm: `gh secret set JOB_AUDIENCE_ROLLOUT --env
+  anything else before a container moves. Arm: `gh variable set JOB_AUDIENCE_ROLLOUT --env
   production --body pilot`, then redeploy.
 - **Theme switch (#2820)** — `THEME_ROLLOUT` (`off` | `pilot` | `on`): who may use a theme other
   than the app's default (Light) in every BadaBhai app, for every kind of login. Same grammar,
@@ -143,8 +143,8 @@ NestJS boot assertion).
 
   The list is read on every request, so a row added or removed (`DELETE FROM
   feature_pilot_subjects WHERE feature = 'theme' AND subject_kind = 'worker' AND subject_id =
-  '<id>'`) counts from the next request. Arm: `gh secret set THEME_ROLLOUT --env production
-  --body pilot`, then redeploy. **Rollback** is closing the switch: `gh secret set THEME_ROLLOUT
+  '<id>'`) counts from the next request. Arm: `gh variable set THEME_ROLLOUT --env production
+  --body pilot`, then redeploy. **Rollback** is closing the switch: `gh variable set THEME_ROLLOUT
   --env production --body off`, then redeploy (no code change, no migration); every GET answers
   `light` from the first request on the new container, and the pilot rows can stay.
 - **Payer org tenancy** — `PAYER_ORG_TENANCY_MODE` (`off` | `shadow` | `on`; ADR-0053,
@@ -233,7 +233,7 @@ NestJS boot assertion).
   employer-side disclosure masking, STT, event schemas or log lines. A GitHub **`production`-environment secret**, bridged by
   `ci.yml`'s deploy job (`env:` + the appleboy `envs:` list) into compose's
   `${AI_RAW_PII_ENABLED:-false}` on the `api` and `ai-service` services. Arming is the secret plus
-  a redeploy: `gh secret set AI_RAW_PII_ENABLED --env production --body true` and re-run the
+  a redeploy: `gh variable set AI_RAW_PII_ENABLED --env production --body true` and re-run the
   deploy; roll back by setting it `false` and re-running (companion Redis memory and
   `ai_call_traces` rows written while armed stay behind — ADR-0047 §5). Values:
   `true`/`false`/`1`/`0`/empty, lowercase and exact — both services refuse `True`, `yes` or `on`,

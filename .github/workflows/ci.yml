@@ -2317,6 +2317,12 @@ jobs:
         # WARNING: NEVER add `debug: true` (prints the export lines WITH values, and the
         # quote-escaping defeats Actions masking) or `allenvs: true` (would export
         # INPUT_KEY — the SSH private key — into the remote session).
+        #
+        # ON/OFF SWITCHES ARE GITHUB VARIABLES, NOT SECRETS. Every `…_ENABLED`, `…_ROLLOUT`,
+        # `…_ENABLE_REAL` and `…_DISABLED` switch below reads `vars.NAME` from the `production`
+        # environment (the environment's 100-secret limit was full). Change one with
+        # `gh variable set NAME --env production --body <value>`. A `gh secret set` of a switch
+        # name is no longer read by this job. Real keys and passwords stay `secrets.NAME`.
         env:
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           PII_ENCRYPTION_KEY: ${{ secrets.PII_ENCRYPTION_KEY }}
@@ -2333,87 +2339,87 @@ jobs:
           LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
           LANGFUSE_BASE_URL: ${{ secrets.LANGFUSE_BASE_URL }}
           LANGFUSE_TRACING_ENVIRONMENT: ${{ secrets.LANGFUSE_TRACING_ENVIRONMENT }}
-          AI_ENABLE_REAL_CALLS: ${{ secrets.AI_ENABLE_REAL_CALLS }}
+          AI_ENABLE_REAL_CALLS: ${{ vars.AI_ENABLE_REAL_CALLS }}
           GEMINI_FLASH_API_KEY: ${{ secrets.GEMINI_FLASH_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           # The section-8 override switch (#1350 / ADR-0039): may the model REPHRASE a worker's
           # work-history description before it is printed. Off is the pre-ruling behaviour —
           # the worker's own words — and is what an unset or empty secret resolves to, because
           # compose's `:-` form treats empty as absent. Fail-closed by construction.
-          WORK_HISTORY_POLISH_ENABLED: ${{ secrets.WORK_HISTORY_POLISH_ENABLED }}
+          WORK_HISTORY_POLISH_ENABLED: ${{ vars.WORK_HISTORY_POLISH_ENABLED }}
           # RI-autofill kill switch (owner override B, 2026-09-20, of ruling D2): may the
           # identity "haan" write the staged option mapping as the worker's answers. Off is
           # the D2 behaviour — matches stage, Haan hands over — and is what an unset or
           # empty secret resolves to, because compose's `:-` form treats empty as absent.
           # Fail-closed by construction.
-          RESUME_AUTOFILL_ENABLED: ${{ secrets.RESUME_AUTOFILL_ENABLED }}
+          RESUME_AUTOFILL_ENABLED: ${{ vars.RESUME_AUTOFILL_ENABLED }}
           # Audit fix F4: skip the option-map model call while autofill is off. Unset or empty
           # resolves to false through compose's `:-false`, which is today's behaviour.
-          RESUME_OPTION_MAP_REQUIRES_AUTOFILL: ${{ secrets.RESUME_OPTION_MAP_REQUIRES_AUTOFILL }}
+          RESUME_OPTION_MAP_REQUIRES_AUTOFILL: ${{ vars.RESUME_OPTION_MAP_REQUIRES_AUTOFILL }}
           # Résumé history (ADR-0043, ruling R3): may the chat ask a returning worker "Resume
           # update kar doon?" at the end of an interview. Off is the interview as it was, and is
           # what an unset or empty secret resolves to through compose's `:-false`.
-          RESUME_CHAT_UPDATE_OFFER_ENABLED: ${{ secrets.RESUME_CHAT_UPDATE_OFFER_ENABLED }}
+          RESUME_CHAT_UPDATE_OFFER_ENABLED: ${{ vars.RESUME_CHAT_UPDATE_OFFER_ENABLED }}
           # Post-completion companion (ADR-0044). Off is the chat tab as it was, and is what an
           # unset or empty secret resolves to through compose's `:-false`.
-          CHAT_COMPANION_ENABLED: ${{ secrets.CHAT_COMPANION_ENABLED }}
+          CHAT_COMPANION_ENABLED: ${{ vars.CHAT_COMPANION_ENABLED }}
           # Companion v2 (ADR-0046) — the phase gates, all default off, and off is v1
           # byte-for-byte. Production ON requires the ADR's signature + companion v1 live, and
           # REAL model calls need the box to widen the ai-service's AI_REAL_CALL_TASKS allowlist
           # to name the three companion tasks (companion_classify, companion_edit_parse,
           # companion_career_answer) — an env action on the box, never a secret. The knobs are
           # deliberately NOT bridged (reviewed defaults; changing one is a compose diff).
-          CHAT_COMPANION_V2_ENABLED: ${{ secrets.CHAT_COMPANION_V2_ENABLED }}
-          CHAT_COMPANION_V2_EDIT_ENABLED: ${{ secrets.CHAT_COMPANION_V2_EDIT_ENABLED }}
-          CHAT_COMPANION_V2_NEW_RESUME_ENABLED: ${{ secrets.CHAT_COMPANION_V2_NEW_RESUME_ENABLED }}
-          CHAT_COMPANION_V2_FALTU_ENABLED: ${{ secrets.CHAT_COMPANION_V2_FALTU_ENABLED }}
-          CHAT_COMPANION_V2_CAREER_ENABLED: ${{ secrets.CHAT_COMPANION_V2_CAREER_ENABLED }}
-          CHAT_COMPANION_V2_ROUTE_PRECEDENCE_ENABLED: ${{ secrets.CHAT_COMPANION_V2_ROUTE_PRECEDENCE_ENABLED }}
+          CHAT_COMPANION_V2_ENABLED: ${{ vars.CHAT_COMPANION_V2_ENABLED }}
+          CHAT_COMPANION_V2_EDIT_ENABLED: ${{ vars.CHAT_COMPANION_V2_EDIT_ENABLED }}
+          CHAT_COMPANION_V2_NEW_RESUME_ENABLED: ${{ vars.CHAT_COMPANION_V2_NEW_RESUME_ENABLED }}
+          CHAT_COMPANION_V2_FALTU_ENABLED: ${{ vars.CHAT_COMPANION_V2_FALTU_ENABLED }}
+          CHAT_COMPANION_V2_CAREER_ENABLED: ${{ vars.CHAT_COMPANION_V2_CAREER_ENABLED }}
+          CHAT_COMPANION_V2_ROUTE_PRECEDENCE_ENABLED: ${{ vars.CHAT_COMPANION_V2_ROUTE_PRECEDENCE_ENABLED }}
           # The general road (ADR-0045): roles outside the 21 run role → skills → general form.
           # Off is the interview as it was, and is what an unset or empty secret resolves to
           # through compose's `:-false`.
-          CHAT_GENERAL_ROAD_ENABLED: ${{ secrets.CHAT_GENERAL_ROAD_ENABLED }}
+          CHAT_GENERAL_ROAD_ENABLED: ${{ vars.CHAT_GENERAL_ROAD_ENABLED }}
           # Token-audit fix Q2: off-topic chat kept out of the extraction, and no city from it. Off
           # is today's interview, and is what an unset or empty secret resolves to.
-          PROFILE_EXTRACT_SKIP_CHAT_TURNS_ENABLED: ${{ secrets.PROFILE_EXTRACT_SKIP_CHAT_TURNS_ENABLED }}
-          CHAT_SIDE_MESSAGE_CITY_GUARD_ENABLED: ${{ secrets.CHAT_SIDE_MESSAGE_CITY_GUARD_ENABLED }}
+          PROFILE_EXTRACT_SKIP_CHAT_TURNS_ENABLED: ${{ vars.PROFILE_EXTRACT_SKIP_CHAT_TURNS_ENABLED }}
+          CHAT_SIDE_MESSAGE_CITY_GUARD_ENABLED: ${{ vars.CHAT_SIDE_MESSAGE_CITY_GUARD_ENABLED }}
           # The profiling turn, understood (ADR-0057, #2311). Off is today's interview, and is what
           # an unset or empty secret resolves to through compose's `:-false`.
-          CHAT_TURN_UNDERSTANDING_ENABLED: ${{ secrets.CHAT_TURN_UNDERSTANDING_ENABLED }}
+          CHAT_TURN_UNDERSTANDING_ENABLED: ${{ vars.CHAT_TURN_UNDERSTANDING_ENABLED }}
           # Token-audit fix F3: a tapped trade-gate Haan routes to the form offer before the
           # model. Off is today's interview, and is what an unset or empty secret resolves to.
-          CHAT_TRADE_OFFER_BEFORE_MODEL_ENABLED: ${{ secrets.CHAT_TRADE_OFFER_BEFORE_MODEL_ENABLED }}
+          CHAT_TRADE_OFFER_BEFORE_MODEL_ENABLED: ${{ vars.CHAT_TRADE_OFFER_BEFORE_MODEL_ENABLED }}
           # The identity intake (ADR-0048): a new chat asks a worker's missing name/state/city.
           # Off is today's opening, and is what an unset or empty secret resolves to through
           # compose's `:-false`. Must be on by the release that unroutes the app's /name screen.
-          CHAT_IDENTITY_INTAKE_ENABLED: ${{ secrets.CHAT_IDENTITY_INTAKE_ENABLED }}
+          CHAT_IDENTITY_INTAKE_ENABLED: ${{ vars.CHAT_IDENTITY_INTAKE_ENABLED }}
           # The profiling-stage free chat's KILL SWITCH (ADR-0051). Unset/empty resolves to false
           # through compose's `:-false`, which keeps the free chat ON (live on merge); only an
           # explicit true restores today's chat.
-          CHAT_FREE_CHAT_DISABLED: ${{ secrets.CHAT_FREE_CHAT_DISABLED }}
+          CHAT_FREE_CHAT_DISABLED: ${{ vars.CHAT_FREE_CHAT_DISABLED }}
           # Tiered profiling (Easy/Medium/Hard). Unset/empty resolves to off at the compose level,
           # which is today's behaviour. Needs migration 0126 + a pack re-seed before it is set.
-          PROFILING_TIERS_ENABLED: ${{ secrets.PROFILING_TIERS_ENABLED }}
+          PROFILING_TIERS_ENABLED: ${{ vars.PROFILING_TIERS_ENABLED }}
           # Token-audit fix Q10: a typed tenure answer resolves the form's experience gates.
           # Unset/empty resolves to off at the compose level, which is today's behaviour.
-          FORM_TYPED_TENURE_DERIVE_ENABLED: ${{ secrets.FORM_TYPED_TENURE_DERIVE_ENABLED }}
+          FORM_TYPED_TENURE_DERIVE_ENABLED: ${{ vars.FORM_TYPED_TENURE_DERIVE_ENABLED }}
           # #2753 item 2: a trade form's experience band fills worker_skill.months_bucketed. Unset/
           # empty resolves to off through compose's `:-false`: today's derivation. It changes rank
           # inputs, so set it only after the engine_version ruling (ADR-0036), then rebuild with
           # db:backfill:worker-skills + db:materialize:reach. true/false/1/0/empty only.
-          FORM_TENURE_MONTHS_ENABLED: ${{ secrets.FORM_TENURE_MONTHS_ENABLED }}
+          FORM_TENURE_MONTHS_ENABLED: ${{ vars.FORM_TENURE_MONTHS_ENABLED }}
           # Résumé skins (#1801). Unset/empty resolves to off at the compose level, which is
           # today's behaviour. Needs migration 0128 applied before it is set.
-          RESUME_SKINS_ENABLED: ${{ secrets.RESUME_SKINS_ENABLED }}
+          RESUME_SKINS_ENABLED: ${{ vars.RESUME_SKINS_ENABLED }}
           # Résumé QR scan (#1800). Unset/empty resolves to off at the compose level, which is
           # today's behaviour. Needs migration 0129 + the badabhai.ai /r/* redirect before it is set.
-          RESUME_QR_SCAN_ENABLED: ${{ secrets.RESUME_QR_SCAN_ENABLED }}
+          RESUME_QR_SCAN_ENABLED: ${{ vars.RESUME_QR_SCAN_ENABLED }}
           # Raw text to the model (owner decision 2026-09-30, ADR-0047): lifts PROMPT-side PII
           # masking on the api and the ai-service; storage walls, events and logs are unchanged.
           # This secret is its ONE arming path. Unset/empty resolves to off through compose's
           # `:-false`, which is today's masked behaviour. Any value but true/false/1/0/empty fails
           # the deploy before a container moves (scripts/deploy/staging-deploy.sh's preflight).
-          AI_RAW_PII_ENABLED: ${{ secrets.AI_RAW_PII_ENABLED }}
+          AI_RAW_PII_ENABLED: ${{ vars.AI_RAW_PII_ENABLED }}
           # Matching V1 cutover gate (ADR-0036 §8, #1904): picks the SOURCE the worker feed, apply
           # and payer candidate list read (legacy `jobs` vs `job_reach` + `job_postings`). INERT
           # UNTIL THE SECRET EXISTS: absent, it renders empty, exports empty, and compose's
@@ -2423,27 +2429,27 @@ jobs:
           # `worker_skill` are empty, so `true` today serves every worker an EMPTY deck. The flip
           # is that runbook's P4 #12, an owner action. Values: lowercase `true`/`false`/`1`/`0`/empty
           # only — anything else stops the api booting (`booleanFromString`).
-          MATCH_V1_ENABLED: ${{ secrets.MATCH_V1_ENABLED }}
+          MATCH_V1_ENABLED: ${{ vars.MATCH_V1_ENABLED }}
           # Company postings on the legacy worker feed (#1823, ADR-0049 — the interim union).
           # Unset/empty resolves to off through compose's `:-false`, which is today's feed.
           # Any value but true/false/1/0/empty fails the deploy before a container moves.
-          FEED_POSTINGS_UNION_ENABLED: ${{ secrets.FEED_POSTINGS_UNION_ENABLED }}
+          FEED_POSTINGS_UNION_ENABLED: ${{ vars.FEED_POSTINGS_UNION_ENABLED }}
           # ADR-0050 (#1957) — the agency-job V1 twin sync, and its KILL SWITCH. INERT UNTIL THE
           # SECRET EXISTS: absent, compose's `:-false` resolves it to off, and off only ever pauses
           # twins (none exist yet). Arm per ADR-0050 §6.3 step (d), after ops has set match skills
           # on the live agency jobs (step c). Values: lowercase true/false/1/0/empty only.
-          AGENCY_TWIN_SYNC_ENABLED: ${{ secrets.AGENCY_TWIN_SYNC_ENABLED }}
+          AGENCY_TWIN_SYNC_ENABLED: ${{ vars.AGENCY_TWIN_SYNC_ENABLED }}
           # The payer applicant pipeline board, saved server-side (owner ruling 2026-10-07).
           # ON by default since #2737: unset/empty resolves to true through compose's `:-true`, so
           # the stage route writes and the per-posting feed filters handled applicants server-side.
           # Set this secret to `false` for the kill switch (no `stage` on the feeds, the stage
           # route a 404). Migration 0134 is applied in production. true/false/1/0/empty only.
-          PAYER_APPLICANT_STAGES_ENABLED: ${{ secrets.PAYER_APPLICANT_STAGES_ENABLED }}
+          PAYER_APPLICANT_STAGES_ENABLED: ${{ vars.PAYER_APPLICANT_STAGES_ENABLED }}
           # #2541 — the sign-up age gate. Unset/empty resolves to off through compose's `:-false`,
           # which is today's POST /consent/accept (a missing 18+ answer still passes; an explicit
           # under-18 answer is refused either way). Set only once the worker-app release that
           # sends `age_18_plus` is live. Values: lowercase true/false/1/0/empty only.
-          SIGNUP_AGE_GATE_ENABLED: ${{ secrets.SIGNUP_AGE_GATE_ENABLED }}
+          SIGNUP_AGE_GATE_ENABLED: ${{ vars.SIGNUP_AGE_GATE_ENABLED }}
           # #2753 item 13 — the published privacy notice link, served by GET /consent/notice.
           # Unset/empty resolves to `notice_url: null` through compose's `:-`. Not a secret in
           # content, but a secret is the bridge. An https URL or empty only; the deploy preflight
@@ -2453,46 +2459,46 @@ jobs:
           # Unset/empty resolves to off through compose's `:-false`: today's applicant list. On, a
           # 4-CNC-trade posting that names a rung sorts its applicants meets → not confirmed →
           # below. Migration 0153 is already applied. true/false/1/0/empty only.
-          LEVEL_NEEDED_SORT_ENABLED: ${{ secrets.LEVEL_NEEDED_SORT_ENABLED }}
+          LEVEL_NEEDED_SORT_ENABLED: ${{ vars.LEVEL_NEEDED_SORT_ENABLED }}
           # #2753 item 12 — the helper's name before sign-in (GET /referrals/helper). Unset/empty
           # resolves to off through compose's `:-false`: the route is a 404 and reads nothing. On,
           # an agency code answers the agency's company name. NEEDS THE OWNER'S OK BEFORE IT IS
           # SET (it reverses the attribute route's no-oracle rule). No migration.
           # true/false/1/0/empty only.
-          REFERRAL_HELPER_NAME_ENABLED: ${{ secrets.REFERRAL_HELPER_NAME_ENABLED }}
+          REFERRAL_HELPER_NAME_ENABLED: ${{ vars.REFERRAL_HELPER_NAME_ENABLED }}
           # #2753 item 3 — the brief's four availability answers. Unset/empty resolves to off
           # through compose's `:-false`: today's options. On, the options route
           # (GET /workers/me/work-preferences/options) serves the four; writes accept both sets
           # either way. No migration. true/false/1/0/empty only.
-          AVAILABILITY_ANSWERS_V2_ENABLED: ${{ secrets.AVAILABILITY_ANSWERS_V2_ENABLED }}
+          AVAILABILITY_ANSWERS_V2_ENABLED: ${{ vars.AVAILABILITY_ANSWERS_V2_ENABLED }}
           # #2753 — last active, one definition. Unset/empty resolves to off through compose's
           # `:-false`: nothing reads or writes worker_activity and every response is today's. On,
           # worker requests and Campus applications record the IST day, and applicant / inbox /
           # search rows carry `notRecentlyActive`. Apply migration 0168 FIRST (on without it,
           # activity is lost and the last-active day falls back to the device sighting; nothing
           # answers 500). true/false/1/0/empty only.
-          WORKER_ACTIVITY_ENABLED: ${{ secrets.WORKER_ACTIVITY_ENABLED }}
+          WORKER_ACTIVITY_ENABLED: ${{ vars.WORKER_ACTIVITY_ENABLED }}
           # Leave company search (#2753 item 6). Unset/empty resolves to off through compose's
           # `:-false`: the worker routes 404 and nothing reads `worker_search_exits`. Apply
           # migration 0169 BEFORE setting this (on without it, search and unlocks fail open and
           # the worker routes answer 503).
           # true/false/1/0/empty only.
-          SEARCH_EXIT_ENABLED: ${{ secrets.SEARCH_EXIT_ENABLED }}
+          SEARCH_EXIT_ENABLED: ${{ vars.SEARCH_EXIT_ENABLED }}
           # Hire records (#2753 item 9). Unset/empty resolves to off through compose's `:-false`:
           # nothing reads or writes `hires` and GET /admin/hires is a 404. Set it true only after
           # the `hires` migration is applied. true/false/1/0/empty only.
-          HIRE_RECORDS_ENABLED: ${{ secrets.HIRE_RECORDS_ENABLED }}
+          HIRE_RECORDS_ENABLED: ${{ vars.HIRE_RECORDS_ENABLED }}
           # #2753 item 11 — the pay-on-joining pilot's hire record (/admin/pay-on-joining-hires).
           # Unset/empty resolves to off through compose's `:-false`: every route a 404, nothing
           # touches the table. Needs migration 0171 first. true/false/1/0/empty only. The partner's
           # share (whole percent, 0..100) is a plain tuning number: absent, compose's `:-70` holds
           # it at the pilot's 70; the preflight refuses anything else before a container moves.
-          PAY_ON_JOINING_RECORDS_ENABLED: ${{ secrets.PAY_ON_JOINING_RECORDS_ENABLED }}
+          PAY_ON_JOINING_RECORDS_ENABLED: ${{ vars.PAY_ON_JOINING_RECORDS_ENABLED }}
           POJ_PARTNER_SHARE_PERCENT: ${{ secrets.POJ_PARTNER_SHARE_PERCENT }}
           # The company follow-up (#2753 item 10). Unset/empty resolves to off through compose's
           # `:-false`: both routes are a 404 and nothing reads or writes `unlock_outcomes`. Set it
           # true only after the `unlock_outcomes` migration is applied. true/false/1/0/empty only.
-          UNLOCK_FOLLOWUP_ENABLED: ${{ secrets.UNLOCK_FOLLOWUP_ENABLED }}
+          UNLOCK_FOLLOWUP_ENABLED: ${{ vars.UNLOCK_FOLLOWUP_ENABLED }}
           # The follow-up wait in days (default 7). A plain tuning number, bridged like
           # CAMPUS_DRIVE_MAX_OPEN_REQUESTS: absent, compose's `:-7` holds it at the owner's 7.
           UNLOCK_FOLLOWUP_AFTER_DAYS: ${{ secrets.UNLOCK_FOLLOWUP_AFTER_DAYS }}
@@ -2500,18 +2506,18 @@ jobs:
           # compose's `:-false`: both routes are a 404 and nothing reads or writes
           # `still_looking_checks`. Set it true only after the `still_looking_checks` migration is
           # applied. true/false/1/0/empty only.
-          STILL_LOOKING_CHECK_ENABLED: ${{ secrets.STILL_LOOKING_CHECK_ENABLED }}
+          STILL_LOOKING_CHECK_ENABLED: ${{ vars.STILL_LOOKING_CHECK_ENABLED }}
           # Its push (needs the check on too). A NON-SECURITY push: leave it unset (off) until the
           # owner widens the ADR-0034 push ruling. true/false/1/0/empty only.
-          STILL_LOOKING_PUSH_ENABLED: ${{ secrets.STILL_LOOKING_PUSH_ENABLED }}
+          STILL_LOOKING_PUSH_ENABLED: ${{ vars.STILL_LOOKING_PUSH_ENABLED }}
           # How often a worker is asked, in days (default 30, at least 7). A plain tuning number,
           # bridged like UNLOCK_FOLLOWUP_AFTER_DAYS: absent, compose's `:-30` holds it at 30.
           STILL_LOOKING_EVERY_DAYS: ${{ secrets.STILL_LOOKING_EVERY_DAYS }}
           # The numbers screen (#2755): /admin/numbers/*. Unset/empty resolves to off through
           # compose's `:-false`: every route is a 404 before any query. It needs no migration of its
           # own; keep it off until the weekly figures ship. true/false/1/0/empty only.
-          ADMIN_NUMBERS_ENABLED: ${{ secrets.ADMIN_NUMBERS_ENABLED }}
-          ADMIN_JOB_AUDIENCE_ENABLED: ${{ secrets.ADMIN_JOB_AUDIENCE_ENABLED }}
+          ADMIN_NUMBERS_ENABLED: ${{ vars.ADMIN_NUMBERS_ENABLED }}
+          ADMIN_JOB_AUDIENCE_ENABLED: ${{ vars.ADMIN_JOB_AUDIENCE_ENABLED }}
           # How many days after a week ends the numbers sweep freezes it (#2755 part B, default 3).
           # A plain tuning number, bridged like UNLOCK_FOLLOWUP_AFTER_DAYS: absent, compose's `:-3`
           # holds it at 3.
@@ -2523,34 +2529,34 @@ jobs:
           # The nightly Razorpay reconciliation (#2773). Unset/empty resolves to off through compose's
           # `:-false`: the daily tick returns at once. Read-only (provider reads + one DB snapshot),
           # no migration. true/false/1/0/empty only.
-          RAZORPAY_RECONCILE_ENABLED: ${{ secrets.RAZORPAY_RECONCILE_ENABLED }}
+          RAZORPAY_RECONCILE_ENABLED: ${{ vars.RAZORPAY_RECONCILE_ENABLED }}
           # The daily flow check (#2890). Unset/empty resolves to off through compose's `:-false`:
           # the tick returns at once, and GET /admin/flow-check and Campus's PUT applications-check
           # are a 404. Read-only, no migration. true/false/1/0/empty only.
-          FLOW_CHECK_ENABLED: ${{ secrets.FLOW_CHECK_ENABLED }}
+          FLOW_CHECK_ENABLED: ${{ vars.FLOW_CHECK_ENABLED }}
           # Its thresholds, key=value pairs (packages/config/src/flow-check.ts). Unset/empty = every
           # default; the deploy preflight refuses a bad grammar or an unknown key.
           FLOW_CHECK_THRESHOLDS: ${{ secrets.FLOW_CHECK_THRESHOLDS }}
           # End dates on the placement team's waivers (#2778). Unset/empty resolves to off through
           # compose's `:-false`: nothing names rvm_waiver_end_dates. Apply the `rvm_waiver_end_dates`
           # migration BEFORE turning it on. true/false/1/0/empty only.
-          RVM_WAIVER_END_DATES_ENABLED: ${{ secrets.RVM_WAIVER_END_DATES_ENABLED }}
+          RVM_WAIVER_END_DATES_ENABLED: ${{ vars.RVM_WAIVER_END_DATES_ENABLED }}
           # The daily synthetic run (#2967). Unset/empty resolves to off through compose's `:-false`:
           # the tick returns at once and POST /flow-check/synthetic-run is a 404. On, it walks the
           # flow in ONE always-rolled-back transaction. No migration. true/false/1/0/empty only.
-          FLOW_SYNTHETIC_RUN_ENABLED: ${{ secrets.FLOW_SYNTHETIC_RUN_ENABLED }}
+          FLOW_SYNTHETIC_RUN_ENABLED: ${{ vars.FLOW_SYNTHETIC_RUN_ENABLED }}
           # The bulk student move (#2887). Unset/empty resolves to off through compose's `:-false`:
           # nothing names the student-move tables and /admin/students/* is a 404. Apply the
           # `student_move` migration BEFORE turning it on. true/false/1/0/empty only.
-          STUDENT_MOVE_ENABLED: ${{ secrets.STUDENT_MOVE_ENABLED }}
+          STUDENT_MOVE_ENABLED: ${{ vars.STUDENT_MOVE_ENABLED }}
           # The student's own move consent (#3125). Unset/empty resolves to off through compose's
           # `:-false`: the /student-move/consent routes are a 404. Apply the `student_move_consents`
           # migration BEFORE turning it on. true/false/1/0/empty only.
-          STUDENT_MOVE_CONSENT_ENABLED: ${{ secrets.STUDENT_MOVE_CONSENT_ENABLED }}
+          STUDENT_MOVE_CONSENT_ENABLED: ${{ vars.STUDENT_MOVE_CONSENT_ENABLED }}
           # The admin AI-calls tab (#2739): GET /admin/ai-traces and /admin/ai-traces/:id, read_ai_traces
           # (super_admin only). Unset/empty resolves to off through compose's `:-false`: both routes are a
           # neutral 404 for every role. Turn it on only with the owner's sign-off. true/false/1/0/empty only.
-          ADMIN_AI_TRACE_READ_ENABLED: ${{ secrets.ADMIN_AI_TRACE_READ_ENABLED }}
+          ADMIN_AI_TRACE_READ_ENABLED: ${{ vars.ADMIN_AI_TRACE_READ_ENABLED }}
           # Loud AI alerts (B13, #2567). INERT UNTIL THE SECRETS EXIST: absent, compose's
           # `:-` defaults resolve to today's thresholds (24h window, 10-call minimum, 0.5
           # share) and email OFF — the spine events + admin API carry the signal regardless.
@@ -2560,7 +2566,7 @@ jobs:
           AI_FALLBACK_ALERT_WINDOW_HOURS: ${{ secrets.AI_FALLBACK_ALERT_WINDOW_HOURS }}
           AI_FALLBACK_ALERT_MIN_CALLS: ${{ secrets.AI_FALLBACK_ALERT_MIN_CALLS }}
           AI_FALLBACK_ALERT_SHARE: ${{ secrets.AI_FALLBACK_ALERT_SHARE }}
-          AI_ALERT_EMAIL_ENABLED: ${{ secrets.AI_ALERT_EMAIL_ENABLED }}
+          AI_ALERT_EMAIL_ENABLED: ${{ vars.AI_ALERT_EMAIL_ENABLED }}
           AI_ALERT_EMAIL_TO: ${{ secrets.AI_ALERT_EMAIL_TO }}
           # Admin Engine view demo-worker allow-list (owner ruling 2026-10-06): extra E.164 handsets
           # (the owner's demo phone) beyond the reserved demo block +910000026xxx. Not a secret in
@@ -2584,35 +2590,35 @@ jobs:
           # deploy preflight refuses anything but off/pilot/on/empty before a container moves.
           # `pilot` opens the feature to the companies in feature_pilot_payers only (and, for
           # THEME_ROLLOUT, #2820, to the workers and admins in feature_pilot_subjects).
-          JOB_AUDIENCE_ROLLOUT: ${{ secrets.JOB_AUDIENCE_ROLLOUT }}
-          CAMPUS_DRIVE_REQUESTS_ROLLOUT: ${{ secrets.CAMPUS_DRIVE_REQUESTS_ROLLOUT }}
-          APPLICANT_FACTS_ROLLOUT: ${{ secrets.APPLICANT_FACTS_ROLLOUT }}
-          CONTACT_RULES_ROLLOUT: ${{ secrets.CONTACT_RULES_ROLLOUT }}
-          THEME_ROLLOUT: ${{ secrets.THEME_ROLLOUT }}
+          JOB_AUDIENCE_ROLLOUT: ${{ vars.JOB_AUDIENCE_ROLLOUT }}
+          CAMPUS_DRIVE_REQUESTS_ROLLOUT: ${{ vars.CAMPUS_DRIVE_REQUESTS_ROLLOUT }}
+          APPLICANT_FACTS_ROLLOUT: ${{ vars.APPLICANT_FACTS_ROLLOUT }}
+          CONTACT_RULES_ROLLOUT: ${{ vars.CONTACT_RULES_ROLLOUT }}
+          THEME_ROLLOUT: ${{ vars.THEME_ROLLOUT }}
           # #2768 — open drive requests one company may hold. A plain tuning number, bridged like
           # PAYER_AUTH_MAX_PER_IP_PER_HOUR: absent, compose's `:-3` holds it at the owner's 3.
           CAMPUS_DRIVE_MAX_OPEN_REQUESTS: ${{ secrets.CAMPUS_DRIVE_MAX_OPEN_REQUESTS }}
-          OUTCOME_STAGES_ROLLOUT: ${{ secrets.OUTCOME_STAGES_ROLLOUT }}
-          OUTBOUND_SIGNALS_ROLLOUT: ${{ secrets.OUTBOUND_SIGNALS_ROLLOUT }}
-          CREDIT_RULES_ROLLOUT: ${{ secrets.CREDIT_RULES_ROLLOUT }}
+          OUTCOME_STAGES_ROLLOUT: ${{ vars.OUTCOME_STAGES_ROLLOUT }}
+          OUTBOUND_SIGNALS_ROLLOUT: ${{ vars.OUTBOUND_SIGNALS_ROLLOUT }}
+          CREDIT_RULES_ROLLOUT: ${{ vars.CREDIT_RULES_ROLLOUT }}
           # Compulsory company registration (job-portal parity): off = registration stays
           # optional; on = a company without a record is held at the registration step.
-          COMPANY_PROFILE_GATE_ROLLOUT: ${{ secrets.COMPANY_PROFILE_GATE_ROLLOUT }}
+          COMPANY_PROFILE_GATE_ROLLOUT: ${{ vars.COMPANY_PROFILE_GATE_ROLLOUT }}
           # #2751 items 1-3 — the posting choice record. Compose and the preflight already carried it;
           # the bridge was missing, so the production secret could never reach the container.
-          POSTING_CHOICE_ROLLOUT: ${{ secrets.POSTING_CHOICE_ROLLOUT }}
+          POSTING_CHOICE_ROLLOUT: ${{ vars.POSTING_CHOICE_ROLLOUT }}
           # #2751 items 4-13 — Managed Hiring, company by company (the checkout also needs
           # PAYMENTS_ENABLE_REAL). Absent = off. Same grammar and preflight as the switches above.
-          MANAGED_HIRING_ROLLOUT: ${{ secrets.MANAGED_HIRING_ROLLOUT }}
+          MANAGED_HIRING_ROLLOUT: ${{ vars.MANAGED_HIRING_ROLLOUT }}
           # #2749 item 10 (ADR-0065) — the new money rules, company by company: the real checkout
           # opens for it (with PAYMENTS_ENABLE_REAL), its free mock packs and the ops grant close.
           # Absent = off = today's credit routes. Same grammar and preflight as the switches above.
-          CREDIT_CHECKOUT_ROLLOUT: ${{ secrets.CREDIT_CHECKOUT_ROLLOUT }}
+          CREDIT_CHECKOUT_ROLLOUT: ${{ vars.CREDIT_CHECKOUT_ROLLOUT }}
           # #2749 item 11 (ADR-0065) — the dropped products (plans, boosts, capacity, top-ups, offers,
           # coupons) off sale. Unset/empty resolves to false through compose's `:-false`: still on
           # sale, today's catalogue. Must be true no later than PAYMENTS_ENABLE_REAL (hardening 7).
           # Values: lowercase true/false/1/0/empty only.
-          RETIRED_PRODUCTS_OFF_SALE: ${{ secrets.RETIRED_PRODUCTS_OFF_SALE }}
+          RETIRED_PRODUCTS_OFF_SALE: ${{ vars.RETIRED_PRODUCTS_OFF_SALE }}
           # #2749 part 5b — REAL PAYMENTS (Razorpay), the master gate and its three credentials.
           # INERT UNTIL THE SECRETS EXIST: absent, each renders empty; compose's
           # `${PAYMENTS_ENABLE_REAL:-false}` resolves the flag to false (today's mock credits) and
@@ -2623,7 +2629,7 @@ jobs:
           # RETIRED_PRODUCTS_OFF_SALE is not (hardening 7), the flag true with a key not starting
           # rzp_test_/rzp_live_ (flag off: a warning only), and the flag as `1` (payer-web reads
           # only `true`). Values are masked by Actions and never echoed. Set with `gh secret set NAME --env production`; runbook 2749-switch-on.md.
-          PAYMENTS_ENABLE_REAL: ${{ secrets.PAYMENTS_ENABLE_REAL }}
+          PAYMENTS_ENABLE_REAL: ${{ vars.PAYMENTS_ENABLE_REAL }}
           PAYMENTS_PROVIDER_KEY: ${{ secrets.PAYMENTS_PROVIDER_KEY }}
           PAYMENTS_PROVIDER_SECRET: ${{ secrets.PAYMENTS_PROVIDER_SECRET }}
           RAZORPAY_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_WEBHOOK_SECRET }}
@@ -2631,7 +2637,7 @@ jobs:
           # bridged, so a production secret could not reach the container and the link could not
           # be switched on. INERT UNTIL THE SECRETS EXIST: absent, each renders empty and compose
           # resolves it to off / empty (empty token and address lists refuse every caller).
-          CAMPUS_LINK_ENABLED: ${{ secrets.CAMPUS_LINK_ENABLED }}
+          CAMPUS_LINK_ENABLED: ${{ vars.CAMPUS_LINK_ENABLED }}
           CAMPUS_SERVICE_TOKEN_SHA256S: ${{ secrets.CAMPUS_SERVICE_TOKEN_SHA256S }}
           CAMPUS_SERVICE_ALLOWED_IPS: ${{ secrets.CAMPUS_SERVICE_ALLOWED_IPS }}
           CAMPUS_SERVICE_MAX_PER_MINUTE: ${{ secrets.CAMPUS_SERVICE_MAX_PER_MINUTE }}
@@ -2644,7 +2650,7 @@ jobs:
           # without FAST2SMS_PAYER_DLT_TEMPLATE_ID (the company template's DLT id) refuses to boot, and
           # staging-deploy.sh refuses that pair before a container moves. Since #2754 item 3 an SMS
           # code signs in only a company that PROVED its phone: apply payer_phone_proofs first.
-          PAYER_SMS_OTP_ENABLED: ${{ secrets.PAYER_SMS_OTP_ENABLED }}
+          PAYER_SMS_OTP_ENABLED: ${{ vars.PAYER_SMS_OTP_ENABLED }}
           FAST2SMS_PAYER_DLT_TEMPLATE_ID: ${{ secrets.FAST2SMS_PAYER_DLT_TEMPLATE_ID }}
           PAYER_SMS_OTP_GLOBAL_MAX_SENDS_PER_DAY: ${{ secrets.PAYER_SMS_OTP_GLOBAL_MAX_SENDS_PER_DAY }}
 
@@ -2675,8 +2681,8 @@ jobs:
           # export empty, and resolve to `false` at compose's `${VAR:-false}`. Landing the
           # bridge before creating any secret is deliberate — it proves the three hops in
           # isolation, with the deployed behaviour byte-identical to before.
-          DOMAIN_MATCH_ENABLED: ${{ secrets.DOMAIN_MATCH_ENABLED }}
-          SKILL_CANONICALIZE_ENABLED: ${{ secrets.SKILL_CANONICALIZE_ENABLED }}
+          DOMAIN_MATCH_ENABLED: ${{ vars.DOMAIN_MATCH_ENABLED }}
+          SKILL_CANONICALIZE_ENABLED: ${{ vars.SKILL_CANONICALIZE_ENABLED }}
           # #858 — THE FORK-B-1 SEAM AND THE TD67 BEARER, bridged for the first time.
           #
           # Both were previously unbridgeable for the SAME reason and it was not squeamishness:
@@ -2714,7 +2720,7 @@ jobs:
           # A LITERAL, NOT `secrets.*`, AND THAT IS THE POINT. Every other name in this block is
           # a secret because it carries a value only the environment knows. This one carries a
           # DECISION — the owner ruled the flag stays OFF (#1006) — and a decision belongs in a
-          # reviewed diff. As `${{ secrets.AGENCY_PAYOUTS_ENABLED }}` an Environment secret could
+          # reviewed diff. As `${{ vars.AGENCY_PAYOUTS_ENABLED }}` an Environment secret could
           # arm the money surface with no code review at all, and arming it begins LIVE
           # collection of real PAN + bank details from real agencies. Same shape and same
           # reasoning as staging-cd.yml's forced-false gates.
@@ -2749,7 +2755,7 @@ jobs:
           #
           # UNSET IS SAFE: an absent secret bridges an empty string, `${VAR:-false}` resolves it
           # to `false`, and `booleanFromString` reads `""` as false. Merging this arms nothing.
-          TEST_IMMEDIATE_DELETE_ENABLED: ${{ secrets.TEST_IMMEDIATE_DELETE_ENABLED }}
+          TEST_IMMEDIATE_DELETE_ENABLED: ${{ vars.TEST_IMMEDIATE_DELETE_ENABLED }}
 
           # THE OPTIONAL NARROWING, bridged so it is SETTABLE — it was declared in
           # docker-compose.staging.yml as `${TEST_IMMEDIATE_DELETE_WORKER_IDS:-}` but reached

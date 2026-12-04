@@ -63,7 +63,7 @@ COMMIT;
 ## Step 3 — set the switch to `pilot`
 
 ```bash
-gh secret set MANAGED_HIRING_ROLLOUT --env production --body pilot
+gh variable set MANAGED_HIRING_ROLLOUT --env production --body pilot
 ```
 
 Then redeploy (re-run the latest `main` deploy). The deploy preflight refuses any value other than `off`, `pilot`, `on` or empty. Confirm `https://52-66-102-53.sslip.io/health` reports the deploy's sha.
@@ -87,7 +87,7 @@ Do this as the pilot company, on a live job:
 ## Rollback
 
 ```bash
-gh secret set MANAGED_HIRING_ROLLOUT --env production --body off
+gh variable set MANAGED_HIRING_ROLLOUT --env production --body off
 ```
 
 Then redeploy. New orders and the desk routes stop. An order already paid still activates (the settle path is never gated), and the stored orders stay. The migration can stay applied; its rollback is in its header.

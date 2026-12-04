@@ -101,7 +101,7 @@ Plumbing: the `production` environment secret, `ci.yml` `env:` and appleboy `env
 2. **(c)** For each live agency job:
    `PUT /ops/agency-jobs/:jobId/match-skills` with `{ "match_skill_ids": ["mskill_…"] }`.
    This needs the internal-service token and an admin session.
-3. **(d)** Arm: `gh secret set AGENCY_TWIN_SYNC_ENABLED --env production --body true`, then redeploy.
+3. **(d)** Arm: `gh variable set AGENCY_TWIN_SYNC_ENABLED --env production --body true`, then redeploy.
 4. **(e)** Probe:
    ```sql
    SELECT count(*) FROM job_postings WHERE sync_source = 'agency_job';
