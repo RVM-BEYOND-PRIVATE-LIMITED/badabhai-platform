@@ -47,6 +47,7 @@ import {
   writeSyntheticBundle,
 } from "../student-import/student-bundle.test-support";
 import {
+  CURRENT_CAMPUS_CANDIDATE_CONSENT_VERSION,
   CURRENT_STUDENT_MOVE_CONSENT_VERSION,
   StudentMoveConsentRepository,
 } from "../student-move/student-move-consent";
@@ -1158,6 +1159,179 @@ describe.skipIf(!RUN)("#3125 the student move — consent first, linked not skip
     const rows = await client.sql<{ id: string }[]>`
       SELECT id FROM workers WHERE id IN (${W.fresh}::uuid, ${W.own}::uuid)`;
     expect(rows).toHaveLength(2);
+  }, 60_000);
+});
+
+/**
+ * #3127 — OUTSIDE CAMPUS CANDIDATES (switch-over phase 8), against real Postgres:
+ *   - a line Campus marks `external` (no RVM record) moves by the same rules as an RVM student
+ *     (signed in on his own phone, agreed, linked), but only to his OWN text
+ *     (`campus_candidate_v1`), and only with CAMPUS_CANDIDATE_MOVE_ENABLED on;
+ *   - an RVM student's consent never moves an outside candidate, and the other way round;
+ *   - a line that says external yet carries an RVM record is held;
+ *   - the report counts outside candidates on their own.
+ */
+describe.skipIf(!RUN)("#3127 outside Campus candidates — their own consent, behind the switch", () => {
+  let client: DbClient;
+  let pii: PiiCryptoService;
+  let consents: StudentMoveConsentRepository;
+  const T = randomUUID().slice(0, 8);
+  const PHONE = { ext: phone10(), extRvmText: phone10(), rvmCandText: phone10() };
+  const ID = {
+    ext: `cand-ext-${T}`,
+    extRvmText: `cand-extrvm-${T}`,
+    rvmCandText: `cand-rvmcand-${T}`,
+    conflict: `cand-conflict-${T}`,
+  };
+  const W: Record<keyof typeof PHONE, string> = { ext: "", extRvmText: "", rvmCandText: "" };
+  const batches: string[] = [];
+
+  const external = (id: string, phone: string, over: Record<string, unknown> = {}) =>
+    syntheticStudent(id, phone, {
+      candidate_student_type: "external",
+      rvm: null,
+      rvm_certifications: [],
+      ...over,
+    });
+  const students = () => [
+    external(ID.ext, PHONE.ext),
+    external(ID.extRvmText, PHONE.extRvmText),
+    syntheticStudent(ID.rvmCandText, PHONE.rvmCandText, { rvm: PAID_CURRENT_RVM }),
+    external(ID.conflict, phone10(), { rvm: PAID_CURRENT_RVM }),
+  ];
+  const run = async (candidateMoveEnabled: boolean, label: string) => {
+    const bundle = await readCampusStudentBundle(
+      await writeSyntheticBundle({ students: students() }),
+      TEST_PASSPHRASE,
+    );
+    const report = await importCampusStudents(client.db, pii, bundle, {
+      apply: true,
+      batchLabel: label,
+      since: false,
+      candidateMoveEnabled,
+    });
+    if (report.batchId) batches.push(report.batchId);
+    return report;
+  };
+  const outcome = (report: Awaited<ReturnType<typeof run>>, id: string) =>
+    report.students.find((o) => o.sourceId === id)!;
+  const profiles = async (workerId: string): Promise<number> => {
+    const rows = await client.sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM worker_profiles WHERE worker_id = ${workerId}::uuid`;
+    return Number(rows[0]!.n);
+  };
+
+  beforeAll(async () => {
+    assertLocalDatabase(DATABASE_URL);
+    client = createDbClient(DATABASE_URL, { max: 4 });
+    pii = new PiiCryptoService({
+      PII_HASH_PEPPER: `candidate-move-test-pepper-${T}`,
+      PII_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString("base64"),
+      PIN_PEPPER: "candidate-move-test-pin",
+    } as never);
+    consents = new StudentMoveConsentRepository(client.db);
+    for (const key of Object.keys(PHONE) as (keyof typeof PHONE)[]) {
+      const e164 = `+91${PHONE[key]}`;
+      const [w] = await client.sql<{ id: string }[]>`
+        INSERT INTO workers (phone_e164, phone_hash, status)
+        VALUES (${pii.encrypt(e164)}, ${pii.hashPhone(e164)}, 'active')
+        RETURNING id`;
+      W[key] = w!.id;
+    }
+    // Each agreed in the app, but to which text is the point:
+    //   ext          → the outside-candidate text (his own);
+    //   extRvmText   → only an RVM student's text;
+    //   rvmCandText  → an RVM student who agreed only to the outside-candidate text.
+    const record = (workerId: string, textVersion: "student_move_v1" | "campus_candidate_v1") =>
+      consents.record({ workerId, textVersion, ipHash: null, userAgent: "test" });
+    await record(W.ext, CURRENT_CAMPUS_CANDIDATE_CONSENT_VERSION);
+    await record(W.extRvmText, CURRENT_STUDENT_MOVE_CONSENT_VERSION);
+    await record(W.rvmCandText, CURRENT_CAMPUS_CANDIDATE_CONSENT_VERSION);
+  }, 120_000);
+
+  afterAll(async () => {
+    if (!client) return;
+    try {
+      const { sql } = client;
+      for (const id of Object.values(W))
+        if (id) await sql`DELETE FROM workers WHERE id = ${id}::uuid`;
+      for (const b of batches) {
+        await sql`DELETE FROM student_import_subjects WHERE first_batch_id = ${b}::uuid OR last_batch_id = ${b}::uuid`;
+        await sql`DELETE FROM student_import_batches WHERE id = ${b}::uuid`;
+      }
+    } finally {
+      await client.sql.end({ timeout: 5 });
+    }
+  });
+
+  it("the consent store reads each path's own text only", async () => {
+    expect((await consents.live(W.ext, "campus_candidate"))?.textVersion).toBe(
+      CURRENT_CAMPUS_CANDIDATE_CONSENT_VERSION,
+    );
+    expect(await consents.live(W.ext, "rvm_student")).toBeNull();
+    expect(await consents.live(W.extRvmText, "campus_candidate")).toBeNull();
+  });
+
+  it("switch off: every outside candidate is held candidate_move_off and gets nothing", async () => {
+    const off = await run(false, `test candidates off ${T}`);
+    expect(outcome(off, ID.ext)).toMatchObject({
+      candidateType: "external",
+      action: "held",
+      reason: "candidate_move_off",
+    });
+    expect(outcome(off, ID.conflict)).toMatchObject({ reason: "student_type_conflict" });
+    // An RVM student who agreed only to the outside-candidate text does not move either.
+    expect(outcome(off, ID.rvmCandText)).toMatchObject({
+      candidateType: "rvm",
+      action: "held",
+      reason: "awaiting_consent",
+    });
+    expect(off.externals).toEqual({
+      lines: 3,
+      totals: { linked: 0, updated: 0, unchanged: 0, held: 3, failed: 0 },
+      heldByReason: { candidate_move_off: 2, student_type_conflict: 1 },
+    });
+    expect(await profiles(W.ext)).toBe(0);
+  }, 60_000);
+
+  it("switch on: linked only with his own text; the counts stand apart in the report and ledger", async () => {
+    const on = await run(true, `test candidates on ${T}`);
+    expect(outcome(on, ID.ext)).toMatchObject({
+      candidateType: "external",
+      action: "linked",
+      workerId: W.ext,
+    });
+    expect(outcome(on, ID.extRvmText)).toMatchObject({ action: "held", reason: "awaiting_consent" });
+    expect(outcome(on, ID.rvmCandText)).toMatchObject({ action: "held", reason: "awaiting_consent" });
+    expect(on.externals).toEqual({
+      lines: 3,
+      totals: { linked: 1, updated: 0, unchanged: 0, held: 2, failed: 0 },
+      heldByReason: { awaiting_consent: 1, student_type_conflict: 1 },
+    });
+    // His Campus profile arrived, marked campus_import; nothing re-labels him as an RVM student.
+    expect(await profiles(W.ext)).toBe(1);
+    const marks = await client.sql<{ source: string }[]>`
+      SELECT DISTINCT source FROM worker_field_sources WHERE worker_id = ${W.ext}::uuid`;
+    expect(marks.map((m) => m.source)).toEqual(["campus_import"]);
+    for (const table of ["worker_institute_links", "student_visibility", "worker_origins"]) {
+      const rows = await client.sql<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM ${client.sql(table)} WHERE worker_id = ${W.ext}::uuid`;
+      expect(Number(rows[0]!.n)).toBe(0);
+    }
+    const [batch] = await client.sql<{ counts: { externals: unknown } }[]>`
+      SELECT counts FROM student_import_batches WHERE id = ${on.batchId!}::uuid`;
+    expect(batch!.counts.externals).toMatchObject({
+      lines: 3,
+      linked: 1,
+      held: 2,
+      held_by_reason: { awaiting_consent: 1, student_type_conflict: 1 },
+    });
+  }, 60_000);
+
+  it("a withdrawal stops him like anyone else", async () => {
+    expect(await consents.withdraw(W.ext)).toBe(1);
+    const after = await run(true, `test candidates withdrawn ${T}`);
+    expect(outcome(after, ID.ext)).toMatchObject({ action: "held", reason: "awaiting_consent" });
   }, 60_000);
 });
 

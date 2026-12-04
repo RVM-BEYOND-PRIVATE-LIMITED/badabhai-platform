@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { parseStudentLines, type ParsedStudentLine } from "./campus-student-bundle";
 import { parseImportCampusStudentsArgs } from "./import-campus-students.args";
 import {
+  candidateTypeOf,
+  consentPathFor,
   decideStudent,
   eligibilityHoldFor,
   holdReasonFor,
@@ -191,6 +193,84 @@ describe("decideStudent — consent first, linked not skipped (#3125)", () => {
     expect(
       decideStudent(line({ rvm: { ...PAID_CURRENT_RVM, jobs_access: false } }), agreed),
     ).toEqual({ kind: "held", reason: "no_jobs_access", workerId: null });
+  });
+});
+
+describe("outside Campus candidates (#3127)", () => {
+  /** An outside candidate as Campus sends him: marked external, no RVM record. */
+  const external = (over: Record<string, unknown> = {}) =>
+    line({ candidate_student_type: "external", rvm: null, rvm_certifications: [], ...over });
+  const agreed: StudentState = { ...empty, workerOnPhone: { id: "w-9" }, consented: true };
+
+  it("the bundle field is optional, and only rvm or external is a value", () => {
+    expect(candidateTypeOf(line().student)).toBe("rvm");
+    expect(candidateTypeOf(line({ candidate_student_type: "rvm" }).student)).toBe("rvm");
+    expect(candidateTypeOf(line({ candidate_student_type: null }).student)).toBe("rvm");
+    expect(candidateTypeOf(external().student)).toBe("external");
+    const bad = parseStudentLines(
+      JSON.stringify(syntheticStudent("cand-x", "9876500009", { candidate_student_type: "other" })),
+    );
+    expect(bad.students).toEqual([]);
+    expect(bad.lineErrors[0]!.issues.join(" ")).toMatch(/candidate_student_type/);
+  });
+
+  it("an outside candidate qualifies on Campus's word: no fee, alumni or status hold applies", () => {
+    expect(eligibilityHoldFor(external().student)).toBeNull();
+    expect(eligibilityHoldFor(external({ rvm: undefined }).student)).toBeNull();
+  });
+
+  it("marked external yet carrying an RVM record: held, Campus resolves which he is", () => {
+    expect(eligibilityHoldFor(external({ rvm: PAID_CURRENT_RVM }).student)).toBe(
+      "student_type_conflict",
+    );
+  });
+
+  it("each path needs its own consent text", () => {
+    expect(consentPathFor("external")).toBe("campus_candidate");
+    expect(consentPathFor("rvm")).toBe("rvm_student");
+  });
+
+  it("switch off (the default): held candidate_move_off, consent or not", () => {
+    expect(decideStudent(external(), agreed)).toEqual({
+      kind: "held",
+      reason: "candidate_move_off",
+      workerId: null,
+    });
+    expect(decideStudent(external(), agreed, { candidateMoveEnabled: false }).kind).toBe("held");
+  });
+
+  it("switch on: consent first, linked not skipped, exactly like an RVM student", () => {
+    const on = { candidateMoveEnabled: true };
+    expect(decideStudent(external(), empty, on)).toEqual({
+      kind: "held",
+      reason: "awaiting_sign_up",
+      workerId: null,
+    });
+    expect(decideStudent(external(), { ...agreed, consented: false }, on)).toEqual({
+      kind: "held",
+      reason: "awaiting_consent",
+      workerId: null,
+    });
+    expect(decideStudent(external(), agreed, on)).toEqual({ kind: "link", workerId: "w-9" });
+  });
+
+  it("phone and age holds still come first", () => {
+    const on = { candidateMoveEnabled: true };
+    expect(decideStudent(external({ adult: false }), agreed, on)).toMatchObject({
+      reason: "under_18",
+    });
+    expect(
+      decideStudent(external({ phone: { value: null, class: "missing" } }), agreed, on),
+    ).toMatchObject({ reason: "phone_missing" });
+  });
+
+  it("the switch changes nothing for an RVM line", () => {
+    for (const candidateMoveEnabled of [true, false]) {
+      expect(decideStudent(line(), agreed, { candidateMoveEnabled })).toEqual({
+        kind: "link",
+        workerId: "w-9",
+      });
+    }
   });
 });
 

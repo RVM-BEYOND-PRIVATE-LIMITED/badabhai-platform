@@ -10,7 +10,9 @@ import { DATABASE } from "../database/database.module";
  *
  * WHO: the signed-in worker. His OTP proved the phone, and the import matches a Campus student to
  * a worker by that phone, so the consent and the Campus record meet on the same person.
- * WHEN: `accepted_at`. WHICH TEXT: `text_version`, one of {@link STUDENT_MOVE_CONSENT_VERSIONS}.
+ * WHEN: `accepted_at`. WHICH TEXT: `text_version`, one of {@link STUDENT_MOVE_CONSENT_VERSIONS}
+ * (an RVM student's move) or {@link CAMPUS_CANDIDATE_CONSENT_VERSIONS} (an outside Campus
+ * candidate's, #3127). The text names the path, and each path reads only its own texts.
  *
  * Its own table, never `worker_consents`: that table's latest row is the worker's BadaBhai
  * consent, so a move consent there would replace a linked worker's own notice acceptance.
@@ -18,13 +20,50 @@ import { DATABASE } from "../database/database.module";
  */
 
 /**
- * The text versions the API accepts. The newest is what the worker app shows. A new text is a
- * new version appended here (the old rows keep naming the text their student saw).
+ * The text versions the API accepts for an RVM student's move. The newest is what the worker app
+ * shows. A new text is a new version appended here (the old rows keep naming the text their
+ * student saw).
  */
 export const STUDENT_MOVE_CONSENT_VERSIONS = ["student_move_v1"] as const;
-export type StudentMoveConsentVersion = (typeof STUDENT_MOVE_CONSENT_VERSIONS)[number];
-export const CURRENT_STUDENT_MOVE_CONSENT_VERSION: StudentMoveConsentVersion =
+export const CURRENT_STUDENT_MOVE_CONSENT_VERSION =
   STUDENT_MOVE_CONSENT_VERSIONS[STUDENT_MOVE_CONSENT_VERSIONS.length - 1]!;
+
+/**
+ * #3127 — the text versions for a Campus candidate who is NOT an RVM student (switch-over phase 8).
+ * Its own text: he is not told he is moving as an RVM student. Same table, same rules.
+ */
+export const CAMPUS_CANDIDATE_CONSENT_VERSIONS = ["campus_candidate_v1"] as const;
+export const CURRENT_CAMPUS_CANDIDATE_CONSENT_VERSION =
+  CAMPUS_CANDIDATE_CONSENT_VERSIONS[CAMPUS_CANDIDATE_CONSENT_VERSIONS.length - 1]!;
+
+export type StudentMoveConsentVersion =
+  | (typeof STUDENT_MOVE_CONSENT_VERSIONS)[number]
+  | (typeof CAMPUS_CANDIDATE_CONSENT_VERSIONS)[number];
+
+/**
+ * Which move a consent is for. An RVM student's consent never moves him as an outside candidate,
+ * and the other way round: each path reads only its own texts.
+ */
+export const MOVE_CONSENT_PATHS = ["rvm_student", "campus_candidate"] as const;
+export type MoveConsentPath = (typeof MOVE_CONSENT_PATHS)[number];
+
+export const MOVE_CONSENT_VERSIONS_BY_PATH: Record<MoveConsentPath, readonly string[]> = {
+  rvm_student: STUDENT_MOVE_CONSENT_VERSIONS,
+  campus_candidate: CAMPUS_CANDIDATE_CONSENT_VERSIONS,
+};
+
+export const CURRENT_CONSENT_VERSION_BY_PATH: Record<MoveConsentPath, StudentMoveConsentVersion> = {
+  rvm_student: CURRENT_STUDENT_MOVE_CONSENT_VERSION,
+  campus_candidate: CURRENT_CAMPUS_CANDIDATE_CONSENT_VERSION,
+};
+
+/** The path a stored text version belongs to, or null (a text no path accepts). */
+export function consentPathOf(textVersion: string): MoveConsentPath | null {
+  for (const path of MOVE_CONSENT_PATHS) {
+    if (MOVE_CONSENT_VERSIONS_BY_PATH[path].includes(textVersion)) return path;
+  }
+  return null;
+}
 
 /** A worker's live move consent. */
 export interface LiveMoveConsent {
@@ -47,12 +86,14 @@ export async function studentMoveConsentsPresent(
 }
 
 /**
- * The live move consent of each worker in `workerIds` (the newest live row). A worker with none is
- * absent from the map. The caller checks the table is there first.
+ * The live move consent of each worker in `workerIds` (the newest live row), counting only the
+ * texts of `path` when one is given (#3127). A worker with none is absent from the map. The caller
+ * checks the table is there first.
  */
 export async function liveMoveConsentsOf(
   executor: Database,
   workerIds: readonly string[],
+  path?: MoveConsentPath,
 ): Promise<Map<string, LiveMoveConsent>> {
   const out = new Map<string, LiveMoveConsent>();
   const ids = [...new Set(workerIds)];
@@ -69,6 +110,9 @@ export async function liveMoveConsentsOf(
         and(
           inArray(studentMoveConsents.workerId, ids.slice(i, i + 500)),
           isNull(studentMoveConsents.withdrawnAt),
+          path
+            ? inArray(studentMoveConsents.textVersion, [...MOVE_CONSENT_VERSIONS_BY_PATH[path]])
+            : undefined,
         ),
       )
       .orderBy(desc(studentMoveConsents.acceptedAt));
@@ -86,8 +130,9 @@ export async function liveMoveConsentsOf(
 export class StudentMoveConsentRepository {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
 
-  async live(workerId: string): Promise<LiveMoveConsent | null> {
-    return (await liveMoveConsentsOf(this.db, [workerId])).get(workerId) ?? null;
+  /** His live consent for one path: an RVM student's consent is not an outside candidate's. */
+  async live(workerId: string, path: MoveConsentPath): Promise<LiveMoveConsent | null> {
+    return (await liveMoveConsentsOf(this.db, [workerId], path)).get(workerId) ?? null;
   }
 
   async record(input: {
@@ -113,7 +158,10 @@ export class StudentMoveConsentRepository {
     return row;
   }
 
-  /** Stamps every live row. Returns how many were live (0: nothing to withdraw). */
+  /**
+   * Stamps every live row, of either path: withdrawing stops every move. Returns how many were
+   * live (0: nothing to withdraw).
+   */
   async withdraw(workerId: string): Promise<number> {
     const rows = await this.db
       .update(studentMoveConsents)

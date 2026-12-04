@@ -675,6 +675,17 @@ NestJS boot assertion).
     without it: the routes answer 503). Bridged exactly like `STUDENT_MOVE_ENABLED` (production
     environment secret, compose `${STUDENT_MOVE_CONSENT_ENABLED:-false}`, `ci.yml` `env:` +
     `envs:`, preflighted in `scripts/deploy/staging-deploy.sh`).
+  - `CAMPUS_CANDIDATE_MOVE_ENABLED` (#3127, `booleanFromString`, default off). Campus candidates
+    who are not RVM students (a bundle line marked `candidate_student_type: "external"`) move to
+    BadaBhai after their own consent. Off: `GET /student-move/consent?for=campus_candidate` and an
+    Agree with `text_version: campus_candidate_v1` are a neutral 404, and the import CLI holds every
+    external line `candidate_move_off` (a dry run still reports what they would bring). On: the
+    worker app's consent screen serves the outside-candidate text, and the CLI moves those who
+    agreed. Needs `STUDENT_MOVE_CONSENT_ENABLED` on as well; no migration (it uses
+    `student_move_consents`). The CLI reads the same name from its own shell. A production
+    **Variable** since #3147 (`gh variable set CAMPUS_CANDIDATE_MOVE_ENABLED --env production`),
+    compose `${CAMPUS_CANDIDATE_MOVE_ENABLED:-false}`, `ci.yml` `env:` + `envs:`, preflighted in
+    `scripts/deploy/staging-deploy.sh`.
 - **The numbers screen (#2755)** — api only, two variables (contract:
   `docs/api/admin-numbers-api-reference.md`).
   - `ADMIN_NUMBERS_ENABLED` (`booleanFromString`, default off). Off is today exactly: every
