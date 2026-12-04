@@ -181,3 +181,16 @@ export const PayerCompanyProfilePatchSchema = z
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: "No fields to change" });
 export type PayerCompanyProfilePatchDto = z.infer<typeof PayerCompanyProfilePatchSchema>;
+
+/**
+ * #3121 — `POST /payer/company-profile/terms`: the company-details reminder's terms box. Only an
+ * explicit `true` is accepted (the same literal as registration's `terms_accepted`).
+ */
+export const PayerAcceptTermsSchema = z
+  .object({
+    terms_accepted: z.literal(true, {
+      message: "Terms of Service and Privacy Policy must be accepted",
+    }),
+  })
+  .strict();
+export type PayerAcceptTermsDto = z.infer<typeof PayerAcceptTermsSchema>;

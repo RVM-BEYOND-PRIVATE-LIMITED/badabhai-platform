@@ -2950,6 +2950,23 @@ export type PayerCompanyProfileCompletedPayload = z.infer<
 >;
 
 /**
+ * #3121 — a company accepted BadaBhai's Terms of Service and Privacy Policy. Emitted by the
+ * registration route (`source: "registration"`, in the same transaction as the profile write)
+ * and by the reminder for a company moved from Campus or registered before the terms were
+ * recorded (`source: "reminder"`, `POST /payer/company-profile/terms`), which is never a block.
+ * Subject = the accepting company's payer id; the payer is the envelope actor. One per company
+ * (idempotency key on the payer id). No PII.
+ */
+export const PAYER_TERMS_ACCEPTED_SOURCES = ["registration", "reminder"] as const;
+export const PayerTermsAcceptedPayload = z
+  .object({
+    payer_id: uuidSchema,
+    source: z.enum(PAYER_TERMS_ACCEPTED_SOURCES),
+  })
+  .strict();
+export type PayerTermsAcceptedPayload = z.infer<typeof PayerTermsAcceptedPayload>;
+
+/**
  * A payer deleted their OWN account via the QA-only immediate seam
  * (`POST /payer/me/delete/immediate`, the payer mirror of worker.account_deleted).
  * PII-FREE: the now-erased payer's opaque id + counts/flags only — sessions revoked

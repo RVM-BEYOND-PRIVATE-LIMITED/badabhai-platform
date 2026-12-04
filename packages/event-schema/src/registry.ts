@@ -2120,6 +2120,13 @@ export const EVENT_REGISTRY = {
     domain: "payer",
     payload: p.PayerCompanyProfileCompletedPayload,
   },
+  // #3121 — a company accepted the Terms of Service and Privacy Policy (at registration, or from
+  // the non-blocking reminder for a company moved from Campus). Payer is the actor. No PII. v1.
+  "payer.terms_accepted": {
+    version: 1,
+    domain: "payer",
+    payload: p.PayerTermsAcceptedPayload,
+  },
 } as const satisfies Record<string, EventDefinition>;
 
 /** Union of all known event names. */

@@ -29,6 +29,7 @@ function setup(
     hasProfile?: boolean;
     gstTaken?: boolean;
     failWith?: unknown;
+    moved?: boolean;
   } = {},
 ) {
   const row = { id: PAYER, role: opts.role ?? "employer", status: opts.status ?? "active" };
@@ -60,6 +61,7 @@ function setup(
     return written || opts.hasProfile ? savedProfile : undefined;
   });
   const gstHashTaken = vi.fn(async () => opts.gstTaken ?? false);
+  const isMovedFromCampus = vi.fn(async () => opts.moved ?? false);
   const payers = {
     findById,
     withTransaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => {
@@ -76,7 +78,7 @@ function setup(
   };
   const svc = new PayerCompanyProfileService(
     payers as never,
-    { findProfile, gstHashTaken, upsertProfile } as never,
+    { findProfile, gstHashTaken, upsertProfile, isMovedFromCampus } as never,
     pii as never,
     events as never,
   );
@@ -110,7 +112,15 @@ describe("PayerCompanyProfileService", () => {
       },
       {},
     );
-    expect(emitted).toHaveLength(1);
+    // The profile event, then (#3121) the terms acceptance the route refuses to save without.
+    expect(emitted).toHaveLength(2);
+    expect(emitted[1]).toMatchObject({
+      event_name: "payer.terms_accepted",
+      actor: { actor_type: "payer", actor_id: PAYER },
+      subject: { subject_type: "payer", subject_id: PAYER },
+      payload: { payer_id: PAYER, source: "registration" },
+      idempotencyKey: `payer.terms_accepted:${PAYER}`,
+    });
     const event = emitted[0] as {
       event_name: string;
       actor: unknown;
@@ -268,5 +278,39 @@ describe("PayerCompanyProfileService — PATCH (partial edit)", () => {
       status: 409,
     });
     expect(upsertProfile).not.toHaveBeenCalled();
+  });
+
+  it("#3121: a company MOVED FROM CAMPUS with no record creates it from its first edit (one field at a time)", async () => {
+    const { svc, upsertProfile, emitted } = setup({ existing: null, moved: true });
+    await svc.updateOwnProfile(PAYER, { hq_city: "Faridabad" }, CTX);
+    expect(upsertProfile).toHaveBeenCalledExactlyOnceWith(
+      "employer",
+      PAYER,
+      { hqCity: "Faridabad" },
+      {},
+    );
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0]).toMatchObject({
+      event_name: "payer.company_profile_completed",
+      payload: { payer_id: PAYER, changed_fields: ["hq_city"] },
+    });
+  });
+
+  it("#3121: acceptTerms records one acceptance per company from the reminder", async () => {
+    const { svc, emitted } = setup();
+    await expect(svc.acceptTerms(PAYER, CTX)).resolves.toEqual({ terms_accepted: true });
+    expect(emitted).toEqual([
+      expect.objectContaining({
+        event_name: "payer.terms_accepted",
+        payload: { payer_id: PAYER, source: "reminder" },
+        idempotencyKey: `payer.terms_accepted:${PAYER}`,
+      }),
+    ]);
+  });
+
+  it("#3121: a barred account cannot accept the terms (403, no event)", async () => {
+    const { svc, emitted } = setup({ status: "archived" });
+    await expect(svc.acceptTerms(PAYER, CTX)).rejects.toMatchObject({ status: 403 });
+    expect(emitted).toHaveLength(0);
   });
 });

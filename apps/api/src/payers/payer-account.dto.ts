@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { e164PhoneSchema } from "@badabhai/validators";
+import { PROFILE_MISSING_FIELDS } from "./company-profile-gaps";
 
 /**
  * Wire contract for the payer-authenticated SELF read (ADR-0019 LC-1, slice 1; PROF-1).
@@ -57,18 +58,35 @@ export const PayerMeSchema = z.object({
    * Whether the caller's COMPANY has completed registration (a company record exists for
    * the tenant). Drives the compulsory onboarding redirect: false means the portal holds
    * the login at the registration step (see `PayerCompanyProfileGuard`). ADDITIVE.
+   *
+   * #3121 — also TRUE for a company moved from Campus with no record at all: it is never held.
    */
   registration_complete: z.boolean(),
   /**
-   * #3121 — the GSTIN reminder. True when the caller's COMPANY (the tenant, as for
-   * `registration_complete`) has a company record that holds no GSTIN: in practice a company
-   * moved from Campus without one. The portal reminds the company once each time it opens the
-   * app until the GSTIN is filled in (`PATCH /payer/company-profile`), and NEVER blocks it:
-   * `registration_complete` stays true and `PayerCompanyProfileGuard` lets it through. False when
-   * there is no record at all (`registration_complete` false: the registration form asks for the
-   * GSTIN itself). Never the GSTIN. ADDITIVE.
+   * #3121 — the GSTIN reminder: `profile_missing_fields` includes `gst_number`. True for a
+   * registered company (moved from Campus or not) whose record holds no GSTIN. The portal
+   * reminds it once each time it opens the app until the GSTIN is saved
+   * (`PATCH /payer/company-profile`), and NEVER blocks it. False when the company is not
+   * registered (the registration form asks for the GSTIN itself). Never the GSTIN. ADDITIVE.
    */
   gstin_missing: z.boolean(),
+  /**
+   * #3121 — the company-details reminder: the compulsory registration fields the caller's
+   * COMPANY still lacks, named as the registration body names them, in form order
+   * (`gst_number`, `phone`, `contact_person`, `hq_city`, `hq_state`, then `industry` and
+   * `company_size` for a company or `agency_type` for an agency), plus `terms_accepted` while
+   * the company has not accepted the Terms of Service and Privacy Policy. Filled through
+   * `PATCH /payer/company-profile` and `POST /payer/company-profile/terms`; the portal reminds
+   * the company once each time it opens the app until the list is empty, and NEVER blocks it.
+   * Empty when complete, and empty when the company is not registered at all
+   * (`registration_complete` false: the registration form asks for everything). ADDITIVE.
+   */
+  profile_missing_fields: z.array(z.enum(PROFILE_MISSING_FIELDS)),
+  /**
+   * #3121 — whether the caller's COMPANY was moved from Campus (the Campus import placed it on
+   * this account), for the reminder's wording. Not a permission. ADDITIVE.
+   */
+  moved_from_campus: z.boolean(),
   /**
    * Whether this login has a usable password (set, and not revoked). The web needs it to
    * offer "Create a password" during registration and "Change password" afterwards, and a

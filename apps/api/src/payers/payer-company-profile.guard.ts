@@ -20,12 +20,13 @@ import { PayerCompanyProfileRepository } from "./payer-company-profile.repositor
  * they joined has one — only a company with no record at all is held. A memberless
  * payer (tenancy refusal) is held too: fail closed.
  *
- * THE GSTIN IS A REMINDER, NEVER A HOLD (#3121, owner 3 Dec 2026). The gate asks for a company
- * RECORD, not for a GSTIN in it. A company moved from Campus without a GSTIN comes across with a
- * record that holds none (the Campus import writes it), so it passes here and `GET /payer/me`
- * answers `gstin_missing: true` for the portal's reminder. New companies cannot reach that state:
- * self-serve registration makes the GSTIN compulsory. Do not add a GSTIN check here without the
- * owner — it would block every moved company (`payer-gstin-reminder.db.test.ts` pins this).
+ * MISSING DETAILS ARE A REMINDER, NEVER A HOLD (#3121, owner 3–4 Dec 2026). The gate asks for a
+ * company RECORD, not for any field in it, so a company whose record lacks its GSTIN, head-office
+ * city or any other detail passes, and `GET /payer/me` lists what is missing
+ * (`profile_missing_fields`) for the portal's reminder. A company MOVED FROM CAMPUS passes even
+ * with no record at all (`isMovedFromCampus`, the import ledger). Only a company that is neither
+ * — a brand-new BadaBhai sign-up — is held until it registers. Do not add a field check here
+ * without the owner: it would block moved companies (`payer-gstin-reminder.db.test.ts` pins this).
  *
  * MOUNTING: beside `PayerAuthGuard` on every payer controller, LAST in each
  * `@UseGuards` list (after auth, switch and role guards) — the gate only ADDS the final
@@ -71,6 +72,9 @@ export class PayerCompanyProfileGuard implements CanActivate {
       tenantKey = null;
     }
     if (tenantKey && (await this.profiles.hasProfileFor(tenantKey))) return true;
+    // #3121 — a company moved from Campus is never held, even with no record (the import matched
+    // it onto an account that never registered). It is reminded instead (`GET /payer/me`).
+    if (tenantKey && (await this.profiles.isMovedFromCampus(tenantKey))) return true;
     throw new ForbiddenException({
       code: "COMPANY_PROFILE_INCOMPLETE",
       message: "Complete your company profile to continue",
