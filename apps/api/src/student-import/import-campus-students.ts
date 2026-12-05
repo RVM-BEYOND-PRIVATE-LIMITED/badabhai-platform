@@ -75,7 +75,7 @@ import {
  * student. He moves by the same rules (consent first, linked not skipped, his own data never
  * overwritten), but his consent must be to the outside-candidate text, and only while
  * CAMPUS_CANDIDATE_MOVE_ENABLED is on (off: held `candidate_move_off`). The RVM holds (fee,
- * alumni) never apply to him; an RVM student never moves on this path. The report counts outside
+ * status) never apply to him; an RVM student never moves on this path. The report counts outside
  * candidates on their own as well.
  *
  * ROLES AND COURSES (#3014) are translated by the one Campus table (pack section 7). The trade
@@ -228,8 +228,6 @@ export type EligibilityHold =
   | "no_jobs_access"
   /** A current student whose row carries no jobs access (a legacy-sourced row sends null). */
   | "fee_status_unknown"
-  /** An alumnus: the bundle carries no "course completed" value to check. */
-  | "course_completion_unknown"
   /** Campus sent no current/alumnus status. */
   | "rvm_status_unknown"
   /** #3127 — marked external, yet the line carries an RVM record: Campus resolves which he is. */
@@ -240,10 +238,13 @@ export type EligibilityHold =
  * jobs access, RVMBeyond_jobportal#216) and alumni who COMPLETED the course. Read only from what
  * the bundle carries; a value it does not carry holds the student with its own reason code (the
  * report counts them for the owner), never a guess:
- *   - `rvm.jobs_access` is sent only for a student who handed off through the Student API; a
- *     legacy-sourced row sends null, and the bundle never carries the full-fee flag itself;
- *   - bundle v1 has no "course completed" value: `alumnus` is RVM's classification (the Student
- *     API's `is_alumni`, or the legacy sync's `rvm_og`), not a completion record.
+ *   - a current student moves only on `rvm.jobs_access = true`; null (Campus could not tell) is
+ *     held `fee_status_unknown`, false is held `no_jobs_access`. The bundle never carries the
+ *     full-fee flag itself;
+ *   - an alumnus moves: Campus's `alumnus` status (the Student API's `is_alumni` minus dropouts,
+ *     or the legacy sync's `rvm_og`) counts as "completed the course" (owner, 4 Dec 2026). Until
+ *     that ruling every alumnus was held `course_completion_unknown`; the code is retired, and old
+ *     reports that carry it keep it as a plain count.
  *
  * AN OUTSIDE CANDIDATE (#3127) qualifies on Campus's word alone, provided the line carries no RVM
  * record at all: none of the RVM holds applies to him, and a line that says both is held.
@@ -258,7 +259,7 @@ export function eligibilityHoldFor(student: CampusStudentLine): EligibilityHold 
       if (student.rvm.jobs_access === true) return null;
       return student.rvm.jobs_access === false ? "no_jobs_access" : "fee_status_unknown";
     case "alumnus":
-      return "course_completion_unknown";
+      return null;
     default:
       return "rvm_status_unknown";
   }

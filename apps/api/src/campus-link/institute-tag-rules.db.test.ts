@@ -843,7 +843,8 @@ describe.skipIf(!RUN)("#2887 moved students — reach, search, markers, consent"
  *     the worker's own data is never overwritten or hidden: a field he holds is marked `worker`
  *     and left alone, an empty one is filled and marked `campus_import`; no origin, institute link,
  *     visibility or `worker_consents` row is written;
- *   - only a student who qualifies moves (paid, from the Student API); a legacy row is held;
+ *   - only a student who qualifies moves (paid, from the Student API, or an alumnus, who counts as
+ *     having completed the course); a current student's legacy row is held;
  *   - a re-run changes nothing; a student who agrees later is linked on the next run; one who
  *     withdraws is held and nothing more moves; a rollback of a link run removes nobody.
  */
@@ -861,6 +862,7 @@ describe.skipIf(!RUN)("#3125 the student move — consent first, linked not skip
     notYet: phone10(),
     noAccount: phone10(),
     legacy: phone10(),
+    alumnus: phone10(),
   };
   const ID = {
     fresh: `cand-fresh-${T}`,
@@ -869,12 +871,14 @@ describe.skipIf(!RUN)("#3125 the student move — consent first, linked not skip
     noAccount: `cand-noacct-${T}`,
     legacy: `cand-legacy-${T}`,
     noPhone: `cand-nophone-${T}`,
+    alumnus: `cand-alumnus-${T}`,
   };
-  const W: Record<"fresh" | "own" | "notYet" | "legacy", string> = {
+  const W: Record<"fresh" | "own" | "notYet" | "legacy" | "alumnus", string> = {
     fresh: "",
     own: "",
     notYet: "",
     legacy: "",
+    alumnus: "",
   };
   const batches: string[] = [];
 
@@ -887,6 +891,11 @@ describe.skipIf(!RUN)("#3125 the student move — consent first, linked not skip
     paid(ID.noAccount, PHONE.noAccount),
     syntheticStudent(ID.legacy, PHONE.legacy), // legacy-sourced: jobs access null
     paid(ID.noPhone, null),
+    // An alumnus counts as completed the course (owner, 4 Dec 2026): a legacy row with no jobs
+    // access still moves once he agreed.
+    syntheticStudent(ID.alumnus, PHONE.alumnus, {
+      rvm: { ...PAID_CURRENT_RVM, status: "alumnus", status_source: "legacy", jobs_access: null },
+    }),
   ];
   const run = async (list: Record<string, unknown>[], label: string, apply = true) => {
     const bundle = await readCampusStudentBundle(
@@ -937,7 +946,7 @@ describe.skipIf(!RUN)("#3125 the student move — consent first, linked not skip
         ON CONFLICT (skill_id) DO NOTHING`;
     }
     // Workers who signed up on BadaBhai themselves (OTP), each on a student's phone.
-    for (const key of ["fresh", "own", "notYet", "legacy"] as const) {
+    for (const key of ["fresh", "own", "notYet", "legacy", "alumnus"] as const) {
       const e164 = `+91${PHONE[key]}`;
       const [w] = await sql<{ id: string }[]>`
         INSERT INTO workers (phone_e164, phone_hash, status, current_city)
@@ -961,8 +970,8 @@ describe.skipIf(!RUN)("#3125 the student move — consent first, linked not skip
       year: 2020,
       sortOrder: 0,
     });
-    // Three agreed to the move in the app; "notYet" has not.
-    for (const key of ["fresh", "own", "legacy"] as const) {
+    // Four agreed to the move in the app; "notYet" has not.
+    for (const key of ["fresh", "own", "legacy", "alumnus"] as const) {
       await consents.record({
         workerId: W[key],
         textVersion: CURRENT_STUDENT_MOVE_CONSENT_VERSION,
@@ -1003,7 +1012,7 @@ describe.skipIf(!RUN)("#3125 the student move — consent first, linked not skip
   }, 60_000);
 
   it("links every student who agreed, holds the rest, and never holds an existing worker as such", async () => {
-    expect(first.totals).toMatchObject({ linked: 2, updated: 0, held: 4, failed: 0 });
+    expect(first.totals).toMatchObject({ linked: 3, updated: 0, held: 4, failed: 0 });
     expect(first.heldByReason).toEqual({
       awaiting_consent: 1,
       awaiting_sign_up: 1,
@@ -1013,6 +1022,8 @@ describe.skipIf(!RUN)("#3125 the student move — consent first, linked not skip
     expect(JSON.stringify(first)).not.toContain("already_badabhai_worker");
     expect(outcome(first, ID.fresh)).toMatchObject({ action: "linked", workerId: W.fresh });
     expect(outcome(first, ID.own)).toMatchObject({ action: "linked", workerId: W.own });
+    expect(outcome(first, ID.alumnus)).toMatchObject({ action: "linked", workerId: W.alumnus });
+    expect(JSON.stringify(first)).not.toContain("course_completion_unknown");
     // The ledger: a link is `updated` + `linked`, no worker created.
     const rows = await client.sql<
       { action: string; reason: string | null; worker_created: boolean }[]
@@ -1103,7 +1114,7 @@ describe.skipIf(!RUN)("#3125 the student move — consent first, linked not skip
 
   it("the same bundle again changes nothing", async () => {
     const again = await run(students(), `test rerun ${T}`);
-    expect(again.totals).toMatchObject({ linked: 0, updated: 0, unchanged: 2, held: 4 });
+    expect(again.totals).toMatchObject({ linked: 0, updated: 0, unchanged: 3, held: 4 });
   }, 60_000);
 
   it("a student who agrees later is linked on the next run", async () => {
@@ -1155,7 +1166,7 @@ describe.skipIf(!RUN)("#3125 the student move — consent first, linked not skip
     } as never);
     const report = await rollbackStudentImport(client.db, first.batchId!, events);
     expect(report.removed).toBe(0);
-    expect([...report.notReverted].sort()).toEqual([W.fresh, W.own].sort());
+    expect([...report.notReverted].sort()).toEqual([W.fresh, W.own, W.alumnus].sort());
     const rows = await client.sql<{ id: string }[]>`
       SELECT id FROM workers WHERE id IN (${W.fresh}::uuid, ${W.own}::uuid)`;
     expect(rows).toHaveLength(2);

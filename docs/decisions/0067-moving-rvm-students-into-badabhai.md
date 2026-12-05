@@ -148,5 +148,12 @@ The CLI reads Campus's export (bundle format v1, RVMBeyond_jobportal#197): it de
 - **Never overwrite:** a field he edited, or already holds data in, is marked `worker` and skipped;
   an empty field is filled and marked `campus_import`. An empty Campus value claims nothing.
 - **Who moves, from bundle v1:** a current student with `rvm.jobs_access = true`. Held with a reason
-  code, never guessed: a legacy-sourced row (`jobs_access` null, `fee_status_unknown`) and every
-  alumnus (`course_completion_unknown`: the bundle carries no completion value).
+  code, never guessed: a legacy-sourced row (`jobs_access` null, `fee_status_unknown`).
+- **Alumni (owner ruling, 4 Dec 2026):** an alumnus is a student who completed the course, and
+  Campus's `alumnus` status (the Student API's `is_alumni` minus dropouts, or the legacy sync's
+  `rvm_og`) counts as that. An alumnus qualifies whatever `jobs_access` says, which is a current
+  student's rule; he still moves only after his own sign-up and consent. The
+  `course_completion_unknown` hold that held every alumnus until then is retired.
+- **Full fee (owner ruling, 4 Dec 2026):** Campus sends `rvm.jobs_access` for every current
+  student, legacy rows included (Campus branch `feat/3125-jobs-access-full-fee`). Until it does, a
+  legacy row stays `fee_status_unknown`.
