@@ -181,22 +181,59 @@ export interface WorkerProfileBundleResume {
  * restore `profileId` and reuse an already-generated resume. Either block is `null`
  * when the worker has no profile / no resume yet (never a 404).
  *
- * AN EXPLICIT ALLOWLIST, NOT THE ROW. The sibling ops route `GET /workers/:id/profile`
- * returns the raw Drizzle rows, which is tolerable behind `InternalServiceGuard` but
- * NOT on a worker-authed surface: `worker_profiles` carries the 768-dim `embedding`
- * (~10-15KB of JSON per call to a low-bandwidth mobile client), `raw_profile`, and
- * `rich_profile_draft` (the 28-field AI draft, including the model-authored
- * `clarification_questions` free text); `generated_resumes` carries `resume_json`,
- * `source_profile_snapshot` and `pdf_storage_key` (a private-bucket object key).
- * None of it is worker-visible content, and §9 is "never expose unnecessary data".
+ * AN EXPLICIT ALLOWLIST, NOT THE ROW. Both profile routes project field-by-field:
+ * `worker_profiles` carries the 768-dim `embedding` (~10-15KB of JSON per call to a
+ * low-bandwidth mobile client), `raw_profile`, and `rich_profile_draft` (the 28-field
+ * AI draft, including the model-authored `clarification_questions` free text);
+ * `generated_resumes` carries `resume_json`, `source_profile_snapshot` and
+ * `pdf_storage_key` (a private-bucket object key). None of it is client-visible
+ * content, and §9 is "never expose unnecessary data".
  *
  * Projecting field-by-field also means a column added to either table LATER cannot
- * silently join a public response — widening this is a decision, not an accident.
+ * silently join a response — widening this is a decision, not an accident.
  * The PDF is fetched through the signed-URL route (ADR-0032), never via a raw key.
  */
 export interface WorkerProfileBundle {
   profile: WorkerProfileBundleProfile | null;
   resume: WorkerProfileBundleResume | null;
+}
+
+/** The `profile` block of the ops `GET /workers/:id/profile` detail. */
+export interface OpsWorkerProfileRow {
+  id: string;
+  profileStatus: ProfileStatus;
+  canonicalRoleId: string | null;
+  canonicalTradeId: string | null;
+  skills: string[];
+  machines: string[];
+  experience: unknown;
+  confirmedAt: Date | null;
+  createdAt: Date;
+}
+
+/**
+ * The `resume` block of the ops detail. `resumeText` has the worker's real name
+ * removed: TD21 stores it as the first line of `resume_text`, and R28 keeps it
+ * inside the workers boundary even on this guarded ops route. `resumeJson` (which
+ * also carries `name`), the private-bucket key and the raw snapshots are omitted.
+ */
+export interface OpsWorkerProfileResume {
+  id: string;
+  resumeText: string;
+  version: number;
+  generatedAt: Date;
+}
+
+/** Response of the ops `GET /workers/:id/profile` detail (R28 explicit allowlist). */
+export interface OpsWorkerProfileDetail {
+  worker: {
+    id: string;
+    status: string;
+    preferred_language: string | null;
+    created_at: Date;
+  };
+  profile: OpsWorkerProfileRow | null;
+  resume: OpsWorkerProfileResume | null;
 }
 
 /** The `trade` block of {@link WorkerProfileSummary}. Every part is nullable —
