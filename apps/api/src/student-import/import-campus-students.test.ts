@@ -72,13 +72,35 @@ describe("eligibilityHoldFor — #3125 who moves, from what the bundle carries",
     expect(eligibilityHoldFor(legacy.students[0]!.student)).toBe("fee_status_unknown");
   });
 
-  it("an alumnus is held: bundle v1 carries no course-completed value", () => {
-    expect(eligibilityHoldFor(rvm({ status: "alumnus" }).student)).toBe(
-      "course_completion_unknown",
-    );
-    expect(eligibilityHoldFor(rvm({ status: "alumnus", jobs_access: true }).student)).toBe(
-      "course_completion_unknown",
-    );
+  it("an alumnus qualifies: Campus's alumnus status means completed the course (owner, 4 Dec)", () => {
+    expect(eligibilityHoldFor(rvm({ status: "alumnus" }).student)).toBeNull();
+    // Jobs access is a current student's rule; it is not read for an alumnus.
+    for (const jobs_access of [true, false, null]) {
+      expect(eligibilityHoldFor(rvm({ status: "alumnus", jobs_access }).student)).toBeNull();
+    }
+    expect(
+      eligibilityHoldFor(
+        rvm({ status: "alumnus", status_source: "legacy", jobs_access: null }).student,
+      ),
+    ).toBeNull();
+  });
+
+  it("an alumnus still waits for his own sign-up and consent, and the phone and age holds come first", () => {
+    const alumnus = rvm({ status: "alumnus", jobs_access: null });
+    expect(decideStudent(alumnus, empty)).toEqual({
+      kind: "held",
+      reason: "awaiting_sign_up",
+      workerId: null,
+    });
+    expect(decideStudent(alumnus, { ...empty, workerOnPhone: { id: "w-1" } })).toMatchObject({
+      kind: "held",
+      reason: "awaiting_consent",
+    });
+    expect(
+      decideStudent(alumnus, { ...empty, workerOnPhone: { id: "w-1" }, consented: true }),
+    ).toEqual({ kind: "link", workerId: "w-1" });
+    const underAge = line({ adult: false, rvm: { ...PAID_CURRENT_RVM, status: "alumnus" } });
+    expect(decideStudent(underAge, empty)).toMatchObject({ kind: "held", reason: "under_18" });
   });
 
   it("no RVM status at all is held", () => {

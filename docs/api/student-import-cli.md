@@ -89,20 +89,20 @@ STUDENT_MOVE_ENABLED=true node apps/api/dist/workers/import-campus-students.cli.
 
 ## What is held, and why
 
-| Reason                                 | Meaning                                                                           | What to do                                                                     |
-| -------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `phone_missing`, `phone_not_mobile`    | no usable mobile                                                                  | the placement team adds one on Campus                                          |
-| `phone_shared`, `phone_company_number` | the phone is someone else's too                                                   | the placement team resolves it; one phone is one person                        |
-| `under_18`                             | Campus's date of birth says under 18                                              | not moved                                                                      |
-| `no_jobs_access`                       | a current student whose Student API jobs access is closed (full fee not paid)     | not moved                                                                      |
-| `fee_status_unknown`                   | a current student whose row carries no jobs access (a legacy-sourced row)         | moves once Campus sends his jobs access (he hands off through the Student API) |
-| `course_completion_unknown`            | an alumnus: bundle v1 carries no "course completed" value                         | waits for Campus to send one (owner ruling needed)                             |
-| `rvm_status_unknown`                   | Campus sent no current/alumnus status                                             | not moved                                                                      |
-| `student_type_conflict`                | marked external (#3127), yet the line carries an RVM record                       | Campus resolves which he is                                                    |
-| `candidate_move_off`                   | an outside candidate (#3127), and `CAMPUS_CANDIDATE_MOVE_ENABLED` is not on       | moves once the switch is on and he has agreed                                  |
-| `awaiting_sign_up`                     | he qualifies, but no BadaBhai account is on his phone yet                         | he signs in on BadaBhai and agrees; the next run links him                     |
-| `awaiting_consent`                     | his BadaBhai account has not agreed to the move (to his path's text), or withdrew | he agrees in the app; the next run links him                                   |
-| `phone_changed`                        | his phone changed on Campus since he was moved                                    | a login never moves without the person; resolve by hand                        |
+| Reason                                 | Meaning                                                                           | What to do                                                          |
+| -------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `phone_missing`, `phone_not_mobile`    | no usable mobile                                                                  | the placement team adds one on Campus                               |
+| `phone_shared`, `phone_company_number` | the phone is someone else's too                                                   | the placement team resolves it; one phone is one person             |
+| `under_18`                             | Campus's date of birth says under 18                                              | not moved                                                           |
+| `no_jobs_access`                       | a current student whose Student API jobs access is closed (full fee not paid)     | not moved                                                           |
+| `fee_status_unknown`                   | a current student whose row carries no jobs access (a legacy-sourced row)         | moves once Campus sends his jobs access for every current student   |
+| `course_completion_unknown` (retired)  | until 4 Dec 2026, every alumnus; an old report may still count it                 | no longer used: an alumnus counts as completed the course and moves |
+| `rvm_status_unknown`                   | Campus sent no current/alumnus status                                             | not moved                                                           |
+| `student_type_conflict`                | marked external (#3127), yet the line carries an RVM record                       | Campus resolves which he is                                         |
+| `candidate_move_off`                   | an outside candidate (#3127), and `CAMPUS_CANDIDATE_MOVE_ENABLED` is not on       | moves once the switch is on and he has agreed                       |
+| `awaiting_sign_up`                     | he qualifies, but no BadaBhai account is on his phone yet                         | he signs in on BadaBhai and agrees; the next run links him          |
+| `awaiting_consent`                     | his BadaBhai account has not agreed to the move (to his path's text), or withdrew | he agrees in the app; the next run links him                        |
+| `phone_changed`                        | his phone changed on Campus since he was moved                                    | a login never moves without the person; resolve by hand             |
 
 A `failed` row with `consent_withdrawn` means he withdrew between the run's read and his write: nothing was written.
 
