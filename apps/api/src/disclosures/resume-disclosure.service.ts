@@ -6,6 +6,10 @@ import { onBriefNotice } from "../unlocks/brief-notice";
 import type { PayloadInputOf } from "@badabhai/event-schema";
 import type { RequestContext } from "../common/request-context";
 import { InstituteOpenGate } from "../campus-link/institute-open-gate.service";
+import {
+  CampusResumeLinkService,
+  type CompanyResumeSource,
+} from "../campus-link/campus-resume-link.service";
 import { SERVER_CONFIG } from "../config/config.module";
 import { EventsService } from "../events/events.service";
 import { ConsentRepository } from "../consent/consent.repository";
@@ -50,10 +54,33 @@ export interface DisclosureGrantedResponse {
   /** Short-TTL, server-minted signed URL to the MASKED PDF. NEVER logged/evented (B-D). */
   readonly resume_url: string;
   readonly expires_at: string;
+  /**
+   * #3119 item 5 — present only on a Campus-only job with CAMPUS_RESUME_LINK_ENABLED on: the link
+   * is Campus's own short-lived link to the student's OWN résumé (any file type Campus holds, named
+   * by `content_type`), not BadaBhai's masked PDF. Absent: today's BadaBhai résumé.
+   */
+  readonly source?: "campus_own";
+  readonly content_type?: string;
 }
 
-/** Either the one distinguishable success, or the byte-identical neutral body (B-C). */
-type DisclosureOutcome = DisclosureGrantedResponse | NeutralUnavailableResponse;
+/**
+ * #3119 item 5 — a Campus-only job whose student's own résumé Campus did not give (he withdrew,
+ * his jobs consent lapsed, he holds no résumé there, or Campus is down). Sent only after every
+ * gate above passed, so it says nothing about consent. The company never gets the BadaBhai résumé
+ * instead. `retryable`: Campus could not answer; asking again later may work.
+ */
+export interface CampusResumeNotAvailableResponse {
+  readonly ok: false;
+  readonly status: "resume_not_available";
+  readonly source: "campus_own";
+  readonly retryable: boolean;
+}
+
+/** The one distinguishable success, the Campus-only "not available", or the neutral body (B-C). */
+type DisclosureOutcome =
+  | DisclosureGrantedResponse
+  | CampusResumeNotAvailableResponse
+  | NeutralUnavailableResponse;
 
 /** #1899 — the posting context a disclosure may store, or a refusal (not the payer's reference). */
 type PostingContextResolution = { ok: true; jobPostingId: string | null } | { ok: false };
@@ -140,6 +167,10 @@ export class ResumeDisclosureService {
     // on the tier reader's terms: absent is today's disclosure (the shared bag). Reads only
     // settled typed columns, never an "other" text, so the last-line guard below still holds.
     @Optional() private readonly sectionBags?: PackSectionBagReader,
+    // #3119 item 5 — on a Campus-only job the company gets the student's own résumé through
+    // Campus's link (CampusLinkModule, already imported for the open gate). Optional on the tier
+    // reader's terms: absent is today's disclosure.
+    @Optional() private readonly campusResumes?: CampusResumeLinkService,
   ) {}
 
   /**
@@ -231,6 +262,17 @@ export class ResumeDisclosureService {
     // deny-reason enum carries no pending value and a leaving worker should accrue no
     // new rows keyed on them.
     if (await this.isPayerSurfaceFrozen(workerId)) return neutralUnavailable();
+
+    // ---- #3119 item 5 — A CAMPUS-ONLY JOB: THE STUDENT'S OWN RÉSUMÉ, NEVER OURS -----------------
+    // After the unlock, consent (the institute rule for a linked student) and freeze gates, and
+    // only for a consented worker: a refused one falls through to the deny below, unchanged. With
+    // CAMPUS_RESUME_LINK_ENABLED off the source is always `badabhai` and nothing is read.
+    if (consented && this.campusResumes) {
+      const campus = await this.campusResumes.sourceFor(workerId, jobPostingId);
+      if (campus.kind !== "badabhai") {
+        return this.discloseCampusOwn(scope, workerId, jobPostingId, campus);
+      }
+    }
 
     // The name-free render source (latest snapshot). Reading it pre-lock is safe — it
     // is not contended and carries NO PII (the real name is NOT in the snapshot).
@@ -369,6 +411,59 @@ export class ResumeDisclosureService {
   ): Promise<ReadonlyMap<string, number>> {
     const counted = await this.repo.countDisclosedForPostings(jobPostingIds, scope.tenantKey);
     return new Map(jobPostingIds.map((id) => [id, counted.get(id) ?? 0]));
+  }
+
+  /**
+   * #3119 item 5 — hand the company Campus's link to the student's OWN résumé, or say it is not
+   * available. Recorded as a `disclosed` row like any other (so the company's download count and
+   * the disclosure list include it), with no résumé ref: the file is Campus's, never copied here.
+   * The deletion freeze is re-checked under the worker lock first. The shared worker cap does not
+   * apply: he applied to this company himself, and Campus re-checks his jobs consent on every
+   * link. No `resume.disclosed` event: it names a BadaBhai résumé artifact, which this is not.
+   * The link is never logged, evented or stored.
+   */
+  private async discloseCampusOwn(
+    scope: PayerTenantScope,
+    workerId: string,
+    jobPostingId: string | null,
+    campus: Exclude<CompanyResumeSource, { kind: "badabhai" }>,
+  ): Promise<DisclosureOutcome> {
+    if (campus.kind === "campus_not_available") {
+      return {
+        ok: false,
+        status: "resume_not_available",
+        source: "campus_own",
+        retryable: campus.retryable,
+      };
+    }
+    const tenant = scope.tenantKey;
+    const disclosureId = await this.repo.withTransaction<string | null>(async (tx) => {
+      await this.repo.lockWorker(tx, workerId);
+      const marker = await this.repo.getWorkerDeletionMarker(tx, workerId);
+      if (!marker || marker.deletionScheduledAt !== null || marker.status === "suspended") {
+        return null;
+      }
+      const existing = await this.repo.findByPayerWorkerPosting(tx, tenant, workerId, jobPostingId);
+      const row = existing
+        ? await this.repo.updateStatus(tx, existing.id, { status: "granted", denyReason: null })
+        : await this.repo.insertRow(tx, {
+            payerId: tenant,
+            workerId,
+            jobPostingId,
+            status: "granted",
+          });
+      return row.id;
+    });
+    if (disclosureId === null) return neutralUnavailable();
+
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + campus.link.expiresInSeconds * 1000);
+    await this.repo.markDisclosed(disclosureId, { resumeRef: null, disclosedAt: now, expiresAt });
+    return {
+      ...this.granted(disclosureId, campus.link.url, expiresAt),
+      source: "campus_own",
+      content_type: campus.link.contentType,
+    };
   }
 
   // ---------------------------------------------------------------------------

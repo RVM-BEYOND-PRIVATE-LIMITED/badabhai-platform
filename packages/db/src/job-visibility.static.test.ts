@@ -148,6 +148,12 @@ const ALLOWED: Readonly<Record<string, string>> = {
     "title, trade, city, state, pay and published time — never the company, description, venue " +
     "or targeting. DISPLAY ONLY: apply, unlock, reach and share keep reachesBadaBhaiWorkers() " +
     "and stay closed (PAIRING_EXEMPT, this one file).",
+  // #3119 item 5 — which résumé the company sees.
+  "apps/api/src/campus-link/campus-resume-link.repository.ts":
+    "#3119 item 5 — reads ONE posting's audience as a VALUE, for a company's résumé request on " +
+    "that posting; the TS twins decide whether it is Campus-only (then the company gets the " +
+    "student's own résumé from Campus). Company-side, never a worker read: it neither lists " +
+    "postings nor tests `hidden_at`.",
 };
 
 /** A posting's `hidden_at` tested — the mark of a worker read since #2566. */

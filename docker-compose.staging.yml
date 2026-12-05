@@ -560,6 +560,13 @@ services:
       RVM_STUDENT_API_TOKEN: ${RVM_STUDENT_API_TOKEN:-}
       RVM_STUDENT_API_TIMEOUT_MS: ${RVM_STUDENT_API_TIMEOUT_MS:-}
       RVM_CONSENT_RECHECK_SECONDS: ${RVM_CONSENT_RECHECK_SECONDS:-}
+      # #3119 item 5 - THE STUDENT'S OWN RESUME ON A CAMPUS-ONLY JOB. Off is today exactly: every
+      # disclosure is the BadaBhai resume and Campus is never called. On: BadaBhai asks Campus for
+      # a 10-minute link with CAMPUS_OUTBOUND_SERVICE_TOKEN (X-Service-Token; Campus holds only its
+      # sha256). No migration. `:-false` because this bool rejects "".
+      CAMPUS_RESUME_LINK_ENABLED: ${CAMPUS_RESUME_LINK_ENABLED:-false}
+      CAMPUS_OUTBOUND_SERVICE_TOKEN: ${CAMPUS_OUTBOUND_SERVICE_TOKEN:-}
+      CAMPUS_OUTBOUND_TIMEOUT_MS: ${CAMPUS_OUTBOUND_TIMEOUT_MS:-}
 
       # ---- THE REFERRAL RESOLVER'S DESTINATION (#1800).
       #
