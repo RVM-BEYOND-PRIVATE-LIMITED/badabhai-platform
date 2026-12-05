@@ -1148,6 +1148,31 @@ describe("loadServerConfig", () => {
     expect(() => loadServerConfig({ [key]: "yes" })).toThrow();
   });
 
+  it("CAMPUS_RESUME_LINK_ENABLED (#3119) is OFF by default and for the empty string", () => {
+    // Off: every disclosure is today's BadaBhai résumé and Campus is never called.
+    const key = "CAMPUS_RESUME_LINK_ENABLED";
+    expect(loadServerConfig({})[key]).toBe(false);
+    expect(loadServerConfig({ [key]: "" })[key]).toBe(false);
+    expect(loadServerConfig({ [key]: "false" })[key]).toBe(false);
+    expect(loadServerConfig({ [key]: "true" })[key]).toBe(true);
+    expect(loadServerConfig({ [key]: "1" })[key]).toBe(true);
+    expect(() => loadServerConfig({ [key]: "yes" })).toThrow();
+  });
+
+  it("CAMPUS_OUTBOUND_* (#3119): an absent or empty token is unset, a short one fails boot", () => {
+    for (const env of [{}, { CAMPUS_OUTBOUND_SERVICE_TOKEN: "" }]) {
+      expect(loadServerConfig(env).CAMPUS_OUTBOUND_SERVICE_TOKEN).toBeUndefined();
+    }
+    expect(() => loadServerConfig({ CAMPUS_OUTBOUND_SERVICE_TOKEN: "short" })).toThrow();
+    expect(
+      loadServerConfig({ CAMPUS_OUTBOUND_SERVICE_TOKEN: "a".repeat(32) })
+        .CAMPUS_OUTBOUND_SERVICE_TOKEN,
+    ).toBe("a".repeat(32));
+    for (const env of [{}, { CAMPUS_OUTBOUND_TIMEOUT_MS: "" }]) {
+      expect(loadServerConfig(env).CAMPUS_OUTBOUND_TIMEOUT_MS).toBe(5_000);
+    }
+  });
+
   it("NUMBERS_FREEZE_AFTER_DAYS (#2755 part B) defaults to 3 (also when empty) and is at least 1", () => {
     expect(loadServerConfig({}).NUMBERS_FREEZE_AFTER_DAYS).toBe(3);
     expect(loadServerConfig({ NUMBERS_FREEZE_AFTER_DAYS: "" }).NUMBERS_FREEZE_AFTER_DAYS).toBe(3);

@@ -699,6 +699,20 @@ export const serverEnvSchema = z.object({
   // #3119 — the Campus site an RVM student's "Apply on Campus" opens:
   // `<base>/jobs/badabhai/<posting id>`, which Campus redirects to its copy of the job.
   CAMPUS_JOBS_BASE_URL: z.string().url().default("https://jobs.rvmcad.org"),
+  // #3119 item 5 — BadaBhai's OWN call to Campus: the company reads a student's own résumé on a
+  // Campus-only job through Campus's 10-minute link
+  // (`GET <CAMPUS_JOBS_BASE_URL>/api/v1/internal/badabhai/applications/:id/resume-link`,
+  // RVMBeyond_jobportal#247). DEFAULT OFF: every disclosure is today's BadaBhai résumé and Campus
+  // is never called. On: a disclosure for an application on a Campus-only job (audience
+  // `rvm_students`) is the student's own résumé or "not available", never the BadaBhai résumé.
+  // A production Variable (#3147). Needs CAMPUS_OUTBOUND_SERVICE_TOKEN.
+  CAMPUS_RESUME_LINK_ENABLED: booleanFromString,
+  // The token BadaBhai sends Campus in `X-Service-Token`. Campus stores only its sha256 hex, in
+  // SERVICE_INBOUND_BADABHAI_TOKEN_SHA256 (two while rotating). A production SECRET. Unset (or
+  // empty): every Campus call fails closed as "not available", nothing is sent.
+  CAMPUS_OUTBOUND_SERVICE_TOKEN: optionalSecret(z.string().min(16)),
+  // A Campus answer slower than this counts as Campus being down (retryable). Milliseconds.
+  CAMPUS_OUTBOUND_TIMEOUT_MS: positiveIntFromString(5_000),
   // How long a confirmed RVM consent stands before a company's open re-reads it (#2752 part C).
   // A linked student opens only while RVM still answers for him, so this bounds how long a
   // withdrawal RVM has not told Campus about can go unnoticed. Seconds.

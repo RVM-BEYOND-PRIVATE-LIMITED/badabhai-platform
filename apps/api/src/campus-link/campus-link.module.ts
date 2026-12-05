@@ -12,6 +12,9 @@ import { InstituteOpenGate } from "./institute-open-gate.service";
 import { InstituteSearchGrantsRepository } from "./institute-search-grants.repository";
 import { InstituteSearchGrantsService } from "./institute-search-grants.service";
 import { RvmStudentApiClient } from "./rvm-student-api.client";
+import { CampusResumeLinkClient } from "./campus-resume-link.client";
+import { CampusResumeLinkRepository } from "./campus-resume-link.repository";
+import { CampusResumeLinkService } from "./campus-resume-link.service";
 import { TradeReleaseModule } from "../trade-release/trade-release.module";
 
 /**
@@ -22,6 +25,8 @@ import { TradeReleaseModule } from "../trade-release/trade-release.module";
  * apply, grant and open (#2752 parts C and E, #2747). `InstituteOpenGate` is exported for the
  * unlock and résumé-disclosure chokepoints, which ask it before opening any worker, and
  * `InstituteAiGate` for every AI path a linked student could otherwise reach off his own request.
+ * `CampusResumeLinkService` (#3119 item 5) is exported for the résumé-disclosure chokepoint: on a
+ * Campus-only job the company gets the student's own résumé through Campus's short-lived link.
  *
  * `ConsentRepository` is PROVIDED HERE RATHER THAN IMPORTED FROM ConsentModule: its only
  * dependency is the @Global DATABASE, so providing it adds no edge, while importing ConsentModule
@@ -51,6 +56,9 @@ import { TradeReleaseModule } from "../trade-release/trade-release.module";
     InstituteSearchGrantsRepository,
     InstituteSearchGrantsService,
     RvmStudentApiClient,
+    CampusResumeLinkClient,
+    CampusResumeLinkRepository,
+    CampusResumeLinkService,
   ],
   exports: [
     CampusServiceGuard,
@@ -59,6 +67,7 @@ import { TradeReleaseModule } from "../trade-release/trade-release.module";
     InstituteLinkService,
     InstituteOpenGate,
     RvmStudentApiClient,
+    CampusResumeLinkService,
   ],
 })
 export class CampusLinkModule {}

@@ -809,6 +809,20 @@ NestJS boot assertion).
     (default 5000): RVM's Student API (Scheduler_Backend#162), read by `RvmStudentApiClient` for
     a linked student's six agreed fields, token in `X-Service-Token`. Unset, every read fails
     closed and no student is linked; a slow or failed read is retryable and creates nothing.
+  - `CAMPUS_RESUME_LINK_ENABLED` (#3119 item 5, `booleanFromString`, default off). Off is today
+    exactly: every company résumé (`POST /payer/resume-disclosures`) is the BadaBhai résumé and
+    Campus is never called. On: for an application on a Campus-only job (audience
+    `rvm_students`) the company gets the student's OWN résumé through Campus's 10-minute link
+    (`GET <CAMPUS_JOBS_BASE_URL>/api/v1/internal/badabhai/applications/:id/resume-link`,
+    RVMBeyond_jobportal#247), or `resume_not_available`, never the BadaBhai résumé. No migration.
+    A production **Variable** (#3147), compose `${CAMPUS_RESUME_LINK_ENABLED:-false}`, `ci.yml`
+    `env:` + `envs:`, preflighted in `scripts/deploy/staging-deploy.sh`.
+  - `CAMPUS_OUTBOUND_SERVICE_TOKEN` (`optionalSecret`, at least 16 characters): the token BadaBhai
+    sends Campus in `X-Service-Token`. A production **secret**. Campus stores only its sha256 hex,
+    in `SERVICE_INBOUND_BADABHAI_TOKEN_SHA256` (two, comma-separated, while rotating), and checks
+    the caller's address against `SERVICE_INBOUND_BADABHAI_ALLOWED_IPS` (BadaBhai's live server,
+    `52.66.102.53`). Unset: every Campus call fails closed as "not available".
+    `CAMPUS_OUTBOUND_TIMEOUT_MS` (default 5000): a slower answer counts as Campus being down.
   - `RVM_CONSENT_RECHECK_SECONDS` (default 300, at most 86400): how long a confirmed RVM consent
     stands before a company's open (unlock, reveal, résumé disclosure) of a linked student re-reads
     it. RVM's refusal on that read withdraws the link and erases the copied facts (it never deletes

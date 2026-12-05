@@ -24,6 +24,7 @@ import type { WorkerEmploymentRecord } from "../resume/resume-employment-rows";
 import type { StorageService } from "../storage/storage.service";
 import type { ResumeRenderer, ResumeRenderInput } from "../resume/resume-renderer.service";
 import { ResumeDisclosureService } from "./resume-disclosure.service";
+import type { CompanyResumeSource } from "../campus-link/campus-resume-link.service";
 import type { ResumeDisclosureRepository } from "./resume-disclosure.repository";
 import { RequestDisclosureSchema } from "./resume-disclosure.dto";
 import { neutralUnavailable } from "../unlocks/unlock-response";
@@ -154,6 +155,11 @@ interface SetupOpts {
   // #3086 — the trade section's own answers, as the optional last dependency. OMITTED is
   // the reader absent, which renders the section from the shared bag exactly as before.
   sectionBags?: unknown;
+  /**
+   * #3119 item 5 — what the Campus résumé source answers. OMITTED is the service absent (today's
+   * disclosure exactly).
+   */
+  campusSource?: CompanyResumeSource;
 }
 
 function setup(opts: SetupOpts = {}) {
@@ -323,6 +329,11 @@ function setup(opts: SetupOpts = {}) {
           }),
         };
 
+  const campusResumes =
+    opts.campusSource === undefined
+      ? undefined
+      : { sourceFor: vi.fn(async (_w: string, _p: string | null) => opts.campusSource!) };
+
   const service = new ResumeDisclosureService(
     repo as unknown as ResumeDisclosureRepository,
     consents as unknown as ConsentRepository,
@@ -346,9 +357,11 @@ function setup(opts: SetupOpts = {}) {
       ? undefined
       : ({ isEnabledFor: vi.fn(async () => opts.contactRules) } as never),
     opts.sectionBags as never,
+    campusResumes as never,
   );
 
   return {
+    campusResumes,
     service,
     repo,
     txMethods,
@@ -1572,5 +1585,127 @@ describe("#2747 — the payer route with contact_rules on", () => {
       CTX,
     );
     expect(t.getRenderInput()?.displayName).toBe(MASKED);
+  });
+});
+
+describe("#3119 item 5 — a Campus-only job: the student's own résumé, never ours", () => {
+  const POSTING = "33333333-3333-4333-8333-333333333333";
+  const CAMPUS_URL = "https://campus.example/storage/v1/object/sign/candidate-resumes/x?token=t";
+  const link = { url: CAMPUS_URL, expiresInSeconds: 600, contentType: "application/pdf" };
+  const ask = (t: ReturnType<typeof setup>) =>
+    t.service.requestDisclosure({ payerId: PAYER, workerId: WORKER, jobPostingId: POSTING }, CTX);
+
+  it("Campus's link: recorded as a disclosed row with no résumé ref; no render, no event", async () => {
+    const t = setup({ campusSource: { kind: "campus_link", link } });
+    const before = Date.now();
+    const res = (await ask(t)) as unknown as Record<string, unknown>;
+    expect(res).toMatchObject({
+      ok: true,
+      status: "disclosed",
+      disclosure_id: "disc-1",
+      resume_url: CAMPUS_URL,
+      source: "campus_own",
+      content_type: "application/pdf",
+    });
+    const expires = new Date(res.expires_at as string).getTime();
+    expect(expires).toBeGreaterThanOrEqual(before + 600_000);
+    expect(expires).toBeLessThanOrEqual(Date.now() + 600_000);
+    expect(t.campusResumes!.sourceFor).toHaveBeenCalledWith(WORKER, POSTING);
+    expect(t.txMethods.lockWorker).toHaveBeenCalledOnce();
+    expect(t.txMethods.insertRow).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ workerId: WORKER, jobPostingId: POSTING, status: "granted" }),
+    );
+    expect(t.repo.markDisclosed).toHaveBeenCalledWith(
+      "disc-1",
+      expect.objectContaining({ resumeRef: null }),
+    );
+    expect(t.renderer.renderPdf).not.toHaveBeenCalled();
+    expect(t.storage.uploadPdf).not.toHaveBeenCalled();
+    expect(t.storage.createSignedUrl).not.toHaveBeenCalled();
+    expect(t.repo.findResumeSource).not.toHaveBeenCalled();
+    expect(t.emitted).toHaveLength(0);
+  });
+
+  it("an existing row for this company, worker and job is reused, never a second row", async () => {
+    const t = setup({
+      campusSource: { kind: "campus_link", link },
+      existing: {
+        id: "disc-existing",
+        status: "disclosed",
+        expiresAt: new Date(Date.now() + 5_000),
+      },
+    });
+    const res = (await ask(t)) as unknown as Record<string, unknown>;
+    expect(res.disclosure_id).toBe("disc-existing");
+    expect(t.txMethods.insertRow).not.toHaveBeenCalled();
+    // A fresh link from Campus every time, never the stored artefact re-signed.
+    expect(t.storage.createSignedUrl).not.toHaveBeenCalled();
+    expect(res.resume_url).toBe(CAMPUS_URL);
+  });
+
+  it.each([false, true])(
+    "Campus gave no link (retryable %s): 'not available', never the BadaBhai résumé",
+    async (retryable) => {
+      const t = setup({ campusSource: { kind: "campus_not_available", retryable } });
+      expect(await ask(t)).toEqual({
+        ok: false,
+        status: "resume_not_available",
+        source: "campus_own",
+        retryable,
+      });
+      expect(t.renderer.renderPdf).not.toHaveBeenCalled();
+      expect(t.txMethods.insertRow).not.toHaveBeenCalled();
+      expect(t.repo.markDisclosed).not.toHaveBeenCalled();
+    },
+  );
+
+  it("not a Campus-only job (or the switch off): today's BadaBhai résumé, unchanged", async () => {
+    const t = setup({ campusSource: { kind: "badabhai" } });
+    const res = (await ask(t)) as unknown as Record<string, unknown>;
+    expect(res).toMatchObject({ ok: true, status: "disclosed", resume_url: SIGNED_URL });
+    expect(res.source).toBeUndefined();
+    expect(t.renderer.renderPdf).toHaveBeenCalledOnce();
+  });
+
+  it("every gate still comes first: no consent → neutral, and Campus is never asked", async () => {
+    const t = setup({ consentPurposes: null, campusSource: { kind: "campus_link", link } });
+    expect(await ask(t)).toEqual(NEUTRAL);
+    expect(t.campusResumes!.sourceFor).not.toHaveBeenCalled();
+  });
+
+  it("the institute rule closed → neutral, and Campus is never asked", async () => {
+    const t = setup({ institute: "closed", campusSource: { kind: "campus_link", link } });
+    expect(await ask(t)).toEqual(NEUTRAL);
+    expect(t.campusResumes!.sourceFor).not.toHaveBeenCalled();
+  });
+
+  it("a pending deletion → neutral, before Campus is asked", async () => {
+    const t = setup({ pendingDeletion: true, campusSource: { kind: "campus_link", link } });
+    expect(await ask(t)).toEqual(NEUTRAL);
+    expect(t.campusResumes!.sourceFor).not.toHaveBeenCalled();
+  });
+
+  it("suspended between the gate and the lock → neutral, the link is not handed over", async () => {
+    const t = setup({ campusSource: { kind: "campus_link", link } });
+    t.txMethods.getWorkerDeletionMarker.mockResolvedValueOnce({
+      deletionScheduledAt: null,
+      status: "suspended",
+    } as never);
+    expect(await ask(t)).toEqual(NEUTRAL);
+    expect(t.repo.markDisclosed).not.toHaveBeenCalled();
+  });
+
+  it("the Campus link never reaches a log line", async () => {
+    const t = setup({ campusSource: { kind: "campus_link", link } });
+    const logged: string[] = [];
+    for (const level of ["log", "warn", "error", "debug"] as const) {
+      vi.spyOn(
+        (t.service as unknown as { logger: Record<string, (m: string) => void> }).logger,
+        level,
+      ).mockImplementation((m: string) => void logged.push(String(m)));
+    }
+    await ask(t);
+    expect(logged.join(" ")).not.toContain("campus.example");
   });
 });
