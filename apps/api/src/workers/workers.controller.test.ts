@@ -110,6 +110,82 @@ describe("WorkersController — list/getProfile (read, no-PII) + setName", () =>
     expect(JSON.stringify(res)).not.toMatch(/ciphertext|deadbeef|phone|full_?name/i);
   });
 
+  // R28 — the guard stops the unauthenticated caller; this projection stops the
+  // name coming back to a token holder too. TD21 put the decrypted name in the
+  // résumé row, so returning the row defeated the worker-level strip beside it.
+  it("getProfile projects the rows and removes the worker's name from the résumé (R28)", async () => {
+    const { controller, workers } = make();
+    const name = "Asha Kumari";
+    workers.findById.mockResolvedValueOnce(WORKER_ROW);
+    workers.latestProfile.mockResolvedValueOnce({
+      id: "prof-1",
+      profileStatus: "confirmed",
+      canonicalRoleId: "role_vmc_operator",
+      canonicalTradeId: "cnc_vmc",
+      skills: ["vmc"],
+      machines: ["vmc"],
+      experience: { years: 3 },
+      confirmedAt: new Date("2026-07-01T10:00:00Z"),
+      createdAt: new Date("2026-06-11T00:00:00Z"),
+      // Must never leave the workers boundary:
+      embedding: [0.11, 0.22, 0.33],
+      rawProfile: { employer: "Tata Motors" },
+      richProfileDraft: { clarification_questions: ["which plant?"] },
+    } as never);
+    workers.latestResume.mockResolvedValueOnce({
+      id: "res-1",
+      resumeText: `${name}\nWORKER PROFILE\nRole: VMC Operator`,
+      resumeJson: { name, roles: [] },
+      sourceProfileSnapshot: { trade: "cnc" },
+      pdfStorageKey: "resumes/9f2c/v1.pdf",
+      resumeDocument: { name },
+      version: 2,
+      generatedAt: new Date("2026-07-02T00:00:00Z"),
+    } as never);
+
+    const res = await controller.getProfile(ID);
+
+    expect(res.profile).toEqual({
+      id: "prof-1",
+      profileStatus: "confirmed",
+      canonicalRoleId: "role_vmc_operator",
+      canonicalTradeId: "cnc_vmc",
+      skills: ["vmc"],
+      machines: ["vmc"],
+      experience: { years: 3 },
+      confirmedAt: new Date("2026-07-01T10:00:00Z"),
+      createdAt: new Date("2026-06-11T00:00:00Z"),
+    });
+    expect(res.resume).toEqual({
+      id: "res-1",
+      resumeText: "WORKER PROFILE\nRole: VMC Operator",
+      version: 2,
+      generatedAt: new Date("2026-07-02T00:00:00Z"),
+    });
+
+    const wire = JSON.stringify(res);
+    expect(wire).not.toContain(name);
+    expect(wire).not.toContain("Tata Motors");
+    expect(wire).not.toMatch(
+      /embedding|raw_?profile|rich_?profile|resume_?json|source_?profile|pdf_?storage|resume_?document/i,
+    );
+  });
+
+  it("getProfile leaves a résumé with no stored name untouched", async () => {
+    const { controller, workers } = make();
+    workers.findById.mockResolvedValueOnce(WORKER_ROW);
+    workers.latestResume.mockResolvedValueOnce({
+      id: "res-1",
+      resumeText: "WORKER PROFILE\nRole: Fitter",
+      resumeJson: { roles: [] },
+      version: 1,
+      generatedAt: new Date("2026-07-02T00:00:00Z"),
+    } as never);
+
+    const res = await controller.getProfile(ID);
+    expect(res.resume?.resumeText).toBe("WORKER PROFILE\nRole: Fitter");
+  });
+
   it("setName routes the PII through the service (returns only the id)", async () => {
     const { controller, workersService } = make();
     const res = await controller.setName(ID, { full_name: "Asha" } as never, CTX);
@@ -182,7 +258,10 @@ describe("WorkersController — list/getProfile (read, no-PII) + setName", () =>
 
   it("getMyProfile (worker-authed) resolves the { profile, resume } bundle from the TOKEN worker id", async () => {
     const { controller, workers } = make();
-    workers.latestProfile.mockResolvedValueOnce({ id: "prof-1", profileStatus: "confirmed" } as never);
+    workers.latestProfile.mockResolvedValueOnce({
+      id: "prof-1",
+      profileStatus: "confirmed",
+    } as never);
     workers.latestResume.mockResolvedValueOnce({
       id: "res-1",
       resumeText: "Asha — CNC Operator",
@@ -244,7 +323,8 @@ describe("WorkersController — list/getProfile (read, no-PII) + setName", () =>
     const { controller, workers } = make();
     workers.latestResume.mockResolvedValueOnce({
       id: "res-1",
-      resumeText: "WORKER PROFILE (DRAFT)\n\nRole: Fitter\nTrade: (to be confirmed)\nMachines: (to be confirmed)",
+      resumeText:
+        "WORKER PROFILE (DRAFT)\n\nRole: Fitter\nTrade: (to be confirmed)\nMachines: (to be confirmed)",
       version: 1,
       renderStatus: "rendered",
     } as never);
@@ -295,7 +375,11 @@ describe("WorkersController — list/getProfile (read, no-PII) + setName", () =>
     // The shipped client sends exactly this. It must remain a working request that writes a name
     // and nothing else, so the location half is passed through as two undefineds and no-ops.
     const { controller, workersService } = make();
-    const res = await controller.setMyName({ id: ID, sid: "s" }, { full_name: "Asha" } as never, CTX);
+    const res = await controller.setMyName(
+      { id: ID, sid: "s" },
+      { full_name: "Asha" } as never,
+      CTX,
+    );
     expect(workersService.setFullName).toHaveBeenCalledWith(ID, "Asha", CTX, {
       origin: "worker_self",
     });

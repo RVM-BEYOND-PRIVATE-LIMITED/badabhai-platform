@@ -31,6 +31,7 @@ import { ConsentGuard } from "../auth/consent.guard";
 import { InternalServiceGuard } from "../common/guards/internal-service.guard";
 import { WorkersRepository } from "./workers.repository";
 import { WorkersService } from "./workers.service";
+import { projectProfileForOps, projectResumeForOps } from "./ops-profile-projection";
 import { withoutPlaceholderRows } from "../resume/resume-text-placeholders";
 import {
   SetWorkerNameSchema,
@@ -50,6 +51,7 @@ import {
   type WorkerProfileSummary,
   type WorkerResumeFields,
   type WorkerProfileBundle,
+  type OpsWorkerProfileDetail,
 } from "./workers.dto";
 
 @Controller("workers")
@@ -208,10 +210,17 @@ export class WorkersController {
     };
   }
 
-  /** Worker + latest profile + latest generated resume. Ops/internal only — no PII leaked. */
+  /**
+   * Worker + latest profile + latest generated resume. Ops/internal only.
+   *
+   * R28 — an EXPLICIT ALLOWLIST, not the raw rows. The worker's decrypted name sits
+   * inside the résumé row (TD21: `resume_text` line 1 and `resume_json.name`), so
+   * returning the row would put it back on the wire even behind the guard. The
+   * projection removes the name and omits the embedding/AI drafts/storage key too.
+   */
   @UseGuards(InternalServiceGuard)
   @Get(":id/profile")
-  async getProfile(@Param("id", new ParseUUIDPipe()) id: string) {
+  async getProfile(@Param("id", new ParseUUIDPipe()) id: string): Promise<OpsWorkerProfileDetail> {
     const worker = await this.workers.findById(id);
     if (!worker) throw new NotFoundException(`Worker ${id} not found`);
 
@@ -228,8 +237,8 @@ export class WorkersController {
         // NOTE: full_name/phone are intentionally NOT returned by this endpoint.
         created_at: worker.createdAt,
       },
-      profile: profile ?? null,
-      resume: resume ?? null,
+      profile: profile ? projectProfileForOps(profile) : null,
+      resume: resume ? projectResumeForOps(resume) : null,
     };
   }
 

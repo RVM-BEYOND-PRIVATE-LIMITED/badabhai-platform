@@ -106,6 +106,7 @@ export interface WorkerProfileRow {
 
 export interface GeneratedResumeRow {
   id: string;
+  /** Résumé body. The API removes the worker's real name (R28) before returning it. */
   resumeText: string;
   version: number;
   generatedAt: string;
