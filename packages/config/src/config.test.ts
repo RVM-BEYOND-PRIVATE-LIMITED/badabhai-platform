@@ -290,6 +290,17 @@ describe("payments config (ADR-0010 §D5 / F-6 — mock credits in alpha)", () =
     );
   });
 
+  it("ADMIN_OUTBOUND_SIGNALS_ENABLED (#2770) is OFF by default and for the empty string", () => {
+    // Off: the dead-letter list and the replay are a neutral 404 for every admin role.
+    const key = "ADMIN_OUTBOUND_SIGNALS_ENABLED";
+    expect(loadServerConfig({})[key]).toBe(false);
+    expect(loadServerConfig({ [key]: "" })[key]).toBe(false);
+    expect(loadServerConfig({ [key]: "false" })[key]).toBe(false);
+    expect(loadServerConfig({ [key]: "true" })[key]).toBe(true);
+    expect(loadServerConfig({ [key]: "1" })[key]).toBe(true);
+    expect(() => loadServerConfig({ [key]: "yes" })).toThrow();
+  });
+
   it("ADMIN_ENGINE_VIEW_ALLOW_PHONES: empty by default (demo block only), a list of E.164, malformed fails boot", () => {
     // Owner ruling 2026-10-06: the Engine view shows demo workers only. An unset or empty
     // compose pass-through must read as "no extra handsets", never throw.

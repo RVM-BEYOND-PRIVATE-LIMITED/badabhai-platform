@@ -4,6 +4,7 @@ import { CampusLinkModule } from "../campus-link/campus-link.module";
 import { FeatureRolloutModule } from "../feature-rollout/feature-rollout.module";
 import { OUTBOUND_SIGNALS_QUEUE } from "../queue/queue.constants";
 import { OutboundSignalsRepository } from "./outbound-signals.repository";
+import { OutboundSignalsAdminService } from "./outbound-signals-admin.service";
 import { OutboundSignalsSender } from "./outbound-signals.sender";
 import { OutboundSignalsService } from "./outbound-signals.service";
 
@@ -21,7 +22,13 @@ import { OutboundSignalsService } from "./outbound-signals.service";
     FeatureRolloutModule,
     BullModule.registerQueue({ name: OUTBOUND_SIGNALS_QUEUE }),
   ],
-  providers: [OutboundSignalsRepository, OutboundSignalsService, OutboundSignalsSender],
-  exports: [OutboundSignalsService],
+  providers: [
+    OutboundSignalsRepository,
+    OutboundSignalsService,
+    OutboundSignalsSender,
+    // #2770 — the dead-letter view and replay, served by `AdminOutboundSignalsModule`.
+    OutboundSignalsAdminService,
+  ],
+  exports: [OutboundSignalsService, OutboundSignalsAdminService],
 })
 export class OutboundSignalsModule {}

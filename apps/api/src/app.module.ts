@@ -57,6 +57,7 @@ import { ReferralAttributionModule } from "./referrals/referral-attribution.modu
 import { AdminModule } from "./admin/admin.module";
 import { AdminPostingsModule } from "./admin-postings/admin-postings.module";
 import { AdminHiresModule } from "./hires/admin-hires.module";
+import { AdminOutboundSignalsModule } from "./outbound-signals/admin-outbound-signals.module";
 import { PayOnJoiningModule } from "./pay-on-joining/pay-on-joining.module";
 import { AdminNumbersModule } from "./admin/numbers/admin-numbers.module";
 import { AdminLaunchTestsModule } from "./admin/launch-tests/admin-launch-tests.module";
@@ -215,6 +216,10 @@ import { AppVersionModule } from "./app-version/app-version.module";
     // #2753 item 9 — GET /admin/hires. Above AdminModule (its guards) and HiresModule; a 404 while
     // HIRE_RECORDS_ENABLED is off.
     AdminHiresModule,
+    // #2770 — the outbound signals' dead-letter view and replay (/admin/outbound-signals). Above
+    // AdminModule (its guards) and OutboundSignalsModule; a 404 while ADMIN_OUTBOUND_SIGNALS_ENABLED
+    // is off.
+    AdminOutboundSignalsModule,
     // #2753 item 11 — the pay-on-joining pilot's hire record (/admin/pay-on-joining-hires). A leaf
     // above AdminModule. INERT until PAY_ON_JOINING_RECORDS_ENABLED is on: every route is a 404.
     PayOnJoiningModule,

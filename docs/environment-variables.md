@@ -783,6 +783,15 @@ NestJS boot assertion).
     `true`/`false`/`1`/`0`/empty only. Arm it only with the owner's sign-off. The prompt and reply
     text are stored only while the ai-service's `AI_CALL_TRACE_TEXT_ENABLED` is on, which the box
     does not declare, so until then each call's detail shows its metadata with no text.
+  - `ADMIN_OUTBOUND_SIGNALS_ENABLED` (`booleanFromString`, default off; #2770). Off is today
+    exactly: `GET /admin/outbound-signals` and `POST /admin/outbound-signals/:id/replay` are a
+    neutral 404 for every admin role, before any pipe or query. On, every role reads the dead
+    (and retrying) outbound signals (`read_entities`), and `super_admin` / `ops_admin`
+    (`replay_outbound_signals`) re-queue one dead signal with a written reason (contract:
+    `docs/api/admin-outbound-signals-api-reference.md`). No migration. A production **Variable**
+    (#3147, `gh variable set ADMIN_OUTBOUND_SIGNALS_ENABLED --env production`), compose
+    `${ADMIN_OUTBOUND_SIGNALS_ENABLED:-false}` on `api`, `ci.yml` `env:` + `envs:`, preflighted in
+    `scripts/deploy/staging-deploy.sh`; values lowercase `true`/`false`/`1`/`0`/empty only.
   - `NUMBERS_FREEZE_AFTER_DAYS` (`positiveIntFromString`, default 3, at least 1; empty reads as
     the default): how many whole days after a week ends (Sunday 23:59:59 India time) the sweep
     freezes it. A frozen week is never recomputed by the sweep; only the logged recompute tool

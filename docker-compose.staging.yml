@@ -546,6 +546,10 @@ services:
       # (read_ai_traces) reads the list and the per-call detail. Armed only by the production
       # secret of the same name, with the owner's sign-off. `:-false` because this bool rejects "".
       ADMIN_AI_TRACE_READ_ENABLED: ${ADMIN_AI_TRACE_READ_ENABLED:-false}
+      # THE OUTBOUND SIGNALS' DEAD-LETTER VIEW AND REPLAY (#2770). Off is today exactly: GET
+      # /admin/outbound-signals and POST /admin/outbound-signals/:id/replay are a neutral 404 for
+      # every admin role. No migration. `:-false` because this bool rejects "".
+      ADMIN_OUTBOUND_SIGNALS_ENABLED: ${ADMIN_OUTBOUND_SIGNALS_ENABLED:-false}
       # THE CAMPUS LINK (#2752). Off: every /internal/campus/v1 route is a neutral 404 and nothing
       # else runs. `:-false` because this bool rejects "". The two lists are empty when unset, and
       # empty refuses every caller (fail closed): token HASHES (sha256 hex, two during a rotation)

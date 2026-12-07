@@ -495,6 +495,13 @@ describe("the four Phase-9 flags, as they reach the box", () => {
       /ADMIN_AI_TRACE_READ_ENABLED:\s*\$\{\{\s*vars\.ADMIN_AI_TRACE_READ_ENABLED\s*\}\}/,
       /envs:[^\n]*\bADMIN_AI_TRACE_READ_ENABLED\b/,
     ],
+    // #2770 — the outbound signals' dead-letter view and replay. A plain boolean on the api only,
+    // a production Variable (#3147). No migration.
+    [
+      "ADMIN_OUTBOUND_SIGNALS_ENABLED",
+      /ADMIN_OUTBOUND_SIGNALS_ENABLED:\s*\$\{\{\s*vars\.ADMIN_OUTBOUND_SIGNALS_ENABLED\s*\}\}/,
+      /envs:[^\n]*\bADMIN_OUTBOUND_SIGNALS_ENABLED\b/,
+    ],
     // #2755 part B — how many days after a week ends the numbers sweep freezes it, a tuning number
     // like the follow-up wait above; absent, compose holds it at 3.
     [
@@ -750,6 +757,8 @@ describe("the four Phase-9 flags, as they reach the box", () => {
     ["CAMPUS_RESUME_LINK_ENABLED", "false"],
     // #2739 — off is today: both /admin/ai-traces routes are a neutral 404 for every role.
     ["ADMIN_AI_TRACE_READ_ENABLED", "false"],
+    // #2770 — off is today: the dead-letter list and the replay are a neutral 404 for every role.
+    ["ADMIN_OUTBOUND_SIGNALS_ENABLED", "false"],
     // #2752 — off is no Campus route at all: a neutral 404 before any token, address or audit.
     ["CAMPUS_LINK_ENABLED", "false"],
     // ADR-0053 — off keys every payer read to the login: the pre-ADR behaviour, byte for byte.

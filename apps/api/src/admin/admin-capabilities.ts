@@ -360,6 +360,21 @@ export const ADMIN_CAPABILITIES = [
    * APPENDED AT THE TAIL so no existing row of `capabilitiesFor` moves.
    */
   "manage_app_release_policy",
+  /**
+   * #2770 — REPLAY one dead outbound signal (`POST /admin/outbound-signals/:id/replay`): put a
+   * mark BadaBhai owes RVM (a selection, a hire, a withdrawal; ADR-0064 §3.6) back on the sender's
+   * work list with a written reason, audited. `super_admin` + `ops_admin` (owner ruling 2026-12-07).
+   *
+   * ── WHY ITS OWN ROW ───────────────────────────────────────────────────────────────────
+   * A replay makes BadaBhai tell another system again that a student was selected or hired, which
+   * opens his proof prompt and the placement team's task at RVM. No existing row means that:
+   * `manage_student_visibility` decides who is shown, `work_managed_hiring` works paid orders.
+   * Folding it into either would change what that row promises. The LIST beside it stays on the
+   * `read_entities` floor: ids, closed codes, counts and times, never the payload or a name.
+   *
+   * APPENDED AT THE TAIL so no existing row of `capabilitiesFor` moves.
+   */
+  "replay_outbound_signals",
 ] as const;
 
 export type AdminCapability = (typeof ADMIN_CAPABILITIES)[number];
@@ -461,6 +476,9 @@ export const ADMIN_CAPABILITY_MATRIX: Record<AdminCapability, readonly AdminRole
   // #3048 — the minimum supported app build. One raised number stops every older install from
   // writing, so super_admin only (the same class as the trade release switch).
   manage_app_release_policy: ["super_admin"],
+  // #2770 — replay one dead outbound signal to RVM. Owner ruling 2026-12-07: super_admin and
+  // ops_admin. `support` and `analyst` denied (a replay re-sends a mark to another system: a write).
+  replay_outbound_signals: ["super_admin", "ops_admin"],
 } as const;
 
 /**

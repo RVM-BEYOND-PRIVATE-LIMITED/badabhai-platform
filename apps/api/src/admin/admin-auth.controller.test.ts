@@ -264,6 +264,8 @@ describe("AdminAuthController — delegation to AdminAuthService", () => {
         "work_reach_desk",
         // #2751 — the Managed Hiring desk (super_admin, ops_admin, support). Tail-appended.
         "work_managed_hiring",
+        // #2770 — replay a dead outbound signal (super_admin, ops_admin). Tail-appended.
+        "replay_outbound_signals",
       ],
     });
   });
