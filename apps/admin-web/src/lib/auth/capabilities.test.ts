@@ -156,6 +156,7 @@ describe("labels stay in lockstep with the vocabulary", () => {
         "manage_campus_trades",
         "manage_trade_release",
         "manage_app_release_policy",
+        "replay_outbound_signals",
         "suspend_payer",
         "toggle_kill_switch",
         "work_managed_hiring",

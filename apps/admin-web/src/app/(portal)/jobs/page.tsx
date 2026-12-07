@@ -110,6 +110,14 @@ export default async function JobsPage({
         }
         secondaryActions={
           <>
+            {/* #3155 — the dead-letter view and replay for outbound RVM signals. Every admin
+                role holds `read_entities` (the list's gate), so the door is shown to all four;
+                the replay control inside checks its own capability. Linked from this header
+                rather than given a sidebar row, like the pay-on-joining view (nav budget). */}
+            <Link className="btn btn--ghost" href="/operations/failed-signals">
+              <Icon name="warning-circle" />
+              Failed RVM signals
+            </Link>
             {/* #2958 — where each job shows (Campus only, both, BadaBhai only). */}
             {can(session.capabilities, "manage_postings") ? (
               <>

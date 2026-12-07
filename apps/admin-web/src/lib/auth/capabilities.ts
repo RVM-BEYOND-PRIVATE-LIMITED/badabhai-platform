@@ -104,6 +104,11 @@ export const ADMIN_CAPABILITIES = [
   // #3058 — the minimum supported app build per app and platform (Settings → App versions).
   // Vocabulary only: this file carries no role mapping.
   "manage_app_release_policy",
+  // #3155 — send one failed outbound signal to RVM again. `super_admin` + `ops_admin` on the
+  // server (owner ruling 2026-12-07). The failed-signals LIST sits on `read_entities`, which all
+  // four roles hold; this gates only the replay write, mirroring the read/write split every
+  // other governed action makes. Vocabulary only: no role mapping here.
+  "replay_outbound_signals",
 ] as const;
 
 export type AdminCapability = (typeof ADMIN_CAPABILITIES)[number];
@@ -160,6 +165,7 @@ export const CAPABILITY_LABELS: Record<AdminCapability, string> = {
   manage_campus_trades: "Choose the trades that can be sent to Campus",
   manage_trade_release: "Turn a trade's posting and form switches on or off",
   manage_app_release_policy: "Set the oldest app build that may still write",
+  replay_outbound_signals: "Send a failed RVM signal again",
 };
 
 /** Narrow an unknown string to a known capability (anything else is dropped, not trusted). */
