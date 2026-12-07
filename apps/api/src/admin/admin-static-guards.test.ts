@@ -696,6 +696,10 @@ describe("identity reads — one reader, one decrypter, and no name search", () 
     expect(decrypters).toEqual(
       [
         "admin/admin-ai-traces.service.ts",
+        // #2991 — the campus-drive contact erasure decrypts the contact's NAME only to refuse a
+        // reason that repeats it (the reason outlives the erasure on `audit_logs`). Comparison
+        // only: the plaintext is never logged, returned or stored, and the 400 does not echo it.
+        "admin/campus-drives/admin-campus-drive-contact.service.ts",
         // #2561 — the correction envelope ({corrected, previous}) is decrypted at this one
         // boundary to compute the effective value / revert; the plaintext never leaves it.
         "admin/corrections/admin-corrections.service.ts",

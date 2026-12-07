@@ -67,6 +67,7 @@ describe("the campus_drive domain", () => {
       "campus_drive.requested",
       "campus_drive.decided",
       "campus_drive.cancelled",
+      "campus_drive.contact_erased",
     ] as const) {
       const def = getEventDefinition(name);
       expect(def.version, name).toBe(1);
@@ -177,5 +178,30 @@ describe("campus_drive.cancelled v1", () => {
 
   it("is strict", () => {
     expect(payload.safeParse({ ...CANCELLED, reason: "no longer hiring" }).success).toBe(false);
+  });
+});
+
+describe("campus_drive.contact_erased v1 (#2991)", () => {
+  const payload = getEventDefinition("campus_drive.contact_erased").payload;
+  const ERASED = { campus_drive_request_id: REQUEST, payer_id: COMPANY };
+
+  it("accepts the two ids under an admin actor", () => {
+    const event = {
+      ...envelope("campus_drive.contact_erased", ERASED),
+      actor: { actor_type: "admin", actor_id: STAFF },
+    };
+    expect(validateEvent(event).success).toBe(true);
+  });
+
+  it.each([["contact_name"], ["contact_phone"], ["phone_last4"], ["reason_text"], ["reason"]])(
+    "refuses a %s key: neither the erased contact nor the admin's reason rides the spine",
+    (key) => {
+      expect(payload.safeParse({ ...ERASED, [key]: "x" }).success).toBe(false);
+    },
+  );
+
+  it("needs both ids, each a uuid", () => {
+    expect(payload.safeParse({ campus_drive_request_id: REQUEST }).success).toBe(false);
+    expect(payload.safeParse({ ...ERASED, payer_id: "Fixture Contact" }).success).toBe(false);
   });
 });

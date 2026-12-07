@@ -13,6 +13,8 @@ import { createDbClient, type Database, type DbClient } from "@badabhai/db";
 import { AdminActionsRepository } from "../admin/admin-actions.repository";
 import { AdminCompaniesRepository } from "../admin/companies/admin-companies.repository";
 import { AdminCompaniesService } from "../admin/companies/admin-companies.service";
+import { AdminCampusDriveContactRepository } from "../admin/campus-drives/admin-campus-drive-contact.repository";
+import { AdminCampusDriveContactService } from "../admin/campus-drives/admin-campus-drive-contact.service";
 import {
   CampusDriveDecisionBodySchema,
   CampusDriveRequestPageSchema,
@@ -75,7 +77,10 @@ import { PayerCampusDriveRequestsController } from "./payer-campus-drive-request
  *     trigger in that transaction, and Campus's next feed read carries it in `erased` (never as an
  *     item); a delete that fails after the cascade rolls the erasures back with it; an erasure
  *     written while Campus pages is merged into the same order under the same cursor;
- *     `changed_since` applies to erasures and `status` does not hide them.
+ *     `changed_since` applies to erasures and `status` does not hide them;
+ *   - #2991: an admin erases ONE request's contact through the real service; Campus's next feed
+ *     read carries `contact: null`, the audit row and both events exist with no contact in them, a
+ *     repeat writes nothing, and an unknown id is a 404.
  *
  * ── HOW TO RUN ────────────────────────────────────────────────────────────────
  *   RUN_DB_TESTS=1 DATABASE_URL=<a migrated LOCAL database> \
@@ -129,6 +134,8 @@ const PAGED = uuid(0x2746d001f);
 const COMPANY_POSTING = uuid(0x2746d0020);
 const OTHER_POSTING = uuid(0x2746d0021);
 const STAFF = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+/** #2991: the session admin who erases a contact (audit_logs.actor_id has no FK). */
+const ERASING_ADMIN = uuid(0x2991a0001);
 /** Fixture branch refs: digits (`rto_branch_ref_chk`), none a real RVM location. */
 const BRANCH_A = 2746401;
 const BRANCH_B = 2746402;
@@ -1308,6 +1315,86 @@ describe.skipIf(!RUN)("#2746 PR 6 — campus-drive requests (Postgres)", () => {
     expect(sqlStateOf(undated)).toBe("23514");
   }, 30_000);
 
+  it("#2991: an admin erases one request's contact; Campus's next feed read carries contact: null, the audit row and both events exist without the contact, a repeat writes nothing, an unknown id is 404", async () => {
+    const reason = "The person named on this request asked us by letter to erase their details";
+    const erase = new AdminCampusDriveContactService(
+      new AdminCampusDriveContactRepository(client.db),
+      new CampusDriveContactErasureRepository(client.db),
+      pii,
+      events,
+    );
+    const admin = { id: ERASING_ADMIN, role: "ops_admin" as const, sid: "s" };
+    const made = await company().create(COMPANY, body({ openings: 29 }), "t2746d-key-2991", CTX);
+    const before = (await feedOf()).drive_requests.find((r) => r.id === made.id)!;
+    expect(before.contact).toMatchObject({ name: CONTACT_NAME, phone: CONTACT_PHONE });
+
+    await expect(erase.eraseContact(admin, made.id, { reason_text: reason }, CTX)).resolves.toEqual(
+      { campus_drive_request_id: made.id, changed: true },
+    );
+
+    // Campus's next pull, from where it left off, carries the request again with no contact.
+    const after = (await feedOf({ changed_since: before.changed_at })).drive_requests.find(
+      (r) => r.id === made.id,
+    );
+    expect(after).toMatchObject({ id: made.id, status: "requested", contact: null });
+    const [row] = await stored({ id: made.id });
+    expect(row).toMatchObject({ contact_name_enc: null, contact_phone_enc: null });
+    expect(row!.contact_erased_at).not.toBeNull();
+
+    // The audit row: the admin, the request, the company and the reason; never the contact.
+    const audits = await client.sql<
+      { actor_type: string; actor_id: string; entity_type: string; metadata: unknown }[]
+    >`
+      SELECT actor_type, actor_id, entity_type, metadata FROM audit_logs
+       WHERE action = 'campus_drive_contact_erased' AND entity_id = ${made.id}::uuid`;
+    expect(audits).toEqual([
+      {
+        actor_type: "admin",
+        actor_id: ERASING_ADMIN,
+        entity_type: "campus_drive_request",
+        metadata: { reason_text: reason, payer_id: COMPANY },
+      },
+    ]);
+    const erasedEvents = (await eventsNamed("campus_drive.contact_erased")).filter(
+      (p) => p.campus_drive_request_id === made.id,
+    );
+    expect(erasedEvents).toEqual([{ campus_drive_request_id: made.id, payer_id: COMPANY }]);
+    const actions = (await eventsNamed("admin.action_performed")).filter(
+      (p) => p.target_id === made.id,
+    );
+    expect(actions).toEqual([
+      {
+        admin_id: ERASING_ADMIN,
+        action_code: "campus_drive_contact_erased",
+        target_type: "campus_drive_request",
+        target_id: made.id,
+      },
+    ]);
+    const written = JSON.stringify([audits, erasedEvents, actions]);
+    expect(written).not.toContain(CONTACT_NAME);
+    expect(written).not.toContain("9000027460");
+
+    // A repeat changes nothing: no second audit row or event, the row not re-stamped.
+    await expect(erase.eraseContact(admin, made.id, { reason_text: reason }, CTX)).resolves.toEqual(
+      { campus_drive_request_id: made.id, changed: false },
+    );
+    const [again] = await stored({ id: made.id });
+    expect(again!.updated_at).toBe(row!.updated_at);
+    const [count] = await client.sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM audit_logs
+       WHERE action = 'campus_drive_contact_erased' AND entity_id = ${made.id}::uuid`;
+    expect(count?.n).toBe(1);
+    expect(
+      (await eventsNamed("campus_drive.contact_erased")).filter(
+        (p) => p.campus_drive_request_id === made.id,
+      ),
+    ).toHaveLength(1);
+
+    await expect(
+      erase.eraseContact(admin, uuid(0x2991a00ff), { reason_text: reason }, CTX),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  }, 30_000);
+
   it("a QA delete that FAILS after the cascade rolls everything back: no request, contact or erasure moves", async () => {
     // ROLLED_BACK's own request (cascaded, and erased by the trigger, if the delete committed)…
     const own = await company().create(ROLLED_BACK, body({ openings: 38 }), "t2746d-key-0038", CTX);
@@ -1674,7 +1761,8 @@ async function cleanup(client: DbClient, since: string): Promise<void> {
   await sql`DELETE FROM payer_member_invites WHERE payer_id = ANY(${COMPANIES}::uuid[])`;
   await sql`
     DELETE FROM audit_logs
-     WHERE action = 'campus_link.drive_request_decided' AND metadata->>'payer_id' = ANY(${COMPANIES})`;
+     WHERE action IN ('campus_link.drive_request_decided', 'campus_drive_contact_erased')
+       AND metadata->>'payer_id' = ANY(${COMPANIES})`;
   await sql`
     DELETE FROM rvm_targeting_options
      WHERE kind = 'branch' AND ref IN (${String(BRANCH_A)}, ${String(BRANCH_B)}, ${String(BRANCH_RETIRED)})`;

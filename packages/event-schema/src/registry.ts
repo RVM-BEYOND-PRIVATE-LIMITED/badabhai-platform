@@ -1942,6 +1942,13 @@ export const EVENT_REGISTRY = {
     domain: "campus_drive",
     payload: p.CampusDriveCancelledPayload,
   },
+  // #2991 — an admin erased one request's contact person (DPDP, at the contact's own request).
+  // IDS ONLY; never the erased name or phone, never the reason. v1.
+  "campus_drive.contact_erased": {
+    version: 1,
+    domain: "campus_drive",
+    payload: p.CampusDriveContactErasedPayload,
+  },
   // #2819 — a worker, a company or agency login, or an admin changed their theme. IDS AND ENUMS
   // ONLY. v1.
   "display_prefs.changed": {

@@ -121,6 +121,9 @@ import { AdminTradeReleaseController } from "./trade-release/admin-trade-release
 import { TradeReleaseModule } from "../trade-release/trade-release.module";
 import { AdminCampusHeldRolesController } from "./campus-held-roles/admin-campus-held-roles.controller";
 import { AdminCampusHeldRolesService } from "./campus-held-roles/admin-campus-held-roles.service";
+import { AdminCampusDriveContactController } from "./campus-drives/admin-campus-drive-contact.controller";
+import { AdminCampusDriveContactRepository } from "./campus-drives/admin-campus-drive-contact.repository";
+import { AdminCampusDriveContactService } from "./campus-drives/admin-campus-drive-contact.service";
 import { AdminAppReleasePolicyController } from "./app-release-policy/admin-app-release-policy.controller";
 import { AppVersionModule } from "../app-version/app-version.module";
 import { AdminReachDeskController } from "./reach-desk/admin-reach-desk.controller";
@@ -326,6 +329,8 @@ import { WorkerQualificationsRepository } from "../profiles/worker-qualification
     AdminTradeReleaseController,
     // #3014 - the Campus held list (`/admin/campus-roles/held`), read through TradeReleaseModule.
     AdminCampusHeldRolesController,
+    // #2991 - erase one campus-drive request's contact (DPDP, at the contact's own request).
+    AdminCampusDriveContactController,
     AdminAppReleasePolicyController,
     AdminReachDeskController,
     AdminManagedHiringController,
@@ -337,6 +342,8 @@ import { WorkerQualificationsRepository } from "../profiles/worker-qualification
   providers: [
     AdminCompanyImportRepository,
     AdminCampusHeldRolesService,
+    AdminCampusDriveContactRepository,
+    AdminCampusDriveContactService,
     AdminRepository,
     AdminSessionService,
     AdminOtpService,

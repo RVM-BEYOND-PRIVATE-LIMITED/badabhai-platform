@@ -103,6 +103,8 @@ import { FeatureRolloutModule } from "../feature-rollout/feature-rollout.module"
     PayerPhoneProofsRepository,
   ],
   exports: [
+    // #2991 - the admin erasure of one campus-drive contact (AdminModule) erases through it.
+    CampusDriveContactErasureRepository,
     // #3115 - the Campus logo route (CampusJobsModule) reads the company logo through this.
     PayerLogoService,
     PayersRepository,

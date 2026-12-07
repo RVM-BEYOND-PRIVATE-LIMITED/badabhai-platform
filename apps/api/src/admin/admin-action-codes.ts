@@ -167,6 +167,10 @@ export const ADMIN_ACTION_CODES = {
   // admin), ids and counts only.
   managed_hiring_interest_added: "managed_hiring_interest_added",
   managed_hiring_interest_removed: "managed_hiring_interest_removed",
+  // #2991 — an admin erased the contact person on one campus-drive request (DPDP, at the contact's
+  // own request). The `audit_logs` row (entity `campus_drive_request`) carries the reason and the
+  // company id, never the erased name or phone; the spine records `campus_drive.contact_erased`.
+  campus_drive_contact_erased: "campus_drive_contact_erased",
 } as const;
 
 export type AdminActionCode = (typeof ADMIN_ACTION_CODES)[keyof typeof ADMIN_ACTION_CODES];
