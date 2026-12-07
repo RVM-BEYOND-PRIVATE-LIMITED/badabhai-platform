@@ -294,9 +294,16 @@ export default async function CompaniesPage({
         primaryAction={<AddCompany canCreate={mayManage} />}
         secondaryActions={
           mayManage ? (
-            <Link className="btn btn--ghost" href="/company-import">
-              Unregistered payments
-            </Link>
+            <>
+              <Link className="btn btn--ghost" href="/company-import">
+                Unregistered payments
+              </Link>
+              {/* #3156 — the DPDP erasure of a campus-drive request's contact. Linked from
+                  here rather than given a sidebar row (nav budget), like the view above. */}
+              <Link className="btn btn--ghost" href="/campus-drive-requests/erase-contact">
+                Erase drive-request contact
+              </Link>
+            </>
           ) : null
         }
         filters={
