@@ -7456,6 +7456,21 @@ export const CampusDriveCancelledPayload = z
   .strict();
 export type CampusDriveCancelledPayload = z.infer<typeof CampusDriveCancelledPayload>;
 
+/**
+ * #2991 — an admin erased the contact person (name and phone) on one request, at the contact
+ * person's own DPDP request (`POST /admin/campus-drive-requests/:id/erase-contact`). IDS ONLY: never
+ * the erased name or phone, never the admin's reason (that is on the `audit_logs` row). Emitted once,
+ * in the erasure's transaction; a repeat on an erased contact changes nothing and emits nothing.
+ * Campus learns of it from its feed (`contact: null`), not from this event.
+ */
+export const CampusDriveContactErasedPayload = z
+  .object({
+    campus_drive_request_id: uuidSchema,
+    payer_id: uuidSchema,
+  })
+  .strict();
+export type CampusDriveContactErasedPayload = z.infer<typeof CampusDriveContactErasedPayload>;
+
 // ---------------------------------------------------------------------------
 // #2819 — DISPLAY PREFERENCES (`display_prefs`, migration 0165). One login chose a theme through
 // its realm's `PATCH …/me/display-prefs`, while `THEME_ROLLOUT` was open for it. Written in the

@@ -26,8 +26,9 @@ const ERASED = {
  * `updated_at` stamp lands just before the commit: the requests of the login's OWN tenant go with
  * the `payers` row (`ON DELETE CASCADE`), but under `PAYER_ORG_TENANCY_MODE=on` a team member's
  * requests belong to the company's tenant key and would otherwise keep the contact that member
- * typed. An ops erasure of one request, on the contact person's own request, has no route yet
- * (filed separately); it would erase the same two columns the same way.
+ * typed. #2991: an admin erasure of ONE request, on the contact person's own request
+ * (`POST /admin/campus-drive-requests/:id/erase-contact`), calls {@link eraseRequest} on its own
+ * transaction and erases the same two columns the same way.
  *
  * Provided by `PayersModule` (the deletion service's module) rather than imported from
  * `CampusDrivesModule`: its only dependency is the @Global DATABASE, and importing the feature
@@ -50,5 +51,20 @@ export class CampusDriveContactErasureRepository {
       )
       .returning({ id: campusDriveRequests.id });
     return rows.length;
+  }
+
+  /**
+   * #2991 — erase the contact on ONE request. Guarded on not-yet-erased, so a repeat changes
+   * nothing. Returns whether the row changed.
+   */
+  async eraseRequest(requestId: string, executor: Database = this.db): Promise<boolean> {
+    const rows = await executor
+      .update(campusDriveRequests)
+      .set(ERASED)
+      .where(
+        and(eq(campusDriveRequests.id, requestId), isNull(campusDriveRequests.contactErasedAt)),
+      )
+      .returning({ id: campusDriveRequests.id });
+    return rows.length > 0;
   }
 }
