@@ -171,6 +171,10 @@ export const ADMIN_ACTION_CODES = {
   // own request). The `audit_logs` row (entity `campus_drive_request`) carries the reason and the
   // company id, never the erased name or phone; the spine records `campus_drive.contact_erased`.
   campus_drive_contact_erased: "campus_drive_contact_erased",
+  // ── #2770 — a dead outbound signal put back on the sender's work list ──────────────────
+  // Target = the signal (`target_type: "outbound_signal"`). The admin's reason, the failure and the
+  // attempt count it died with live on the `audit_logs` row; the spine carries the CODE only.
+  outbound_signal_replayed: "outbound_signal_replayed",
 } as const;
 
 export type AdminActionCode = (typeof ADMIN_ACTION_CODES)[keyof typeof ADMIN_ACTION_CODES];

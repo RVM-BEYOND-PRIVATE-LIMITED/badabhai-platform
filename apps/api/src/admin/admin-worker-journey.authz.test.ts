@@ -205,6 +205,9 @@ describe("Phase 6 — the journey is NOT a PII surface and confers nothing on th
         // #3048 — the minimum supported app build (super_admin). Not the journey's: it decides
         // which installed builds may write and reads no funnel step.
         "manage_app_release_policy",
+        // #2770 — replay a dead outbound signal (super_admin, ops_admin). Not the journey's: it
+        // re-queues a mark to RVM and reads no funnel step.
+        "replay_outbound_signals",
         // #2887 — the moved students' visibility switch (super_admin, ops_admin). Not the
         // journey's: it changes who is matched and shown, and reads no funnel step.
         "manage_student_visibility",

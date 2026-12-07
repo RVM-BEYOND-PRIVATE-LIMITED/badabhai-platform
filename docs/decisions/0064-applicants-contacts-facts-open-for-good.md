@@ -131,7 +131,7 @@ As built (migration 0167, `apps/api/src/outbound-signals`):
   - 400, 413, 415 or 422: `dead` (`rejected`).
   - Anything else is retried after 1, 2, 4 … minutes, capped at six hours: a timeout, a dropped connection, 401/403, 409, 429, a 5xx, a bare 404. A 409 can be RVM still working on the same event, or a retry whose rebuilt body differs from one RVM already holds. The row is `dead` after 14 attempts, about 32 hours.
 - **The kill switch.** The sweep claims nothing while the switch is off everywhere, or while RVM's settings are not set. Queued rows wait and keep their attempts. Taking one company off the pilot list stops new marks being queued for it; rows already queued still go.
-- **The dead-letter view** and replay in the admin console are #2770.
+- **The dead-letter view** and replay in the admin console are #2770 (built, `ADMIN_OUTBOUND_SIGNALS_ENABLED`, default off; `docs/api/admin-outbound-signals-api-reference.md`). Every admin role reads the dead and retrying rows (`read_entities`). `super_admin` and `ops_admin` (`replay_outbound_signals`, owner ruling 7 Dec 2026) put one dead row back to `pending` with a fresh attempt budget and a written reason, audited and emitted as `admin.action_performed`. A row that is not dead is refused. So is a dead row that a later row of its mark's chain follows. A repeat is a no-op.
 - **Logs** carry the signal id, closed failure codes and an HTTP status only, never the body.
 
 ### 3.7 Switches

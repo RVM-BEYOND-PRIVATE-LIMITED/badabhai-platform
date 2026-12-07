@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { sql } from "drizzle-orm";
 import {
+  auditLogs,
   outboundSignals,
   RVM_INSTITUTE_CODE,
   type Database,
@@ -81,6 +82,110 @@ export interface SelectionSendContext {
   readonly workerActive: boolean;
 }
 
+/** #2770 — which failed signals the admin list shows. */
+export type FailedSignalState = "dead" | "retrying";
+
+/** #2770 — the admin list's filters. Every one optional except the state. */
+export interface FailedSignalFilter {
+  readonly state: FailedSignalState;
+  readonly kind?: OutboundSignalKind;
+  readonly failure?: OutboundSignalFailure;
+  readonly workerId?: string;
+}
+
+/** #2770 — the admin list's keyset: `created_at` to the microsecond, then `id`. */
+export interface FailedSignalCursor {
+  readonly createdAt: string;
+  readonly id: string;
+}
+
+/**
+ * #2770 — one signal as the admin console sees it: ids, closed codes, counts and times. The
+ * posting and the stage are read out of the payload one key at a time; the payload itself never
+ * leaves the repository.
+ */
+export interface AdminSignalRow {
+  readonly id: string;
+  readonly destination: string;
+  readonly kind: OutboundSignalKind;
+  readonly workerId: string;
+  readonly postingKind: string | null;
+  readonly postingId: string | null;
+  readonly stage: string | null;
+  readonly status: OutboundSignalStatus;
+  readonly attempts: number;
+  readonly lastFailure: OutboundSignalFailure | null;
+  readonly nextAttemptAt: Date;
+  readonly createdAt: Date;
+  /** `created_at` to the microsecond (UTC ISO), the keyset value. */
+  readonly createdAtKey: string;
+  readonly updatedAt: Date;
+  /** A later row follows this one in its mark's chain (#2771): the chain has moved on. */
+  readonly superseded: boolean;
+}
+
+/** #2770 — what the replay's audit row records about the row it put back. */
+export interface ReplayAudit {
+  readonly adminId: string;
+  readonly signalId: string;
+  readonly action: string;
+  readonly reasonText: string;
+  readonly kind: OutboundSignalKind;
+  readonly failureBefore: OutboundSignalFailure | null;
+  readonly attemptsBefore: number;
+  readonly at: Date;
+}
+
+/** The columns every admin read selects, over `outbound_signals s`. */
+const ADMIN_COLUMNS = sql`
+  s.id, s.destination, s.kind, s.worker_id,
+  s.payload->>'posting_kind' AS posting_kind, s.payload->>'posting_id' AS posting_id,
+  s.payload->>'stage' AS stage, s.status, s.attempts, s.last_failure, s.next_attempt_at,
+  s.created_at, s.updated_at,
+  to_char(s.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_key,
+  EXISTS (
+    SELECT 1 FROM outbound_signals n
+    WHERE n.worker_id = s.worker_id AND n.payload->>'after_signal_id' = s.id::text
+  ) AS superseded`;
+
+type AdminSignalDbRow = {
+  id: string;
+  destination: string;
+  kind: OutboundSignalKind;
+  worker_id: string;
+  posting_kind: string | null;
+  posting_id: string | null;
+  stage: string | null;
+  status: OutboundSignalStatus;
+  attempts: number | string;
+  last_failure: OutboundSignalFailure | null;
+  next_attempt_at: Date | string;
+  created_at: Date | string;
+  created_at_key: string;
+  updated_at: Date | string;
+  superseded: boolean;
+};
+
+function toAdminRow(r: AdminSignalDbRow): AdminSignalRow {
+  return {
+    id: r.id,
+    destination: r.destination,
+    kind: r.kind,
+    workerId: r.worker_id,
+    postingKind: r.posting_kind ?? null,
+    postingId: r.posting_id ?? null,
+    stage: r.stage ?? null,
+    status: r.status,
+    attempts: Number(r.attempts),
+    lastFailure: r.last_failure ?? null,
+    nextAttemptAt: new Date(r.next_attempt_at),
+    createdAt: new Date(r.created_at),
+    createdAtKey: r.created_at_key,
+    updatedAt: new Date(r.updated_at),
+    superseded: r.superseded === true,
+  };
+}
+
 /**
  * `outbound_signals` (migration 0167) and the reads the sender builds a body from. Rows only:
  * every rule is {@link OutboundSignalsService}'s or the sender's.
@@ -88,6 +193,102 @@ export interface SelectionSendContext {
 @Injectable()
 export class OutboundSignalsRepository {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
+
+  withTransaction<T>(work: (tx: Database) => Promise<T>): Promise<T> {
+    return this.db.transaction(async (tx) => work(tx as unknown as Database));
+  }
+
+  /**
+   * #2770 — one page of failed signals, newest first (`created_at`, `id` DESC). `dead`: given up;
+   * `retrying`: still pending after a failed attempt. `limit` rows exactly (the caller over-fetches).
+   */
+  async listFailed(
+    filter: FailedSignalFilter,
+    after: FailedSignalCursor | null,
+    limit: number,
+  ): Promise<AdminSignalRow[]> {
+    const where = [
+      filter.state === "dead"
+        ? sql`s.status = 'dead'`
+        : sql`s.status = 'pending' AND s.last_failure IS NOT NULL`,
+    ];
+    if (filter.kind !== undefined) where.push(sql`s.kind = ${filter.kind}`);
+    if (filter.failure !== undefined) where.push(sql`s.last_failure = ${filter.failure}`);
+    if (filter.workerId !== undefined) where.push(sql`s.worker_id = ${filter.workerId}::uuid`);
+    if (after !== null) {
+      where.push(sql`(s.created_at, s.id) < (${after.createdAt}::timestamptz, ${after.id}::uuid)`);
+    }
+    const rows = await this.db.execute<AdminSignalDbRow>(sql`
+      SELECT ${ADMIN_COLUMNS}
+      FROM outbound_signals s
+      WHERE ${sql.join(where, sql` AND `)}
+      ORDER BY s.created_at DESC, s.id DESC
+      LIMIT ${limit}`);
+    return rows.map(toAdminRow);
+  }
+
+  /** #2770 — one signal, locked for the rest of `tx` (`FOR UPDATE`); undefined when there is none. */
+  async lockOne(id: string, tx: Database): Promise<AdminSignalRow | undefined> {
+    const [row] = await tx.execute<AdminSignalDbRow>(sql`
+      SELECT ${ADMIN_COLUMNS}
+      FROM outbound_signals s
+      WHERE s.id = ${id}::uuid
+      FOR UPDATE OF s`);
+    return row === undefined ? undefined : toAdminRow(row);
+  }
+
+  /** #2770 — one signal, unlocked (the answer after a write). */
+  async findOne(id: string, db: Database = this.db): Promise<AdminSignalRow | undefined> {
+    const [row] = await db.execute<AdminSignalDbRow>(sql`
+      SELECT ${ADMIN_COLUMNS}
+      FROM outbound_signals s
+      WHERE s.id = ${id}::uuid`);
+    return row === undefined ? undefined : toAdminRow(row);
+  }
+
+  /** #2770 — has an admin ever replayed this signal? (Its `audit_logs` history.) */
+  async wasReplayed(id: string, action: string, tx: Database): Promise<boolean> {
+    const rows = await tx.execute<{ one: number }>(sql`
+      SELECT 1 AS one FROM audit_logs
+      WHERE entity_type = 'outbound_signal' AND entity_id = ${id}::uuid AND action = ${action}
+      LIMIT 1`);
+    return rows.length > 0;
+  }
+
+  /**
+   * #2770 — put a DEAD row back on the work list: `pending`, due now, with a fresh attempt budget
+   * (the sweep gives up a row at the maximum, so the old count would kill it on the next tick).
+   * `last_failure` stays until the next attempt replaces or clears it. `false` when the row was not
+   * dead (the caller holds its lock, so that means it was never dead).
+   */
+  async resetForReplay(id: string, at: Date, tx: Database): Promise<boolean> {
+    const rows = await tx.execute<{ id: string }>(sql`
+      UPDATE outbound_signals
+      SET status = 'pending', attempts = 0, next_attempt_at = ${at.toISOString()}::timestamptz,
+          updated_at = ${at.toISOString()}::timestamptz
+      WHERE id = ${id}::uuid AND status = 'dead'
+      RETURNING id`);
+    return rows.length > 0;
+  }
+
+  /** #2770 — the replay's audit row, in the replay's transaction. */
+  async insertReplayAudit(audit: ReplayAudit, tx: Database): Promise<void> {
+    await tx.insert(auditLogs).values({
+      actorType: "admin",
+      actorId: audit.adminId,
+      action: audit.action,
+      entityType: "outbound_signal",
+      entityId: audit.signalId,
+      metadata: {
+        reason_text: audit.reasonText,
+        kind: audit.kind,
+        status_before: "dead",
+        failure_before: audit.failureBefore,
+        attempts_before: audit.attemptsBefore,
+      },
+      createdAt: audit.at,
+    });
+  }
 
   /**
    * Is this worker an RVM student with an ACTIVE link? Read inside the stage transaction, so the

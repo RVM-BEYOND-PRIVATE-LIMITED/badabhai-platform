@@ -224,6 +224,8 @@ describe("capability matrix drift (must-fix #5 — pinned to ADR-0025 Decision 3
     manage_trade_release: ["super_admin"],
     // #3048 — the minimum supported app build. A policy number: super_admin only.
     manage_app_release_policy: ["super_admin"],
+    // #2770 — replay a dead outbound signal. Owner ruling 2026-12-07: super_admin + ops_admin.
+    replay_outbound_signals: ["super_admin", "ops_admin"],
   };
 
   it("the capability set matches the ADR exactly (no added/removed capability)", () => {
@@ -300,6 +302,8 @@ describe("capability matrix drift (must-fix #5 — pinned to ADR-0025 Decision 3
       "manage_trade_release",
       // #3048 - raising the minimum supported app build is a write.
       "manage_app_release_policy",
+      // #2770 - re-queueing a dead signal to RVM is a write.
+      "replay_outbound_signals",
     ] as const) {
       expect(can("analyst", write)).toBe(false);
     }
@@ -422,6 +426,8 @@ describe("capabilitiesFor — what the UI is told matches what the server permit
       "work_reach_desk",
       // #2751 — the Managed Hiring desk (owner ruling 2026-11-18). Tail-appended.
       "work_managed_hiring",
+      // #2770 — replay a dead outbound signal (owner ruling 2026-12-07). Tail-appended.
+      "replay_outbound_signals",
     ]);
     // super_admin holds everything — the one role for which the list is the whole vocabulary.
     expect(capabilitiesFor("super_admin")).toEqual([...ADMIN_CAPABILITIES]);

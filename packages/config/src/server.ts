@@ -1864,6 +1864,13 @@ export const serverEnvSchema = z.object({
   // sign-off. Bridging changes no capability: both routes stay `read_ai_traces` (super_admin),
   // and widening the list is still the open ruling in `admin-ai-traces.controller.ts`.
   ADMIN_AI_TRACE_READ_ENABLED: booleanFromString,
+  // #2770 — the outbound signals' dead-letter view and replay in the admin console
+  // (`GET /admin/outbound-signals`, `POST /admin/outbound-signals/:id/replay`). DEFAULT OFF: both
+  // routes are a neutral 404 for every admin role, before any pipe or query. On: the list answers to
+  // `read_entities` and the replay to `replay_outbound_signals` (super_admin, ops_admin). No
+  // migration: it reads and resets `outbound_signals` (0167) and writes `audit_logs`. A production
+  // Variable (#3147), bridged like ADMIN_AI_TRACE_READ_ENABLED.
+  ADMIN_OUTBOUND_SIGNALS_ENABLED: booleanFromString,
   // Engine view (admin `/admin/match/engine/*`, investor demo) — owner ruling 2026-10-06: the
   // per-worker read serves DEMO WORKERS ONLY, fail-closed. A demo worker is one whose phone is in
   // the reserved demo block `+910000026xxx` (the S1 demo seed's personas) OR in this list — the
