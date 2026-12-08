@@ -104,6 +104,48 @@ describe("parseStudentLines", () => {
   });
 });
 
+describe("readCampusStudentBundle — manifest keys as Campus writes them (#3125)", () => {
+  // Campus's version 1 has always keyed `students.jsonl.enc` / `problems.jsonl.enc`; version 2
+  // keys them without `.enc`. Before this, the reader accepted only the plain keys, so a real v1
+  // bundle was refused (the test helper wrote plain keys, which hid it).
+  it("reads a version 1 bundle keyed with .enc (what Campus writes)", async () => {
+    const dir = await bundle({
+      students: [syntheticStudent("cand-1", "9876500001")],
+      manifestKeys: "enc",
+    });
+    const out = await readCampusStudentBundle(dir, TEST_PASSPHRASE);
+    expect(out.manifest.version).toBe(1);
+    expect(out.students).toHaveLength(1);
+  });
+
+  it("still reads a version 1 bundle keyed without .enc", async () => {
+    const dir = await bundle({
+      students: [syntheticStudent("cand-1", "9876500001")],
+      manifestKeys: "plain",
+    });
+    expect((await readCampusStudentBundle(dir, TEST_PASSPHRASE)).students).toHaveLength(1);
+  });
+
+  it("refuses a manifest that lists a file both ways", async () => {
+    const dir = await bundle({
+      students: [syntheticStudent("cand-1", "9876500001")],
+      manifestKeys: "both",
+    });
+    await expect(readCampusStudentBundle(dir, TEST_PASSPHRASE)).rejects.toThrow(/twice/);
+  });
+
+  it("the hash check still runs under the .enc key", async () => {
+    const dir = await bundle({
+      students: [syntheticStudent("cand-1", "9876500001")],
+      manifestKeys: "enc",
+      badStudentsSha: true,
+    });
+    await expect(readCampusStudentBundle(dir, TEST_PASSPHRASE)).rejects.toBeInstanceOf(
+      StudentBundleError,
+    );
+  });
+});
+
 describe("readCampusStudentBundle — v2 résumé files (#3125 item 4)", () => {
   const pdf = { bytes: fakePdf("cand-1"), contentType: "application/pdf" };
 
@@ -134,7 +176,10 @@ describe("readCampusStudentBundle — v2 résumé files (#3125 item 4)", () => {
       TEST_PASSPHRASE,
     );
     const v2 = await readCampusStudentBundle(
-      await bundle({ students: [syntheticStudent("cand-1", "9876500001")], resumes: { "cand-1": pdf } }),
+      await bundle({
+        students: [syntheticStudent("cand-1", "9876500001")],
+        resumes: { "cand-1": pdf },
+      }),
       TEST_PASSPHRASE,
     );
     expect(v2.students[0]!.contentHash).toBe(v1.students[0]!.contentHash);
@@ -146,9 +191,7 @@ describe("readCampusStudentBundle — v2 résumé files (#3125 item 4)", () => {
       resumes: { "cand-1": pdf },
       tamperResume: "cand-1",
     });
-    await expect(readCampusStudentBundle(dir, TEST_PASSPHRASE)).rejects.toThrow(
-      /encrypted_sha256/,
-    );
+    await expect(readCampusStudentBundle(dir, TEST_PASSPHRASE)).rejects.toThrow(/encrypted_sha256/);
   });
 
   it("refuses a version 1 bundle that names a résumé", async () => {

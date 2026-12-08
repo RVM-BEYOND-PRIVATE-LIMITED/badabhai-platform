@@ -51,6 +51,12 @@ export interface SyntheticBundleOptions {
   readonly version?: number;
   /** Tamper with one résumé file after the manifest is written (to test the refusal). */
   readonly tamperResume?: string;
+  /**
+   * How the manifest keys students/problems. Default: as Campus writes them, `<name>.enc` for
+   * version 1 and `<name>` for version 2 (RVMBeyond_jobportal `manifestKeyOf`). "both" writes the
+   * two keys at once (to test the refusal).
+   */
+  readonly manifestKeys?: "plain" | "enc" | "both";
 }
 
 /** A tiny fake PDF: enough bytes to hash and move, never parsed in these tests. */
@@ -98,9 +104,15 @@ export async function writeSyntheticBundle(opts: SyntheticBundleOptions): Promis
     resumeEnc.push([id, enc]);
     resumeFiles[`resumes/${id}`] = { records: 1, sha256: sha(r.bytes), encrypted_sha256: sha(enc) };
   }
+  const version = opts.version ?? (resumeEnc.length > 0 ? 2 : 1);
+  const keyStyle = opts.manifestKeys ?? (version >= 2 ? "plain" : "enc");
+  const entries = (name: string, entry: Record<string, unknown>): Record<string, unknown> => {
+    if (keyStyle === "both") return { [name]: entry, [`${name}.enc`]: entry };
+    return { [keyStyle === "enc" ? `${name}.enc` : name]: entry };
+  };
   const manifest = {
     format: "badabhai-campus-student-export",
-    version: opts.version ?? (resumeEnc.length > 0 ? 2 : 1),
+    version,
     generated_at: "2026-11-17T18:00:00.000+05:30",
     read_only: true,
     source: { supabase_project_ref: "test" },
@@ -116,16 +128,16 @@ export async function writeSyntheticBundle(opts: SyntheticBundleOptions): Promis
       salt: salt.toString("base64"),
     },
     files: {
-      "students.jsonl": {
+      ...entries("students.jsonl", {
         records: opts.students.length,
         sha256: opts.badStudentsSha ? "0".repeat(64) : sha(studentsText),
         encrypted_sha256: sha(studentsEnc),
-      },
-      "problems.jsonl": {
+      }),
+      ...entries("problems.jsonl", {
         records: (opts.problems ?? []).length,
         sha256: sha(problemsText),
         encrypted_sha256: sha(problemsEnc),
-      },
+      }),
       ...resumeFiles,
     },
   };
