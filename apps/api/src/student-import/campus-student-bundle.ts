@@ -75,11 +75,31 @@ export const StudentBundleManifestSchema = z.looseObject({
     p: z.literal(1),
     salt: z.string().min(1),
   }),
-  files: z.looseObject({
-    "students.jsonl": FileEntry,
-    "problems.jsonl": FileEntry,
-  }),
+  // Each entry is read through `fileEntryOf`, which accepts both key forms Campus writes.
+  files: z.record(z.string(), z.unknown()),
 });
+
+/**
+ * A file's manifest entry. Version 2 keys it by its name (`students.jsonl`); version 1, as Campus
+ * has always written it, by its file name on disk (`students.jsonl.enc`). Both are read, so a
+ * version 1 bundle stays byte for byte what Campus writes. A manifest naming the file both ways is
+ * refused: two entries for one file means the manifest cannot be trusted.
+ */
+export function fileEntryOf(
+  files: Record<string, unknown>,
+  name: string,
+): z.infer<typeof FileEntry> {
+  const plain = files[name];
+  const onDisk = files[`${name}.enc`];
+  if (plain !== undefined && onDisk !== undefined) {
+    throw new StudentBundleError(`manifest.json lists ${name} twice (with and without .enc)`);
+  }
+  const entry = FileEntry.safeParse(plain ?? onDisk);
+  if (!entry.success) {
+    throw new StudentBundleError(`manifest.json has no valid entry for ${name}`);
+  }
+  return entry.data;
+}
 export type StudentBundleManifest = z.infer<typeof StudentBundleManifestSchema>;
 
 /** The phone classes Campus assigns (only `good` gets a BadaBhai login). */
@@ -412,7 +432,7 @@ export async function readCampusStudentBundle(
     } catch {
       throw new StudentBundleError(`${name}.enc is missing`);
     }
-    const expected = manifest.data.files[name];
+    const expected = fileEntryOf(manifest.data.files, name);
     if (
       expected.encrypted_sha256 &&
       createHash("sha256").update(file).digest("hex") !== expected.encrypted_sha256
@@ -497,7 +517,9 @@ async function verifyResumeFiles(
     }
     const bytes = decryptBundleBytes(file, key, name);
     if (sha256Hex(bytes) !== want.sha256 || bytes.length !== want.sizeBytes) {
-      throw new StudentBundleError(`${name}: the plain bytes do not match the line's sha256 and size`);
+      throw new StudentBundleError(
+        `${name}: the plain bytes do not match the line's sha256 and size`,
+      );
     }
     return bytes;
   };
