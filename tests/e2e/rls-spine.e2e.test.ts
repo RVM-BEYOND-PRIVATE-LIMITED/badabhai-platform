@@ -370,6 +370,10 @@ const LOCKED_TABLES = [
   // #3125: the student's own consent to the move (a worker id, a text version code, times, an IP
   // hash, a user agent). RLS+FORCE+REVOKE in the hand-written tail of `*_student_move_consents`.
   "student_move_consents",
+  // #3125 item 4: a moved student's own Campus résumé (an import id, a worker id, a Campus id, a
+  // sha256, a batch id, times). RLS+FORCE+REVOKE in the hand-written tail of
+  // `*_student_resume_imports`.
+  "student_resume_imports",
 ] as const;
 
 // The three network-reachable PostgREST roles Supabase ships.
