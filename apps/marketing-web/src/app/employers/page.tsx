@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { SiteHeader } from "../../components/site-header";
 import { SiteFooter } from "../../components/site-footer";
-import { PORTALS } from "../../site-config";
+import { PORTALS, PRICING, priceWithGst } from "../../site-config";
 
 export const metadata: Metadata = {
   title: "For employers — BadaBhai",
-  description: "Post roles, see faceless candidates ranked by skill match, and unlock verified contacts. Transparent INR pricing.",
+  description: "Post jobs and search for skilled workers for free, see who applied, and open the phone numbers of the workers worth a call with credits.",
 };
+
+const STARTING_PACK_PRICE = priceWithGst(Math.min(...PRICING.creditPacks.map((p) => p.priceInr)));
 
 export default function EmployersPage() {
   return (
@@ -25,8 +27,14 @@ export default function EmployersPage() {
             <h2>Start here</h2>
             <ul>
               <li><a href={PORTALS.payerUrl}>Company login — open the live hiring portal</a>.</li>
-              <li><a href="/pricing">Pricing</a> — contact packs from ₹2,000 + 18% GST; postings, boosts, capacity, managed hiring.</li>
-              <li><a href="/terms">Terms</a>, <a href="/privacy">Privacy</a>, and <a href="/refund-policy">Refunds</a> — the audit pack, one click from every footer.</li>
+              <li>
+                <a href="/pricing">Pricing</a> — posting a job, searching and seeing who applied are
+                free; credit packs from {STARTING_PACK_PRICE}; Managed Hiring.
+              </li>
+              <li>
+                <a href="/terms">Terms</a>, <a href="/privacy">Privacy</a>,{" "}
+                <a href="/refund-policy">Refunds</a> and <a href="/delivery-policy">Delivery</a>.
+              </li>
               <li><a href="/contact">Contact us</a> — sales, billing, and support.</li>
             </ul>
           </div>

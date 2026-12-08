@@ -5,7 +5,7 @@ import { SITE } from "../../site-config";
 
 export const metadata: Metadata = {
   title: "Privacy Policy — BadaBhai",
-  description: `How ${SITE.legalName} collects, uses, shares, and protects worker and employer data, including payment processing via Razorpay.`,
+  description: `How ${SITE.legalName} collects, uses and protects the personal data of companies and workers on BadaBhai.`,
 };
 
 export default function PrivacyPage() {
@@ -17,43 +17,85 @@ export default function PrivacyPage() {
           <div className="mkt-legal__inner">
             <p className="mkt-eyebrow">Privacy Policy</p>
             <h1>How we handle your data</h1>
-            <p className="mkt-legal__updated">Last updated: {SITE.lastUpdated} · Data fiduciary: {SITE.legalName}</p>
+            <p className="mkt-legal__updated">Last updated: {SITE.lastUpdated}</p>
             <p>
-              BadaBhai ({SITE.domain}), operated by {SITE.legalName}, collects worker and
-              employer data to run an AI-matched job portal. This policy follows India&apos;s
-              Digital Personal Data Protection Act and the IT Act framework: consent-first,
-              purpose-limited, and erasable on request.
+              BadaBhai ({SITE.domain}) is a product of {SITE.legalName}, which decides how your
+              personal data is used. We follow India&rsquo;s Digital Personal Data Protection Act,
+              2023: we ask for consent, use data only for the reasons below, and remove it when you
+              ask.
             </p>
-            <h2>1. What we collect</h2>
-            <ul>
-              <li>Workers: name, phone, city/state, work history, skills, salary expectations, voice/chat transcripts for profiling, resume artefacts, consent records.</li>
-              <li>Employers: company name, work email, phone, job postings, applicant decisions, billing details (name, address, GSTIN where given).</li>
-              <li>Technical: device/session identifiers, logs, and cookies needed for sign-in and fraud prevention.</li>
-            </ul>
-            <h2>2. Why we collect it (purpose)</h2>
-            <ul>
-              <li>Build AI-guided worker profiles and match them to employer roles.</li>
-              <li>Show employers faceless candidate cards; reveal contacts only after an explicit unlock the worker consented to be discoverable for.</li>
-              <li>Bill plans, issue GST invoices, prevent fraud, and meet legal duties.</li>
-            </ul>
-            <h2>3. Third-party sharing — including Razorpay</h2>
-            <ul>
-              <li>Payment processing data (amount, invoice identity, payer contact/billing fields needed to charge and receipt) is shared with <strong>Razorpay</strong> to process UPI/card/netbanking payments. Razorpay handles card/bank credentials directly; we never store full card numbers.</li>
-              <li>Infrastructure providers (hosting, SMS/OTP, email) process data only to deliver the service, under contract.</li>
-              <li>We never sell personal data. Worker contacts reach an employer only through a consented, logged unlock.</li>
-            </ul>
-            <h2>4. Security &amp; cookies</h2>
-            <ul>
-              <li>Encryption in transit and at rest for PII, role-gated access, and append-only consent ledgers.</li>
-              <li>Cookies/session storage keep you signed in and remember preferences; strictly-necessary storage cannot be disabled without breaking sign-in.</li>
-            </ul>
-            <h2>5. Your rights — correction &amp; deletion</h2>
+
+            <h2>1. What we collect, and why</h2>
             <p>
-              You may request access, correction, or deletion of your personal data at any
-              time by writing to <a href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a>.
-              We act on verified requests within 30 days and confirm once erased, subject to
-              retention the law requires (e.g. financial records for invoices).
+              <strong>From workers</strong>
             </p>
+            <ul>
+              <li>Name and phone number: to create your account, sign you in by OTP, and let a company you are matched with call you.</li>
+              <li>Work details (trade, skills, machines, experience, past jobs, pay expected, city): to build your profile and résumé and match you to jobs.</li>
+              <li>Voice and chat answers you give while building your profile: to turn them into your profile. AI service providers process them for us only to do this.</li>
+              <li>Your consent records: to prove what you agreed to and when.</li>
+            </ul>
+            <p>
+              <strong>From companies</strong>
+            </p>
+            <ul>
+              <li>Company name, contact person, phone number and email: to create the account, sign in, and contact you about it.</li>
+              <li>Jobs you post and your decisions on applicants: to show your jobs to the right workers.</li>
+              <li>Billing details (billing name, address, GSTIN) and payment records: to take payment and issue GST invoices.</li>
+            </ul>
+            <p>
+              <strong>From everyone</strong>: device and session details and logs, to keep you signed
+              in, keep the service secure and prevent fraud.
+            </p>
+
+            <h2>2. Who can see a worker&rsquo;s phone number</h2>
+            <p>
+              A worker&rsquo;s phone number is hidden from companies. A company sees it only after it
+              opens that worker&rsquo;s contact with credits (or, under Managed Hiring, after the
+              worker has told our team they want to hear about that company&rsquo;s job). Inside{" "}
+              {SITE.legalName}, only the staff who need it to support workers can see it. Names and
+              phone numbers are stored encrypted.
+            </p>
+
+            <h2>3. Who else receives data</h2>
+            <ul>
+              <li><strong>Razorpay</strong> processes payments. It handles card and bank details directly; we never store full card numbers.</li>
+              <li>Service providers that host the service, send SMS and OTP messages and email, and run the AI that builds profiles. They process data only to provide their service to us, under contract.</li>
+              <li>Government authorities, when the law requires it.</li>
+            </ul>
+            <p>
+              <strong>We do not sell personal data</strong>, to anyone, for any purpose.
+            </p>
+
+            <h2>4. How long we keep data</h2>
+            <p>
+              We keep your data while your account is open. After you ask us to remove it, we delete
+              it, except records the law requires us to keep, such as payment and GST invoice records.
+            </p>
+
+            <h2>5. Your rights, and how to remove your data</h2>
+            <p>
+              You can ask to see, correct or remove your personal data, or withdraw your consent, at
+              any time. Email <a href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a> from the
+              email you use on BadaBhai, or call{" "}
+              <a href={SITE.supportPhoneHref}>{SITE.supportPhoneDisplay}</a> from the phone number on
+              your account, and say what you want us to do. We confirm who you are, act on the request
+              within 30 days, and tell you when it is done.
+            </p>
+
+            <h2>6. Privacy complaints</h2>
+            <p>For any complaint about how your personal data is handled, contact:</p>
+            <div className="mkt-contact-card">
+              <p>
+                <strong>{SITE.grievanceOfficer.name}</strong>, {SITE.grievanceOfficer.title}
+                <br />
+                {SITE.legalName}
+                <br />
+                Email: <a href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a>
+                <br />
+                Phone: <a href={SITE.supportPhoneHref}>{SITE.supportPhoneDisplay}</a>
+              </p>
+            </div>
           </div>
         </div>
       </main>

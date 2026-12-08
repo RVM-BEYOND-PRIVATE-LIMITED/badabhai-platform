@@ -5,7 +5,7 @@ import { SITE } from "../../site-config";
 
 export const metadata: Metadata = {
   title: "Contact Us — BadaBhai",
-  description: `Contact ${SITE.legalName}: registered office, support email and phone with hours.`,
+  description: `Contact ${SITE.legalName}, the company behind BadaBhai: registered address, email, phone and working hours.`,
 };
 
 export default function ContactPage() {
@@ -16,16 +16,17 @@ export default function ContactPage() {
         <div className="mkt-container mkt-legal">
           <div className="mkt-legal__inner">
             <p className="mkt-eyebrow">Contact Us</p>
-            <h1>Talk to a human at BadaBhai</h1>
+            <h1>Contact BadaBhai</h1>
             <p>
-              For sales, billing, refunds, or support with the job-portal SaaS, reach us on
-              any of these verifiable operational channels — a contact form alone is never
-              the only way to reach us.
+              {SITE.productLine} For questions about your account, payments, invoices or refunds,
+              write to us or call us.
             </p>
             <div className="mkt-contact-card">
-              <p><strong>Legal entity:</strong> {SITE.legalName}</p>
+              <p>
+                <strong>Company name:</strong> {SITE.legalName}
+              </p>
               <address>
-                <strong>Registered &amp; operational address:</strong>
+                <strong>Registered address:</strong>
                 <br />
                 {SITE.registeredAddress.map((line) => (
                   <span key={line}>
@@ -35,21 +36,26 @@ export default function ContactPage() {
                 ))}
               </address>
               <p>
-                <strong>Support email:</strong>{" "}
-                <a href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a>
+                <strong>Email:</strong> <a href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a>
               </p>
               <p>
-                <strong>Support phone:</strong>{" "}
-                <a href={SITE.supportPhoneHref}>{SITE.supportPhoneDisplay}</a>
-                <br />
-                <span>Operational hours: {SITE.supportHours}</span>
+                <strong>Phone:</strong> <a href={SITE.supportPhoneHref}>{SITE.supportPhoneDisplay}</a>
+              </p>
+              <p>
+                <strong>Working hours:</strong> {SITE.supportHours}
+              </p>
+              <p>
+                <strong>GSTIN:</strong> {SITE.gstin}
               </p>
             </div>
             <h2>What to include in your message</h2>
             <ul>
-              <li>Your company name and work email (the one on your BadaBhai account).</li>
-              <li>For billing issues: invoice number and date of payment.</li>
-              <li>For refunds: order reference and reason (see our <a href="/refund-policy">Refund &amp; Cancellation Policy</a>).</li>
+              <li>Your company name and the phone number or email you use on BadaBhai.</li>
+              <li>For a payment or invoice: the payment date and the invoice number.</li>
+              <li>
+                For a refund: the payment details and the reason (see our{" "}
+                <a href="/refund-policy">Refund and Cancellation Policy</a>).
+              </li>
             </ul>
           </div>
         </div>

@@ -1,9 +1,11 @@
 import { BadaBhaiLogo } from "./logo";
-import { COMPLIANCE_LINKS, PORTALS, SITE } from "../site-config";
+import { COMPLIANCE_LINKS, COPYRIGHT_LINE, PORTALS, SITE } from "../site-config";
 
 /**
- * Global footer — rendered on EVERY public page (landing + all five
- * Razorpay compliance pages). All five mandatory pages reachable in 1 click.
+ * Global footer — rendered on EVERY public page (home + every policy page).
+ * Every policy page is one click away, and the legal line names the seller
+ * (RVM Beyond Private Limited) with its GSTIN, word for word as the Razorpay
+ * brief asks.
  */
 export function SiteFooter() {
   return (
@@ -11,11 +13,10 @@ export function SiteFooter() {
       <div className="mkt-container mkt-footer__inner">
         <BadaBhaiLogo size={24} />
         <p className="mkt-footer__tagline">
-          AI-first hiring for blue-collar, grey-collar, industrial-manufacturing,
-          construction, and skilled-trade India. Worker data is collected with consent
-          and shown to employers only as authorized.
+          {SITE.productLine} Companies pay to reach skilled workers. Workers never pay. Worker
+          data is collected with consent and shown to companies only as the worker allows.
         </p>
-        <nav className="mkt-footer__links" aria-label="Legal and compliance">
+        <nav className="mkt-footer__links" aria-label="Policies">
           {COMPLIANCE_LINKS.map((l) => (
             <a key={l.href} href={l.href}>
               {l.label}
@@ -32,7 +33,7 @@ export function SiteFooter() {
           <a href={SITE.supportPhoneHref}>{SITE.supportPhoneDisplay}</a> ({SITE.supportHours})
         </address>
         <p className="mkt-footer__meta">
-          <span>&copy; {new Date().getFullYear()} {SITE.legalName}</span>
+          <span>{COPYRIGHT_LINE}</span>
           <span>{SITE.domain}</span>
         </p>
       </div>

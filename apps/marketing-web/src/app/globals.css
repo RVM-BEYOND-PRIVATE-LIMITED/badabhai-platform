@@ -94,6 +94,10 @@ body {
   color: var(--text-secondary);
   max-width: 56ch;
 }
+.mkt-product-line {
+  font-weight: var(--weight-bold);
+  color: var(--text-heading);
+}
 .mkt-hero__ctas {
   display: flex;
   flex-wrap: wrap;
@@ -247,6 +251,34 @@ body {
 }
 .mkt-cta-block {
   margin-top: var(--space-4);
+}
+.mkt-price-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface-card);
+  border: var(--border-hairline) solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.mkt-price-table th,
+.mkt-price-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: var(--border-hairline) solid var(--border-subtle);
+  color: var(--text-secondary);
+  line-height: var(--leading-relaxed);
+}
+.mkt-price-table th {
+  color: var(--text-heading);
+  font-weight: var(--weight-bold);
+}
+.mkt-price-table td:nth-child(2) {
+  color: var(--text-heading);
+  font-weight: var(--weight-bold);
+}
+.mkt-table-scroll {
+  overflow-x: auto;
 }
 
 /* ---- legal / compliance article ---- */
