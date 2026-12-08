@@ -48,6 +48,7 @@ import { ResumeImportService } from "./resume-import/resume-import.service";
 import { ResumeParseService } from "./resume-import/resume-parse.service";
 import { ResumeImportProcessor } from "./resume-import/resume-import.processor";
 import { ResumeImportSweepProcessor } from "./resume-import/resume-import-sweep.processor";
+import { CampusResumeParseKickService } from "./resume-import/campus-resume-parse-kick.service";
 import { ResumeRouteService } from "./resume-import/resume-route.service";
 import { ResumeOptionMapService } from "./resume-import/resume-option-map.service";
 import { ResumeSummaryService } from "./resume-import/resume-summary.service";
@@ -233,6 +234,7 @@ import { ResumeSuggestionReader } from "./resume-import/resume-suggestion-reader
     // ADR-0041 §7 (#1665) — the repeatable sweep that settles imports stranded in `parsing`.
     // Registers its own BullMQ scheduler at boot; idempotent by scheduler id across boots.
     ResumeImportSweepProcessor,
+    CampusResumeParseKickService,
   ],
   // #2409 — OtherAnswerPolishService for the résumé render (ResumeModule), which prints a worker's
   // reviewed "Koi aur" answers on his own copy.

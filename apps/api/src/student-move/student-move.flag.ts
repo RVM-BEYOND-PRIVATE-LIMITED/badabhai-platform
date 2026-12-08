@@ -43,3 +43,24 @@ export function campusCandidateMoveEnabledFromEnv(env: NodeJS.ProcessEnv): boole
   const v = env.CAMPUS_CANDIDATE_MOVE_ENABLED;
   return v === "true" || v === "1";
 }
+
+/** The one config key the student résumé import reads (#3125 item 4). */
+export type StudentResumeImportConfig = Partial<
+  Pick<ServerConfig, "STUDENT_RESUME_IMPORT_ENABLED">
+>;
+
+/**
+ * `STUDENT_RESUME_IMPORT_ENABLED` (#3125 item 4) — THE ONE READ of the switch for the API. Only
+ * `true` turns it on; unset, empty and a missing config object are off: the student-résumé sweep
+ * queues nothing. The import CLI reads the same key from its environment
+ * ({@link studentResumeImportEnabledFromEnv}); off, it counts every résumé `resume_switch_off`.
+ */
+export function studentResumeImportEnabled(config: StudentResumeImportConfig | undefined): boolean {
+  return config?.STUDENT_RESUME_IMPORT_ENABLED === true;
+}
+
+/** The CLI's read of the same switch: `booleanFromString`'s "on" spellings, nothing else. */
+export function studentResumeImportEnabledFromEnv(env: NodeJS.ProcessEnv): boolean {
+  const v = env.STUDENT_RESUME_IMPORT_ENABLED;
+  return v === "true" || v === "1";
+}

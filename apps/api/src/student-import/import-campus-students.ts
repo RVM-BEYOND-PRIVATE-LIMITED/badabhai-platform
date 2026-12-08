@@ -955,7 +955,7 @@ async function ledgerRow(executor: Database, batchId: string, o: StudentOutcome)
  * a withdrawal since the run read it stops the write, and one arriving now waits for this
  * transaction to end.
  */
-async function consentStillLive(
+export async function consentStillLive(
   tx: Database,
   workerId: string,
   path: MoveConsentPath,

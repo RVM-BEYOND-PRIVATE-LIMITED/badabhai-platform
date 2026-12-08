@@ -5,25 +5,35 @@ import { z } from "zod";
 
 /**
  * #2887 — the reader for Campus's student export (bundle format v1,
- * RVMBeyond_jobportal `docs/api/student-export-bundle.md`, agreed on #2887 on 17 Nov 2026).
+ * RVMBeyond_jobportal `docs/api/student-export-bundle.md`, agreed on #2887 on 17 Nov 2026), and
+ * version 2 (#3125 item 4, owner ruling 7 Dec 2026), which adds each student's own résumé file.
  *
  * A bundle is a folder: `manifest.json` (plain, counts only), `students.jsonl.enc` and
- * `problems.jsonl.enc` (each encrypted on its own). This module:
- *   1. validates the manifest (format `badabhai-campus-student-export`, version 1);
+ * `problems.jsonl.enc` (each encrypted on its own). Version 2 adds `resumes/<source_id>.enc`, one
+ * file per résumé, encrypted the same way and listed in the manifest as `resumes/<source_id>`.
+ * This module:
+ *   1. validates the manifest (format `badabhai-campus-student-export`, version 1 or 2);
  *   2. derives the key with scrypt (N 32768, r 8, p 1) from the passphrase and the manifest's salt;
  *   3. decrypts each file ("BBX1" ‖ iv 12 ‖ ciphertext ‖ tag 16, AES-256-GCM) — a wrong
  *      passphrase or a damaged file fails the GCM tag and throws;
  *   4. checks the plain text's sha256 against the manifest before a single line is used;
  *   5. parses each line with a schema that is STRICT on the fields the import reads and lenient on
  *      the rest (a later Campus field never breaks the import; a malformed one we use is a
- *      per-line error, reported with its line number and Campus id, never a silent skip).
+ *      per-line error, reported with its line number and Campus id, never a silent skip);
+ *   6. (v2) checks EVERY résumé file before the import writes anything: its path is exactly
+ *      `resumes/<source_id>.enc`, its manifest entry exists with the line's sha256, the file's
+ *      own hash matches, it decrypts, and the plain bytes match the sha256 and the size. Any
+ *      mismatch refuses the WHOLE bundle (fail closed): a tampered résumé is a tampered bundle.
  *
  * The PASSPHRASE comes from the caller (the CLI reads `CAMPUS_EXPORT_PASSPHRASE` from the
  * environment): never an argument, never logged, never in an error message.
  */
 
 export const STUDENT_BUNDLE_FORMAT = "badabhai-campus-student-export";
+/** The first version: students and problems only. */
 export const STUDENT_BUNDLE_VERSION = 1;
+/** #3125 item 4: version 1 plus each student's own résumé file. */
+export const STUDENT_BUNDLE_VERSION_WITH_RESUMES = 2;
 const MAGIC = Buffer.from("BBX1", "ascii");
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
@@ -44,7 +54,10 @@ const FileEntry = z.object({
 
 export const StudentBundleManifestSchema = z.looseObject({
   format: z.literal(STUDENT_BUNDLE_FORMAT),
-  version: z.literal(STUDENT_BUNDLE_VERSION),
+  version: z.union([
+    z.literal(STUDENT_BUNDLE_VERSION),
+    z.literal(STUDENT_BUNDLE_VERSION_WITH_RESUMES),
+  ]),
   generated_at: z.string(),
   read_only: z.literal(true),
   scope: z.union([
@@ -123,6 +136,16 @@ export const CampusStudentLineSchema = z.looseObject({
       job_domain: MaybeString,
       job_role: MaybeString,
       preferred_locations: StringList,
+      // #3125 item 4 (bundle v2): the student's own résumé file, or null. The type and size are
+      // checked against BadaBhai's own limits at import time, not here.
+      resume_file: z
+        .looseObject({
+          file: z.string().min(1).max(200),
+          content_type: z.string().min(1).max(200),
+          size_bytes: z.number().int().positive(),
+          sha256: z.string().regex(/^[0-9a-f]{64}$/),
+        })
+        .nullish(),
     })
     .nullish(),
   experience: z
@@ -201,11 +224,25 @@ export interface StudentLineError {
   readonly issues: readonly string[];
 }
 
+/**
+ * #3125 item 4 — the résumé files of a v2 bundle, read again when the import needs one. Every file
+ * was already verified when the bundle was read; `read` verifies it again (the folder could have
+ * changed since), so a caller never holds bytes that were not checked against the manifest.
+ */
+export interface StudentResumeFiles {
+  /** Whether this Campus id has a verified résumé file in the bundle. */
+  has(sourceId: string): boolean;
+  /** The plain bytes. Throws `StudentBundleError` when the file no longer verifies. */
+  read(sourceId: string): Promise<Buffer>;
+}
+
 export interface CampusStudentBundle {
   readonly manifest: StudentBundleManifest;
   readonly students: readonly ParsedStudentLine[];
   readonly lineErrors: readonly StudentLineError[];
   readonly problems: readonly CampusProblemLine[];
+  /** The résumé files (a v1 bundle has none). */
+  readonly resumes: StudentResumeFiles;
 }
 
 /** Refused before anything is read: a wrong passphrase, a damaged file, a hash mismatch. */
@@ -228,6 +265,11 @@ export function deriveBundleKey(passphrase: string, saltBase64: string): Buffer 
 
 /** Decrypts one `.jsonl.enc` file. Throws `StudentBundleError` on a bad layout or a failed tag. */
 export function decryptBundleFile(file: Buffer, key: Buffer, name: string): string {
+  return decryptBundleBytes(file, key, name).toString("utf8");
+}
+
+/** Decrypts one BBX1 file to its plain bytes (a résumé is binary). Same errors as above. */
+export function decryptBundleBytes(file: Buffer, key: Buffer, name: string): Buffer {
   if (file.length < MAGIC.length + IV_BYTES + TAG_BYTES || !file.subarray(0, 4).equals(MAGIC)) {
     throw new StudentBundleError(`${name}: not a BBX1 file`);
   }
@@ -238,15 +280,32 @@ export function decryptBundleFile(file: Buffer, key: Buffer, name: string): stri
     // The tag length is pinned: GCM would otherwise accept a truncated (forgeable) tag.
     const decipher = createDecipheriv("aes-256-gcm", key, iv, { authTagLength: TAG_BYTES });
     decipher.setAuthTag(tag);
-    return Buffer.concat([decipher.update(body), decipher.final()]).toString("utf8");
+    return Buffer.concat([decipher.update(body), decipher.final()]);
   } catch {
     // Never the passphrase or the key in the message.
     throw new StudentBundleError(`${name}: decryption failed (wrong passphrase or damaged file)`);
   }
 }
 
-export function sha256Hex(text: string): string {
-  return createHash("sha256").update(text, "utf8").digest("hex");
+export function sha256Hex(text: string | Buffer): string {
+  return typeof text === "string"
+    ? createHash("sha256").update(text, "utf8").digest("hex")
+    : createHash("sha256").update(text).digest("hex");
+}
+
+/**
+ * The line as it is hashed for "did this student change?": the whole line, minus
+ * `profile.resume_file` (#3125 item 4). The résumé step is idempotent on its own, so leaving it out
+ * keeps a v1 line and the same line in v2 at ONE hash: moving to v2 does not mark every student
+ * changed and re-run every profile write.
+ */
+function hashableLine(json: unknown): unknown {
+  if (json === null || typeof json !== "object") return json;
+  const line = json as Record<string, unknown>;
+  const profile = line.profile;
+  if (profile === null || typeof profile !== "object" || !("resume_file" in profile)) return json;
+  const { resume_file: _resumeFile, ...rest } = profile as Record<string, unknown>;
+  return { ...line, profile: rest };
 }
 
 /** JSON with object keys sorted at every level: one record always hashes to one value. */
@@ -304,7 +363,11 @@ export function parseStudentLines(text: string): {
       continue;
     }
     seen.add(parsed.data.source_id);
-    students.push({ lineNo, student: parsed.data, contentHash: sha256Hex(canonicalJson(json)) });
+    students.push({
+      lineNo,
+      student: parsed.data,
+      contentHash: sha256Hex(canonicalJson(hashableLine(json))),
+    });
   }
   return { students, lineErrors };
 }
@@ -337,7 +400,7 @@ export async function readCampusStudentBundle(
   const manifest = StudentBundleManifestSchema.safeParse(manifestJson);
   if (!manifest.success) {
     throw new StudentBundleError(
-      `manifest.json is not a v1 student export: ${issuesOf(manifest.error).join("; ")}`,
+      `manifest.json is not a v1 or v2 student export: ${issuesOf(manifest.error).join("; ")}`,
     );
   }
   const key = deriveBundleKey(passphrase, manifest.data.encryption.salt);
@@ -365,5 +428,82 @@ export async function readCampusStudentBundle(
 
   const { students, lineErrors } = parseStudentLines(await open("students.jsonl"));
   const problems = parseProblemLines(await open("problems.jsonl"));
-  return { manifest: manifest.data, students, lineErrors, problems };
+  const resumes = await verifyResumeFiles(dir, key, manifest.data, students);
+  return { manifest: manifest.data, students, lineErrors, problems, resumes };
+}
+
+/** The one path a résumé file may have: anything else (`..`, a folder, another id) is refused. */
+export function resumeFilePath(sourceId: string): string {
+  return `resumes/${sourceId}.enc`;
+}
+
+/** Its manifest key: the file's name without `.enc`, as `students.jsonl` is for `.jsonl.enc`. */
+export function resumeManifestKey(sourceId: string): string {
+  return `resumes/${sourceId}`;
+}
+
+/**
+ * #3125 item 4 — checks every résumé file a v2 bundle names, before anything is imported, and
+ * returns the reader the import uses later. A v1 bundle may not name one (a résumé needs v2).
+ */
+async function verifyResumeFiles(
+  dir: string,
+  key: Buffer,
+  manifest: StudentBundleManifest,
+  students: readonly ParsedStudentLine[],
+): Promise<StudentResumeFiles> {
+  const files = manifest.files as Record<string, unknown>;
+  const declared = new Map<string, { sha256: string; sizeBytes: number }>();
+  for (const { student } of students) {
+    const resume = student.profile?.resume_file;
+    if (!resume) continue;
+    if (manifest.version !== STUDENT_BUNDLE_VERSION_WITH_RESUMES) {
+      throw new StudentBundleError(
+        `a version ${manifest.version} bundle names a résumé file (line ${student.source_id}); résumés need version 2`,
+      );
+    }
+    if (resume.file !== resumeFilePath(student.source_id)) {
+      throw new StudentBundleError(
+        `${student.source_id}: the résumé path is not ${resumeFilePath(student.source_id)}`,
+      );
+    }
+    const entry = FileEntry.safeParse(files[resumeManifestKey(student.source_id)]);
+    if (!entry.success || !entry.data.encrypted_sha256) {
+      throw new StudentBundleError(
+        `${student.source_id}: the manifest has no résumé entry with both hashes`,
+      );
+    }
+    if (entry.data.sha256 !== resume.sha256) {
+      throw new StudentBundleError(
+        `${student.source_id}: the line's résumé sha256 differs from the manifest's`,
+      );
+    }
+    declared.set(student.source_id, { sha256: resume.sha256, sizeBytes: resume.size_bytes });
+  }
+
+  const read = async (sourceId: string): Promise<Buffer> => {
+    const want = declared.get(sourceId);
+    if (!want) throw new StudentBundleError(`${sourceId}: no résumé file in this bundle`);
+    const name = resumeFilePath(sourceId);
+    let file: Buffer;
+    try {
+      file = await readFile(join(dir, name));
+    } catch {
+      throw new StudentBundleError(`${name} is missing`);
+    }
+    const entry = FileEntry.parse(files[resumeManifestKey(sourceId)]);
+    if (createHash("sha256").update(file).digest("hex") !== entry.encrypted_sha256) {
+      throw new StudentBundleError(`${name} does not match the manifest's encrypted_sha256`);
+    }
+    const bytes = decryptBundleBytes(file, key, name);
+    if (sha256Hex(bytes) !== want.sha256 || bytes.length !== want.sizeBytes) {
+      throw new StudentBundleError(`${name}: the plain bytes do not match the line's sha256 and size`);
+    }
+    return bytes;
+  };
+
+  // Every file is checked now, before the import writes anything; the bytes are not kept.
+  for (const sourceId of declared.keys()) await read(sourceId);
+
+  return { has: (sourceId) => declared.has(sourceId), read };
 }

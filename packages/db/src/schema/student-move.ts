@@ -11,6 +11,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { workerResumeImports } from "./resume-import";
 import { workers } from "./worker";
 
 /** Where a moved student came from. Only Campus today (RVMBeyond_jobportal#197's export). */
@@ -256,6 +257,47 @@ export const studentMoveConsents = pgTable(
   ],
 ).enableRLS();
 
+/**
+ * #3125 item 4 — the student's own Campus résumé, imported as HIS résumé import (ADR-0041's
+ * pipeline, unchanged). One row per worker, ever: the first Campus résumé is imported once, and
+ * only when he has no résumé import of his own (after the move his BadaBhai profile wins).
+ *
+ *   - `import_id`: the `worker_resume_imports` row the import created (status `uploaded`).
+ *     Deleted with it (erasure cascades through that table).
+ *   - `sha256`: of the plain file, as the bundle's manifest and line declared and the reader
+ *     verified. Ids and a hash only: never a name, a phone or the file's text.
+ *   - `parse_requested_at`: when the API's sweep queued the parse (null until then). The CLI
+ *     cannot reach production's queue, so the API starts the parse.
+ */
+export const studentResumeImports = pgTable(
+  "student_resume_imports",
+  {
+    importId: uuid("import_id")
+      .primaryKey()
+      .references(() => workerResumeImports.id, { onDelete: "cascade" }),
+    workerId: uuid("worker_id")
+      .notNull()
+      .references(() => workers.id, { onDelete: "cascade" }),
+    sourceId: text("source_id").notNull(),
+    sha256: text("sha256").notNull(),
+    batchId: uuid("batch_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    parseRequestedAt: timestamp("parse_requested_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("student_resume_imports_worker_uq").on(t.workerId),
+    index("student_resume_imports_pending_idx")
+      .on(t.createdAt)
+      .where(sql`${t.parseRequestedAt} IS NULL`),
+    check(
+      "student_resume_imports_source_id_chk",
+      sql`${t.sourceId} ~ '^[A-Za-z0-9._:-]{1,128}$'`,
+    ),
+    check("student_resume_imports_sha256_chk", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+  ],
+).enableRLS();
+
+export type StudentResumeImportRow = typeof studentResumeImports.$inferSelect;
 export type StudentImportBatchRow = typeof studentImportBatches.$inferSelect;
 export type StudentImportRowRow = typeof studentImportRows.$inferSelect;
 export type StudentImportSubjectRow = typeof studentImportSubjects.$inferSelect;

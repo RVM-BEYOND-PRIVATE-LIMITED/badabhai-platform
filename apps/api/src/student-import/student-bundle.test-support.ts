@@ -1,5 +1,5 @@
 import { createCipheriv, createHash, randomBytes, scryptSync } from "node:crypto";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -24,10 +24,11 @@ export const PAID_CURRENT_RVM = {
   jobs_access: true,
 } as const;
 
-export function encryptBundleText(text: string, key: Buffer): Buffer {
+export function encryptBundleText(text: string | Buffer, key: Buffer): Buffer {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv, { authTagLength: 16 });
-  const body = Buffer.concat([cipher.update(text, "utf8"), cipher.final()]);
+  const plain = typeof text === "string" ? Buffer.from(text, "utf8") : text;
+  const body = Buffer.concat([cipher.update(plain), cipher.final()]);
   return Buffer.concat([Buffer.from("BBX1", "ascii"), iv, body, cipher.getAuthTag()]);
 }
 
@@ -40,6 +41,21 @@ export interface SyntheticBundleOptions {
   readonly badStudentsSha?: boolean;
   /** Raw students text instead of the JSON lines (to test per-line errors). */
   readonly rawStudentsText?: string;
+  /**
+   * #3125 item 4 — v2 résumé files, by Campus id. Each line whose id is here gets
+   * `profile.resume_file`, the manifest its entry, and the folder `resumes/<id>.enc`; the bundle
+   * becomes version 2.
+   */
+  readonly resumes?: Readonly<Record<string, { bytes: Buffer; contentType: string }>>;
+  /** Force the manifest version (to test a v1 bundle that names a résumé). */
+  readonly version?: number;
+  /** Tamper with one résumé file after the manifest is written (to test the refusal). */
+  readonly tamperResume?: string;
+}
+
+/** A tiny fake PDF: enough bytes to hash and move, never parsed in these tests. */
+export function fakePdf(label: string): Buffer {
+  return Buffer.from(`%PDF-1.4\n% synthetic résumé ${label}\n%%EOF\n`, "utf8");
 }
 
 export async function writeSyntheticBundle(opts: SyntheticBundleOptions): Promise<string> {
@@ -51,15 +67,40 @@ export async function writeSyntheticBundle(opts: SyntheticBundleOptions): Promis
     p: 1,
     maxmem: 64 * 1024 * 1024,
   });
+  const sha = (t: string | Buffer) => createHash("sha256").update(t).digest("hex");
+  const resumes = opts.resumes ?? {};
+  const students = opts.students.map((st) => {
+    const r = resumes[String(st.source_id)];
+    if (!r) return st;
+    const profile = (st.profile ?? {}) as Record<string, unknown>;
+    return {
+      ...st,
+      profile: {
+        ...profile,
+        resume_file: {
+          file: `resumes/${String(st.source_id)}.enc`,
+          content_type: r.contentType,
+          size_bytes: r.bytes.length,
+          sha256: sha(r.bytes),
+        },
+      },
+    };
+  });
   const studentsText =
-    opts.rawStudentsText ?? opts.students.map((s) => JSON.stringify(s)).join("\n") + "\n";
+    opts.rawStudentsText ?? students.map((s) => JSON.stringify(s)).join("\n") + "\n";
   const problemsText = (opts.problems ?? []).map((p) => JSON.stringify(p)).join("\n");
   const studentsEnc = encryptBundleText(studentsText, key);
   const problemsEnc = encryptBundleText(problemsText, key);
-  const sha = (t: string | Buffer) => createHash("sha256").update(t).digest("hex");
+  const resumeFiles: Record<string, Record<string, unknown>> = {};
+  const resumeEnc: [string, Buffer][] = [];
+  for (const [id, r] of Object.entries(resumes)) {
+    const enc = encryptBundleText(r.bytes, key);
+    resumeEnc.push([id, enc]);
+    resumeFiles[`resumes/${id}`] = { records: 1, sha256: sha(r.bytes), encrypted_sha256: sha(enc) };
+  }
   const manifest = {
     format: "badabhai-campus-student-export",
-    version: 1,
+    version: opts.version ?? (resumeEnc.length > 0 ? 2 : 1),
     generated_at: "2026-11-17T18:00:00.000+05:30",
     read_only: true,
     source: { supabase_project_ref: "test" },
@@ -85,11 +126,17 @@ export async function writeSyntheticBundle(opts: SyntheticBundleOptions): Promis
         sha256: sha(problemsText),
         encrypted_sha256: sha(problemsEnc),
       },
+      ...resumeFiles,
     },
   };
   await writeFile(join(dir, "manifest.json"), JSON.stringify(manifest));
   await writeFile(join(dir, "students.jsonl.enc"), studentsEnc);
   await writeFile(join(dir, "problems.jsonl.enc"), problemsEnc);
+  if (resumeEnc.length > 0) await mkdir(join(dir, "resumes"));
+  for (const [id, enc] of resumeEnc) {
+    const out = id === opts.tamperResume ? Buffer.concat([enc, Buffer.from([0])]) : enc;
+    await writeFile(join(dir, "resumes", `${id}.enc`), out);
+  }
   return dir;
 }
 

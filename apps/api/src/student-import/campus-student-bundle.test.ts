@@ -7,6 +7,7 @@ import {
   StudentBundleError,
 } from "./campus-student-bundle";
 import {
+  fakePdf,
   syntheticStudent,
   TEST_PASSPHRASE,
   writeSyntheticBundle,
@@ -100,6 +101,84 @@ describe("parseStudentLines", () => {
     );
     expect(a.students[0]!.contentHash).toBe(b.students[0]!.contentHash);
     expect(a.students[0]!.contentHash).not.toBe(c.students[0]!.contentHash);
+  });
+});
+
+describe("readCampusStudentBundle — v2 résumé files (#3125 item 4)", () => {
+  const pdf = { bytes: fakePdf("cand-1"), contentType: "application/pdf" };
+
+  it("reads a v2 bundle, verifies each résumé up front and reads it back", async () => {
+    const dir = await bundle({
+      students: [syntheticStudent("cand-1", "9876500001"), syntheticStudent("cand-2", null)],
+      resumes: { "cand-1": pdf },
+    });
+    const out = await readCampusStudentBundle(dir, TEST_PASSPHRASE);
+    expect(out.manifest.version).toBe(2);
+    expect(out.students[0]!.student.profile?.resume_file?.content_type).toBe("application/pdf");
+    expect(out.resumes.has("cand-1")).toBe(true);
+    expect(out.resumes.has("cand-2")).toBe(false);
+    expect((await out.resumes.read("cand-1")).equals(pdf.bytes)).toBe(true);
+    await expect(out.resumes.read("cand-2")).rejects.toBeInstanceOf(StudentBundleError);
+  });
+
+  it("a v1 bundle still reads, with no résumés", async () => {
+    const dir = await bundle({ students: [syntheticStudent("cand-1", "9876500001")] });
+    const out = await readCampusStudentBundle(dir, TEST_PASSPHRASE);
+    expect(out.manifest.version).toBe(1);
+    expect(out.resumes.has("cand-1")).toBe(false);
+  });
+
+  it("the résumé does not change a line's content hash (v1 and v2 hash the same)", async () => {
+    const v1 = await readCampusStudentBundle(
+      await bundle({ students: [syntheticStudent("cand-1", "9876500001")] }),
+      TEST_PASSPHRASE,
+    );
+    const v2 = await readCampusStudentBundle(
+      await bundle({ students: [syntheticStudent("cand-1", "9876500001")], resumes: { "cand-1": pdf } }),
+      TEST_PASSPHRASE,
+    );
+    expect(v2.students[0]!.contentHash).toBe(v1.students[0]!.contentHash);
+  });
+
+  it("refuses the whole bundle when a résumé file was tampered with", async () => {
+    const dir = await bundle({
+      students: [syntheticStudent("cand-1", "9876500001")],
+      resumes: { "cand-1": pdf },
+      tamperResume: "cand-1",
+    });
+    await expect(readCampusStudentBundle(dir, TEST_PASSPHRASE)).rejects.toThrow(
+      /encrypted_sha256/,
+    );
+  });
+
+  it("refuses a version 1 bundle that names a résumé", async () => {
+    const dir = await bundle({
+      students: [syntheticStudent("cand-1", "9876500001")],
+      resumes: { "cand-1": pdf },
+      version: 1,
+    });
+    await expect(readCampusStudentBundle(dir, TEST_PASSPHRASE)).rejects.toThrow(/need version 2/);
+  });
+
+  it("refuses a résumé path other than resumes/<source_id>.enc", async () => {
+    const dir = await bundle({
+      students: [
+        syntheticStudent("cand-1", "9876500001", {
+          profile: {
+            resume_file: {
+              file: "resumes/../cand-2.enc",
+              content_type: "application/pdf",
+              size_bytes: pdf.bytes.length,
+              sha256: "a".repeat(64),
+            },
+          },
+        }),
+      ],
+      version: 2,
+    });
+    await expect(readCampusStudentBundle(dir, TEST_PASSPHRASE)).rejects.toThrow(
+      /résumé path is not/,
+    );
   });
 });
 
