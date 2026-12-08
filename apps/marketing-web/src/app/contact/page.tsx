@@ -18,7 +18,7 @@ export default function ContactPage() {
             <p className="mkt-eyebrow">Contact Us</p>
             <h1>Contact BadaBhai</h1>
             <p>
-              {SITE.productLine} For questions about your account, payments, invoices or refunds,
+              {SITE.productLine} For questions about your account, payments or invoices,
               write to us or call us.
             </p>
             <div className="mkt-contact-card">
@@ -53,8 +53,8 @@ export default function ContactPage() {
               <li>Your company name and the phone number or email you use on BadaBhai.</li>
               <li>For a payment or invoice: the payment date and the invoice number.</li>
               <li>
-                For a refund: the payment details and the reason (see our{" "}
-                <a href="/refund-policy">Refund and Cancellation Policy</a>).
+                For a duplicate payment, or a payment for which nothing was delivered: the payment
+                details (see our <a href="/refund-policy">Refund and Cancellation Policy</a>).
               </li>
             </ul>
           </div>

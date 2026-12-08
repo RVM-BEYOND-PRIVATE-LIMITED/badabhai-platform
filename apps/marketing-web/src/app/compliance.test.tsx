@@ -159,19 +159,26 @@ describe("Razorpay review pages", () => {
     expect(t).toContain("Razorpay");
   });
 
-  it("refund policy carries the brief's sentences, the timeline and a Managed Hiring rule", () => {
+  it("refund policy: non-refundable, with only the duplicate / not-delivered exception", () => {
     const t = text(renderToStaticMarkup(<RefundPolicyPage />));
-    expect(t).toContain(
-      "A pack with no credits used can be refunded within 7 days of purchase, or within 30 days if your job received fewer than 3 matching workers.",
-    );
-    expect(t).toContain(
-      "Credits expire on the date shown at purchase. Up to 20 unused credits return with your next pack if you buy it within 6 months.",
-    );
+    expect(t).toContain("Payments for credit packs and for Managed Hiring are non-refundable.");
+    expect(t).toContain("you were charged twice for the same purchase");
+    expect(t).toContain("money left your account but the credits were never added");
     expect(t).toContain("Packs do not renew automatically, so there is nothing to cancel.");
     expect(t).toContain("Email hr@rvmcad.org with the payment details");
     expect(t).toContain("5 to 7 working days, to the original payment method");
-    expect(t).toContain("Managed Hiring");
-    expect(t).toContain("2 × ₹944 = ₹1,888");
+    // Owner ruling 2026-12-08: the old refund rules must never come back on this page.
+    expect(t).not.toContain("can be refunded within 7 days");
+    expect(t).not.toContain("fewer than 3 matching workers");
+    expect(t).not.toContain("part refund");
+    expect(t).not.toContain("₹944");
+  });
+
+  it("pricing and terms point to the non-refundable policy", () => {
+    expect(text(renderToStaticMarkup(<PricingPage />))).toContain(
+      "Payments for credit packs and Managed Hiring are non-refundable",
+    );
+    expect(text(renderToStaticMarkup(<TermsPage />))).toContain("Payments are non-refundable, except");
   });
 
   it("delivery policy carries the brief's sentence", () => {
