@@ -1159,6 +1159,17 @@ describe("loadServerConfig", () => {
     expect(() => loadServerConfig({ [key]: "yes" })).toThrow();
   });
 
+  it("STUDENT_RESUME_IMPORT_ENABLED (#3125 item 4) is OFF by default and for the empty string", () => {
+    // Off: the student-résumé sweep queues no parse and the import counts resume_switch_off.
+    const key = "STUDENT_RESUME_IMPORT_ENABLED";
+    expect(loadServerConfig({})[key]).toBe(false);
+    expect(loadServerConfig({ [key]: "" })[key]).toBe(false);
+    expect(loadServerConfig({ [key]: "false" })[key]).toBe(false);
+    expect(loadServerConfig({ [key]: "true" })[key]).toBe(true);
+    expect(loadServerConfig({ [key]: "1" })[key]).toBe(true);
+    expect(() => loadServerConfig({ [key]: "yes" })).toThrow();
+  });
+
   it("CAMPUS_RESUME_LINK_ENABLED (#3119) is OFF by default and for the empty string", () => {
     // Off: every disclosure is today's BadaBhai résumé and Campus is never called.
     const key = "CAMPUS_RESUME_LINK_ENABLED";

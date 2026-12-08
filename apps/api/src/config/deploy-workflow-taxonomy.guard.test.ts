@@ -481,6 +481,13 @@ describe("the four Phase-9 flags, as they reach the box", () => {
       /CAMPUS_CANDIDATE_MOVE_ENABLED:\s*\$\{\{\s*vars\.CAMPUS_CANDIDATE_MOVE_ENABLED\s*\}\}/,
       /envs:[^\n]*\bCAMPUS_CANDIDATE_MOVE_ENABLED\b/,
     ],
+    // #3125 item 4 — a moved student's own Campus résumé. A plain boolean on the api only, a
+    // production Variable (#3147); needs migration 0204 applied first.
+    [
+      "STUDENT_RESUME_IMPORT_ENABLED",
+      /STUDENT_RESUME_IMPORT_ENABLED:\s*\$\{\{\s*vars\.STUDENT_RESUME_IMPORT_ENABLED\s*\}\}/,
+      /envs:[^\n]*\bSTUDENT_RESUME_IMPORT_ENABLED\b/,
+    ],
     // #3119 item 5 — the student's own résumé on a Campus-only job. A plain boolean on the api
     // only, a production Variable (#3147); needs CAMPUS_OUTBOUND_SERVICE_TOKEN. No migration.
     [
@@ -753,6 +760,8 @@ describe("the four Phase-9 flags, as they reach the box", () => {
     ["STUDENT_MOVE_CONSENT_ENABLED", "false"],
     // #3127 — off is today: the outside-candidate consent text is a 404, external lines are held.
     ["CAMPUS_CANDIDATE_MOVE_ENABLED", "false"],
+    // #3125 item 4 — off is today: the student-résumé sweep queues nothing.
+    ["STUDENT_RESUME_IMPORT_ENABLED", "false"],
     // #3119 item 5 — off is today: every disclosure is the BadaBhai résumé, Campus is never called.
     ["CAMPUS_RESUME_LINK_ENABLED", "false"],
     // #2739 — off is today: both /admin/ai-traces routes are a neutral 404 for every role.

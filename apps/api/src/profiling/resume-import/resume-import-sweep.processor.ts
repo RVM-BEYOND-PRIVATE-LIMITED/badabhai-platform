@@ -1,5 +1,11 @@
 import { InjectQueue, Processor, WorkerHost } from "@nestjs/bullmq";
-import { Inject, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from "@nestjs/common";
+import {
+  Inject,
+  Logger,
+  Optional,
+  type OnApplicationBootstrap,
+  type OnModuleDestroy,
+} from "@nestjs/common";
 import type { Queue } from "bullmq";
 import type { ServerConfig } from "@badabhai/config";
 import { randomUUID } from "node:crypto";
@@ -9,6 +15,7 @@ import {
   RESUME_IMPORT_SWEEP_QUEUE,
   RESUME_IMPORT_SWEEP_SCHEDULER_ID,
 } from "../../queue/queue.constants";
+import { CampusResumeParseKickService } from "./campus-resume-parse-kick.service";
 import { ResumeImportRepository } from "./resume-import.repository";
 import { ResumeParseService } from "./resume-parse.service";
 
@@ -141,6 +148,9 @@ export class ResumeImportSweepProcessor
     private readonly parse: ResumeParseService,
     @InjectQueue(RESUME_IMPORT_SWEEP_QUEUE) private readonly queue: Queue,
     @Inject(SERVER_CONFIG) private readonly config: ServerConfig,
+    // #3125 item 4 — queues the parse of moved students' Campus résumés on the same tick. Inert
+    // while STUDENT_RESUME_IMPORT_ENABLED is off; optional so a hand-built instance needs no stub.
+    @Optional() private readonly campusResumes?: CampusResumeParseKickService,
   ) {
     super();
   }
@@ -280,6 +290,9 @@ export class ResumeImportSweepProcessor
           `backlog remains and drains oldest-first on subsequent ticks`,
       );
     }
+
+    // #3125 item 4 — never throws; off (the default) it reads nothing.
+    await this.campusResumes?.kick();
 
     return { stale: stale.length, settled, staleUploaded };
   }

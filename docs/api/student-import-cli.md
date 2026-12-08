@@ -62,6 +62,30 @@ A line Campus marks `candidate_student_type: "external"` (with no `rvm` record) 
 
 A line without `candidate_student_type`, or with `"rvm"`, is an RVM line as before.
 
+### The student's own résumé (#3125 item 4)
+
+A **version 2** bundle (Campus's export run with `--with-resumes`) carries each student's own résumé as `resumes/<source_id>.enc`. The reader checks every file before anything is written (path, manifest hashes, decryption, size); one bad file refuses the whole bundle. A version 1 bundle still imports as before, with no résumés.
+
+With `STUDENT_RESUME_IMPORT_ENABLED=true` in the shell that runs `--apply`, and migration `0204` applied, after the profile step the import:
+
+- registers each moved student's file as **his own résumé import**: it uploads the file to `RESUME_UPLOADS_BUCKET` at `resume-uploads/<worker>/<uuid>.<ext>`, the same place his own upload goes, and creates the `worker_resume_import` row (`uploaded`) plus a `student_resume_imports` row, with the `profile.resume_imported` event, after re-reading his consent;
+- does this **once per student**, and only when he has no résumé import of his own (his own is kept);
+- loads the full server config for the upload (storage keys, bucket, `RESUME_UPLOAD_MAX_BYTES`), so run it where the company import runs. With the switch on and no bucket, `--apply` is refused before anything is read.
+
+The API's résumé-import sweep then queues the parse on its next tick, and BadaBhai's existing résumé pipeline runs on the file: parse, identity summary, option map, and suggestions in his profiling chat. A student who withdrew is never parsed.
+
+The report and the batch's `counts.resumes` list each outcome:
+
+| Outcome | Meaning |
+| --- | --- |
+| `resume_imported` | registered now (a dry run: would be) |
+| `resume_already_imported` | his Campus résumé was imported by an earlier run |
+| `resume_own_kept` | he already has a résumé import of his own on BadaBhai; it is kept |
+| `resume_skipped` | not a PDF, DOCX, JPEG or PNG, or over BadaBhai's size limit |
+| `resume_missing` | his line carries no résumé file |
+| `resume_failed` | the upload or the write failed, his consent was withdrawn, or 0204 is missing; the next run tries again |
+| `resume_switch_off` | `STUDENT_RESUME_IMPORT_ENABLED` is not on in this shell |
+
 ## 3. Nightly sync and weekly full run
 
 - **Nightly:** Campus runs its export with `--since <previous manifest's next_since>`, and BadaBhai imports it with `--since`:

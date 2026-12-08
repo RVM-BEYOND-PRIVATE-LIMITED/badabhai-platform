@@ -1736,6 +1736,12 @@ export const serverEnvSchema = z.object({
   // `candidate_move_off`. No migration: it uses `student_move_consents`.
   CAMPUS_CANDIDATE_MOVE_ENABLED: booleanFromString,
 
+  // #3125 item 4 — a moved student's own Campus résumé becomes his résumé import (owner ruling,
+  // 7 Dec 2026). Unset/empty resolves to off: the API's student-résumé sweep queues no parse, and
+  // the import CLI (which reads the same name from its own shell) counts every résumé
+  // `resume_switch_off`. Needs migration 0204 (`student_resume_imports`) applied first.
+  STUDENT_RESUME_IMPORT_ENABLED: booleanFromString,
+
   // Admin Ops Portal auth (ADR-0025 ADMIN-1) — the 4th privileged principal (worker /
   // payer / ops-secret / admin). The admin session reuses the payer rolling/revocable
   // httpOnly-JWT mechanism, but with its OWN signing secret + Redis namespace + `typ:"admin"`

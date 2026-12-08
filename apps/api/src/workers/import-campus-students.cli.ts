@@ -16,15 +16,30 @@
  * marked `candidate_student_type: "external"`) move only with CAMPUS_CANDIDATE_MOVE_ENABLED=true in
  * this shell, and only with their own outside-candidate consent. The export passphrase comes ONLY
  * from the environment and is never printed.
+ *
+ * #3125 item 4 — a version 2 bundle carries each student's own résumé. With
+ * STUDENT_RESUME_IMPORT_ENABLED=true in this shell (and the 0204 table), --apply registers the
+ * résumé of each moved student as HIS résumé import, once, unless he has one of his own; the API's
+ * résumé sweep then queues the parse. That write needs the full server config (RESUME_UPLOADS_BUCKET,
+ * the storage keys), so it runs where the company import runs. Off, it only counts.
  */
 import { writeFile } from "node:fs/promises";
-import type { ServerConfig } from "@badabhai/config";
+import { loadServerConfig, type ServerConfig } from "@badabhai/config";
 import { createDbClient, enforceOpsGuard } from "@badabhai/db";
 import { PiiCryptoService } from "../common/pii-crypto.service";
 import { EventsRepository } from "../events/events.repository";
 import { EventsService } from "../events/events.service";
 import { readCampusStudentBundle } from "../student-import/campus-student-bundle";
-import { campusCandidateMoveEnabledFromEnv } from "../student-move/student-move.flag";
+import {
+  campusCandidateMoveEnabledFromEnv,
+  studentResumeImportEnabledFromEnv,
+} from "../student-move/student-move.flag";
+import { StorageService } from "../storage/storage.service";
+import {
+  importStudentResumes,
+  recordResumeCounts,
+  type ResumeStepDeps,
+} from "../student-import/import-student-resumes";
 import { parseImportCampusStudentsArgs } from "../student-import/import-campus-students.args";
 import {
   importCampusStudents,
@@ -66,6 +81,8 @@ async function main(): Promise<void> {
     const passphrase = process.env.CAMPUS_EXPORT_PASSPHRASE ?? "";
     if (passphrase === "") throw new StudentImportRefused("CAMPUS_EXPORT_PASSPHRASE is not set");
     const crypto = new PiiCryptoService(process.env as unknown as ServerConfig);
+    // Decided before anything is read or written: a résumé write with no bucket is refused now.
+    const resumeDeps = resumeStepDeps(client.db, args.apply);
     const bundle = await readCampusStudentBundle(args.bundle, passphrase);
     const report = await importCampusStudents(client.db, crypto, bundle, {
       apply: args.apply,
@@ -76,12 +93,62 @@ async function main(): Promise<void> {
       ...(args.limit !== null ? { limit: args.limit } : {}),
     });
     // The summary on stdout; the per-student list (ids only) in the report file.
+    const resumes = await importStudentResumes(client.db, bundle, report.students, resumeDeps, {
+      apply: args.apply,
+      batchId: report.batchId,
+    });
+    if (report.batchId) await recordResumeCounts(client.db, report.batchId, resumes.counts);
     const { students, ...summary } = report;
-    console.log(JSON.stringify({ ...summary, studentsListed: students.length }, null, 2));
-    if (args.report) await writeFile(args.report, JSON.stringify(report, null, 2));
+    console.log(
+      JSON.stringify(
+        { ...summary, studentsListed: students.length, resumes: resumes.counts },
+        null,
+        2,
+      ),
+    );
+    if (args.report) {
+      await writeFile(args.report, JSON.stringify({ ...report, resumes }, null, 2));
+    }
   } finally {
     await client.sql.end({ timeout: 5 });
   }
+}
+
+/**
+ * #3125 item 4 — what the résumé step may use. Only a WRITE (switch on and --apply) loads the full
+ * server config and needs RESUME_UPLOADS_BUCKET; a dry run, or the switch off, only counts.
+ */
+function resumeStepDeps(
+  db: Parameters<typeof importStudentResumes>[0],
+  apply: boolean,
+): ResumeStepDeps {
+  const enabled = studentResumeImportEnabledFromEnv(process.env);
+  if (!enabled || !apply) {
+    const refuse = async (): Promise<never> => {
+      throw new Error("the résumé step does not write on a dry run or with the switch off");
+    };
+    return {
+      enabled,
+      bucket: null,
+      maxBytes: Number(process.env.RESUME_UPLOAD_MAX_BYTES) || 10 * 1024 * 1024,
+      upload: refuse,
+      events: { emit: refuse },
+    };
+  }
+  const config = loadServerConfig();
+  if (!config.RESUME_UPLOADS_BUCKET) {
+    throw new StudentImportRefused(
+      "STUDENT_RESUME_IMPORT_ENABLED is on but RESUME_UPLOADS_BUCKET is not set on this box",
+    );
+  }
+  const storage = new StorageService(config);
+  return {
+    enabled: true,
+    bucket: config.RESUME_UPLOADS_BUCKET,
+    maxBytes: config.RESUME_UPLOAD_MAX_BYTES,
+    upload: (key, bytes, type, bucket) => storage.uploadObject(key, bytes, type, bucket),
+    events: new EventsService(new EventsRepository(db), config),
+  };
 }
 
 main().catch((err: unknown) => {

@@ -686,6 +686,17 @@ NestJS boot assertion).
     **Variable** since #3147 (`gh variable set CAMPUS_CANDIDATE_MOVE_ENABLED --env production`),
     compose `${CAMPUS_CANDIDATE_MOVE_ENABLED:-false}`, `ci.yml` `env:` + `envs:`, preflighted in
     `scripts/deploy/staging-deploy.sh`.
+  - `STUDENT_RESUME_IMPORT_ENABLED` (#3125 item 4, `booleanFromString`, default off). A moved
+    student's own Campus résumé (bundle v2) becomes his résumé import, once, unless he has one of
+    his own; ADR-0041's parse then runs on it unchanged. Off: the import CLI counts every résumé
+    `resume_switch_off` and writes none, and the résumé-import sweep queues no Campus parse. On:
+    `--apply` uploads each moved student's file to `RESUME_UPLOADS_BUCKET` and registers it (it
+    loads the full server config for that, so run it where the company import runs), and the
+    sweep queues its parse on the next tick. The CLI reads the same name from its own shell.
+    Needs migration `0204_student_resume_imports`, APPLY BEFORE THE SWITCH. A production
+    **Variable** (#3147: `gh variable set STUDENT_RESUME_IMPORT_ENABLED --env production`),
+    compose `${STUDENT_RESUME_IMPORT_ENABLED:-false}`, `ci.yml` `env:` + `envs:`, preflighted in
+    `scripts/deploy/staging-deploy.sh`.
 - **The numbers screen (#2755)** — api only, two variables (contract:
   `docs/api/admin-numbers-api-reference.md`).
   - `ADMIN_NUMBERS_ENABLED` (`booleanFromString`, default off). Off is today exactly: every

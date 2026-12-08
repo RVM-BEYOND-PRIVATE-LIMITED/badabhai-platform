@@ -2563,6 +2563,34 @@ export const SCHEMA_REQUIREMENTS: readonly SchemaRequirement[] = [
       "SILENT. An open grant lets any PostgREST role read which workers agreed to the move, or " +
       "insert a consent row, which would move a student who never agreed",
   },
+  // #3125 item 4 — a moved student's own Campus résumé, registered as his résumé import. Only the
+  // import CLI's résumé step and the API's student-résumé sweep name the table, both behind
+  // STUDENT_RESUME_IMPORT_ENABLED, and both ask for it first. APPLY BEFORE THE SWITCH.
+  {
+    id: "0204-student-resume-imports",
+    migration: "0204_student_resume_imports",
+    kind: "table",
+    table: "student_resume_imports",
+    requiredBy:
+      "import-campus-students.cli --apply (the résumé step) and StudentResumeParseSweep, both " +
+      "behind STUDENT_RESUME_IMPORT_ENABLED",
+    failureMode:
+      "With the switch on and the table missing, the import counts every résumé as " +
+      "resume_failed and the sweep logs and does nothing. No résumé moves. Old builds never name it",
+  },
+  {
+    id: "0204-student-resume-imports-rls",
+    migration: "0204_student_resume_imports",
+    kind: "rls",
+    table: "student_resume_imports",
+    requiredBy:
+      "no code path - the FORCE + four REVOKEs are HAND-APPENDED to the migration (drizzle-kit " +
+      "models ENABLE and nothing else), so they are exactly the part a hand-run apply or a " +
+      "regenerate drops, and nothing in ordinary CI notices",
+    failureMode:
+      "SILENT. An open grant lets any PostgREST role read which workers moved a Campus résumé, " +
+      "or insert a row that queues a parse of another worker's résumé import",
+  },
 ] as const;
 
 /** What the live database actually has, keyed by requirement id. */

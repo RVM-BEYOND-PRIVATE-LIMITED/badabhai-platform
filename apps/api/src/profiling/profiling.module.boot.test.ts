@@ -5,6 +5,7 @@ import { ResumeImportService } from "./resume-import/resume-import.service";
 import { ResumeParseService } from "./resume-import/resume-parse.service";
 import { ResumeImportProcessor } from "./resume-import/resume-import.processor";
 import { ResumeImportSweepProcessor } from "./resume-import/resume-import-sweep.processor";
+import { CampusResumeParseKickService } from "./resume-import/campus-resume-parse-kick.service";
 import { ResumeRouteService } from "./resume-import/resume-route.service";
 import { ResumeOptionMapService } from "./resume-import/resume-option-map.service";
 import { ResumeSummaryService } from "./resume-import/resume-summary.service";
@@ -187,6 +188,10 @@ describe("ProfilingModule wiring", () => {
       // fires and `profile.resume_parse_failed` silently under-counts forever. A provider
       // whose absence is INVISIBLE is exactly the kind this list exists to hold.
       ResumeImportSweepProcessor,
+      // #3125 item 4 — queues the parse of moved students' Campus résumés on the sweep's tick.
+      // The sweep takes it as @Optional(), so dropping it from the module fails nothing else:
+      // the Campus résumés would simply never be parsed. Pinned here for that reason.
+      CampusResumeParseKickService,
     ]);
   });
 
