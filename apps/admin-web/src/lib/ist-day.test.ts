@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isCalendarDay, istDayEnd, istDayStart } from "./ist-day";
+import { isCalendarDay, istDayEnd, istDayOf, istDayStart } from "./ist-day";
 
 /**
  * The Events date range (A4, #2574): two IST days, both inclusive. The API compares instants
@@ -19,6 +19,13 @@ describe("isCalendarDay", () => {
     expect(isCalendarDay("yesterday")).toBe(false);
     expect(isCalendarDay("")).toBe(false);
     expect(isCalendarDay(undefined)).toBe(false);
+  });
+});
+
+describe("istDayOf", () => {
+  it("reads the India calendar day, not the host's zone", () => {
+    expect(istDayOf(new Date("2026-11-19T20:00:00.000Z"))).toBe("2026-11-20");
+    expect(istDayOf(new Date("2026-11-19T18:29:59.999Z"))).toBe("2026-11-19");
   });
 });
 

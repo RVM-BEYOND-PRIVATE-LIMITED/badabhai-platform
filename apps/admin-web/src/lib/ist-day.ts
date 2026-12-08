@@ -9,6 +9,11 @@
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
+/** The IST calendar day of an instant, as `YYYY-MM-DD`. */
+export function istDayOf(at: Date = new Date()): string {
+  return new Date(at.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+}
+
 /** Is `value` a `YYYY-MM-DD` day that exists on the calendar (no 31 Feb)? */
 export function isCalendarDay(value: string | undefined): value is string {
   const m = value ? DAY.exec(value) : null;
