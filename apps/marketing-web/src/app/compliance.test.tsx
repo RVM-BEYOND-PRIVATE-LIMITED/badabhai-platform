@@ -6,14 +6,30 @@ import ContactPage from "./contact/page";
 import TermsPage from "./terms/page";
 import PrivacyPage from "./privacy/page";
 import RefundPolicyPage from "./refund-policy/page";
-import { SITE } from "../site-config";
+import DeliveryPolicyPage from "./delivery-policy/page";
+import EmployersPage from "./employers/page";
+import WorkersPage from "./workers/page";
+import { COMPLIANCE_LINKS, SITE, gstTotalInr, priceWithGst } from "../site-config";
 
 /**
- * Razorpay website-compliance gate: every public page (landing + the five
- * mandatory pages) renders the global footer with 1-click links to all five,
- * zero lorem/placeholder copy, and entity-consistent legal details.
+ * Razorpay website review gate. Razorpay pays out to RVM Beyond Private Limited, so every page
+ * must name it as the seller, link every policy page from the footer, and carry no placeholder.
+ * The exact sentences below are the owner's wording from the Razorpay brief (December 2026).
  */
-describe("Razorpay compliance pages", () => {
+
+/** renderToStaticMarkup escapes apostrophes and ampersands; compare on decoded text. */
+function text(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, "")
+    .replace(/&#x27;|&#39;|’/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/\s+/g, " ");
+}
+
+const POLICY_HREFS = ["/pricing", "/contact", "/terms", "/privacy", "/refund-policy", "/delivery-policy"];
+
+describe("Razorpay review pages", () => {
   const pages: [string, () => string][] = [
     ["home", () => renderToStaticMarkup(<HomePage />)],
     ["pricing", () => renderToStaticMarkup(<PricingPage />)],
@@ -21,62 +37,147 @@ describe("Razorpay compliance pages", () => {
     ["terms", () => renderToStaticMarkup(<TermsPage />)],
     ["privacy", () => renderToStaticMarkup(<PrivacyPage />)],
     ["refund-policy", () => renderToStaticMarkup(<RefundPolicyPage />)],
+    ["delivery-policy", () => renderToStaticMarkup(<DeliveryPolicyPage />)],
+    ["employers", () => renderToStaticMarkup(<EmployersPage />)],
+    ["workers", () => renderToStaticMarkup(<WorkersPage />)],
   ];
 
+  it("the footer link list is exactly the six policy pages", () => {
+    expect(COMPLIANCE_LINKS.map((l) => l.href)).toEqual(POLICY_HREFS);
+  });
+
   for (const [name, render] of pages) {
-    it(`${name}: footer links all five mandatory pages`, () => {
+    it(`${name}: footer links every policy page`, () => {
       const html = render();
-      for (const href of ["/pricing", "/contact", "/terms", "/privacy", "/refund-policy"]) {
+      for (const href of POLICY_HREFS) {
         expect(html, `${name} missing footer link ${href}`).toContain(`href="${href}"`);
       }
     });
 
-    it(`${name}: zero lorem/placeholder text`, () => {
-      const html = render().toLowerCase();
-      expect(html, `${name} has lorem ipsum`).not.toContain("lorem ipsum");
-      expect(html, `${name} has TODO`).not.toContain("todo");
-      expect(html, `${name} has [company]`).not.toContain("[company]");
+    it(`${name}: footer carries the exact copyright + GSTIN line`, () => {
+      expect(text(render())).toContain(
+        "© 2026 RVM Beyond Private Limited. All rights reserved. GSTIN: 06AAMCR6124P1ZT",
+      );
+    });
+
+    it(`${name}: no placeholder, coming-soon or old-entity text`, () => {
+      const t = text(render()).toLowerCase();
+      for (const bad of [
+        "lorem ipsum",
+        "todo",
+        "coming soon",
+        "[company]",
+        "[working hours]",
+        "xxxx",
+        "badabhai labs",
+        "support@badabhai.ai",
+        "associated with",
+        "partner of",
+        "powered by",
+      ]) {
+        expect(t, `${name} contains "${bad}"`).not.toContain(bad);
+      }
     });
 
     it(`${name}: single h1`, () => {
-      const html = render();
-      expect((html.match(/<h1[ >]/g) ?? []).length).toBe(1);
+      expect((render().match(/<h1[ >]/g) ?? []).length).toBe(1);
     });
   }
 
-  it("contact + terms carry the exact legal entity + address", () => {
-    const contact = renderToStaticMarkup(<ContactPage />);
-    const terms = renderToStaticMarkup(<TermsPage />);
-    for (const html of [contact, terms]) {
-      expect(html).toContain(SITE.legalName);
-      expect(html).toContain("Faridabad");
-      expect(html).toContain("121006");
-      expect(html).toContain(SITE.supportEmail);
+  it("home names the seller in the exact product line and says who pays", () => {
+    const t = text(renderToStaticMarkup(<HomePage />));
+    expect(t).toContain("BadaBhai is a product of RVM Beyond Private Limited.");
+    expect(t).toContain("Companies only. Workers never pay.");
+    for (const trade of ["CNC", "sheet metal", "3D CAD"]) expect(t).toContain(trade);
+  });
+
+  it("GST totals match the brief to the rupee", () => {
+    expect([999, 1599, 2999, 4000, 8000].map(gstTotalInr)).toEqual([1179, 1887, 3539, 4720, 9440]);
+    expect(priceWithGst(999)).toBe("₹999 + GST (₹1,179)");
+  });
+
+  it("pricing lists every item of the brief as price + GST (total), and no Annual pack", () => {
+    const t = text(renderToStaticMarkup(<PricingPage />));
+    for (const line of [
+      "₹999 + GST (₹1,179)",
+      "₹1,599 + GST (₹1,887)",
+      "₹2,999 + GST (₹3,539)",
+      "₹4,000 + GST (₹4,720)",
+      "₹8,000 + GST (₹9,440)",
+      "20 credits, valid 30 days.",
+      "40 credits, valid 60 days.",
+      "100 credits, valid 90 days.",
+      "5 credits, once per verified company, after the first real job post. Valid 30 days.",
+      "One job, up to 5 vacancies",
+      "6 to 10 vacancies, or workers with 3+ years' experience",
+      "Posting a job, searching for workers, seeing who applied",
+      "Free",
+    ]) {
+      expect(t, `pricing missing "${line}"`).toContain(line);
+    }
+    expect(t).toMatch(/costs 1 credit\b/);
+    expect(t).toMatch(/costs 2 credits for a skilled worker with 3 or more years' experience/);
+    expect(t.toLowerCase()).not.toContain("annual");
+    expect(t).not.toContain("₹9,999");
+  });
+
+  it("contact carries every company detail exactly", () => {
+    const t = text(renderToStaticMarkup(<ContactPage />));
+    for (const detail of [
+      "RVM Beyond Private Limited",
+      "Third, 5R/5, Neelam Chowk, Behind Saluja Petrol Pump,",
+      "New Industrial Township 5,",
+      "Faridabad, Haryana 121001",
+      "hr@rvmcad.org",
+      "+91 77220 47855",
+      SITE.supportHours,
+      "06AAMCR6124P1ZT",
+    ]) {
+      expect(t, `contact missing "${detail}"`).toContain(detail);
     }
   });
 
-  it("pricing shows INR amounts + 18% GST", () => {
-    const html = renderToStaticMarkup(<PricingPage />);
-    expect(html).toContain("₹2,000");
-    expect(html).toContain("18% GST");
-    expect(html).toContain("Razorpay");
+  it("terms: seller, credits, opened contacts, Indian law and Faridabad courts", () => {
+    const t = text(renderToStaticMarkup(<TermsPage />));
+    expect(t).toContain("a service provided by RVM Beyond Private Limited");
+    expect(t).toContain("Post fake jobs");
+    expect(t).toContain("Misuse a worker's phone number");
+    expect(t).toContain("They cannot be moved to another company");
+    expect(t).toContain("it stays open for your company forever");
+    expect(t).toContain("governed by the laws of India");
+    expect(t).toContain("The courts of Faridabad, Haryana");
   });
 
-  it("privacy names Razorpay as the payment processor", () => {
-    const html = renderToStaticMarkup(<PrivacyPage />);
-    expect(html).toContain("Razorpay");
+  it("privacy: phone visibility, no sale of data, removal, grievance contact", () => {
+    const t = text(renderToStaticMarkup(<PrivacyPage />));
+    expect(t).toContain("only after it opens that worker's contact with credits");
+    expect(t).toContain("We do not sell personal data");
+    expect(t).toContain("remove your personal data");
+    expect(t).toContain("Vishal Narwat, Head of Operations");
+    expect(t).toContain("hr@rvmcad.org");
+    expect(t).toContain("+91 77220 47855");
+    expect(t).toContain("Razorpay");
   });
 
-  it("refund policy states the 5–7 business-day timeline + governing law", () => {
-    const html = renderToStaticMarkup(<RefundPolicyPage />);
-    expect(html).toContain("5–7 business days");
-    expect(html).toContain("original payment method");
-    expect(html).toContain("Faridabad");
+  it("refund policy carries the brief's sentences, the timeline and a Managed Hiring rule", () => {
+    const t = text(renderToStaticMarkup(<RefundPolicyPage />));
+    expect(t).toContain(
+      "A pack with no credits used can be refunded within 7 days of purchase, or within 30 days if your job received fewer than 3 matching workers.",
+    );
+    expect(t).toContain(
+      "Credits expire on the date shown at purchase. Up to 20 unused credits return with your next pack if you buy it within 6 months.",
+    );
+    expect(t).toContain("Packs do not renew automatically, so there is nothing to cancel.");
+    expect(t).toContain("Email hr@rvmcad.org with the payment details");
+    expect(t).toContain("5 to 7 working days, to the original payment method");
+    expect(t).toContain("Managed Hiring");
+    expect(t).toContain("2 × ₹944 = ₹1,888");
   });
 
-  it("terms states Indian governing law + Faridabad jurisdiction", () => {
-    const html = renderToStaticMarkup(<TermsPage />);
-    expect(html).toContain("laws of India");
-    expect(html).toContain("Faridabad");
+  it("delivery policy carries the brief's sentence", () => {
+    const t = text(renderToStaticMarkup(<DeliveryPolicyPage />));
+    expect(t).toContain(
+      "BadaBhai is an online service. Nothing is shipped. Credits are added to your account right after payment. If credits do not appear within 1 hour, contact us at hr@rvmcad.org.",
+    );
   });
 });

@@ -1,87 +1,124 @@
 /**
- * Single source of truth for Razorpay-compliance copy on the public
- * marketing site (badabhai.ai).
+ * Single source of truth for the Razorpay-review copy on the public marketing
+ * site (badabhai.ai).
  *
- * Entity/address/email below were supplied by the owner (must match the
- * Certificate of Incorporation + Razorpay KYC 100%).
- *
- * TODO(razorpay): SUPPORT_PHONE is a placeholder. Replace with the real
- * active customer-support number before submitting the URL to Razorpay —
- * a contact form alone (or a dummy number) fails the audit.
+ * BadaBhai takes payments through RVM Beyond Private Limited's Razorpay
+ * account, so the seller named on every page is RVM Beyond. The company
+ * details, the footer line and the product line below are the owner's exact
+ * wording (Razorpay brief, December 2026): change them only with the owner.
  */
 export const SITE = {
-  legalName: "BADABHAI LABS PRIVATE LIMITED",
+  legalName: "RVM Beyond Private Limited",
   brandName: "BadaBhai",
   domain: "badabhai.ai",
+  /** The home page names the seller in exactly this sentence (Razorpay brief). */
+  productLine: "BadaBhai is a product of RVM Beyond Private Limited.",
+  gstin: "06AAMCR6124P1ZT",
   registeredAddress: [
-    "PLOT NO 4 PART 20, MATHURA Road,",
-    "NEW INDUSTRIAL AREA, G.T. Road, Ballabgarh,",
-    "Faridabad – 121006, Haryana, India",
+    "Third, 5R/5, Neelam Chowk, Behind Saluja Petrol Pump,",
+    "New Industrial Township 5,",
+    "Faridabad, Haryana 121001",
   ],
-  supportEmail: "support@badabhai.ai",
-  /**
-   * Real support number — set NEXT_PUBLIC_SUPPORT_PHONE (e.g. "+911294000000")
-   * before deploying. The fallback is a visible placeholder so an unfilled
-   * number can never ship silently; Razorpay rejects a dummy support line.
-   */
-  supportPhoneDisplay: process.env.NEXT_PUBLIC_SUPPORT_PHONE || "+91-XXXXXXXXXX",
-  supportPhoneHref: `tel:${(process.env.NEXT_PUBLIC_SUPPORT_PHONE || "").replace(/[^\d+]/g, "") || "+91XXXXXXXXXX"}`,
-  supportHours: "Mon–Sat, 10:00 AM – 6:00 PM IST",
-  jurisdiction: "Faridabad, Haryana, India",
-  governingLaw: "the laws of India, with exclusive jurisdiction of the courts at Faridabad, Haryana",
-  lastUpdated: "19 November 2026",
-  gstNote: "All prices in INR (₹), exclusive of 18% GST",
+  supportEmail: "hr@rvmcad.org",
+  supportPhoneDisplay: "+91 77220 47855",
+  supportPhoneHref: "tel:+917722047855",
+  supportHours: "Monday to Saturday, 10:00 AM to 6:00 PM IST",
+  jurisdiction: "Faridabad, Haryana",
+  /** Privacy grievance contact (Privacy Policy). */
+  grievanceOfficer: {
+    name: "Vishal Narwat",
+    title: "Head of Operations",
+  },
+  lastUpdated: "8 December 2026",
 } as const;
 
-export interface PriceTier {
-  code: string;
-  name: string;
-  priceInr: number;
-  blurb: string;
-}
+/** The footer's legal line, word for word (Razorpay brief). */
+export const COPYRIGHT_LINE = `© 2026 ${SITE.legalName}. All rights reserved. GSTIN: ${SITE.gstin}`;
 
-/** Mirrors packages/pricing DEFAULT_CATALOG (the live payer catalogue). */
-export const PRICING: {
-  contactPacks: PriceTier[];
-  postings: PriceTier[];
-  boosts: PriceTier[];
-  capacity: PriceTier[];
-  managedHiring: PriceTier[];
-} = {
-  contactPacks: [
-    { code: "pack_50", name: "Starter — 50 credits", priceInr: 2000, blurb: "50 candidate contact unlocks · 14-day window · ≈₹40/unlock" },
-    { code: "pack_200", name: "Standard — 200 credits", priceInr: 8000, blurb: "200 candidate contact unlocks · 14-day window · ≈₹40/unlock" },
-    { code: "pack_1000", name: "Scale — 1,000 credits", priceInr: 32000, blurb: "1,000 candidate contact unlocks · 14-day window · ≈₹32/unlock (20% volume saving)" },
-  ],
-  postings: [
-    { code: "standard", name: "Job posting — Standard", priceInr: 1000, blurb: "14 days live · 10 applicant views" },
-    { code: "pro", name: "Job posting — Pro", priceInr: 2500, blurb: "30 days live · 30 applicant views" },
-  ],
-  boosts: [
-    { code: "boost_7", name: "Boost — 7 days", priceInr: 499, blurb: "Priority rank in worker feed for 7 days" },
-    { code: "boost_15", name: "Boost — 15 days", priceInr: 999, blurb: "Priority rank in worker feed for 15 days" },
-    { code: "boost_30", name: "Boost — 30 days", priceInr: 1799, blurb: "Priority rank in worker feed for 30 days" },
-  ],
-  capacity: [
-    { code: "cap_5", name: "Hiring capacity — 5 vacancies", priceInr: 5000, blurb: "5 concurrent active vacancies · 30 days" },
-    { code: "cap_15", name: "Hiring capacity — 15 vacancies", priceInr: 12000, blurb: "15 concurrent active vacancies · 30 days" },
-  ],
-  managedHiring: [
-    { code: "standard", name: "Managed hiring — Standard", priceInr: 4000, blurb: "Up to 5 vacancies · 5 phone-confirmed workers in 7 working days · free extension to day 30" },
-    { code: "large", name: "Managed hiring — Large", priceInr: 8000, blurb: "6–10 vacancies or skilled roles · 5 phone-confirmed workers in 7 working days · free extension to day 30" },
-  ],
-};
+/**
+ * GST at 18%, rounded to the whole rupee. The same rule the invoices use
+ * (packages/pricing gst.ts, #2943): ₹999 → ₹180 GST → ₹1,179.
+ */
+export const GST_RATE_PERCENT = 18;
+
+export function gstTotalInr(priceInr: number): number {
+  return priceInr + Math.round((priceInr * GST_RATE_PERCENT) / 100);
+}
 
 export function inr(n: number): string {
   return `₹${n.toLocaleString("en-IN")}`;
 }
 
+/** "₹999 + GST (₹1,179)" — how the Razorpay brief asks every price to read. */
+export function priceWithGst(priceInr: number): string {
+  return `${inr(priceInr)} + GST (${inr(gstTotalInr(priceInr))})`;
+}
+
+export interface CreditPack {
+  code: string;
+  name: string;
+  priceInr: number;
+  credits: number;
+  validityDays: number;
+}
+
+export interface ManagedHiringTier {
+  code: string;
+  name: string;
+  priceInr: number;
+  scope: string;
+}
+
+/**
+ * What a company can buy, mirroring the live catalogue checkout charges from
+ * (docs/runbooks/2749-publish-brief-credit-packs.md: pack_starter, pack_standard,
+ * pack_big; packages/pricing DEFAULT_CATALOG managed_hiring standard/large).
+ * The server prices every order itself; this list only displays it.
+ *
+ * The Annual pack is NOT listed: it goes on sale on 1 April 2027.
+ */
+export const PRICING: {
+  creditPacks: CreditPack[];
+  managedHiring: ManagedHiringTier[];
+} = {
+  creditPacks: [
+    { code: "pack_starter", name: "Starter", priceInr: 999, credits: 20, validityDays: 30 },
+    { code: "pack_standard", name: "Standard", priceInr: 1599, credits: 40, validityDays: 60 },
+    { code: "pack_big", name: "Big", priceInr: 2999, credits: 100, validityDays: 90 },
+  ],
+  managedHiring: [
+    { code: "standard", name: "Managed Hiring, standard", priceInr: 4000, scope: "One job, up to 5 vacancies" },
+    {
+      code: "large",
+      name: "Managed Hiring, large",
+      priceInr: 8000,
+      scope: "6 to 10 vacancies, or workers with 3+ years' experience",
+    },
+  ],
+};
+
+/** Credit rules shown on the site (packages/pricing credit-rules.ts defaults). */
+export const CREDIT_RULES = {
+  welcomeCredits: 5,
+  welcomeValidityDays: 30,
+  standardCost: 1,
+  higherCost: 2,
+  higherCostMinYears: 3,
+  refundUnusedWithinDays: 7,
+  refundLowMatchWithinDays: 30,
+  refundLowMatchMinWorkers: 3,
+  returnedCreditsMax: 20,
+  returnedCreditsWindowMonths: 6,
+} as const;
+
+/** Every policy page, linked from the footer of every page. */
 export const COMPLIANCE_LINKS = [
   { href: "/pricing", label: "Pricing" },
   { href: "/contact", label: "Contact Us" },
-  { href: "/terms", label: "Terms & Conditions" },
+  { href: "/terms", label: "Terms and Conditions" },
   { href: "/privacy", label: "Privacy Policy" },
-  { href: "/refund-policy", label: "Refund & Cancellation" },
+  { href: "/refund-policy", label: "Refund and Cancellation" },
+  { href: "/delivery-policy", label: "Delivery Policy" },
 ] as const;
 
 /**

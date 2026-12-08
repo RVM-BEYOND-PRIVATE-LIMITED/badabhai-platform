@@ -1,6 +1,6 @@
 import { SiteHeader } from "../components/site-header";
 import { SiteFooter } from "../components/site-footer";
-import { PORTALS, PRICING, inr } from "../site-config";
+import { CREDIT_RULES, PORTALS, PRICING, SITE, priceWithGst } from "../site-config";
 
 /**
  * CTA DESTINATIONS — interim Lightsail testing.
@@ -26,10 +26,12 @@ export default function HomePage() {
             <p className="mkt-eyebrow">AI-first hiring platform</p>
             <h1 className="mkt-hero__title">Skilled workers. Verified employers. Matched by AI.</h1>
             <p className="mkt-hero__sub">
-              BadaBhai digitizes blue-collar, grey-collar, industrial-manufacturing, construction,
-              and skilled-trade workers through AI-guided profiling — no resume required — and
-              connects them with the employers who need exactly their skills.
+              BadaBhai helps companies and factories find skilled workers: CNC operators and
+              programmers, sheet metal workers, 3D CAD designers, welders, electricians, fitters and
+              more. Workers build a professional profile by voice or chat, with no resume required,
+              and companies see the workers whose skills match the job.
             </p>
+            <p className="mkt-hero__sub mkt-product-line">{SITE.productLine}</p>
             <div className="mkt-hero__ctas">
               <a className="mkt-btn mkt-btn--primary" href={EMPLOYER_CTA_HREF}>
                 Post a job
@@ -75,7 +77,10 @@ export default function HomePage() {
                     <span className="mkt-panel__item-mark" aria-hidden="true">
                       3
                     </span>
-                    <span>Verified employers reach out only once you choose to be found.</span>
+                    <span>
+                      Companies reach out only once you choose to be found. BadaBhai is free for
+                      workers: you never pay.
+                    </span>
                   </li>
                 </ul>
                 <a className="mkt-btn mkt-btn--secondary mkt-panel__cta" href={WORKER_CTA_HREF}>
@@ -107,7 +112,7 @@ export default function HomePage() {
                     <span className="mkt-panel__item-mark" aria-hidden="true">
                       3
                     </span>
-                    <span>Unlock verified contact details for the candidates worth a call.</span>
+                    <span>Open the phone number of the workers worth a call, with credits.</span>
                   </li>
                 </ul>
                 <a className="mkt-btn mkt-btn--primary mkt-panel__cta" href={EMPLOYER_CTA_HREF}>
@@ -118,23 +123,42 @@ export default function HomePage() {
           </div>
         </section>
 
+        <section className="mkt-section" aria-labelledby="who-pays-title">
+          <div className="mkt-container">
+            <div className="mkt-section__head">
+              <h2 className="mkt-section__title" id="who-pays-title">
+                Who pays
+              </h2>
+              <p className="mkt-section__sub">
+                <strong>Companies only. Workers never pay.</strong> Posting a job, searching for
+                workers and seeing who applied are free for companies. A company buys credits only
+                to open a worker&rsquo;s phone number, or pays for Managed Hiring, where our team
+                finds workers for the job.
+              </p>
+            </div>
+          </div>
+        </section>
+
         <section className="mkt-section" aria-labelledby="employer-pricing-title">
           <div className="mkt-container">
             <div className="mkt-section__head">
               <h2 className="mkt-section__title" id="employer-pricing-title">
-                Transparent employer pricing, in rupees
+                Credit packs for companies
               </h2>
               <p className="mkt-section__sub">
-                Contact-credit packs, postings, boosts, capacity, and managed hiring — all in
-                INR, exclusive of 18% GST. Full detail on the pricing page.
+                One credit opens one worker&rsquo;s phone number ({CREDIT_RULES.higherCost} credits
+                for a skilled worker with {CREDIT_RULES.higherCostMinYears} or more years&rsquo;
+                experience). Prices in rupees, shown as price + 18% GST (total).
               </p>
             </div>
             <div className="mkt-price-grid">
-              {PRICING.contactPacks.map((t) => (
+              {PRICING.creditPacks.map((t) => (
                 <article key={t.code} className="mkt-price-card">
                   <h3 className="mkt-price-card__name">{t.name}</h3>
-                  <p className="mkt-price-card__amount">{inr(t.priceInr)}</p>
-                  <p className="mkt-price-card__blurb">{t.blurb} · +18% GST</p>
+                  <p className="mkt-price-card__amount">{priceWithGst(t.priceInr)}</p>
+                  <p className="mkt-price-card__blurb">
+                    {t.credits} credits · valid {t.validityDays} days
+                  </p>
                 </article>
               ))}
             </div>
