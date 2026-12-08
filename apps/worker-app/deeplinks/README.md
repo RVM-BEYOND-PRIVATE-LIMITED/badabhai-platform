@@ -100,3 +100,40 @@ adb shell pm get-app-links com.badabhai.workerapp   # expect: app.badabhai.in  v
 Everything keys off one constant: `INVITE_LINK_BASE` (`app_config.dart`). If the
 domain ever changes, update it, the Android manifest `android:host`, the iOS
 `applinks:` entitlement, and re-host both `.well-known` files under the new host.
+
+# Campus nudge link (`badabhai://student-move`, #3127)
+
+The Campus nudge "Get more jobs on BadaBhai" (outside Campus candidates only)
+opens the app with:
+
+```
+badabhai://student-move?for=campus_candidate
+```
+
+`for` takes the same values as `GET /student-move/consent?for=…`
+(`docs/api/student-move-consent-api-reference.md`). Absent means the RVM
+student's move; any other value opens nothing.
+
+What the app does (`lib/router.dart`):
+
+- **Signed in, past consent and onboarding:** straight to the move consent
+  screen, which reads `GET /student-move/consent?for=campus_candidate`, shows
+  that text and sends its `text_version` (`campus_candidate_v1`) back on Agree.
+- **Anyone else:** the kind is remembered (`PendingStudentMoveStore`, plain
+  prefs, no identity) and the worker goes through the usual splash → login →
+  OTP → PIN → BadaBhai consent (→ onboarding, if new). The home shell then opens
+  the same screen once.
+
+Wiring: Android `AndroidManifest.xml` filter `badabhai` host `student-move`;
+iOS already registers the `badabhai` scheme (`Info.plist`).
+
+**The link Campus opens** (`NEXT_PUBLIC_BADABHAI_APP_URL` in the Campus repo, the
+owner's choice). A custom scheme resolves only when the app is installed. On
+Android Chrome, the intent form adds a fallback page for a phone without the
+app:
+
+```
+intent://student-move?for=campus_candidate#Intent;scheme=badabhai;package=com.badabhai.workerapp;S.browser_fallback_url=https%3A%2F%2Fbadabhai.ai;end
+```
+
+On iOS, use the plain `badabhai://student-move?for=campus_candidate`.

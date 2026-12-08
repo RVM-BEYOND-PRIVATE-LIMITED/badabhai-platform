@@ -17,10 +17,12 @@ class StudentMoveRepositoryImpl implements StudentMoveRepository {
   }
 
   @override
-  Future<StudentMoveConsentState> state() async {
+  Future<StudentMoveConsentState> state({
+    StudentMoveKind kind = StudentMoveKind.rvmStudent,
+  }) async {
     final String token = _requireToken();
     try {
-      return await _api.studentMoveConsent(authToken: token);
+      return await _api.studentMoveConsent(authToken: token, kind: kind);
     } catch (error) {
       throw mapError(error);
     }

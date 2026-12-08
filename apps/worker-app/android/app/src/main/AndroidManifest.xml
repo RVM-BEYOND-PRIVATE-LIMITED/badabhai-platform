@@ -103,6 +103,18 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="badabhai" android:host="i"/>
             </intent-filter>
+            <!-- #3127 Campus nudge ("Get more jobs on BadaBhai"):
+                 badabhai://student-move?for=campus_candidate. go_router's root
+                 redirect (lib/router.dart) remembers the kind of move through
+                 sign-in; the home shell then opens the move consent screen once.
+                 Custom scheme only, so it resolves when the app is installed;
+                 deeplinks/README.md has the link Campus should open. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="badabhai" android:host="student-move"/>
+            </intent-filter>
             <!-- B4 ATTRIBUTION — verified App Link for the REAL shared link.
                  `kInviteLinkBase` (core/config/app_config.dart) composes
                  https://payer.52-66-102-53.sslip.io/i/<code>, so until now EVERY shared
