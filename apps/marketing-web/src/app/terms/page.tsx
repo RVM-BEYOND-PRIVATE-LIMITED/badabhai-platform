@@ -73,7 +73,7 @@ export default function TermsPage() {
                 Up to {CREDIT_RULES.returnedCreditsMax} unused credits return with your next pack if
                 you buy it within {CREDIT_RULES.returnedCreditsWindowMonths} months.
               </li>
-              <li>Credits belong to the company that bought them. They cannot be moved to another company, sold, or exchanged for cash, except as a refund under our <a href="/refund-policy">Refund and Cancellation Policy</a>.</li>
+              <li>Credits belong to the company that bought them. They cannot be moved to another company, sold, or exchanged for cash.</li>
             </ul>
 
             <h2>6. Opened contacts</h2>
@@ -88,7 +88,7 @@ export default function TermsPage() {
               <li>Prices are in Indian rupees plus 18% GST. The payment screen charges the total shown on the <a href="/pricing">Pricing</a> page.</li>
               <li>Payments are taken by Razorpay on behalf of {SITE.legalName}. A GST invoice is issued for every purchase.</li>
               <li>Packs are one-time purchases and never renew automatically.</li>
-              <li>Refunds follow our <a href="/refund-policy">Refund and Cancellation Policy</a>.</li>
+              <li>Payments are non-refundable, except a duplicate payment or a payment for which nothing was delivered, as our <a href="/refund-policy">Refund and Cancellation Policy</a> explains.</li>
             </ul>
 
             <h2>8. Workers</h2>

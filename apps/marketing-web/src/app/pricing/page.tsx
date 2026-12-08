@@ -93,8 +93,8 @@ export default function PricingPage() {
               You pay once per job. Our team looks for workers who confirm by phone that they are
               interested in your job: we aim for 5 such workers within 7 working days, and keep
               looking at no extra cost up to day 30. We do not promise that a worker will be hired.
-              See the <a href="/refund-policy">Refund and Cancellation Policy</a> for what happens
-              if we find fewer.
+              Payments for credit packs and Managed Hiring are non-refundable; see the{" "}
+              <a href="/refund-policy">Refund and Cancellation Policy</a>.
             </p>
 
             <h2>Paying</h2>
