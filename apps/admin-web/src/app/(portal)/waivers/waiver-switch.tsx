@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { setWaiverAction } from "./actions";
 import { Dialog } from "../../../components/dialog";
 import { istDayOf } from "../../../lib/ist-day";
-import { waiverEndDateError } from "../../../lib/waiver-end-date";
+import { waiverEndDateFieldError } from "../../../lib/waiver-end-date";
 
 /**
  * #2750 part C — the company/job "RVM applicants free" switch. Every change asks for a
@@ -29,10 +29,22 @@ export function WaiverSwitch({
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [endsOn, setEndsOn] = useState("");
+  // A half-typed date reads as "" and would set an open-ended waiver; the browser flags it.
+  const [endsOnIncomplete, setEndsOnIncomplete] = useState(false);
+  const endsOnInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
+  function readEndsOn(input: HTMLInputElement) {
+    setEndsOn(input.value);
+    setEndsOnIncomplete(input.validity.badInput);
+  }
+
   async function submit(next: boolean) {
+    if (next && endsOnInput.current?.validity.badInput) {
+      setEndsOnIncomplete(true);
+      return;
+    }
     setBusy(true);
     setMessage(null);
     const result = await setWaiverAction({
@@ -51,12 +63,13 @@ export function WaiverSwitch({
     setOpen(false);
     setReason("");
     setEndsOn("");
+    setEndsOnIncomplete(false);
     setMessage(result.message);
     router.refresh();
   }
 
   const label = scope === "company" ? "RVM applicants free for this company" : "RVM applicants free for this job";
-  const endDateProblem = active ? null : waiverEndDateError(endsOn);
+  const endDateProblem = active ? null : waiverEndDateFieldError(endsOn, endsOnIncomplete);
 
   return (
     <section className="panel" aria-labelledby={`waiver-${scope}-${postingId ?? companyId}`}>
@@ -119,6 +132,7 @@ export function WaiverSwitch({
           <label className="field" htmlFor="waiver-ends-on">
             <span className="field__label">Ends on (optional)</span>
             <input
+              ref={endsOnInput}
               id="waiver-ends-on"
               className="input"
               type="date"
@@ -126,7 +140,8 @@ export function WaiverSwitch({
               value={endsOn}
               aria-invalid={endDateProblem !== null}
               aria-describedby="waiver-ends-on-help"
-              onChange={(event) => setEndsOn(event.target.value)}
+              onChange={(event) => readEndsOn(event.target)}
+              onBlur={(event) => readEndsOn(event.target)}
             />
             <span className="field__help" id="waiver-ends-on-help">
               Leave it empty to run until cleared. End dates need the API&rsquo;s end-date switch.
