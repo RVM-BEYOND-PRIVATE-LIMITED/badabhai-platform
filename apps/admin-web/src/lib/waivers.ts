@@ -19,6 +19,10 @@ export const waiverSchema = z.object({
   cleared_by_label: z.string().nullable(),
   clear_reason: z.string().nullable(),
   waived_opens: z.number().int().nonnegative(),
+  /** #2992 — the last day it applies (`YYYY-MM-DD`, India time); null when it runs until cleared. */
+  ends_on: z.string().nullable(),
+  /** #2992 — its last day has passed: it frees nobody, though `active` stays true until cleared. */
+  ended: z.boolean(),
 });
 export type Waiver = z.infer<typeof waiverSchema>;
 
@@ -56,6 +60,8 @@ export async function setWaiver(input: {
   postingId?: string;
   active: boolean;
   reasonText: string;
+  /** #2992 — only on a set (`active: true`); absent means the waiver runs until cleared. */
+  endsOn?: string | null;
 }): Promise<WaiverWrite> {
   return adminFetch("/admin/waivers", {
     method: "PUT",
@@ -65,6 +71,7 @@ export async function setWaiver(input: {
       ...(input.postingId ? { posting_id: input.postingId } : {}),
       active: input.active,
       reason_text: input.reasonText,
+      ...(input.active && input.endsOn ? { ends_on: input.endsOn } : {}),
     },
     schema: writeSchema,
   });

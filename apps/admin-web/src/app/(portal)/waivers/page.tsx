@@ -126,6 +126,7 @@ export default async function WaiversPage({
                   <th scope="col">Company / job</th>
                   <th scope="col">Set by</th>
                   <th scope="col">Reason</th>
+                  <th scope="col">Ends</th>
                   <th scope="col">Source</th>
                   <th scope="col">Opens</th>
                   <th scope="col">State</th>
@@ -173,13 +174,18 @@ function WaiverRow({ waiver }: { waiver: Waiver }) {
         <span className="table__meta">{formatRelative(waiver.set_at)}</span>
       </td>
       <td>{waiver.reason}</td>
+      <td>{waiver.ends_on ?? "Runs until cleared"}</td>
       <td>{waiver.source === "campus" ? "Campus" : "Admin"}</td>
       <td>{waiver.waived_opens}</td>
       <td>
-        <StatusPill
-          value={waiver.active ? "in force" : "cleared"}
-          tone={waiver.active ? "ok" : "muted"}
-        />
+        {waiver.ended ? (
+          <StatusPill value="ended" />
+        ) : (
+          <StatusPill
+            value={waiver.active ? "in force" : "cleared"}
+            tone={waiver.active ? "ok" : "muted"}
+          />
+        )}
         {!waiver.active && waiver.clear_reason ? (
           <span className="table__meta">{waiver.clear_reason}</span>
         ) : null}
