@@ -90,6 +90,22 @@ describe("the ends column", () => {
     expect(html).not.toContain(">In force<");
   });
 
+  it("keeps Cleared for a waiver cleared before its end date passed", async () => {
+    stub.waivers = [
+      waiver({
+        active: false,
+        cleared_at: "2026-11-18T08:00:00.000Z",
+        clear_reason: "Drive cancelled by the placement team",
+        ends_on: "2026-11-19",
+        ended: true,
+      }),
+    ];
+    const html = await render();
+    expect(html).toContain("Cleared");
+    expect(html).toContain("Drive cancelled by the placement team");
+    expect(html).not.toContain("Ended");
+  });
+
   it("keeps In force for an active waiver with no end date", async () => {
     const html = await render();
     expect(html).toContain("In force");

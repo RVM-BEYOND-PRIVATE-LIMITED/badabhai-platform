@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  WAIVER_END_DATE_INCOMPLETE,
   WAIVER_END_DATE_INVALID,
   WAIVER_END_DATE_PAST,
   waiverEndDateError,
+  waiverEndDateFieldError,
 } from "./waiver-end-date";
 
 /**
@@ -37,5 +39,18 @@ describe("waiverEndDateError", () => {
     const lateUtc = new Date("2026-11-19T20:00:00.000Z");
     expect(waiverEndDateError("2026-11-20", lateUtc)).toBeNull();
     expect(waiverEndDateError("2026-11-19", lateUtc)).toBe(WAIVER_END_DATE_PAST);
+  });
+});
+
+describe("waiverEndDateFieldError", () => {
+  it("refuses a date typed only in part, which the browser reads as empty", () => {
+    expect(waiverEndDateFieldError("", true, NOW)).toBe(WAIVER_END_DATE_INCOMPLETE);
+  });
+
+  it("otherwise gives the same answer as the end-date rule", () => {
+    expect(waiverEndDateFieldError("", false, NOW)).toBeNull();
+    expect(waiverEndDateFieldError("2026-11-20", false, NOW)).toBeNull();
+    expect(waiverEndDateFieldError("2026-11-19", false, NOW)).toBe(WAIVER_END_DATE_PAST);
+    expect(waiverEndDateFieldError("2026-02-30", false, NOW)).toBe(WAIVER_END_DATE_INVALID);
   });
 });

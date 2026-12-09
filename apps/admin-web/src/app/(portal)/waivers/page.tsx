@@ -178,7 +178,8 @@ function WaiverRow({ waiver }: { waiver: Waiver }) {
       <td>{waiver.source === "campus" ? "Campus" : "Admin"}</td>
       <td>{waiver.waived_opens}</td>
       <td>
-        {waiver.ended ? (
+        {/* `ended` comes from the date alone; a waiver cleared first stays "cleared". */}
+        {waiver.active && waiver.ended ? (
           <StatusPill value="ended" />
         ) : (
           <StatusPill

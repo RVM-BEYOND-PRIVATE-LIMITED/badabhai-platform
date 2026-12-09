@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { setWaiverAction } from "./actions";
 import { Dialog } from "../../../components/dialog";
 import { istDayOf } from "../../../lib/ist-day";
-import { waiverEndDateError } from "../../../lib/waiver-end-date";
+import { waiverEndDateFieldError } from "../../../lib/waiver-end-date";
 
 /**
  * #2750 part C — the company/job "RVM applicants free" switch. Every change asks for a
@@ -29,12 +29,42 @@ export function WaiverSwitch({
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [endsOn, setEndsOn] = useState("");
+  // A half-typed date reads as "" and would set an open-ended waiver; the browser flags it.
+  const [endsOnIncomplete, setEndsOnIncomplete] = useState(false);
+  const endsOnInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // A refusal shown inside the dialog: the panel message sits behind its scrim.
+  const [dialogError, setDialogError] = useState<string | null>(null);
+
+  /** Empties the form: after a save, and after a 409 flips the switch to "clear". */
+  function resetForm() {
+    setReason("");
+    setEndsOn("");
+    setEndsOnIncomplete(false);
+  }
+
+  function openDialog() {
+    setOpen(true);
+    setMessage(null);
+    setDialogError(null);
+    // The date input remounts empty, so a half-typed flag from last time is stale.
+    setEndsOnIncomplete(false);
+  }
+
+  function readEndsOn(input: HTMLInputElement) {
+    setEndsOn(input.value);
+    setEndsOnIncomplete(input.validity.badInput);
+  }
 
   async function submit(next: boolean) {
+    if (next && endsOnInput.current?.validity.badInput) {
+      setEndsOnIncomplete(true);
+      return;
+    }
     setBusy(true);
     setMessage(null);
+    setDialogError(null);
     const result = await setWaiverAction({
       scope,
       companyId,
@@ -45,18 +75,27 @@ export function WaiverSwitch({
     });
     setBusy(false);
     if (!result.ok) {
-      setMessage(result.error);
+      if (result.refresh) {
+        // The waiver in force is not what this page shows: close, reload, and say why beside
+        // the switch, which now offers to clear it. The reason was written to SET it, so it
+        // must not carry into the clear.
+        setOpen(false);
+        resetForm();
+        setMessage(result.error);
+        router.refresh();
+        return;
+      }
+      setDialogError(result.error);
       return;
     }
     setOpen(false);
-    setReason("");
-    setEndsOn("");
+    resetForm();
     setMessage(result.message);
     router.refresh();
   }
 
   const label = scope === "company" ? "RVM applicants free for this company" : "RVM applicants free for this job";
-  const endDateProblem = active ? null : waiverEndDateError(endsOn);
+  const endDateProblem = active ? null : waiverEndDateFieldError(endsOn, endsOnIncomplete);
 
   return (
     <section className="panel" aria-labelledby={`waiver-${scope}-${postingId ?? companyId}`}>
@@ -76,7 +115,11 @@ export function WaiverSwitch({
           {active && setBy ? <> · set by {setBy}</> : null}
         </p>
         <div className="state__actions">
-          <button type="button" className="btn btn--ghost" onClick={() => { setOpen(true); setMessage(null); }}>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={openDialog}
+          >
             {active ? "Clear the waiver" : "Set a waiver"}
           </button>
         </div>
@@ -119,24 +162,33 @@ export function WaiverSwitch({
           <label className="field" htmlFor="waiver-ends-on">
             <span className="field__label">Ends on (optional)</span>
             <input
+              ref={endsOnInput}
               id="waiver-ends-on"
               className="input"
               type="date"
               min={istDayOf()}
               value={endsOn}
               aria-invalid={endDateProblem !== null}
-              aria-describedby="waiver-ends-on-help"
-              onChange={(event) => setEndsOn(event.target.value)}
+              aria-describedby={
+                endDateProblem ? "waiver-ends-on-help waiver-ends-on-error" : "waiver-ends-on-help"
+              }
+              onChange={(event) => readEndsOn(event.target)}
+              onBlur={(event) => readEndsOn(event.target)}
             />
             <span className="field__help" id="waiver-ends-on-help">
               Leave it empty to run until cleared. End dates need the API&rsquo;s end-date switch.
             </span>
             {endDateProblem ? (
-              <p className="field__error" role="status">
+              <p className="field__error" id="waiver-ends-on-error" role="status">
                 {endDateProblem}
               </p>
             ) : null}
           </label>
+        ) : null}
+        {dialogError ? (
+          <p className="field__error" role="status">
+            {dialogError}
+          </p>
         ) : null}
       </Dialog>
     </section>

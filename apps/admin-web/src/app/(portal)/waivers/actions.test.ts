@@ -158,6 +158,26 @@ describe("setWaiverAction end dates", () => {
       expect(result.error).toBe(
         "This waiver is in force with a different end date. Clear it, then set it again.",
       );
+      // The page shows a stale switch; the dialog reloads it so "Clear the waiver" is offered.
+      expect(result.refresh).toBe(true);
+    }
+  });
+
+  it("maps the API's past-day refusal to the plain past-date sentence", async () => {
+    adminFetch.mockRejectedValueOnce(
+      new FakeRequestError(400, "ends_on is before today (India time)"),
+    );
+    const result = await setWaiverAction({
+      scope: "company",
+      companyId: COMPANY,
+      active: true,
+      reasonText: REASON,
+      endsOn: "2026-11-20",
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toBe(WAIVER_END_DATE_PAST);
+      expect(result.refresh).toBeUndefined();
     }
   });
 
