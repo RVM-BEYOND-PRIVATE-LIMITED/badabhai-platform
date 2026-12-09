@@ -16,6 +16,7 @@ import { importBalances } from "./import-balances";
 import { importJobs, UnheldPostingError, type JobImportDeps } from "./import-jobs";
 import { buildJobImportDeps, buildRollbackDeps, buildWelcomeCredits } from "./job-import-wiring";
 import { offerWelcomeCredits } from "./import-welcome";
+import { precheckCompanies } from "./precheck";
 import { rollbackCompanyImport } from "./rollback";
 import { writeRow } from "./import-ledger.repository";
 import { importApplications } from "./import-applications";
@@ -629,7 +630,7 @@ describe.skipIf(!RUN)("Campus company import against Postgres (#2754 item 6)", {
     expect(by.map((r) => r.by)).toEqual(["phone", "phone"]);
   });
 
-  it("matches by e-mail, then by GSTIN, when the phone finds no one", async () => {
+  it("matches by e-mail when the phone finds no one; a GSTIN already on BadaBhai is a listed clash, never merged (#3121 item 3)", async () => {
     const bundle = bundleOf(`match-${TAG}`, 2);
     const [c1, c2] = bundle.companies;
     // Company 1's owner e-mail already has an account (no phone).
@@ -647,11 +648,35 @@ describe.skipIf(!RUN)("Campus company import against Postgres (#2754 item 6)", {
       (c as { sign_in_phone: unknown }).sign_in_phone = { value: null, class: "missing", source: null };
     }
     (c2 as { contact: unknown }).contact = { name: null, email: `other-${TAG}@example.invalid`, phone: null };
+    const noLogins = { ...bundle, logins: [] };
+
+    // The read-only pre-check sees the same thing before move day, and writes nothing.
+    const payersBefore = await client.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM payers`;
+    const lines = await precheckCompanies(client.db, pii, noLogins);
+    expect(lines.find((l) => l.companySourceId === c1!.source_id)).toMatchObject({
+      outcome: "joins_account",
+      joinsPayerId: byEmail.id,
+      matchedBy: "email",
+      phone: "sign_in_phone_missing",
+    });
+    expect(lines.find((l) => l.companySourceId === c2!.source_id)).toMatchObject({
+      outcome: "exception",
+      reason: "gstin_on_badabhai",
+      clashReason: "gstin_on_badabhai",
+      clashPayerIds: byGst.id,
+    });
+    expect(await client.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM payers`).toEqual(payersBefore);
+
     const batch = await open("match", bundle);
-    const summary = await importCompanies(deps, batch, { ...bundle, logins: [] }, opts);
-    expect(summary).toMatchObject({ created: 0, matched: 2 });
+    const summary = await importCompanies(deps, batch, noLogins, opts);
+    expect(summary).toMatchObject({ created: 0, matched: 1, exceptions: { gstin_on_badabhai: 1 } });
     expect(summary.placed.get(c1!.source_id)).toBe(byEmail.id);
-    expect(summary.placed.get(c2!.source_id)).toBe(byGst.id);
+    // Never merged: the company is not placed, and its ledger row names the account for the admin.
+    expect(summary.placed.has(c2!.source_id)).toBe(false);
+    const [clash] = await client.sql<{ state: string; reason: string; ids: string; phone: string }[]>`
+      SELECT state, reason, detail->>'badabhai_payer_ids' AS ids, detail->>'phone' AS phone
+        FROM company_import_rows WHERE batch_id = ${batch.id} AND source_id = ${c2!.source_id}`;
+    expect(clash).toEqual({ state: "exception", reason: "gstin_on_badabhai", ids: byGst.id, phone: "sign_in_phone_missing" });
   });
 
   it("a phone two accounts already share, and an archived match, are exceptions with nothing written", async () => {
