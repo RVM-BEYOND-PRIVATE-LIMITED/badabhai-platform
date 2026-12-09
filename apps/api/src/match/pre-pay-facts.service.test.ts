@@ -29,6 +29,7 @@ function raw(workerId: string, over: Partial<PrePayFactsRawRow> = {}): PrePayFac
     workersCity: null,
     canonicalTradeId: null,
     canonicalRoleId: null,
+    topWantedSkillId: null,
     machineIds: null,
     salaryContainer: null,
     salaryExpectedMin: null,

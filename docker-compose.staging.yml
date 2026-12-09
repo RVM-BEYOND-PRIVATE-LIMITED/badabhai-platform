@@ -1524,6 +1524,12 @@ services:
       # a Dockerfile BUILD ARG (see apps/payer-web/Dockerfile's header) — setting it here
       # would have zero effect on an already-built image.
       PAYER_API_URL: http://api:3001
+      # #2850 — the footer's environment label. Unlike NEXT_PUBLIC_API_URL above, this one IS read
+      # at runtime: `loadPublicConfig()` parses the whole `process.env` object (no literal
+      # `process.env.NEXT_PUBLIC_ENVIRONMENT` for Next to inline) inside the dynamic root layout.
+      # Unset, it defaulted to "development" on production. The only other reader,
+      # `shouldUseSecureCookie`, is already true here through NODE_ENV=production.
+      NEXT_PUBLIC_ENVIRONMENT: ${PAYER_WEB_ENVIRONMENT_LABEL:-production}
       # ---- Same class of bug this file has hit three times before (VOICE_NOTES_BUCKET,
       # WORKER_PHOTOS_BUCKET #794, CHAT_LLM_INTERVIEW_ENABLED #798): payer-web reads its OWN
       # copy of these two flags from ITS OWN process environment

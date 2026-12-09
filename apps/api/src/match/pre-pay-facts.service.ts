@@ -211,6 +211,7 @@ export class PrePayFactsService {
           workersCity: row.workersCity,
           canonicalTradeId: row.canonicalTradeId,
           canonicalRoleId: row.canonicalRoleId,
+          topWantedSkillId: row.topWantedSkillId,
           machineIds: row.machineIds,
           salaryContainer: row.salaryContainer,
           salaryExpectedMin: row.salaryExpectedMin,
