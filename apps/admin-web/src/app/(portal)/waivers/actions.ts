@@ -6,6 +6,7 @@ import { describeAdminActionError } from "../../../lib/describe-admin-error";
 import { setWaiver } from "../../../lib/waivers";
 import {
   WAIVER_END_DATE_ON_CLEAR,
+  WAIVER_END_DATE_PAST,
   waiverEndDateError,
 } from "../../../lib/waiver-end-date";
 
@@ -43,9 +44,13 @@ const inputSchema = z
     }
   });
 
+/**
+ * `refresh` — the waiver in force is not the one this page shows (the 409): reload the page so the
+ * switch offers what the waiver really is, then show the message beside it.
+ */
 export type SetWaiverResult =
   | { ok: true; changed: boolean; message: string }
-  | { ok: false; error: string };
+  | { ok: false; error: string; refresh?: true };
 
 export async function setWaiverAction(input: unknown): Promise<SetWaiverResult> {
   const parsed = inputSchema.safeParse(input);
@@ -65,9 +70,13 @@ export async function setWaiverAction(input: unknown): Promise<SetWaiverResult> 
     };
   } catch (err) {
     if (isAdminRequestError(err)) {
-      if (err.status === 409) return { ok: false, error: WAIVER_END_DATE_DIFFERS };
+      if (err.status === 409) return { ok: false, error: WAIVER_END_DATE_DIFFERS, refresh: true };
       if (err.status === 400 && /end dates on waivers/i.test(err.message)) {
         return { ok: false, error: WAIVER_END_DATES_OFF };
+      }
+      // The browser's day can lag India's at midnight; the API's refusal says it plainly.
+      if (err.status === 400 && /before today/i.test(err.message)) {
+        return { ok: false, error: WAIVER_END_DATE_PAST };
       }
     }
     return { ok: false, error: describeAdminActionError(err) };

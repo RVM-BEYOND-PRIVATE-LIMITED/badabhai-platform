@@ -34,6 +34,8 @@ export function WaiverSwitch({
   const endsOnInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // A refusal shown inside the dialog: the panel message sits behind its scrim.
+  const [dialogError, setDialogError] = useState<string | null>(null);
 
   function readEndsOn(input: HTMLInputElement) {
     setEndsOn(input.value);
@@ -47,6 +49,7 @@ export function WaiverSwitch({
     }
     setBusy(true);
     setMessage(null);
+    setDialogError(null);
     const result = await setWaiverAction({
       scope,
       companyId,
@@ -57,7 +60,15 @@ export function WaiverSwitch({
     });
     setBusy(false);
     if (!result.ok) {
-      setMessage(result.error);
+      if (result.refresh) {
+        // The waiver in force is not what this page shows: close, reload, and say why beside
+        // the switch, which now offers to clear it.
+        setOpen(false);
+        setMessage(result.error);
+        router.refresh();
+        return;
+      }
+      setDialogError(result.error);
       return;
     }
     setOpen(false);
@@ -89,7 +100,15 @@ export function WaiverSwitch({
           {active && setBy ? <> · set by {setBy}</> : null}
         </p>
         <div className="state__actions">
-          <button type="button" className="btn btn--ghost" onClick={() => { setOpen(true); setMessage(null); }}>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={() => {
+              setOpen(true);
+              setMessage(null);
+              setDialogError(null);
+            }}
+          >
             {active ? "Clear the waiver" : "Set a waiver"}
           </button>
         </div>
@@ -139,7 +158,9 @@ export function WaiverSwitch({
               min={istDayOf()}
               value={endsOn}
               aria-invalid={endDateProblem !== null}
-              aria-describedby="waiver-ends-on-help"
+              aria-describedby={
+                endDateProblem ? "waiver-ends-on-help waiver-ends-on-error" : "waiver-ends-on-help"
+              }
               onChange={(event) => readEndsOn(event.target)}
               onBlur={(event) => readEndsOn(event.target)}
             />
@@ -147,11 +168,16 @@ export function WaiverSwitch({
               Leave it empty to run until cleared. End dates need the API&rsquo;s end-date switch.
             </span>
             {endDateProblem ? (
-              <p className="field__error" role="status">
+              <p className="field__error" id="waiver-ends-on-error" role="status">
                 {endDateProblem}
               </p>
             ) : null}
           </label>
+        ) : null}
+        {dialogError ? (
+          <p className="field__error" role="status">
+            {dialogError}
+          </p>
         ) : null}
       </Dialog>
     </section>
