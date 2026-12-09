@@ -56,3 +56,10 @@ export const PayerLedgerQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 export type PayerLedgerQueryDto = z.infer<typeof PayerLedgerQuerySchema>;
+
+/**
+ * #3170 — the `:orderId` of `GET /payer/credits/orders/:orderId`: the Razorpay order id the
+ * website got from `POST /payer/credits/order`. Bounded exactly like `razorpay_order_id` on
+ * `/credits/verify`; it is an opaque provider id, matched only against the caller's own orders.
+ */
+export const PayerCreditOrderIdSchema = z.string().min(1).max(128);

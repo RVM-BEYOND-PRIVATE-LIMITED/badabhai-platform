@@ -856,6 +856,12 @@ NestJS boot assertion).
   the whole consented pool through `POST /payer/candidates/search` (≤ 50 masked rows a page);
   identity still costs an unlock per worker. Not a flag — the route is always on. Runs on its
   default; neither compose file forwards it.
+- **Payer credit order status cap (#3170, Play launch P-17)** — `PAYER_ORDER_STATUS_MAX_PER_HOUR`,
+  api only (default 600 reads per payer login per UTC hour, its own Redis bucket
+  `payer_order_status`, fail-closed). Bounds `GET /payer/credits/orders/:orderId`, which the company
+  website polls every few seconds while a checkout finishes; the default allows about ten followed
+  checkouts an hour. Not a flag — the route opens with real payments. Runs on its default; neither
+  compose file forwards it.
 - **Pre-pay facts daily cap (#2838, ADR-0064 §4, owner ruling 2026-11-19)** —
   `APPLICANT_FACTS_SEARCH_DAILY_DISTINCT_CAP`, api only (default 300). While
   `APPLICANT_FACTS_ROLLOUT` is on for a company, the all-candidates search shows the facts before

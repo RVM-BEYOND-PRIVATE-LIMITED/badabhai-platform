@@ -503,6 +503,9 @@ describe.skipIf(!RUN)("Campus company import against Postgres (#2754 item 6)", {
     const payerId = [...companies.values()][0]!;
     await client.sql`UPDATE credit_lots SET credits_remaining = credits_remaining - 1 WHERE payer_id = ${payerId}::uuid`;
     await client.sql`UPDATE payer_credits SET balance = balance - 1 WHERE payer_id = ${payerId}::uuid`;
+    // Its move-day welcome lot (#3121) goes back with the account.
+    const welcomeOn = buildWelcomeCredits(client.db, loadServerConfig({ NODE_ENV: "test", CREDIT_RULES_ROLLOUT: "on" }), deps.events);
+    expect(await offerWelcomeCredits(welcomeOn, companies, 90, ctx)).toEqual({ granted: 1 });
 
     const rollbackDeps = buildRollbackDeps(client.db, config, deps.events);
     const summary = await rollbackCompanyImport(rollbackDeps, `rollback-${TAG}`, "db-test");
@@ -513,6 +516,7 @@ describe.skipIf(!RUN)("Campus company import against Postgres (#2754 item 6)", {
       postings: { closed: 1, alreadyClosed: 0, notCloseable: 0 },
       balances: { reversed: 1, creditsTakenBack: 17, creditsAlreadySpent: 1, notReversed: {} },
       accounts: { archived: 1, alreadyArchived: 0, keptExisting: 0, keptInUse: 0 },
+      welcome: { reversed: 1, creditsTakenBack: 5, creditsAlreadySpent: 0 },
     });
     expect(await counts()).toEqual(before);
 
@@ -524,8 +528,13 @@ describe.skipIf(!RUN)("Campus company import against Postgres (#2754 item 6)", {
           OR (event_name = 'job_posting.closed' AND subject_id = ${postingId})`;
     expect(events.map((e) => e.name).sort()).toEqual(["job_posting.closed", "payer.archived"]);
     const reversal = await sql<{ delta: number; reason: string }[]>`
-      SELECT delta, reason FROM credit_ledger WHERE payer_id = ${payerId}::uuid AND reason = 'campus_conversion_reversed'`;
-    expect(reversal).toEqual([{ delta: -17, reason: "campus_conversion_reversed" }]);
+      SELECT delta, reason FROM credit_ledger
+       WHERE payer_id = ${payerId}::uuid AND reason = 'campus_conversion_reversed' ORDER BY delta`;
+    // The converted lot (17 left of 18) and the welcome lot (5).
+    expect(reversal).toEqual([
+      { delta: -17, reason: "campus_conversion_reversed" },
+      { delta: -5, reason: "campus_conversion_reversed" },
+    ]);
     const ledger = await sql<{ state: string; n: number }[]>`
       SELECT state, count(*)::int AS n FROM company_import_rows WHERE batch_id = ${batch.id} AND target_id IS NOT NULL GROUP BY state`;
     expect(ledger).toEqual([{ state: "rolled_back", n: 6 }]);
@@ -579,7 +588,7 @@ describe.skipIf(!RUN)("Campus company import against Postgres (#2754 item 6)", {
     expect(acct!.status).not.toBe("archived");
   });
 
-  it("a moved company with a live job approved on Campus gets its welcome credits once, on move day", async () => {
+  it("every moved company gets its welcome credits once, on move day, valid like its converted credits (#3121)", async () => {
     const bundle = bundleOf(`welcome-${TAG}`, 1);
     const batch = await open("welcome", bundle);
     const companies = (await importCompanies(deps, batch, bundle, opts)).placed;
@@ -588,13 +597,14 @@ describe.skipIf(!RUN)("Campus company import against Postgres (#2754 item 6)", {
     const off = buildWelcomeCredits(client.db, config, deps.events);
     const wctx = { requestId: `welcome-${TAG}`, correlationId: randomUUID() };
 
-    // Verified on Campus with a proven phone, but no approved posting yet.
-    expect(await offerWelcomeCredits(on, companies, wctx)).toEqual({ not_eligible: 1 });
-    await importJobs(jobDeps(true), batch, bundle, companies, ctx);
     // The switch decides first: off, nothing is read or granted.
-    expect(await offerWelcomeCredits(off, companies, wctx)).toEqual({ rules_off: 1 });
-    expect(await offerWelcomeCredits(on, companies, wctx)).toEqual({ granted: 1 });
-    expect(await offerWelcomeCredits(on, companies, wctx)).toEqual({ already_granted: 1 });
+    expect(await offerWelcomeCredits(off, companies, 90, wctx)).toEqual({ rules_off: 1 });
+    // No approved posting yet: the move does not wait for one (owner ruling 9 Dec 2026).
+    expect(await offerWelcomeCredits(on, companies, 90, wctx)).toEqual({ granted: 1 });
+    expect(await offerWelcomeCredits(on, companies, 90, wctx)).toEqual({ already_granted: 1 });
+    // Once ever: a later posting approval (#2750's own trigger) adds nothing.
+    await importJobs(jobDeps(true), batch, bundle, companies, ctx);
+    expect(await on.afterPostingApproved(payerId, wctx)).toBe("already_granted");
 
     const lines = await client.sql<{ reason: string; delta: number }[]>`
       SELECT reason, delta FROM credit_ledger WHERE payer_id = ${payerId}::uuid ORDER BY created_at`;
@@ -603,7 +613,7 @@ describe.skipIf(!RUN)("Campus company import against Postgres (#2754 item 6)", {
     const [lot] = await client.sql<{ source: string; days: number }[]>`
       SELECT source, round(extract(epoch FROM (expires_at - created_at)) / 86400)::int AS days
         FROM credit_lots WHERE payer_id = ${payerId}::uuid`;
-    expect(lot).toEqual({ source: "welcome", days: 30 });
+    expect(lot).toEqual({ source: "welcome", days: 90 });
   });
 
   it("a new batch over the same phones matches the accounts instead of creating new ones", async () => {

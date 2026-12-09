@@ -4,6 +4,7 @@ import {
   Get,
   Header,
   HttpCode,
+  Inject,
   NotFoundException,
   Param,
   ParseUUIDPipe,
@@ -14,6 +15,9 @@ import {
 } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import type { Request } from "express";
+import type { ServerConfig } from "@badabhai/config";
+import type { PayerCreditOrderStatusResponse } from "@badabhai/types";
+import { SERVER_CONFIG } from "../config/config.module";
 import { Ctx, type RequestContext } from "../common/request-context";
 import { RequestIdempotency } from "../common/idempotency/request-idempotency.service";
 import { inFlightConflict } from "../common/idempotency/in-flight-conflict";
@@ -38,7 +42,11 @@ import {
   type PayerContactQuotesDto,
   PayerLedgerQuerySchema,
   type PayerLedgerQueryDto,
+  PayerCreditOrderIdSchema,
 } from "./payer-unlocks.dto";
+
+/** #3170 — the hourly bucket the order-status reads count against (`PAYER_ORDER_STATUS_MAX_PER_HOUR`). */
+export const CREDIT_ORDER_STATUS_RATE_SCOPE = "payer_order_status";
 
 /**
  * Payer-SELF disclosure surface (ADR-0019 Phase 1 — closes R16 / LC-1 / TD33).
@@ -74,6 +82,7 @@ export class PayerUnlocksController {
     private readonly disclosureRate: PayerDisclosureRateLimit,
     private readonly idempotency: RequestIdempotency,
     private readonly invoices: InvoicesService,
+    @Inject(SERVER_CONFIG) private readonly config: ServerConfig,
   ) {}
 
   /**
@@ -400,6 +409,43 @@ export class PayerUnlocksController {
       // #2750 item 9 — expired credits that came back with this pack (already in `balance`).
       credits_returned: result.credits_returned,
     };
+  }
+
+  /**
+   * #3170 (P-17) — where one of the caller's company's credit-pack checkouts stands, so the website
+   * can follow a payment after checkout closes (it polls this every few seconds for a few minutes).
+   * `:orderId` is the Razorpay order id `POST /payer/credits/order` returned.
+   *
+   * Answers `{ order_id, status, credits, balance }` ({@link PayerCreditOrderStatusResponse}).
+   * `status` is the order's own: `created` (no captured payment yet; a payment authorised but not
+   * captured stays here), `paid` (credits added), `failed` (the last attempt failed; the buyer may
+   * still pay on the same order, so not final), `held` (captured but nothing added; the team sorts
+   * it out). It reads only our own order row and never asks Razorpay.
+   *
+   * XB-A: the SESSION payer, never a path or body value; the order must carry the tenant key that
+   * payer resolves to. An unknown order, another company's order and a non-pack order are the SAME
+   * neutral 404, so this is not an order-id oracle. Gated like `/credits/verify`: real payments live
+   * only (a company taken out of the pilot can still follow an order it paid), else that 404.
+   *
+   * Rate-limited on its own per-login hourly bucket (`PAYER_ORDER_STATUS_MAX_PER_HOUR`, fail-closed
+   * 429), charged after the gate and before any read, so polling never eats the disclosure budget.
+   * READ-ONLY: it settles nothing and writes nothing, so it emits no event. `no-store`: a cached
+   * `created` must never hide a settled order.
+   */
+  @Get("credits/orders/:orderId")
+  @Header("Cache-Control", "no-store")
+  async creditOrderStatus(
+    @Param("orderId", new ZodValidationPipe(PayerCreditOrderIdSchema)) orderId: string,
+    @CurrentPayer() payer: AuthenticatedPayer,
+  ): Promise<PayerCreditOrderStatusResponse> {
+    if (!this.unlocks.realPaymentsLive) throw new NotFoundException();
+    await this.disclosureRate.assertWithinHourlyCap(payer.id, {
+      scope: CREDIT_ORDER_STATUS_RATE_SCOPE,
+      cap: this.config.PAYER_ORDER_STATUS_MAX_PER_HOUR,
+    });
+    const status = await this.unlocks.getCreditOrderStatus(payer.id, orderId);
+    if (!status) throw new NotFoundException();
+    return status;
   }
 }
 

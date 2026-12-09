@@ -9,7 +9,11 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
-import { PayerContactQuotesSchema, PayerRequestUnlockSchema } from "./payer-unlocks.dto";
+import {
+  PayerContactQuotesSchema,
+  PayerCreditOrderIdSchema,
+  PayerRequestUnlockSchema,
+} from "./payer-unlocks.dto";
 import { PAYMENT_ORDER_ORIGINS } from "@badabhai/types";
 import { CreateCreditOrderSchema } from "../unlocks/razorpay-webhook.dto";
 import type { Request } from "express";
@@ -33,6 +37,8 @@ const CTX: RequestContext = {
   requestId: "req-1",
 };
 const WORKER = "cccccccc-0000-4000-8000-000000000003";
+/** #3170 — the one config value the controller reads (the order-status cap). */
+const TEST_CONFIG = { PAYER_ORDER_STATUS_MAX_PER_HOUR: 600 } as never;
 const UNLOCK = "dddddddd-0000-4000-8000-000000000004";
 
 function makeCtrl() {
@@ -87,6 +93,20 @@ function makeCtrl() {
       credits: 50,
       pack_code: "pack_50",
     })),
+    // #3170 — the order-status read: the caller's own order, already settled.
+    getCreditOrderStatus: vi.fn(
+      async (): Promise<{
+        order_id: string;
+        status: string;
+        credits: number;
+        balance: number;
+      } | null> => ({
+        order_id: "order_TEST1",
+        status: "paid",
+        credits: 50,
+        balance: 50,
+      }),
+    ),
   };
   const disclosureRate = { assertWithinHourlyCap: vi.fn(async () => undefined) };
   // #1046 — a PASS-THROUGH double. Every case in this file sends NO Idempotency-Key, which is
@@ -103,6 +123,7 @@ function makeCtrl() {
     disclosureRate as never,
     idempotency as never,
     invoices as never,
+    TEST_CONFIG,
   );
   return { ctrl, unlocks, disclosureRate, idempotency, invoices };
 }
@@ -457,6 +478,7 @@ describe("#1046 — POST /payer/credits is idempotent on Idempotency-Key", () =>
       { assertWithinHourlyCap: vi.fn(async () => undefined) } as never,
       seam,
       { assertCheckoutInvoiceable: async () => undefined } as never,
+      TEST_CONFIG,
     );
     return { ctrl, unlocks, purchaseCredits, redis };
   }
@@ -716,6 +738,7 @@ describe("#2749 item 9 — POST /payer/credits/order is idempotent on Idempotenc
       { assertWithinHourlyCap: vi.fn(async () => undefined) } as never,
       seam,
       { assertCheckoutInvoiceable: async () => undefined } as never,
+      TEST_CONFIG,
     );
     return { ctrl, unlocks, createCreditOrder, redis, handoff };
   }
@@ -932,5 +955,59 @@ describe("PayerUnlocksController — the contact quote (#2750)", () => {
     ["a payer id in the body", { worker_ids: [WORKER], payer_id: PAYER_A.id }],
   ])("refuses %s", (_label, body) => {
     expect(() => parse(body)).toThrow(BadRequestException);
+  });
+});
+
+/**
+ * #3170 (P-17) — `GET /payer/credits/orders/:orderId`, the read the website polls after checkout.
+ * At this boundary: the live gate (the same neutral 404 as `/credits/verify`), the session payer
+ * (XB-A), its own fail-closed bucket, and one neutral 404 for every "not yours / not there".
+ */
+describe("PayerUnlocksController — the credit order status (#3170)", () => {
+  let d: ReturnType<typeof makeCtrl>;
+  beforeEach(() => {
+    d = makeCtrl();
+  });
+
+  it("is a NEUTRAL 404 while real payments are off, before the bucket or any read", async () => {
+    await expect(d.ctrl.creditOrderStatus("order_TEST1", PAYER_A)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(d.disclosureRate.assertWithinHourlyCap).not.toHaveBeenCalled();
+    expect(d.unlocks.getCreditOrderStatus).not.toHaveBeenCalled();
+  });
+
+  it("with real payments live: charges its own bucket, binds the SESSION payer and answers the shape", async () => {
+    d.unlocks.realPaymentsLive = true;
+    const out = await d.ctrl.creditOrderStatus("order_TEST1", PAYER_A);
+    expect(d.disclosureRate.assertWithinHourlyCap).toHaveBeenCalledWith(PAYER_A.id, {
+      scope: "payer_order_status",
+      cap: 600,
+    });
+    expect(d.unlocks.getCreditOrderStatus).toHaveBeenCalledWith(PAYER_A.id, "order_TEST1");
+    expect(out).toEqual({ order_id: "order_TEST1", status: "paid", credits: 50, balance: 50 });
+  });
+
+  it("an unknown order, another company's order and a non-pack order are the SAME neutral 404", async () => {
+    d.unlocks.realPaymentsLive = true;
+    d.unlocks.getCreditOrderStatus.mockResolvedValueOnce(null);
+    const err = await d.ctrl.creditOrderStatus("order_OTHER", PAYER_A).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NotFoundException);
+    // Byte-identical to the live-gate 404: no message that could tell the cases apart.
+    expect((err as NotFoundException).getResponse()).toEqual(new NotFoundException().getResponse());
+  });
+
+  it("a throttled payer (or a Redis outage: fail closed) reaches no read", async () => {
+    d.unlocks.realPaymentsLive = true;
+    d.disclosureRate.assertWithinHourlyCap.mockRejectedValueOnce(new Error("429"));
+    await expect(d.ctrl.creditOrderStatus("order_TEST1", PAYER_A)).rejects.toThrow("429");
+    expect(d.unlocks.getCreditOrderStatus).not.toHaveBeenCalled();
+  });
+
+  it("the order id is bounded at the boundary (400), like razorpay_order_id on /credits/verify", () => {
+    const pipe = new ZodValidationPipe(PayerCreditOrderIdSchema);
+    expect(pipe.transform("order_TEST1")).toBe("order_TEST1");
+    expect(() => pipe.transform("")).toThrow(BadRequestException);
+    expect(() => pipe.transform("o".repeat(129))).toThrow(BadRequestException);
   });
 });

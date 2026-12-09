@@ -346,6 +346,10 @@ function makeService(
     tenancy?: PayerTenantScopeService;
     /** #2750 item 9 — the credit rules switch for the order's company (absent: no rules at all). */
     creditRules?: { state: "on" | "off" | "unavailable"; readFails?: boolean; max?: number };
+    /** #3170 — the receipt mailer (absent: no receipt, as in a hand-built instance). */
+    receiptMailer?: {
+      sendForSettledOrder: (order: PaymentOrder, returned: number) => Promise<void>;
+    };
   } = {},
 ) {
   const fake = makeFakeRepo();
@@ -412,21 +416,25 @@ function makeService(
     opts.tenancy ?? tenancyService("off"),
     // #2752 — the institute open gate: nobody here is an institute student.
     { decide: vi.fn(async () => "not_linked") } as never,
-    ...(opts.creditRules
-      ? [
-          { stateFor: vi.fn(async () => opts.creditRules!.state) } as never,
-          {
-            get: vi.fn(async () => {
-              if (opts.creditRules!.readFails) throw new Error("settings row unreadable");
-              return {
-                ...DEFAULT_CREDIT_RULES,
-                returnedCreditsMax: opts.creditRules!.max ?? 20,
-                returnedCreditsWindowMonths: 6,
-              };
-            }),
-          } as never,
-        ]
-      : []),
+    opts.creditRules
+      ? ({ stateFor: vi.fn(async () => opts.creditRules!.state) } as never)
+      : undefined,
+    opts.creditRules
+      ? ({
+          get: vi.fn(async () => {
+            if (opts.creditRules!.readFails) throw new Error("settings row unreadable");
+            return {
+              ...DEFAULT_CREDIT_RULES,
+              returnedCreditsMax: opts.creditRules!.max ?? 20,
+              returnedCreditsWindowMonths: 6,
+            };
+          }),
+        } as never)
+      : undefined,
+    undefined, // waivers
+    undefined, // invoiceIssuer
+    undefined, // invoiceDocuments
+    opts.receiptMailer as never,
   );
   return { svc, payments, events, razorpay, pricing, payers, ...fake };
 }
@@ -2080,5 +2088,242 @@ describe("#2750 item 9 — credits expired on earlier paid packs come back with 
       unknown
     >;
     expect(input.packReturn).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// #3170 (Play launch P-17 / P-18) — the order status read, and the receipt after a grant
+// ---------------------------------------------------------------------------
+
+describe("#3170 — GET /payer/credits/orders/:orderId reads the caller's own order, and writes nothing", () => {
+  const signature = signCheckoutForTest(PROVIDER_ORDER, PAYMENT_ID, KEY_SECRET);
+  /** A post-0176 order: ₹2,000 + GST, stamped total 236000 paise. */
+  const STAMPED = { amountInr: 2360, totalPaise: 236000 };
+  const payment = (status: string) => ({
+    id: PAYMENT_ID,
+    orderId: PROVIDER_ORDER,
+    amountPaise: 236000,
+    currency: "INR",
+    status,
+  });
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("an open order is `created` with the credits it buys and the wallet's balance; no event, no write", async () => {
+    const d = makeService();
+    d.seedOrder(STAMPED);
+    expect(await d.svc.getCreditOrderStatus(PAYER, PROVIDER_ORDER)).toEqual({
+      order_id: PROVIDER_ORDER,
+      status: "created",
+      credits: 50,
+      balance: 0,
+    });
+    expect(emitted(d.events)).toEqual([]);
+    expect(d.repo.claimAndCreditPaymentOrderWithinTx).not.toHaveBeenCalled();
+    expect(d.repo.holdPaymentOrder).not.toHaveBeenCalled();
+    expect(d.repo.markPaymentOrderFailed).not.toHaveBeenCalled();
+  });
+
+  it("after the webhook settles it the order is `paid` and the balance includes the credits", async () => {
+    const d = makeService();
+    d.seedOrder(STAMPED);
+    await d.svc.handleRazorpayEvent(captureEvent(PROVIDER_ORDER, PAYMENT_ID, 236000), CTX);
+    expect(await d.svc.getCreditOrderStatus(PAYER, PROVIDER_ORDER)).toEqual({
+      order_id: PROVIDER_ORDER,
+      status: "paid",
+      credits: 50,
+      balance: 50,
+    });
+  });
+
+  it("P-18: a payment the bank AUTHORISED but Razorpay has not captured stays `created` until the capture settles", async () => {
+    const d = makeService();
+    d.seedOrder(STAMPED);
+    d.razorpay.fetchPayment.mockResolvedValue(payment("authorized"));
+    // /credits/verify's contract is unchanged: the neutral refusal, nothing settled.
+    expect(
+      await d.svc.verifyCheckoutPayment(
+        PAYER,
+        { orderId: PROVIDER_ORDER, paymentId: PAYMENT_ID, signature },
+        CTX,
+      ),
+    ).toEqual({ verified: false });
+    expect(await d.svc.getCreditOrderStatus(PAYER, PROVIDER_ORDER)).toMatchObject({
+      status: "created",
+      balance: 0,
+    });
+    // The capture arrives (the webhook): now `paid`.
+    await d.svc.handleRazorpayEvent(captureEvent(PROVIDER_ORDER, PAYMENT_ID, 236000), CTX);
+    expect(await d.svc.getCreditOrderStatus(PAYER, PROVIDER_ORDER)).toMatchObject({
+      status: "paid",
+      balance: 50,
+    });
+  });
+
+  it("a failed attempt reads `failed`; a held capture reads `held` with nothing added", async () => {
+    const failed = makeService();
+    failed.seedOrder(STAMPED);
+    await failed.svc.handleRazorpayEvent({ ...failedEvent }, CTX);
+    expect(await failed.svc.getCreditOrderStatus(PAYER, PROVIDER_ORDER)).toMatchObject({
+      status: "failed",
+    });
+
+    const held = makeService();
+    held.seedOrder(STAMPED);
+    // The capture reports the list price, not the GST total: the order is held.
+    await held.svc.handleRazorpayEvent(captureEvent(PROVIDER_ORDER, PAYMENT_ID, 200000), CTX);
+    expect(await held.svc.getCreditOrderStatus(PAYER, PROVIDER_ORDER)).toEqual({
+      order_id: PROVIDER_ORDER,
+      status: "held",
+      credits: 50,
+      balance: 0,
+    });
+  });
+
+  it("another company's order, an unknown order and a Managed Hiring order are all null (the one neutral 404)", async () => {
+    const d = makeService();
+    d.seedOrder(STAMPED);
+    expect(await d.svc.getCreditOrderStatus(OTHER_PAYER, PROVIDER_ORDER)).toBeNull();
+    expect(await d.svc.getCreditOrderStatus(PAYER, "order_NOPE")).toBeNull();
+
+    const mh = makeService();
+    mh.seedOrder({ ...STAMPED, productKind: "managed_hiring", packCode: null });
+    expect(await mh.svc.getCreditOrderStatus(PAYER, PROVIDER_ORDER)).toBeNull();
+  });
+
+  it("ADR-0053: a teammate reads the ORG's order (stamped with the anchor); a solo outsider does not", async () => {
+    const ANCHOR = PAYER;
+    const MEMBER = "cccccccc-0000-4000-8000-000000000003";
+    const facts = (anchor: string, orgRole: "owner" | "recruiter"): ActiveMembershipFacts => ({
+      orgId: `0${anchor.slice(1)}`,
+      orgRole,
+      acceptedAt: new Date(orgRole === "owner" ? "2026-05-01" : "2026-07-01"),
+      orgStatus: "active",
+      anchorPayerId: anchor,
+      anchorRole: "employer",
+      anchorStatus: "active",
+      memberRole: "employer",
+    });
+    const d = makeService({
+      tenancy: tenancyService("on", {
+        [ANCHOR]: [facts(ANCHOR, "owner")],
+        [MEMBER]: [facts(MEMBER, "owner"), facts(ANCHOR, "recruiter")],
+        [OTHER_PAYER]: [facts(OTHER_PAYER, "owner")],
+      }),
+    });
+    d.seedOrder({ ...STAMPED, payerId: ANCHOR });
+    expect(await d.svc.getCreditOrderStatus(MEMBER, PROVIDER_ORDER)).toMatchObject({
+      status: "created",
+    });
+    expect(await d.svc.getCreditOrderStatus(OTHER_PAYER, PROVIDER_ORDER)).toBeNull();
+  });
+});
+
+describe("#3170 — the purchase receipt goes once per granted credit-pack order, and never touches the grant", () => {
+  const signature = signCheckoutForTest(PROVIDER_ORDER, PAYMENT_ID, KEY_SECRET);
+  const STAMPED = { amountInr: 2360, totalPaise: 236000 };
+  const mailer = () => ({
+    sendForSettledOrder: vi.fn(async (_order: PaymentOrder, _returned: number) => undefined),
+  });
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("the webhook grant sends ONE receipt for the paid order; redeliveries send no more", async () => {
+    const m = mailer();
+    const d = makeService({ receiptMailer: m });
+    d.seedOrder(STAMPED);
+    for (let i = 0; i < 3; i += 1) {
+      await d.svc.handleRazorpayEvent(captureEvent(PROVIDER_ORDER, PAYMENT_ID, 236000), CTX);
+    }
+    expect(m.sendForSettledOrder).toHaveBeenCalledTimes(1);
+    expect(m.sendForSettledOrder).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: ORDER_ROW,
+        payerId: PAYER,
+        status: "paid",
+        creditsGranted: 50,
+      }),
+      0,
+    );
+  });
+
+  it("the verify grant sends it too, and the webhook that lands after sends nothing", async () => {
+    const m = mailer();
+    const d = makeService({ receiptMailer: m });
+    d.seedOrder(STAMPED);
+    d.razorpay.fetchPayment.mockResolvedValue({
+      id: PAYMENT_ID,
+      orderId: PROVIDER_ORDER,
+      amountPaise: 236000,
+      currency: "INR",
+      status: "captured",
+    });
+    await d.svc.verifyCheckoutPayment(
+      PAYER,
+      { orderId: PROVIDER_ORDER, paymentId: PAYMENT_ID, signature },
+      CTX,
+    );
+    await d.svc.handleRazorpayEvent(captureEvent(PROVIDER_ORDER, PAYMENT_ID, 236000), CTX);
+    expect(m.sendForSettledOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it("webhook and verify RACING send exactly one receipt", async () => {
+    const m = mailer();
+    const d = makeService({ receiptMailer: m });
+    d.seedOrder(STAMPED);
+    d.razorpay.fetchPayment.mockResolvedValue({
+      id: PAYMENT_ID,
+      orderId: PROVIDER_ORDER,
+      amountPaise: 236000,
+      currency: "INR",
+      status: "captured",
+    });
+    await Promise.all([
+      d.svc.handleRazorpayEvent(captureEvent(PROVIDER_ORDER, PAYMENT_ID, 236000), CTX),
+      d.svc.verifyCheckoutPayment(
+        PAYER,
+        { orderId: PROVIDER_ORDER, paymentId: PAYMENT_ID, signature },
+        CTX,
+      ),
+    ]);
+    expect(d.ledger).toHaveLength(1);
+    expect(m.sendForSettledOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it("a HELD capture (wrong amount) and a failed payment send no receipt", async () => {
+    const m = mailer();
+    const d = makeService({ receiptMailer: m });
+    d.seedOrder(STAMPED);
+    await d.svc.handleRazorpayEvent({ ...failedEvent }, CTX);
+    await d.svc.handleRazorpayEvent(captureEvent(PROVIDER_ORDER, PAYMENT_ID, 200000), CTX);
+    expect(d.orders.get(`razorpay:${PROVIDER_ORDER}`)?.status).toBe("held");
+    expect(m.sendForSettledOrder).not.toHaveBeenCalled();
+  });
+
+  it("a receipt that FAILS never fails or undoes the grant (the webhook still answers granted)", async () => {
+    const m = {
+      sendForSettledOrder: vi.fn(async () => {
+        throw new Error("mail down");
+      }),
+    };
+    const d = makeService({ receiptMailer: m });
+    d.seedOrder(STAMPED);
+    expect(
+      await d.svc.handleRazorpayEvent(captureEvent(PROVIDER_ORDER, PAYMENT_ID, 236000), CTX),
+    ).toEqual({ result: "granted" });
+    await tick(); // let the backstop catch run: no unhandled rejection
+    expect(d.ledger).toHaveLength(1);
+    expect(d.orders.get(`razorpay:${PROVIDER_ORDER}`)?.status).toBe("paid");
+    expect(emitted(d.events)).toEqual(["payment.captured"]);
   });
 });

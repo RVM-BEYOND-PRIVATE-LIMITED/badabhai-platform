@@ -68,6 +68,7 @@ import { InvoicesModule } from "../invoices/invoices.module";
     PaymentRefundsModule,
     // #2749 part 4 - the GST invoice issued in the settle's transaction (InvoiceIssuer) and its PDF
     // after commit. A one-way edge: InvoicesModule imports only PayersModule and StorageModule.
+    // #3170 - also the purchase receipt email sent after a credit pack is granted.
     InvoicesModule,
   ],
   // RazorpayWebhookController is the PUBLIC capture surface (ADR-0010 real-payments

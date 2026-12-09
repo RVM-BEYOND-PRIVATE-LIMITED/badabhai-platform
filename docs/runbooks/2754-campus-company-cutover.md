@@ -31,8 +31,14 @@ Apply flags:
 - `--plan-quota <file>` is a JSON object of Campus plan code to CV-view quota. It is used only for
   plans paid for and never posted against. A plan code missing from it becomes an exception; the
   tool never guesses.
-- `--credit-validity-days <30–365>` (default 30). Bundle v1 carries no plan expiry.
+- `--credit-validity-days <30–365>` (default 90, owner ruling 3 Dec 2026: 90 days from the switch-over
+  day). Bundle v1 carries no plan expiry. The move-day welcome credits use the same validity.
 - `--worker-hold-live` turns on the jobs and applications steps. See the precondition below.
+
+**Welcome credits (#2754 item 10, owner ruling 9 Dec 2026, #3121):** every company the batch places
+gets 5 welcome credits on move day, valid `--credit-validity-days` like its converted credits, once
+ever, behind `credit_rules`. They do not wait for #2750's verified-and-approved-posting rule, and
+a later posting approval adds nothing. A rollback takes them back with each archived account.
 
 A write to production also needs `--i-am-authorised-to-write-to-production` **and**
 `OPS_ALLOW_PRODUCTION=import-campus-companies`. The shell needs the API's production `DATABASE_URL`,
@@ -85,9 +91,11 @@ Every line must be true. Write down who checked it.
    `pnpm --filter @badabhai/api report:shared-payer-phones`. The placement team decides each group
    by hand. A phone two BadaBhai accounts share stops that company with `phone_shared_on_badabhai`.
 5. **The owner has decided:**
-   - the plan-quota file;
+   - the plan-quota file. Doc 01 (Akshit, 2 Dec 2026): one unused CV view is one credit, and a plan
+     paid for but never posted converts at its full CV views, so the file is
+     `{"smb-starter":20,"smb-growth":30,"smb-scale":60}` (Campus `credit_plans`, #3121 rehearsal);
    - the agents list;
-   - the credit validity (30 days unless ruled otherwise);
+   - the credit validity (90 days, ruled 3 Dec 2026);
    - the sign-in change for companies (SMS needs its DLT template; e-mail sign-in stays for
      companies with no usable phone).
 6. **The Campus side is ready:**
@@ -95,6 +103,8 @@ Every line must be true. Write down who checked it.
    - the final export (#156);
    - the sign-in redirect and plans-off switch (#160).
 7. **Payments are ready** on BadaBhai (#2749).
+   **`CREDIT_RULES_ROLLOUT` is `on`** in production. The move-day welcome credits are behind it; the
+   apply prints a WARNING with the number of companies that got none.
 8. **Rehearsed.** The local rehearsal (next section) has passed on the current build, and the
    dummy-company pilot has passed on production.
 
@@ -216,11 +226,11 @@ return to their starting values.
 
    If it stops, run it again: it continues. A finished rollback prints "already rolled back".
 3. **Confirm:** run the report again. It should show no company on BadaBhai and no converted
-   credits for the batch.
+   credits for the batch. The rollback's own printout lists the welcome lots it took back
+   (`welcome credits: reversed=…`), one per archived account.
 4. A later attempt needs a **new batch key**. A company archived by the rollback then shows as
    `matched_account_archived` and needs a person to decide.
 
 ## Not in this runbook
 
-- Welcome credits on move day (#2754 item 10) follow #2750's rule. They are a separate step.
 - The money defaults and seller details are kept in the private notes, not in this repository.

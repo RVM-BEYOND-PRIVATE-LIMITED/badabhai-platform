@@ -48,7 +48,9 @@ export type WelcomeIneligibility =
  *
  * ONE GRANT FUNCTION, every trigger (#2750 item 4): an admin or ops posting approval, an admin
  * edit of the company record, and the Campus company move (#2754, `company_import`). Each is
- * idempotent: the grant is keyed on the company, so a second trigger changes nothing.
+ * idempotent: the grant is keyed on the company, so a second trigger changes nothing. The move has
+ * its own rule (owner ruling 9 Dec 2026, #3121): every placed company that is not barred, on move
+ * day, valid as long as its converted credits (`afterCompanyImported`).
  *
  * NEVER FAILS ITS CALLER. Each trigger calls it AFTER its own write committed; an error here is
  * logged (ids and the SQLSTATE) and the approval stands. The next trigger for the company retries.
@@ -56,6 +58,12 @@ export type WelcomeIneligibility =
  * BEHIND THE `credit_rules` SWITCH, per company. Off, nothing is read or written: the signup grant
  * (`FreeTierService`) stays as it is until the owner retires it (publish `freeUnlockCredits: 0`).
  */
+/** Which rule decides eligibility, and how long the lot lasts (`undefined` = the settings' days). */
+interface WelcomeGrantPolicy {
+  readonly ineligibility: (facts: WelcomeEligibilityFacts) => WelcomeIneligibility | null;
+  readonly validityDays?: number;
+}
+
 @Injectable()
 export class WelcomeCreditsService {
   private readonly logger = new Logger(WelcomeCreditsService.name);
@@ -87,12 +95,22 @@ export class WelcomeCreditsService {
     return this.grantIfEligible(companyId, "company_updated", ctx);
   }
 
-  /** The Campus company move (#2754): a moved company that is already eligible gets them now. */
+  /**
+   * The Campus company move (#2754, #3121). Owner ruling 9 Dec 2026: EVERY company the move places
+   * gets its welcome credits ON MOVE DAY, valid `validityDays` (the import's own credit validity,
+   * 90 days by the 3 Dec ruling, so they end with its converted credits). #2750's verified and
+   * approved-posting conditions do not apply to the move. Still once ever (the same wallet key: a
+   * later posting approval adds nothing), still behind `credit_rules`, never for a barred account.
+   */
   async afterCompanyImported(
     companyId: string,
+    validityDays: number,
     ctx: RequestContext,
   ): Promise<WelcomeCreditsOutcome> {
-    return this.grantIfEligible(companyId, "company_import", ctx);
+    return this.grantIfEligible(companyId, "company_import", ctx, {
+      ineligibility: WelcomeCreditsService.importIneligibility,
+      validityDays,
+    });
   }
 
   /** The rule, pure: eligible, or the first missing condition. */
@@ -105,10 +123,18 @@ export class WelcomeCreditsService {
     return null;
   }
 
+  /** The move-day rule (#3121, 9 Dec 2026): any placed company that is not barred. */
+  static importIneligibility(facts: WelcomeEligibilityFacts): WelcomeIneligibility | null {
+    if (facts.role === null) return "no_company";
+    if (facts.status === null || isBarredPayerStatus(facts.status)) return "barred";
+    return null;
+  }
+
   private async grantIfEligible(
     payerId: string,
     trigger: WelcomeCreditsTrigger,
     ctx: RequestContext,
+    policy: WelcomeGrantPolicy = STANDARD_POLICY,
   ): Promise<WelcomeCreditsOutcome> {
     try {
       const scope = await this.tenancy.resolveReadOnly(payerId);
@@ -120,10 +146,11 @@ export class WelcomeCreditsService {
       const rules = await this.rules.get();
       if (rules.welcomeCredits <= 0) return this.done("zero_credits", tenant, trigger);
 
-      const missing = WelcomeCreditsService.ineligibility(await this.repo.eligibility(tenant));
+      const missing = policy.ineligibility(await this.repo.eligibility(tenant));
       if (missing !== null) return this.done("not_eligible", tenant, trigger, missing);
 
-      const expiresAt = new Date(Date.now() + rules.welcomeValidityDays * 86_400_000);
+      const validityDays = policy.validityDays ?? rules.welcomeValidityDays;
+      const expiresAt = new Date(Date.now() + validityDays * 86_400_000);
       const result = await this.repo.grantOnce(
         tenant,
         { credits: rules.welcomeCredits, expiresAt },
@@ -179,3 +206,8 @@ export class WelcomeCreditsService {
     });
   }
 }
+
+/** #2750's rule for every trigger but the move: verified, GSTIN or proven phone, approved posting. */
+const STANDARD_POLICY: WelcomeGrantPolicy = {
+  ineligibility: (facts) => WelcomeCreditsService.ineligibility(facts),
+};

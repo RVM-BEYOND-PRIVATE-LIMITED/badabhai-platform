@@ -274,6 +274,7 @@ function makeCtrl(realPaymentsLive: boolean) {
     {} as never,
     idempotency as never,
     { assertCheckoutInvoiceable: async () => undefined } as never,
+    {} as never,
   );
   return { ctrl, unlocks };
 }
@@ -372,6 +373,8 @@ describe("credit purchase is open to ANY authenticated payer (owner ruling 2026-
     "listOwn",
     "ownCredits",
     "creditsLedger",
+    // #3170 — any payer who may buy may follow their own order.
+    "creditOrderStatus",
   ] as const;
   for (const method of OPEN_TO_EVERY_PAYER) {
     it(`PayerUnlocksController.${method} carries no org-role gate`, () => {
