@@ -462,7 +462,7 @@ export async function AgentSections({
             </div>
             <div className="dash-panel__foot">
               <span className="dash-panel__footstart">
-                <Icon name="check-circle" /> Auto-refund if phone number is invalid
+                <Icon name="check-circle" /> Couldn&rsquo;t reach a worker? Report it on their contact
               </span>
               <span className="dash-panel__footend">Consent-gated</span>
             </div>

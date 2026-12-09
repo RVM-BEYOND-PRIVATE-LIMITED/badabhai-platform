@@ -598,6 +598,14 @@ describe("F37 · a recent-unlock row says what, when, and whether access is stil
   });
 });
 
+describe("PL-K21 (P-20) · the unlocks foot promises no refund", () => {
+  it("says how to report an unreachable worker, never an automatic refund", async () => {
+    const text = textOf(await render());
+    expect(text).not.toMatch(/refund/i);
+    expect(text).toContain("Couldn’t reach a worker? Report it on their contact");
+  });
+});
+
 describe("UI-1 · empty + error states", () => {
   // The empty/error surfaces used to be bare DS Cards carrying one line of text. They are
   // now the shared `.state` block (icon + what is empty + why + what to do), so these assert

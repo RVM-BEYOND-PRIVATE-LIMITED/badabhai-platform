@@ -299,6 +299,12 @@ describe("#2581 — one label per destination, no unbacked claim", () => {
     }
   });
 
+  it("PL-K21 (P-20): the recent-unlocks foot promises no refund (packs are non-refundable)", async () => {
+    const text = textOf(await AgentSections(PROPS));
+    expect(text).not.toMatch(/refund/i);
+    expect(text).toContain("Couldn’t reach a worker? Report it on their contact");
+  });
+
   it("the unlock tile and the empty recent unlocks promise no direct phone, email or WhatsApp", async () => {
     const tree = await AgentSections(PROPS);
     const tile = findAll(tree, StatTile).find((t) => p(t).label === "Contacts unlocked");

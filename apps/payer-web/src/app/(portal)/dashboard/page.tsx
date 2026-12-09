@@ -573,7 +573,7 @@ export default async function DashboardPage({
         </div>
         <div className="dash-panel__foot">
           <span className="dash-panel__footstart">
-            <Icon name="check-circle" /> Credit auto-refund on invalid numbers
+            <Icon name="check-circle" /> Couldn&rsquo;t reach a worker? Report it on their contact
           </span>
           <PortalLink
             className="dash-panel__footlink"
