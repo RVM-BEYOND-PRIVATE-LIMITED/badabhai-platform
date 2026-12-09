@@ -204,6 +204,29 @@ void main() {
       expect(find.text('Agree'), findsNothing);
     });
 
+    testWidgets('a failed read can be closed: nothing beneath traps him', (
+      WidgetTester tester,
+    ) async {
+      int left = 0;
+      await _pump(
+        tester,
+        _FakeStudentMoveRepository(
+          _pendingCandidate(),
+          failure: const ServerFailure(503),
+        ),
+        kind: StudentMoveKind.campusCandidate,
+        onLeave: () => left++,
+      );
+
+      expect(find.text('Load nahi ho paaya'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+
+      expect(left, 1);
+      expect(find.text('JOBS'), findsOneWidget);
+    });
+
     testWidgets('a text this build has no words for is never agreed to', (
       WidgetTester tester,
     ) async {

@@ -3,12 +3,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/api/api_models.dart';
 
 /// #3127 — remembers that this device opened the Campus nudge's link
-/// (`badabhai://student-move?for=campus_candidate`), and for which kind of
-/// move, until the worker is signed in and inside the app.
+/// (`badabhai://student-move/?for=campus_candidate`), and for which kind of
+/// move, until the worker answers or closes the move consent screen.
 ///
-/// The link usually arrives BEFORE sign-in: a Campus candidate new to the app
-/// still goes through login, the OTP, the PIN and BadaBhai's own consent. The
-/// home shell then opens the move consent screen once and forgets the kind.
+/// Every link captures it, the signed-in path included. The link usually
+/// arrives BEFORE sign-in: a Campus candidate new to the app still goes through
+/// login, the OTP, the PIN and BadaBhai's own consent, and the home shell then
+/// opens the screen. It is forgotten only when the screen is answered or closed
+/// (its own buttons, or a pop of the shell's push), so a re-lock or an app kill
+/// before he answers asks him again.
 ///
 /// It holds only the kind's wire value, never an identity, so it lives in plain
 /// prefs like the pending referral. Best-effort: a storage failure means the
@@ -25,7 +28,8 @@ abstract interface class PendingStudentMoveStore {
   /// The remembered kind, left in place; null when none. Never throws.
   Future<StudentMoveKind?> peek();
 
-  /// Forgets the remembered kind (the screen opened). Never throws.
+  /// Forgets the remembered kind (the worker answered or closed the screen).
+  /// Never throws.
   Future<void> clear();
 }
 

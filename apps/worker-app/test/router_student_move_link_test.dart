@@ -35,6 +35,9 @@ class _FakeStudentMoveRepository implements StudentMoveRepository {
   final List<StudentMoveKind> requested = <StudentMoveKind>[];
   final List<String> accepted = <String>[];
 
+  /// When his Campus record was linked (drives the shell's linked notice).
+  DateTime? linkedAt;
+
   @override
   Future<StudentMoveConsentState> state({
     StudentMoveKind kind = StudentMoveKind.rvmStudent,
@@ -45,7 +48,7 @@ class _FakeStudentMoveRepository implements StudentMoveRepository {
           ? 'campus_candidate_v1'
           : 'student_move_v1',
       consent: null,
-      linkedAt: null,
+      linkedAt: linkedAt,
     );
   }
 
@@ -240,6 +243,61 @@ void main() {
       router.go(Routes.profile);
       await _pumpUntil(tester, find.byType(StudentMoveConsentScreen));
       expect(find.text('Campus profile move'), findsOneWidget);
+    });
+
+    testWidgets('back on the screen the shell opened forgets the kind', (
+      WidgetTester tester,
+    ) async {
+      final GoRouter router = await pumpApp(tester);
+      router.go('/student-move?for=campus_candidate');
+      await _settleFrames(tester, 3);
+      router.go(Routes.profile);
+      await _pumpUntil(tester, find.byType(StudentMoveConsentScreen));
+
+      await tester.pageBack();
+      await _pumpUntil(tester, find.byType(ProfileTabScreen));
+      expect(await store.peek(), isNull);
+
+      router.go(Routes.invite);
+      await _settleFrames(tester);
+      router.go(Routes.profile);
+      await _settleFrames(tester);
+      expect(find.byType(StudentMoveConsentScreen), findsNothing);
+    });
+
+    testWidgets('a second link of the other kind loads its own text', (
+      WidgetTester tester,
+    ) async {
+      final GoRouter router = await pumpApp(tester);
+      router.go('/student-move-consent?for=campus_candidate');
+      await _pumpUntil(
+        tester,
+        find.text('Campus se BadaBhai mein aapki profile move karna'),
+      );
+
+      router.go('/student-move-consent?for=rvm_student');
+      await _pumpUntil(
+        tester,
+        find.text('RVM Campus se BadaBhai mein aapki profile move karna'),
+      );
+
+      expect(find.text('Agree'), findsOneWidget);
+      expect(repo.requested, <StudentMoveKind>[
+        StudentMoveKind.campusCandidate,
+        StudentMoveKind.rvmStudent,
+      ]);
+    });
+
+    testWidgets('the linked notice does not call him an RVM student', (
+      WidgetTester tester,
+    ) async {
+      repo.linkedAt = DateTime(2026, 12, 8);
+      final GoRouter router = await pumpApp(tester);
+
+      router.go(Routes.profile);
+      await _pumpUntil(tester, find.text('Your Campus profile is now linked'));
+
+      expect(find.textContaining('RVM'), findsNothing);
     });
 
     testWidgets('any other path under the link host opens no screen', (

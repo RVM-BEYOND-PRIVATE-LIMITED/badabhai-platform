@@ -172,9 +172,21 @@ class _StudentMoveConsentScreenState extends State<StudentMoveConsentScreen> {
         icon: Icons.error_outline,
         title: 'Load nahi ho paaya',
         body: 'Consent ki details load nahi ho paayin.',
-        action: OutlinedButton(
-          onPressed: _load,
-          child: const Text('Try again'),
+        // Close as well: a screen opened straight from the link has nothing
+        // beneath it, so without it a failing read would trap the worker.
+        action: Wrap(
+          spacing: 8,
+          alignment: WrapAlignment.center,
+          children: <Widget>[
+            OutlinedButton(
+              onPressed: _load,
+              child: const Text('Try again'),
+            ),
+            TextButton(
+              onPressed: () => _leave(false),
+              child: const Text('Close'),
+            ),
+          ],
         ),
       );
     }
@@ -195,7 +207,7 @@ class _StudentMoveConsentScreenState extends State<StudentMoveConsentScreen> {
         icon: Icons.system_update_outlined,
         title: 'App update karein',
         body:
-            'Is consent ki nayi likhawat is app mein nahi hai. BadaBhai app update karke dobara kholein.',
+            'Is consent ki nayi likhawat is app mein nahi hai. BadaBhai app update karein, phir Campus ka link dobara kholein.',
         action: TextButton(
           onPressed: () => _leave(false),
           child: const Text('Close'),

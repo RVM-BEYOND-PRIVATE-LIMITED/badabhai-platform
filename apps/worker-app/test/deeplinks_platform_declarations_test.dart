@@ -10,7 +10,12 @@ void main() {
     final String manifest =
         File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
 
-    expect(manifest, contains('android:name="flutter_deeplinking_enabled"'));
+    expect(
+      RegExp(
+        r'android:name="flutter_deeplinking_enabled"\s+android:value="true"',
+      ).hasMatch(manifest),
+      isTrue,
+    );
     for (final String host in <String>['i', 'student-move']) {
       expect(
         RegExp(
