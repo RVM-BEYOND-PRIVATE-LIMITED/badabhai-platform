@@ -5706,6 +5706,32 @@ class RvmCampusJobsPage extends Equatable {
   List<Object?> get props => <Object?>[viewer, jobs];
 }
 
+/// #3127 — which move a student-move consent is about, as the API's `for` query names it
+/// (`GET /student-move/consent?for=…`). Each kind has its own consent text and reads only its own
+/// consent.
+enum StudentMoveKind {
+  /// An RVM student or alumnus (#3126): text `student_move_v1`. The API's default.
+  rvmStudent('rvm_student'),
+
+  /// A Campus candidate who is not an RVM student (#3127): text `campus_candidate_v1`.
+  campusCandidate('campus_candidate');
+
+  const StudentMoveKind(this.wire);
+
+  /// The value the API's `for` query takes.
+  final String wire;
+
+  /// The kind a `for` value names. Absent means the RVM student's, as on the API; any other
+  /// value (an empty one included) is null.
+  static StudentMoveKind? fromQuery(String? value) {
+    if (value == null) return StudentMoveKind.rvmStudent;
+    for (final StudentMoveKind kind in StudentMoveKind.values) {
+      if (kind.wire == value) return kind;
+    }
+    return null;
+  }
+}
+
 /// #3126 — `GET /student-move/consent`. The current text version, the worker's live consent to it
 /// (null when never given or withdrawn), and when his Campus record was linked to this account.
 ///

@@ -16,6 +16,7 @@ import 'package:badabhai_worker_app/core/di/locator.dart';
 import 'package:badabhai_worker_app/core/update/app_update.dart';
 import 'package:badabhai_worker_app/features/auth/domain/auth_session_manager.dart';
 import 'package:badabhai_worker_app/features/notifications/data/notification_read_store.dart';
+import 'package:badabhai_worker_app/features/student_move/data/pending_student_move_store.dart';
 
 import '../auth/fakes.dart';
 
@@ -62,6 +63,8 @@ void main() {
     setupLocator(apiClient: MockApiClient(), secureStore: FakeSecureStore());
     await initAuthLocator(
       localeStore: LocaleStore(FakePrefs()),
+      // #3127 — the shell reads it first; plain prefs never answer in a test.
+      pendingStudentMove: InMemoryPendingStudentMoveStore(),
       authApi: MockAuthApi(locator<SecureTokenStore>()),
       readStore: const SessionOnlyNotificationReadStore(),
       persistentAuthEnabled: true,

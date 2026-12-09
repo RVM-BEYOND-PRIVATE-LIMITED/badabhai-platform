@@ -1719,11 +1719,21 @@ class ApiClient {
 
   /// #3126 — the student-move consent state (`GET /student-move/consent`). A 404 means the feature
   /// is off; callers treat it as "nothing to show", never an error.
+  ///
+  /// #3127 — an outside Campus candidate's move reads its own text with `?for=campus_candidate`.
+  /// The RVM student's request carries no query, exactly as before.
   Future<StudentMoveConsentState> studentMoveConsent({
     required String authToken,
+    StudentMoveKind kind = StudentMoveKind.rvmStudent,
   }) async {
+    final Uri uri = Uri(
+      path: '/student-move/consent',
+      queryParameters: kind == StudentMoveKind.rvmStudent
+          ? null
+          : <String, String>{'for': kind.wire},
+    );
     final Map<String, dynamic> json =
-        await _get('/student-move/consent', authToken: authToken);
+        await _get(uri.toString(), authToken: authToken);
     return StudentMoveConsentState.fromJson(json);
   }
 

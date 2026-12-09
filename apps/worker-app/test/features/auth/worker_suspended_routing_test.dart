@@ -18,6 +18,7 @@ import 'package:badabhai_worker_app/features/auth/presentation/widgets/bb_pin_ke
 import 'package:badabhai_worker_app/features/auth/presentation/widgets/bb_pin_view.dart';
 import 'package:badabhai_worker_app/features/resume/presentation/cubit/resume_cubit.dart';
 import 'package:badabhai_worker_app/features/suspended/presentation/suspended_account_screen.dart';
+import 'package:badabhai_worker_app/features/student_move/data/pending_student_move_store.dart';
 
 import '../../core/auth/fakes.dart';
 
@@ -74,6 +75,8 @@ Future<void> _wire({
   }
   await initAuthLocator(
     localeStore: LocaleStore(FakePrefs()),
+    // #3127 — the shell reads it first; plain prefs never answer in a test.
+    pendingStudentMove: InMemoryPendingStudentMoveStore(),
     authApi: api,
     persistentAuthEnabled: true,
   );

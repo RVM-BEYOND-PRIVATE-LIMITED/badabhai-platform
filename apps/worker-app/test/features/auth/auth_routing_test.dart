@@ -21,6 +21,7 @@ import 'package:badabhai_worker_app/features/resume/presentation/cubit/resume_cu
 import 'package:badabhai_worker_app/router.dart';
 import 'package:badabhai_worker_app/features/auth/presentation/widgets/bb_pin_view.dart';
 import 'package:badabhai_worker_app/features/auth/presentation/widgets/bb_set_pin_form.dart';
+import 'package:badabhai_worker_app/features/student_move/data/pending_student_move_store.dart';
 
 import '../../core/auth/fakes.dart';
 
@@ -119,6 +120,8 @@ Future<_Wired> _wire(
   final ScriptablePinApi? pinApi = scriptPin ? ScriptablePinApi(store) : null;
   await initAuthLocator(
     localeStore: LocaleStore(FakePrefs()),
+    // #3127 — the shell reads it first; plain prefs never answer in a test.
+    pendingStudentMove: InMemoryPendingStudentMoveStore(),
     authApi: pinApi ?? MockAuthApi(store),
     persistentAuthEnabled: persistentAuth,
   );

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import 'core/api/api_models.dart' show StudentMoveKind;
 import 'core/di/locator.dart';
 import 'core/error/failure.dart';
 import 'core/nav/tab_focus.dart';
@@ -61,6 +62,7 @@ import 'features/resume/presentation/building_screen.dart';
 import 'features/resume/presentation/resume_edit_screen.dart';
 import 'features/resume/presentation/resume_history_screen.dart';
 import 'features/resume/presentation/resume_preview_screen.dart';
+import 'features/student_move/data/pending_student_move_store.dart';
 import 'features/student_move/domain/student_move_notice_gate.dart';
 import 'features/student_move/domain/student_move_repository.dart';
 import 'features/student_move/presentation/student_move_consent_screen.dart';
@@ -97,7 +99,8 @@ class Routes {
 
   /// #3126 — the RVM student's consent to move his Campus profile into
   /// BadaBhai. Full-screen, reached from the RVM nudge; it does not greet every
-  /// worker (a non-student has nothing to move).
+  /// worker (a non-student has nothing to move). #3127 — `?for=campus_candidate`
+  /// opens it for an outside Campus candidate (see [studentMoveConsentLocation]).
   static const String studentMoveConsent = '/student-move-consent';
 
   /// The ONE app-level destination for a suspended account (#2687). Reached
@@ -339,6 +342,85 @@ String? referralSourceFromUri(Uri uri) {
   }
 }
 
+/// #3127 — the Campus nudge's link into the app ("Get more jobs on BadaBhai"),
+/// in every shape it can reach the router:
+///  - custom scheme  `badabhai://student-move/?for=campus_candidate` → host
+///    `student-move`, no path segment (with or without the `/`)
+///  - cold start     `/?for=campus_candidate` — the custom scheme WITHOUT the
+///    `/`, when it launches a closed app: go_router rebuilds a platform URI
+///    whose path is empty as `/` plus its query, dropping the host
+///    (`GoRouter._effectiveInitialLocation`). Nothing in the app navigates to
+///    `/` with a `for`, so the query alone names this link.
+///  - path form      `/student-move?for=campus_candidate`            → one segment
+///
+/// It is a link, not a screen: [_rootRedirect] always sends it on, so it has no
+/// route of its own. Its `for` mirrors the API's (read it with
+/// [StudentMoveKind.fromQuery]).
+bool isStudentMoveLink(Uri uri) {
+  const String link = _kStudentMoveLinkHost;
+  final List<String> segs =
+      uri.pathSegments.where((String s) => s.isNotEmpty).toList();
+  if (uri.host == link) return segs.isEmpty;
+  if (uri.host.isEmpty && segs.isEmpty) {
+    return uri.queryParameters.containsKey('for');
+  }
+  return segs.length == 1 && segs.first == link;
+}
+
+/// The custom-scheme host the Campus nudge's link uses (see [isStudentMoveLink]).
+const String _kStudentMoveLinkHost = 'student-move';
+
+/// Where the move consent screen for [kind] lives. (Interpolated rather than a
+/// `Uri(...)` with a path argument: the API's screen-template contract counts
+/// every path argument in this file as a declared route.)
+String studentMoveConsentLocation(StudentMoveKind kind) =>
+    '${Routes.studentMoveConsent}?for=${Uri.encodeQueryComponent(kind.wire)}';
+
+/// The pending student-move store if it is wired (`initAuthLocator`). Null under
+/// the plugin-free widget tests, where the link then only bounces to splash.
+PendingStudentMoveStore? _maybePendingStudentMoveStore() =>
+    locator.isRegistered<PendingStudentMoveStore>()
+        ? locator<PendingStudentMoveStore>()
+        : null;
+
+/// #3127 — where the Campus nudge's link goes. The kind (no identity) is
+/// remembered until the worker answers the screen, so an app kill or a re-lock
+/// before he answers does not lose it. A worker already signed in, past
+/// BadaBhai's own consent and out of onboarding goes straight to the move
+/// consent screen. Anyone else goes through the usual splash → sign-in flow; the
+/// home shell opens the screen once he is in (see
+/// `_ShellScaffoldState._maybeOpenStudentMove`). A `for` the app does not know
+/// opens nothing.
+String _studentMoveLinkRedirect(Uri uri) {
+  final StudentMoveKind? kind =
+      StudentMoveKind.fromQuery(uri.queryParameters['for']);
+  if (kind == null) return Routes.splash;
+  final PendingStudentMoveStore? store = _maybePendingStudentMoveStore();
+  if (store != null) unawaited(store.capture(kind));
+  if (_signedInPastOnboarding()) return studentMoveConsentLocation(kind);
+  return Routes.splash;
+}
+
+/// #3127 — the worker answered or closed the move consent screen: forget the
+/// remembered kind so the shell does not ask again.
+void _forgetPendingStudentMove() {
+  final PendingStudentMoveStore? store = _maybePendingStudentMoveStore();
+  if (store != null) unawaited(store.clear());
+}
+
+/// True when the auth gate would leave this worker on any shell screen: signed
+/// in, not suspended, past BadaBhai's consent and not inside onboarding.
+bool _signedInPastOnboarding() {
+  final AuthSessionManager? auth = _maybeAuth();
+  return auth != null &&
+      auth.isReady &&
+      auth.persistentAuthEnabled &&
+      !auth.isSuspended &&
+      auth.status == AuthStatus.authenticated &&
+      auth.consentAccepted != false &&
+      auth.onboardingLocation == null;
+}
+
 /// The router's single top-level redirect. Runs the deep-link referral capture
 /// FIRST — before [_authRedirect] can bounce an unauthenticated worker to /login
 /// and strand the code — then delegates everything else to the auth gate.
@@ -363,8 +445,18 @@ String? _rootRedirect(BuildContext context, GoRouterState state) {
     }
     return Routes.splash;
   }
+  if (isStudentMoveLink(state.uri)) return _studentMoveLinkRedirect(state.uri);
+  // Any other path under the nudge's host is not a screen address: a web page
+  // must not open an arbitrary screen through it.
+  if (state.uri.host == _kStudentMoveLinkHost) return Routes.splash;
   return _authRedirect(context, state);
 }
+
+/// The location the worker is on as a path plus its query — never a scheme or
+/// host. `matchedLocation` alone drops the query.
+String _locationWithQuery(GoRouterState state) => state.uri.hasQuery
+    ? '${state.matchedLocation}?${state.uri.query}'
+    : state.matchedLocation;
 
 /// The auth gate (PASS 2 §5). Driven by [AuthSessionManager]:
 ///  - `loggedOut`  → force to `/login` (unless already on an auth route),
@@ -428,7 +520,10 @@ String? _authRedirect(BuildContext context, GoRouterState state) {
       // #349: remember where the worker actually was before the PIN takes over
       // the stack, so unlocking returns them there. `!onAuthRoute` keeps a cold
       // start (loc == /splash) from stashing the splash screen as a destination.
-      if (!onAuthRoute) auth.stashResumeLocation(loc);
+      // #3127 — with its query: the move consent screen's `for` says whose
+      // consent it is, and the bare path would reopen it as the RVM student's
+      // after the PIN (and record the wrong text on Agree).
+      if (!onAuthRoute) auth.stashResumeLocation(_locationWithQuery(state));
       // #352: route by whether a PIN actually EXISTS on this device. A worker
       // who killed the app between OTP verify and choosing their first PIN used
       // to cold-start into Enter-PIN and be asked for a PIN that was never set —
@@ -579,10 +674,22 @@ GoRouter _buildRouter() {
         builder: (_, __) => const EmployerSharingPromptScreen(),
       ),
       // #3126 — the RVM student's own consent to the profile move. Full-screen,
-      // no bottom bar, and never part of the onboarding sequence.
+      // no bottom bar, and never part of the onboarding sequence. #3127 — its
+      // `for` names the kind of move, as on the API (absent: the RVM student's).
       GoRoute(
         path: Routes.studentMoveConsent,
-        builder: (_, __) => const StudentMoveConsentScreen(),
+        builder: (_, GoRouterState state) {
+          final StudentMoveKind kind =
+              StudentMoveKind.fromQuery(state.uri.queryParameters['for']) ??
+                  StudentMoveKind.rvmStudent;
+          // Keyed by kind: a second link of the other kind must load its own
+          // text, not reuse this screen's state.
+          return StudentMoveConsentScreen(
+            key: ValueKey<StudentMoveKind>(kind),
+            kind: kind,
+            onLeave: _forgetPendingStudentMove,
+          );
+        },
       ),
       GoRoute(path: Routes.name, builder: (_, __) => const NameScreen()),
       GoRoute(
@@ -978,16 +1085,45 @@ class _ShellScaffoldState extends State<_ShellScaffold>
   /// other. The monthly check still READS here even when a modal won, because
   /// its "not recently active" banner is not modal and must stay honest.
   Future<void> _runEntryPrompts() async {
-    final bool sharing = await _maybePromptEmployerSharing();
+    // #3127 — a worker who came in through the Campus nudge came for its
+    // consent screen, so it goes first and no other modal joins it this entry.
+    final bool studentMove = await _maybeOpenStudentMove();
+    final bool sharing =
+        studentMove ? false : await _maybePromptEmployerSharing();
     final bool availability =
-        sharing ? false : await _maybePromptAvailability();
-    await _maybeStillLooking(showCard: !sharing && !availability);
+        studentMove || sharing ? false : await _maybePromptAvailability();
+    await _maybeStillLooking(
+      showCard: !studentMove && !sharing && !availability,
+    );
     // #3126 — the linked-account notice is a non-modal SnackBar, so it never
     // competes with the modals above; it may announce while one is open.
     unawaited(_maybeStudentMoveLinkedNotice());
   }
 
-  /// #3126 — "Your RVM Campus profile is now linked", once per launch per link.
+  /// #3127 — opens the move consent screen for a worker who opened the Campus
+  /// nudge's link and has not answered it yet (he was signed out, locked or
+  /// still onboarding, or the app was killed before he answered). Like the
+  /// prompts below, only while the shell itself is on top; otherwise the kind
+  /// stays remembered for the next entry. The kind is forgotten when the screen
+  /// is popped (Agree, Not now, OK, Close or back); a re-lock or an app kill
+  /// never pops it, so he is asked again. True when it opened.
+  Future<bool> _maybeOpenStudentMove() async {
+    final PendingStudentMoveStore? store = _maybePendingStudentMoveStore();
+    if (store == null) return false;
+    final StudentMoveKind? kind = await store.peek();
+    if (kind == null || !mounted) return false;
+    if (ModalRoute.isCurrentOf(context) == false) return false;
+    unawaited(
+      GoRouter.of(context)
+          .push<bool>(studentMoveConsentLocation(kind))
+          .then((_) => _forgetPendingStudentMove()),
+    );
+    return true;
+  }
+
+  /// #3126 — "Your Campus profile is now linked", once per launch per link.
+  /// #3127 — no "RVM": an outside Campus candidate is linked the same way and
+  /// is not an RVM student.
   ///
   /// The state route answers 404 while the student-move feature is off; that is
   /// silence, not an error. Any other failure is also ignored — a notice is not
@@ -1007,7 +1143,7 @@ class _ShellScaffoldState extends State<_ShellScaffold>
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Your RVM Campus profile is now linked'),
+          content: Text('Your Campus profile is now linked'),
           duration: Duration(seconds: 4),
         ),
       );

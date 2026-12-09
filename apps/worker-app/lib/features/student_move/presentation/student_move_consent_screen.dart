@@ -19,11 +19,29 @@ import '../domain/student_move_repository.dart';
 /// screen then shows a neutral "not available" state rather than an error. It is
 /// reached from the RVM nudge (phase 8) rather than greeting every worker, so it
 /// never renders for a worker who is not a Campus student.
+///
+/// #3127 — the same screen serves a Campus candidate who is NOT an RVM student
+/// ([StudentMoveKind.campusCandidate], opened from the Campus nudge after
+/// sign-in). It reads that kind's own text (`campus_candidate_v1`), says
+/// "Campus" rather than "RVM", and sends that version back on Agree.
 class StudentMoveConsentScreen extends StatefulWidget {
-  const StudentMoveConsentScreen({super.key, this.repository});
+  const StudentMoveConsentScreen({
+    super.key,
+    this.repository,
+    this.kind = StudentMoveKind.rvmStudent,
+    this.onLeave,
+  });
 
   /// Test seam: inject a repository over a fake client.
   final StudentMoveRepository? repository;
+
+  /// Which move this consent is about.
+  final StudentMoveKind kind;
+
+  /// Called when the worker leaves through one of the screen's own buttons
+  /// (Agree, Not now, OK, Close), before navigating away. The router uses it to
+  /// forget the Campus nudge's remembered kind (#3127).
+  final VoidCallback? onLeave;
 
   @override
   State<StudentMoveConsentScreen> createState() =>
@@ -40,6 +58,15 @@ class _StudentMoveConsentScreenState extends State<StudentMoveConsentScreen> {
   StudentMoveRepository get _repository =>
       widget.repository ?? locator<StudentMoveRepository>();
 
+  /// The words for the text version the server named, or null when this build
+  /// has none for it (a newer text) or they belong to the other kind of move.
+  /// Agree is never offered without them: the worker must have seen the exact
+  /// text he agrees to.
+  _MoveCopy? get _copy {
+    final _MoveCopy? copy = _MoveCopy.forVersion(_state?.textVersion);
+    return copy != null && copy.kind == widget.kind ? copy : null;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -53,7 +80,8 @@ class _StudentMoveConsentScreenState extends State<StudentMoveConsentScreen> {
       _unavailable = false;
     });
     try {
-      final StudentMoveConsentState state = await _repository.state();
+      final StudentMoveConsentState state =
+          await _repository.state(kind: widget.kind);
       if (!mounted) return;
       setState(() {
         _state = state;
@@ -79,6 +107,7 @@ class _StudentMoveConsentScreenState extends State<StudentMoveConsentScreen> {
   /// beneath it, so a bare `pop()` would throw "nothing to pop"; in that case we
   /// land on the Jobs tab instead.
   void _leave(bool result) {
+    widget.onLeave?.call();
     if (context.canPop()) {
       context.pop(result);
     } else {
@@ -116,7 +145,7 @@ class _StudentMoveConsentScreenState extends State<StudentMoveConsentScreen> {
       appBar: AppBar(
         backgroundColor: p.page,
         foregroundColor: p.textPrimary,
-        title: const Text('RVM profile move'),
+        title: Text(_MoveCopy.titleOf(widget.kind)),
       ),
       body: SafeArea(child: _body(context)),
     );
@@ -131,7 +160,7 @@ class _StudentMoveConsentScreenState extends State<StudentMoveConsentScreen> {
       return _MessageState(
         icon: Icons.hourglass_empty,
         title: 'Abhi available nahi',
-        body: 'RVM Campus profile move abhi chalu nahi hai.',
+        body: _MoveCopy.unavailableOf(widget.kind),
         action: TextButton(
           onPressed: () => _leave(false),
           child: const Text('Close'),
@@ -143,21 +172,45 @@ class _StudentMoveConsentScreenState extends State<StudentMoveConsentScreen> {
         icon: Icons.error_outline,
         title: 'Load nahi ho paaya',
         body: 'Consent ki details load nahi ho paayin.',
-        action: OutlinedButton(
-          onPressed: _load,
-          child: const Text('Try again'),
+        // Close as well: a screen opened straight from the link has nothing
+        // beneath it, so without it a failing read would trap the worker.
+        action: Wrap(
+          spacing: 8,
+          alignment: WrapAlignment.center,
+          children: <Widget>[
+            OutlinedButton(
+              onPressed: _load,
+              child: const Text('Try again'),
+            ),
+            TextButton(
+              onPressed: () => _leave(false),
+              child: const Text('Close'),
+            ),
+          ],
         ),
       );
     }
+    final _MoveCopy? copy = _copy;
     if (_state!.hasConsented) {
       return _MessageState(
         icon: Icons.check_circle_outline,
         title: 'Aapki consent darj hai',
-        body:
-            'Aapke RVM Campus profile ko BadaBhai mein move karne ki consent darj hai.',
+        body: _MoveCopy.consentedOf(widget.kind),
         action: TextButton(
           onPressed: () => _leave(true),
           child: const Text('OK'),
+        ),
+      );
+    }
+    if (copy == null) {
+      return _MessageState(
+        icon: Icons.system_update_outlined,
+        title: 'App update karein',
+        body:
+            'Is consent ki nayi likhawat is app mein nahi hai. BadaBhai app update karein, phir Campus ka link dobara kholein.',
+        action: TextButton(
+          onPressed: () => _leave(false),
+          child: const Text('Close'),
         ),
       );
     }
@@ -173,7 +226,7 @@ class _StudentMoveConsentScreenState extends State<StudentMoveConsentScreen> {
                 Icon(Icons.school_outlined, size: 40, color: p.textBrand),
                 const SizedBox(height: 12),
                 Text(
-                  'RVM Campus se BadaBhai mein aapki profile move karna',
+                  copy.heading,
                   style: TextStyle(
                     color: p.textPrimary,
                     fontSize: 20,
@@ -182,27 +235,8 @@ class _StudentMoveConsentScreenState extends State<StudentMoveConsentScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                _Bullet(
-                  text:
-                      'Aapki RVM Campus profile (naam, trade, experience aur baki details) BadaBhai mein aayegi.',
-                ),
-                _Bullet(
-                  text:
-                      'Aapki apni résumé bhi BadaBhai mein aayegi. BadaBhai usse ek AI résumé banata hai.',
-                ),
-                _Bullet(
-                  text:
-                      'Aapka Campus data tabhi move hoga jab aap "Agree" karte hain. "Not now" par kuch nahi hota.',
-                ),
-                _Bullet(
-                  text:
-                      'Move ke baad aap apni BadaBhai profile jaise chahein badal sakte hain.',
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Text version: ${_state!.textVersion}',
-                  style: TextStyle(color: p.textMuted, fontSize: 12),
-                ),
+                for (final String bullet in copy.bullets)
+                  _Bullet(text: bullet),
               ],
             ),
           ),
@@ -233,6 +267,80 @@ class _StudentMoveConsentScreenState extends State<StudentMoveConsentScreen> {
       ],
     );
   }
+}
+
+/// The words of each consent text, keyed by the text version the server names
+/// (#3125): a new wording is a new version, and this build shows only the
+/// versions it has words for. The version itself is never printed: it is a
+/// token, not words.
+class _MoveCopy {
+  const _MoveCopy({
+    required this.kind,
+    required this.title,
+    required this.heading,
+    required this.bullets,
+    required this.unavailable,
+    required this.consented,
+  });
+
+  final StudentMoveKind kind;
+  final String title;
+  final String heading;
+  final List<String> bullets;
+  final String unavailable;
+  final String consented;
+
+  static const Map<String, _MoveCopy> _byVersion = <String, _MoveCopy>{
+    'student_move_v1': _rvmStudent,
+    'campus_candidate_v1': _campusCandidate,
+  };
+
+  /// The words for [version], or null when this build has none.
+  static _MoveCopy? forVersion(String? version) => _byVersion[version];
+
+  static _MoveCopy _ofKind(StudentMoveKind kind) => switch (kind) {
+        StudentMoveKind.rvmStudent => _rvmStudent,
+        StudentMoveKind.campusCandidate => _campusCandidate,
+      };
+
+  /// The app-bar title, shown before the text has loaded.
+  static String titleOf(StudentMoveKind kind) => _ofKind(kind).title;
+
+  static String unavailableOf(StudentMoveKind kind) =>
+      _ofKind(kind).unavailable;
+
+  static String consentedOf(StudentMoveKind kind) => _ofKind(kind).consented;
+
+  static const _MoveCopy _rvmStudent = _MoveCopy(
+    kind: StudentMoveKind.rvmStudent,
+    title: 'RVM profile move',
+    heading: 'RVM Campus se BadaBhai mein aapki profile move karna',
+    bullets: <String>[
+      'Aapki RVM Campus profile (naam, trade, experience aur baki details) BadaBhai mein aayegi.',
+      'Aapki apni résumé bhi BadaBhai mein aayegi. BadaBhai usse ek AI résumé banata hai.',
+      'Aapka Campus data tabhi move hoga jab aap "Agree" karte hain. "Not now" par kuch nahi hota.',
+      'Move ke baad aap apni BadaBhai profile jaise chahein badal sakte hain.',
+    ],
+    unavailable: 'RVM Campus profile move abhi chalu nahi hai.',
+    consented:
+        'Aapke RVM Campus profile ko BadaBhai mein move karne ki consent darj hai.',
+  );
+
+  // #3127 — he is not an RVM student, so nothing here calls him one.
+  static const _MoveCopy _campusCandidate = _MoveCopy(
+    kind: StudentMoveKind.campusCandidate,
+    title: 'Campus profile move',
+    heading: 'Campus se BadaBhai mein aapki profile move karna',
+    bullets: <String>[
+      'Aapki Campus profile (naam, trade, experience aur baki details) BadaBhai mein aayegi.',
+      'Aapki apni résumé bhi BadaBhai mein aayegi. BadaBhai usse ek AI résumé banata hai.',
+      'Aapka Campus data tabhi move hoga jab aap "Agree" karte hain. "Not now" par kuch nahi hota.',
+      'Move ke baad aap apni BadaBhai profile jaise chahein badal sakte hain.',
+    ],
+    unavailable: 'Campus profile move abhi chalu nahi hai.',
+    consented:
+        'Aapke Campus profile ko BadaBhai mein move karne ki consent darj hai.',
+  );
 }
 
 class _Bullet extends StatelessWidget {
