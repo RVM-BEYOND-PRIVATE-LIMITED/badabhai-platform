@@ -104,8 +104,9 @@ export const CREDIT_RULES = {
   standardCost: 1,
   higherCost: 2,
   higherCostMinYears: 3,
-  refundUnusedWithinDays: 7,
-  refundLowMatchWithinDays: 30,
+  // 0 = closed: packs are non-refundable (ruling 2026-12-08; the refund policy page, #3171).
+  refundUnusedWithinDays: 0,
+  refundLowMatchWithinDays: 0,
   refundLowMatchMinWorkers: 3,
   returnedCreditsMax: 20,
   returnedCreditsWindowMonths: 6,

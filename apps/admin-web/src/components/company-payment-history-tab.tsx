@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { AdminPaymentHistory } from "../lib/payment-history";
+import type { AdminPaymentHistory, AdminPaymentHistoryItem } from "../lib/payment-history";
 import { describeHistorySimulated, formatHistoryAmount } from "../lib/payment-history";
 import { formatCount, formatDelta, formatRupees, formatTimestamp, timestampTitle } from "../lib/format";
 import { queryHref } from "../lib/query-href";
@@ -8,6 +8,8 @@ import { StatusPill } from "./status-pill";
 import { Stat } from "./stat";
 import { CopyId } from "./copy-id";
 import { RefundOrderButton } from "./refund-order-button";
+import { SettleOrderButton } from "./settle-order-button";
+import { paymentOrderActionFor, paymentOrderIdOf } from "../lib/payment-settle-view";
 import { ACTION_ICON, Icon } from "@badabhai/icons";
 
 const TYPE_LABELS: Record<string, string> = {
@@ -39,7 +41,10 @@ export function CompanyPaymentHistoryTab({
   history: AdminPaymentHistory | null;
   cursor: string | undefined;
   basePath: string;
-  /** #2750 items 10/12 — only a refund_payments holder sees the action. */
+  /**
+   * #2750 items 10/12 — only a refund_payments holder sees the actions: Refund on a paid order,
+   * and (PL-K21, #3171) Settle on one that is not paid.
+   */
   mayRefund?: boolean;
 }) {
   const retryHref = queryHref(basePath, { tab: "payments" });
@@ -160,11 +165,7 @@ export function CompanyPaymentHistoryTab({
                     </td>
                     {mayRefund ? (
                       <td>
-                        {item.type === "payment_order" && !item.simulated ? (
-                          <RefundOrderButton paymentOrderId={item.id} />
-                        ) : (
-                          <span className="table__meta">—</span>
-                        )}
+                        <OrderAction item={item} />
                       </td>
                     ) : null}
                   </tr>
@@ -182,5 +183,20 @@ export function CompanyPaymentHistoryTab({
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * The money action on one history row. The row id is `payment_order:<id>`; the order routes take
+ * the bare id (their `:id` must be a uuid), so it is taken apart here.
+ */
+function OrderAction({ item }: { item: AdminPaymentHistoryItem }) {
+  const action = paymentOrderActionFor(item);
+  const orderId = paymentOrderIdOf(item.id);
+  if (action === null || orderId === null) return <span className="table__meta">—</span>;
+  return action === "settle" ? (
+    <SettleOrderButton paymentOrderId={orderId} held={item.status === "held"} />
+  ) : (
+    <RefundOrderButton paymentOrderId={orderId} />
   );
 }
