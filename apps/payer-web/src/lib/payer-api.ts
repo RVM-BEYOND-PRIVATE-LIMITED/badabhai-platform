@@ -1122,7 +1122,8 @@ export async function createCreditOrder(input: {
   try {
     return await payerFetch("/payer/credits/order", {
       method: "POST",
-      ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
+      // A plain property: the API's route check (payer-client-routes.static.test) reads no spread.
+      idempotencyKey: input.idempotencyKey,
       // pack CODE (+ the confirmed price guard) — never an amount to charge
       body: {
         pack_code: input.packCode,
