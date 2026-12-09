@@ -37,6 +37,21 @@ export function WaiverSwitch({
   // A refusal shown inside the dialog: the panel message sits behind its scrim.
   const [dialogError, setDialogError] = useState<string | null>(null);
 
+  /** Empties the form: after a save, and after a 409 flips the switch to "clear". */
+  function resetForm() {
+    setReason("");
+    setEndsOn("");
+    setEndsOnIncomplete(false);
+  }
+
+  function openDialog() {
+    setOpen(true);
+    setMessage(null);
+    setDialogError(null);
+    // The date input remounts empty, so a half-typed flag from last time is stale.
+    setEndsOnIncomplete(false);
+  }
+
   function readEndsOn(input: HTMLInputElement) {
     setEndsOn(input.value);
     setEndsOnIncomplete(input.validity.badInput);
@@ -62,8 +77,10 @@ export function WaiverSwitch({
     if (!result.ok) {
       if (result.refresh) {
         // The waiver in force is not what this page shows: close, reload, and say why beside
-        // the switch, which now offers to clear it.
+        // the switch, which now offers to clear it. The reason was written to SET it, so it
+        // must not carry into the clear.
         setOpen(false);
+        resetForm();
         setMessage(result.error);
         router.refresh();
         return;
@@ -72,9 +89,7 @@ export function WaiverSwitch({
       return;
     }
     setOpen(false);
-    setReason("");
-    setEndsOn("");
-    setEndsOnIncomplete(false);
+    resetForm();
     setMessage(result.message);
     router.refresh();
   }
@@ -103,11 +118,7 @@ export function WaiverSwitch({
           <button
             type="button"
             className="btn btn--ghost"
-            onClick={() => {
-              setOpen(true);
-              setMessage(null);
-              setDialogError(null);
-            }}
+            onClick={openDialog}
           >
             {active ? "Clear the waiver" : "Set a waiver"}
           </button>

@@ -11,7 +11,7 @@ export const WAIVER_END_DATE_INVALID = "Enter a real end date as YYYY-MM-DD.";
 export const WAIVER_END_DATE_PAST = "Choose today or a later date (India time).";
 export const WAIVER_END_DATE_ON_CLEAR = "An end date is only sent when setting a waiver.";
 export const WAIVER_END_DATE_INCOMPLETE =
-  "Finish the end date, or empty it to run until cleared.";
+  "Enter a full, real date, or empty it to run until cleared.";
 
 /** Why `value` is not a usable end date on `now`'s IST day; `null` when it is fine or empty. */
 export function waiverEndDateError(
@@ -26,8 +26,9 @@ export function waiverEndDateError(
 }
 
 /**
- * The form field's answer. A date typed only in part reads as `""` (the browser reports it through
- * `validity.badInput`), which would otherwise set a waiver that runs until cleared without a word.
+ * The form field's answer. A date typed only in part, or an impossible one, reads as `""` (the
+ * browser reports it through `validity.badInput`), which would otherwise set a waiver that runs
+ * until cleared without a word.
  */
 export function waiverEndDateFieldError(
   value: string | undefined,
