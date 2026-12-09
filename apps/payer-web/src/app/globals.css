@@ -2488,6 +2488,31 @@ textarea.input {
   font-size: var(--text-sm);
   color: var(--text-secondary);
 }
+/* #2747 — the six facts before paying (applicant and search cards): a grid of label-over-value
+   pairs, so a long trade or salary wraps inside its own cell. Labels step down to the muted tone;
+   values keep the body tone, "not given" included (the client prints it as a value). Without
+   these rules the <dl> fell back to the browser's indented default (#2850 pilot). */
+.applicant__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+}
+.applicant__fact {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.applicant__fact-label {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.applicant__fact-value {
+  margin: 0;
+  color: var(--text-primary);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
 /* The skill/signal tags: a plain list of outline Badges (static text, not controls). */
 .applicant__signals {
   display: flex;

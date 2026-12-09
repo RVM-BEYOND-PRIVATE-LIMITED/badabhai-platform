@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MACHINES, ROLES } from "@badabhai/taxonomy";
+import { MACHINES, matchSkillLabel, ROLES } from "@badabhai/taxonomy";
 import {
   applicantSourceOf,
   EMPTY_PRE_PAY_FACTS,
@@ -25,6 +25,7 @@ const row = (over: Partial<PrePayFactsSourceRow> = {}): PrePayFactsSourceRow => 
   workersCity: null,
   canonicalTradeId: null,
   canonicalRoleId: null,
+  topWantedSkillId: null,
   machineIds: null,
   salaryContainer: null,
   salaryExpectedMin: null,
@@ -214,6 +215,48 @@ describe("tradeLineOf", () => {
     expect(tradeLineOf(ROLE.id, null)).toBe(ROLE.name);
     expect(tradeLineOf(null, null)).toBeNull();
     expect(tradeLineOf("not_a_real_role_id", null)).toBeNull();
+  });
+});
+
+describe("the trade line's wanted-skill fallback (#2850)", () => {
+  it("names the match skill he is searched by when his profile has no taxonomy role", () => {
+    // The chat road never writes a canonical role: a CNC turner profiled in chat had only this.
+    expect(toPrePayFacts(row({ topWantedSkillId: "mskill_cnc_turner" }), NOW).tradeLine).toBe(
+      matchSkillLabel("mskill_cnc_turner"),
+    );
+  });
+
+  it("keeps the profile's taxonomy role first", () => {
+    const facts = toPrePayFacts(
+      row({ canonicalRoleId: ROLE.id, topWantedSkillId: "mskill_cnc_turner" }),
+      NOW,
+    );
+    expect(facts.tradeLine).toBe(ROLE.name);
+  });
+
+  it("keeps an RVM student's course first", () => {
+    const facts = toPrePayFacts(
+      row({
+        topWantedSkillId: "mskill_cnc_turner",
+        institute: { instituteCode: "rvm", course: "CNC Programming", branch: null },
+      }),
+      NOW,
+    );
+    expect(facts.tradeLine).toBe("CNC Programming");
+  });
+
+  it("is not given for a skill id the taxonomy does not know, never the raw id", () => {
+    expect(toPrePayFacts(row({ topWantedSkillId: "mskill_not_real" }), NOW).tradeLine).toBeNull();
+  });
+
+  it("yields to an admin correction of the role or trade, even one that clears it", () => {
+    for (const key of ["role", "trade"] as const) {
+      const facts = toPrePayFacts(
+        row({ topWantedSkillId: "mskill_cnc_turner", overrides: new Map([[key, null]]) }),
+        NOW,
+      );
+      expect(facts.tradeLine).toBeNull();
+    }
   });
 });
 

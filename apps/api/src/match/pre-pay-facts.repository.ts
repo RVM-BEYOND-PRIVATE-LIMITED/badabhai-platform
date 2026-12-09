@@ -34,6 +34,8 @@ export interface PrePayFactsRawRow {
   workersCity: string | null;
   canonicalTradeId: string | null;
   canonicalRoleId: string | null;
+  /** #2850 — his first wanted match skill (most months, then id), or null. */
+  topWantedSkillId: string | null;
   machineIds: unknown;
   salaryContainer: unknown;
   salaryExpectedMin: number | null;
@@ -119,7 +121,7 @@ export class PrePayFactsRepository {
     const briefVersions = [...(opts.briefNoticeVersions ?? BRIEF_CONTACT_NOTICE_VERSIONS)];
     const ids = [...new Set(workerIds)];
     if (ids.length === 0) return [];
-    const [workers, profiles, attributes, seen] = await Promise.all([
+    const [workers, profiles, attributes, seen, wanted] = await Promise.all([
       this.db.execute<{
         id: string;
         full_name: string | null;
@@ -187,6 +189,15 @@ export class PrePayFactsRepository {
         WHERE worker_id = ANY(${dsql.param(ids)}::uuid[])
         GROUP BY worker_id
       `),
+      // #2850 — the trade line's fallback: the first wanted skill in the search card's own order
+      // (`CandidateSearchRepository.listWantedRoles`: most months first, then id).
+      this.db.execute<{ worker_id: string; skill_id: string }>(dsql`
+        SELECT DISTINCT ON (worker_id) worker_id, skill_id
+        FROM worker_skill
+        WHERE worker_id = ANY(${dsql.param(ids)}::uuid[])
+          AND wants
+        ORDER BY worker_id, months_bucketed DESC, skill_id ASC
+      `),
     ]);
 
     const byWorker = new Map<string, PrePayFactsRawRow>();
@@ -197,6 +208,7 @@ export class PrePayFactsRepository {
         workersCity: null,
         canonicalTradeId: null,
         canonicalRoleId: null,
+        topWantedSkillId: null,
         machineIds: null,
         salaryContainer: null,
         salaryExpectedMin: null,
@@ -241,6 +253,11 @@ export class PrePayFactsRepository {
       if (!row) continue;
       const v = s.last_seen_at;
       row.lastSeenAt = v instanceof Date || typeof v === "string" ? v : null;
+    }
+    for (const s of wanted as unknown as Array<Record<string, unknown>>) {
+      const row = at(s.worker_id);
+      if (!row) continue;
+      row.topWantedSkillId = nonBlank(s.skill_id);
     }
     return [...byWorker.values()];
   }

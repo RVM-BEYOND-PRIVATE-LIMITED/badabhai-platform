@@ -1,4 +1,4 @@
-import { getMachine, getRole } from "@badabhai/taxonomy";
+import { getMachine, getRole, matchSkillLabel } from "@badabhai/taxonomy";
 import { canonicalCity } from "@badabhai/profiling-lexicon";
 import { RVM_INSTITUTE_CODE } from "@badabhai/db";
 import { resolveTradeContent } from "../resume/trade-content";
@@ -43,7 +43,8 @@ export interface PrePayFacts {
   firstName: string | null;
   /**
    * His trade, from the closed taxonomy (never the model's free-text label); for an RVM student,
-   * the course RVM reports, when it reports one.
+   * the course RVM reports, when it reports one. With no taxonomy role or trade on his profile
+   * (the chat road never writes one), the match skill he is searched by (#2850).
    */
   tradeLine: string | null;
   /** The expected salary as the résumé prints it ("₹24,000 – ₹28,000 / month"), or null. */
@@ -105,6 +106,11 @@ export interface PrePayFactsSourceRow {
   /** The current profile's taxonomy ids (`CURRENT_PROFILE_ORDER`). */
   canonicalTradeId: string | null;
   canonicalRoleId: string | null;
+  /**
+   * #2850 — his first wanted match skill (`worker_skill.wants`, most months first, then id): the
+   * trade the search and the feed match him on. Null when he wants none.
+   */
+  topWantedSkillId: string | null;
   /** `worker_profiles.machines`. */
   machineIds: unknown;
   /** `worker_profiles.salary_expectation` (the extraction container). */
@@ -135,7 +141,8 @@ export function toPrePayFacts(row: PrePayFactsSourceRow, now: Date = new Date())
       tradeLineOf(
         correctedId(row.overrides, "role", row.canonicalRoleId),
         correctedId(row.overrides, "trade", row.canonicalTradeId),
-      ),
+      ) ??
+      wantedSkillLine(row),
     expectedSalary: expectedSalaryOf(row),
     machines: machineLabels(row.machineIds),
     area: (rvm?.branch ? cityOf(rvm.branch) : null) ?? ownArea,
@@ -196,6 +203,18 @@ export function tradeLineOf(roleId: string | null, tradeId: string | null): stri
   }
   if (roleId || tradeId) return resolveTradeContent(roleId, tradeId)?.display_name ?? null;
   return null;
+}
+
+/**
+ * #2850 — the trade line when the profile names no taxonomy role or trade: the label of the match
+ * skill he is searched by. Closed vocabulary like the rest (an id the taxonomy does not know is
+ * "not given", never the raw id). An admin correction of the role or trade wins, including one
+ * that clears it: the worker's corrected record says "unknown", so the card does too.
+ */
+function wantedSkillLine(row: PrePayFactsSourceRow): string | null {
+  if (row.overrides.has("role") || row.overrides.has("trade")) return null;
+  if (row.topWantedSkillId === null) return null;
+  return matchSkillLabel(row.topWantedSkillId)?.trim() || null;
 }
 
 /**

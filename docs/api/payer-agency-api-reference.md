@@ -733,7 +733,7 @@ All five routes: **`PayerAuthGuard` (Bearer) only**, like the credit purchase (a
   - **Only while `APPLICANT_FACTS_ROLLOUT` is on for your company** (`off` | `pilot` | `on`, default `off`; `pilot` = the companies in `feature_pilot_payers` for `applicant_facts`), every row also carries all six keys below. Each key is always present then, and `null` means **"not given"** — print it so. While off, none of the six is sent.
     ```
     firstName,      // the first word of the name he gave, after any title or initial ("Md. Aslam Khan" → "Aslam"); null for a "name" with a digit or "@"
-    tradeLine,      // his trade from the closed taxonomy; for an RVM student, his course as RVM reports it
+    tradeLine,      // his trade from the closed taxonomy; for an RVM student, his course as RVM reports it; with no taxonomy role on his profile, the skill he is matched on (#2850)
     expectedSalary, // as the résumé prints it: "₹24,000 – ₹28,000 / month", "₹18,000 / month", "₹50,000+ / month", "₹800 / day"
     machines,       // [ label ] from the closed vocabulary, at most 8; null when none
     area,           // a gazetteer city; for an RVM student, his branch's city when the branch name is a known city

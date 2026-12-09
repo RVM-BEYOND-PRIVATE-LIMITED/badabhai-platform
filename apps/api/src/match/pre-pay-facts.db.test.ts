@@ -21,6 +21,7 @@ const TENANT = "4b1d7c2e-2747-4a01-9e01-0000000000aa" as TenantKey;
  * the worker's current profile (a newer DRAFT loses to an older confirmed one); the salary
  * attributes arrive from `numeric` as numbers; the latest device wins; the name leaves as the
  * stored CIPHERTEXT (this read never decrypts); a worker with no rows anywhere still gets a row;
+ * the trade fallback reads only a WANTED skill, most months first (#2850);
  * and only an ACTIVE institute link labels an RVM student.
  *
  * Fixtures are synthetic (`enc:`/`hash:` markers, fixed uuids); every row is deleted afterwards.
@@ -78,6 +79,14 @@ async function seed(client: DbClient): Promise<void> {
     VALUES (${RICH}::uuid, 'salary_period', 'text', 'day', 'answer_map', 'salary_period'),
            (${RICH}::uuid, 'shift_preference', 'text', 'night', 'answer_map', 'shift_preference')
   `;
+  // #2850 — the trade line fallback: the WANTED skill with the most months wins; an unwanted one
+  // with more months is never read.
+  await sql`
+    INSERT INTO worker_skill (worker_id, skill_id, industry_id, months_bucketed, wants, source)
+    VALUES (${RICH}::uuid, 'mskill_vmc_operator', 'ind_industrial_manufacturing', 12, true, 'derived_coarse'),
+           (${RICH}::uuid, 'mskill_cnc_turner', 'ind_industrial_manufacturing', 24, true, 'derived_coarse'),
+           (${RICH}::uuid, 'mskill_tig_welder', 'ind_industrial_manufacturing', 60, false, 'interview')
+  `;
   await sql`
     INSERT INTO worker_devices (worker_id, device_hash, platform, last_seen_at)
     VALUES (${RICH}::uuid, 'pp-dev-old', 'android', '2026-11-01T10:00:00Z'),
@@ -101,6 +110,7 @@ async function clean(client: DbClient): Promise<void> {
   for (const id of ALL) {
     await sql`DELETE FROM worker_institute_links WHERE worker_id = ${id}::uuid`;
     await sql`DELETE FROM worker_devices WHERE worker_id = ${id}::uuid`;
+    await sql`DELETE FROM worker_skill WHERE worker_id = ${id}::uuid`;
     await sql`DELETE FROM worker_attributes WHERE worker_id = ${id}::uuid`;
     await sql`DELETE FROM worker_consents WHERE worker_id = ${id}::uuid`;
     await sql`DELETE FROM worker_profiles WHERE worker_id = ${id}::uuid`;
@@ -137,6 +147,7 @@ describe.skipIf(!RUN)("pre-pay facts — against real Postgres", () => {
       fullNameEnc: "enc:name-0001",
       workersCity: "Pune",
       canonicalRoleId: "role_current",
+      topWantedSkillId: "mskill_cnc_turner",
       machineIds: ["machine_a", "machine_b"],
       salaryContainer: { amount_min: 20000, amount_max: 26000 },
       salaryExpectedMin: 18000,
@@ -160,6 +171,7 @@ describe.skipIf(!RUN)("pre-pay facts — against real Postgres", () => {
       workersCity: null,
       canonicalTradeId: null,
       canonicalRoleId: null,
+      topWantedSkillId: null,
       machineIds: null,
       salaryContainer: null,
       salaryExpectedMin: null,
