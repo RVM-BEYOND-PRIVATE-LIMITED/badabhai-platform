@@ -125,6 +125,8 @@ describe.skipIf(!RUN)("payment orders (#2749 PR 3) — against real Postgres", (
       // #2749 item 10 — the real checkout opens only for a company the new rules apply to; `on`
       // applies them to every company without a pilot-list read.
       CREDIT_CHECKOUT_ROLLOUT: "on",
+      // PL-K21 (#3171, P-07) — credits are sold only where contact rules apply.
+      CONTACT_RULES_ROLLOUT: "on",
       PAYMENTS_ENABLE_REAL: true,
       PAYMENTS_PROVIDER_KEY: "rzp_test_dbgate",
       PAYMENTS_PROVIDER_SECRET: KEY_SECRET,
