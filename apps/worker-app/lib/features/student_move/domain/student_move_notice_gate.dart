@@ -1,4 +1,4 @@
-/// #3126 — claims the "Your RVM Campus profile is now linked" notice once per
+/// #3126 — claims the "Your Campus profile is now linked" notice once per
 /// app launch, per link.
 ///
 /// The link itself is a server fact (`linked_at`); the notice is a UI moment.

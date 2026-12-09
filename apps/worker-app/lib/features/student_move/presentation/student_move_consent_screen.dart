@@ -29,6 +29,7 @@ class StudentMoveConsentScreen extends StatefulWidget {
     super.key,
     this.repository,
     this.kind = StudentMoveKind.rvmStudent,
+    this.onLeave,
   });
 
   /// Test seam: inject a repository over a fake client.
@@ -36,6 +37,11 @@ class StudentMoveConsentScreen extends StatefulWidget {
 
   /// Which move this consent is about.
   final StudentMoveKind kind;
+
+  /// Called when the worker leaves through one of the screen's own buttons
+  /// (Agree, Not now, OK, Close), before navigating away. The router uses it to
+  /// forget the Campus nudge's remembered kind (#3127).
+  final VoidCallback? onLeave;
 
   @override
   State<StudentMoveConsentScreen> createState() =>
@@ -52,7 +58,14 @@ class _StudentMoveConsentScreenState extends State<StudentMoveConsentScreen> {
   StudentMoveRepository get _repository =>
       widget.repository ?? locator<StudentMoveRepository>();
 
-  _MoveCopy get _copy => _MoveCopy.of(widget.kind);
+  /// The words for the text version the server named, or null when this build
+  /// has none for it (a newer text) or they belong to the other kind of move.
+  /// Agree is never offered without them: the worker must have seen the exact
+  /// text he agrees to.
+  _MoveCopy? get _copy {
+    final _MoveCopy? copy = _MoveCopy.forVersion(_state?.textVersion);
+    return copy != null && copy.kind == widget.kind ? copy : null;
+  }
 
   @override
   void initState() {
@@ -94,6 +107,7 @@ class _StudentMoveConsentScreenState extends State<StudentMoveConsentScreen> {
   /// beneath it, so a bare `pop()` would throw "nothing to pop"; in that case we
   /// land on the Jobs tab instead.
   void _leave(bool result) {
+    widget.onLeave?.call();
     if (context.canPop()) {
       context.pop(result);
     } else {
@@ -131,7 +145,7 @@ class _StudentMoveConsentScreenState extends State<StudentMoveConsentScreen> {
       appBar: AppBar(
         backgroundColor: p.page,
         foregroundColor: p.textPrimary,
-        title: Text(_copy.title),
+        title: Text(_MoveCopy.titleOf(widget.kind)),
       ),
       body: SafeArea(child: _body(context)),
     );
@@ -146,7 +160,7 @@ class _StudentMoveConsentScreenState extends State<StudentMoveConsentScreen> {
       return _MessageState(
         icon: Icons.hourglass_empty,
         title: 'Abhi available nahi',
-        body: _copy.unavailable,
+        body: _MoveCopy.unavailableOf(widget.kind),
         action: TextButton(
           onPressed: () => _leave(false),
           child: const Text('Close'),
@@ -164,14 +178,27 @@ class _StudentMoveConsentScreenState extends State<StudentMoveConsentScreen> {
         ),
       );
     }
+    final _MoveCopy? copy = _copy;
     if (_state!.hasConsented) {
       return _MessageState(
         icon: Icons.check_circle_outline,
         title: 'Aapki consent darj hai',
-        body: _copy.consented,
+        body: _MoveCopy.consentedOf(widget.kind),
         action: TextButton(
           onPressed: () => _leave(true),
           child: const Text('OK'),
+        ),
+      );
+    }
+    if (copy == null) {
+      return _MessageState(
+        icon: Icons.system_update_outlined,
+        title: 'App update karein',
+        body:
+            'Is consent ki nayi likhawat is app mein nahi hai. BadaBhai app update karke dobara kholein.',
+        action: TextButton(
+          onPressed: () => _leave(false),
+          child: const Text('Close'),
         ),
       );
     }
@@ -187,7 +214,7 @@ class _StudentMoveConsentScreenState extends State<StudentMoveConsentScreen> {
                 Icon(Icons.school_outlined, size: 40, color: p.textBrand),
                 const SizedBox(height: 12),
                 Text(
-                  _copy.heading,
+                  copy.heading,
                   style: TextStyle(
                     color: p.textPrimary,
                     fontSize: 20,
@@ -196,7 +223,7 @@ class _StudentMoveConsentScreenState extends State<StudentMoveConsentScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                for (final String bullet in _copy.bullets)
+                for (final String bullet in copy.bullets)
                   _Bullet(text: bullet),
               ],
             ),
@@ -230,11 +257,13 @@ class _StudentMoveConsentScreenState extends State<StudentMoveConsentScreen> {
   }
 }
 
-/// The words each kind of move shows. The text version the server names stands
-/// for this wording: a change to it is a new version on the server (#3125).
-/// The version itself is never printed: it is a token, not words.
+/// The words of each consent text, keyed by the text version the server names
+/// (#3125): a new wording is a new version, and this build shows only the
+/// versions it has words for. The version itself is never printed: it is a
+/// token, not words.
 class _MoveCopy {
   const _MoveCopy({
+    required this.kind,
     required this.title,
     required this.heading,
     required this.bullets,
@@ -242,18 +271,36 @@ class _MoveCopy {
     required this.consented,
   });
 
+  final StudentMoveKind kind;
   final String title;
   final String heading;
   final List<String> bullets;
   final String unavailable;
   final String consented;
 
-  static _MoveCopy of(StudentMoveKind kind) => switch (kind) {
+  static const Map<String, _MoveCopy> _byVersion = <String, _MoveCopy>{
+    'student_move_v1': _rvmStudent,
+    'campus_candidate_v1': _campusCandidate,
+  };
+
+  /// The words for [version], or null when this build has none.
+  static _MoveCopy? forVersion(String? version) => _byVersion[version];
+
+  static _MoveCopy _ofKind(StudentMoveKind kind) => switch (kind) {
         StudentMoveKind.rvmStudent => _rvmStudent,
         StudentMoveKind.campusCandidate => _campusCandidate,
       };
 
+  /// The app-bar title, shown before the text has loaded.
+  static String titleOf(StudentMoveKind kind) => _ofKind(kind).title;
+
+  static String unavailableOf(StudentMoveKind kind) =>
+      _ofKind(kind).unavailable;
+
+  static String consentedOf(StudentMoveKind kind) => _ofKind(kind).consented;
+
   static const _MoveCopy _rvmStudent = _MoveCopy(
+    kind: StudentMoveKind.rvmStudent,
     title: 'RVM profile move',
     heading: 'RVM Campus se BadaBhai mein aapki profile move karna',
     bullets: <String>[
@@ -269,6 +316,7 @@ class _MoveCopy {
 
   // #3127 — he is not an RVM student, so nothing here calls him one.
   static const _MoveCopy _campusCandidate = _MoveCopy(
+    kind: StudentMoveKind.campusCandidate,
     title: 'Campus profile move',
     heading: 'Campus se BadaBhai mein aapki profile move karna',
     bullets: <String>[

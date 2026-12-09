@@ -13,6 +13,11 @@ import '../../../core/api/api_models.dart';
 /// It holds only the kind's wire value, never an identity, so it lives in plain
 /// prefs like the pending referral. Best-effort: a storage failure means the
 /// screen does not open by itself, and the worker can tap the nudge again.
+///
+/// Deliberately NOT cleared when a session ends (`onSessionCleared`): that also
+/// fires when an expired session sends the worker back to the phone code, and
+/// the worker who tapped the nudge is the one signing back in. At worst another
+/// worker on a shared phone sees the screen once and taps "Not now".
 abstract interface class PendingStudentMoveStore {
   /// Remembers [kind], replacing any earlier one. Never throws.
   Future<void> capture(StudentMoveKind kind);

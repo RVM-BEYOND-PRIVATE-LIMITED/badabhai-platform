@@ -45,6 +45,7 @@ import 'package:badabhai_worker_app/features/chat/presentation/chat_profiling_sc
 import 'package:badabhai_worker_app/features/auth/presentation/widgets/bb_pin_view.dart';
 import 'package:badabhai_worker_app/core/session/known_worker_facts_store.dart';
 import 'package:badabhai_worker_app/features/finishing/presentation/cubit/finishing_cubit.dart';
+import 'package:badabhai_worker_app/features/student_move/data/pending_student_move_store.dart';
 
 import '../core/auth/fakes.dart';
 
@@ -117,6 +118,8 @@ void main() {
     setupLocator(apiClient: MockApiClient(), secureStore: secure);
     await initAuthLocator(
       localeStore: LocaleStore(FakePrefs()),
+      // #3127 — the shell reads it first; plain prefs never answer in a test.
+      pendingStudentMove: InMemoryPendingStudentMoveStore(),
       authApi: MockAuthApi(locator<SecureTokenStore>()),
       // #456 — same reason as the LocaleStore fake above: the real read store
       // goes through the SharedPreferences channel, which never answers under

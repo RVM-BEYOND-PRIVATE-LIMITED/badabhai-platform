@@ -3,12 +3,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:badabhai_worker_app/core/api/api_models.dart';
+import 'package:badabhai_worker_app/core/error/failure.dart';
 import 'package:badabhai_worker_app/core/theme/app_theme.dart';
 import 'package:badabhai_worker_app/features/student_move/domain/student_move_repository.dart';
 import 'package:badabhai_worker_app/features/student_move/presentation/student_move_consent_screen.dart';
 
 class _FakeStudentMoveRepository implements StudentMoveRepository {
-  _FakeStudentMoveRepository(StudentMoveConsentState state) : _state = state;
+  _FakeStudentMoveRepository(StudentMoveConsentState state, {this.failure})
+    : _state = state;
+
+  /// Thrown by [state] instead of answering (e.g. a 404 while switched off).
+  final Failure? failure;
 
   final List<String> accepted = <String>[];
   final List<StudentMoveKind> requested = <StudentMoveKind>[];
@@ -20,6 +25,7 @@ class _FakeStudentMoveRepository implements StudentMoveRepository {
     StudentMoveKind kind = StudentMoveKind.rvmStudent,
   }) async {
     requested.add(kind);
+    if (failure != null) throw failure!;
     return _state;
   }
 
@@ -53,6 +59,7 @@ Future<void> _pump(
   WidgetTester tester,
   _FakeStudentMoveRepository repo, {
   StudentMoveKind kind = StudentMoveKind.rvmStudent,
+  VoidCallback? onLeave,
 }) async {
   tester.view.physicalSize = const Size(900, 1900);
   tester.view.devicePixelRatio = 1.0;
@@ -64,8 +71,11 @@ Future<void> _pump(
     routes: <RouteBase>[
       GoRoute(
         path: '/student-move-consent',
-        builder: (_, __) =>
-            StudentMoveConsentScreen(repository: repo, kind: kind),
+        builder: (_, __) => StudentMoveConsentScreen(
+          repository: repo,
+          kind: kind,
+          onLeave: onLeave,
+        ),
       ),
       GoRoute(
         path: '/jobs',
@@ -152,16 +162,75 @@ void main() {
       expect(find.text('JOBS'), findsOneWidget);
     });
 
-    testWidgets('Not now writes nothing', (WidgetTester tester) async {
+    testWidgets('Not now writes nothing, and tells the router he left', (
+      WidgetTester tester,
+    ) async {
       final _FakeStudentMoveRepository repo = _FakeStudentMoveRepository(
         _pendingCandidate(),
       );
-      await _pump(tester, repo, kind: StudentMoveKind.campusCandidate);
+      int left = 0;
+      await _pump(
+        tester,
+        repo,
+        kind: StudentMoveKind.campusCandidate,
+        onLeave: () => left++,
+      );
 
       await tester.tap(find.text('Not now'));
       await tester.pumpAndSettle();
 
       expect(repo.accepted, isEmpty);
+      expect(left, 1);
+    });
+
+    testWidgets('switched off (404): a calm "not available" for the candidate', (
+      WidgetTester tester,
+    ) async {
+      await _pump(
+        tester,
+        _FakeStudentMoveRepository(
+          _pendingCandidate(),
+          failure: const ServerFailure(404),
+        ),
+        kind: StudentMoveKind.campusCandidate,
+      );
+
+      expect(find.text('Abhi available nahi'), findsOneWidget);
+      expect(
+        find.text('Campus profile move abhi chalu nahi hai.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('RVM'), findsNothing);
+      expect(find.text('Agree'), findsNothing);
+    });
+
+    testWidgets('a text this build has no words for is never agreed to', (
+      WidgetTester tester,
+    ) async {
+      final _FakeStudentMoveRepository repo = _FakeStudentMoveRepository(
+        const StudentMoveConsentState(
+          textVersion: 'campus_candidate_v2',
+          consent: null,
+          linkedAt: null,
+        ),
+      );
+      await _pump(tester, repo, kind: StudentMoveKind.campusCandidate);
+
+      expect(find.text('App update karein'), findsOneWidget);
+      expect(find.text('Agree'), findsNothing);
+      expect(find.textContaining('campus_candidate_v2'), findsNothing);
+    });
+
+    testWidgets('the other kind\'s text is never shown on this screen', (
+      WidgetTester tester,
+    ) async {
+      final _FakeStudentMoveRepository repo = _FakeStudentMoveRepository(
+        _pending(), // student_move_v1, the RVM student's text
+      );
+      await _pump(tester, repo, kind: StudentMoveKind.campusCandidate);
+
+      expect(find.text('App update karein'), findsOneWidget);
+      expect(find.text('Agree'), findsNothing);
     });
 
     testWidgets('a candidate who already agreed sees the recorded state', (

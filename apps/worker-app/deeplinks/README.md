@@ -104,36 +104,60 @@ domain ever changes, update it, the Android manifest `android:host`, the iOS
 # Campus nudge link (`badabhai://student-move`, #3127)
 
 The Campus nudge "Get more jobs on BadaBhai" (outside Campus candidates only)
-opens the app with:
+opens the app with one link, the same on Android and iOS:
 
 ```
-badabhai://student-move?for=campus_candidate
+badabhai://student-move/?for=campus_candidate
 ```
 
-`for` takes the same values as `GET /student-move/consent?for=…`
-(`docs/api/student-move-consent-api-reference.md`). Absent means the RVM
-student's move; any other value opens nothing.
+- Keep the `/` before the `?`. When the link launches a closed app on Android,
+  go_router rebuilds a link whose path is empty as `/` plus its query and drops
+  the host. The app still recognises that `/?for=…` form, but the `/` keeps the
+  link whole everywhere.
+- `for` takes the same values as `GET /student-move/consent?for=…`
+  (`docs/api/student-move-consent-api-reference.md`). Absent means the RVM
+  student's move; any other value opens nothing. Any other path under the
+  `student-move` host opens nothing either.
 
 What the app does (`lib/router.dart`):
 
-- **Signed in, past consent and onboarding:** straight to the move consent
-  screen, which reads `GET /student-move/consent?for=campus_candidate`, shows
-  that text and sends its `text_version` (`campus_candidate_v1`) back on Agree.
-- **Anyone else:** the kind is remembered (`PendingStudentMoveStore`, plain
-  prefs, no identity) and the worker goes through the usual splash → login →
-  OTP → PIN → BadaBhai consent (→ onboarding, if new). The home shell then opens
-  the same screen once.
+- The kind (only the kind, no identity) is remembered in plain prefs
+  (`PendingStudentMoveStore`) until the worker answers the screen (Agree,
+  Not now, OK, Close or back). A re-lock or an app kill before he answers
+  does not lose it: he is asked again at the next home-screen entry.
+- **Signed in, past BadaBhai consent and onboarding:** straight to the move
+  consent screen. It reads `GET /student-move/consent?for=campus_candidate`,
+  shows the words of the text version the server names (`campus_candidate_v1`)
+  and sends that version back on Agree. A version this build has no words for
+  shows "App update karein" and never offers Agree.
+- **Anyone else:** the usual splash → login → OTP → PIN → BadaBhai consent
+  (→ onboarding, if new). The home shell then opens the same screen.
 
 Wiring: Android `AndroidManifest.xml` filter `badabhai` host `student-move`;
-iOS already registers the `badabhai` scheme (`Info.plist`).
+iOS registers the `badabhai` scheme (`Info.plist`). Both are pinned by
+`test/deeplinks_platform_declarations_test.dart`.
 
-**The link Campus opens** (`NEXT_PUBLIC_BADABHAI_APP_URL` in the Campus repo, the
-owner's choice). A custom scheme resolves only when the app is installed. On
-Android Chrome, the intent form adds a fallback page for a phone without the
-app:
+**The link Campus opens** is `NEXT_PUBLIC_BADABHAI_APP_URL` in the Campus repo
+(the owner's choice; today it is `https://badabhai.ai`). A custom scheme opens
+the app only when it is installed. If Campus can choose per platform, Android
+Chrome can use the intent form, which falls back to a web page when the app is
+missing:
 
 ```
-intent://student-move?for=campus_candidate#Intent;scheme=badabhai;package=com.badabhai.workerapp;S.browser_fallback_url=https%3A%2F%2Fbadabhai.ai;end
+intent://student-move/?for=campus_candidate#Intent;scheme=badabhai;package=com.badabhai.workerapp;S.browser_fallback_url=https%3A%2F%2Fbadabhai.ai;end
 ```
 
-On iOS, use the plain `badabhai://student-move?for=campus_candidate`.
+**Not covered yet: a phone without the app.** Nothing carries the kind across
+an install, so a candidate who installs the app from the fallback page must tap
+the Campus nudge again once he is signed in. A Play Store fallback with an
+install referrer could carry it; that is a follow-up.
+
+Check it on a device (Android):
+```
+# cold start (app not running)
+adb shell am force-stop com.badabhai.workerapp
+adb shell am start -W -a android.intent.action.VIEW -d 'badabhai://student-move/?for=campus_candidate' com.badabhai.workerapp
+# warm start: run the same `am start` while the app is open on any screen
+```
+iOS simulator: `xcrun simctl openurl booted 'badabhai://student-move/?for=campus_candidate'`.
+Try it signed out, PIN-locked, mid-onboarding and on a home tab.

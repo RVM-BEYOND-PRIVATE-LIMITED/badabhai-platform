@@ -104,11 +104,11 @@
                 <data android:scheme="badabhai" android:host="i"/>
             </intent-filter>
             <!-- #3127 Campus nudge ("Get more jobs on BadaBhai"):
-                 badabhai://student-move?for=campus_candidate. go_router's root
-                 redirect (lib/router.dart) remembers the kind of move through
-                 sign-in; the home shell then opens the move consent screen once.
-                 Custom scheme only, so it resolves when the app is installed;
-                 deeplinks/README.md has the link Campus should open. -->
+                 badabhai://student-move/?for=campus_candidate. go_router's root
+                 redirect (lib/router.dart) remembers the kind of move until the
+                 worker answers the move consent screen, which opens after
+                 sign-in. Custom scheme only, so it resolves when the app is
+                 installed; deeplinks/README.md has the link Campus should open. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>

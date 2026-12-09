@@ -36,6 +36,7 @@ import 'package:badabhai_worker_app/features/resume_import/domain/resume_upload_
 import 'package:badabhai_worker_app/features/resume_import/presentation/resume_upload_screen.dart';
 import 'package:badabhai_worker_app/features/resume_import/presentation/widgets/resume_door_tile.dart';
 import 'package:badabhai_worker_app/router.dart';
+import 'package:badabhai_worker_app/features/student_move/data/pending_student_move_store.dart';
 
 import '../../core/auth/fakes.dart';
 
@@ -141,6 +142,8 @@ void main() {
     locator.registerLazySingleton<ResumeImporter>(_UnusedImporter.new);
     await initAuthLocator(
       localeStore: LocaleStore(FakePrefs()),
+      // #3127 — the shell reads it first; plain prefs never answer in a test.
+      pendingStudentMove: InMemoryPendingStudentMoveStore(),
       authApi: MockAuthApi(store),
       persistentAuthEnabled: true,
     );
