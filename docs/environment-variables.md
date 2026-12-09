@@ -733,6 +733,16 @@ NestJS boot assertion).
     through the GitHub `production` environment secret of the same name (compose
     `${RAZORPAY_RECONCILE_ENABLED:-false}` on `api`, `ci.yml` `env:` + `envs:`, preflighted in
     `scripts/deploy/staging-deploy.sh`); values lowercase `true`/`false`/`1`/`0`/empty only.
+  - `PAYMENT_ALERT_EMAIL_TO` (string, default empty; Play launch PL-K21, P-44). The payment alert
+    to a person: a comma-separated list of addresses emailed (purpose `payment_alert`) when a capture
+    of the wrong amount HOLDS an order (once per order: the order, Razorpay order and payment ids,
+    the amounts, and what to do) and when the reconciliation above raises its daily alert (once per
+    day: the counts and up to 20 ids per kind). No buyer name, phone or address. An entry without
+    `@` is skipped; the list is never read from `admin_users`. Empty = no email, exactly as before
+    (the events and the breach counter still carry the signal). Needs the real email pipeline; a
+    failed send is logged and never throws. Bridged through the GitHub `production` environment
+    secret of the same name (compose `${PAYMENT_ALERT_EMAIL_TO:-}` on `api`, `ci.yml` `env:` +
+    `envs:`).
   - `FLOW_CHECK_ENABLED` (`booleanFromString`, default off; #2890, with #2769 and #2782). Off is
     today exactly: the daily `flow-check` tick (23:30 UTC = 05:00 IST) returns at once without a
     query, and `GET /admin/flow-check` and Campus's `PUT /internal/campus/v1/applications-check` are

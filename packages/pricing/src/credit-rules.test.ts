@@ -8,7 +8,11 @@ import {
   parseCreditRules,
 } from "./credit-rules";
 
-/** The brief's numbers (#2750 "Settings and their starting values"). */
+/**
+ * The brief's numbers (#2750 "Settings and their starting values"), except the two refund windows:
+ * owner ruling 2026-12-08 (PL-K21, P-20) closed both pack refund rules by default (they were 7 and
+ * 30 days).
+ */
 const BRIEF = {
   standardCost: 1,
   higherCost: 2,
@@ -22,8 +26,8 @@ const BRIEF = {
   returnedCreditsMax: 20,
   returnedCreditsWindowMonths: 6,
   returnedLotValidityDays: 30,
-  refundUnusedWithinDays: 7,
-  refundLowMatchWithinDays: 30,
+  refundUnusedWithinDays: 0,
+  refundLowMatchWithinDays: 0,
   refundLowMatchMinWorkers: 3,
   goodwillMaxPerQuarter: 5,
   goodwillValidityDays: 30,

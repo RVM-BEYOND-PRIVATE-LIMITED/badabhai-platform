@@ -1,8 +1,9 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import type { ServerConfig } from "@badabhai/config";
 import { SERVER_CONFIG } from "../config/config.module";
 import { EventsService } from "../events/events.service";
 import { isRazorpayTestKey } from "../invoices/test-mode";
+import { PaymentAlertMailer } from "./payment-alert.mailer";
 import {
   RAZORPAY_CAPTURED_STATUS,
   RAZORPAY_CURRENCY,
@@ -255,7 +256,10 @@ function describeFinding(f: ReconcileFinding): string {
  *    or a second replica raises it once. The admin dashboard's breach counter shows it.
  *
  * IT NEVER CHANGES MONEY: no order, wallet or refund is written, and the only provider calls are
- * reads. Whoever repairs a finding decides what is right.
+ * reads. Whoever repairs a finding decides what is right. PL-K21 (P-44): the run that writes the
+ * day's alert also emails it, with the ids and what to do, to `PAYMENT_ALERT_EMAIL_TO` (empty: no
+ * email), and a captured payment our books missed can be settled from the admin console
+ * (`POST /admin/payment-orders/:id/settle`).
  *
  * TEST KEYS ARE SKIPPED: with a `rzp_test_` key id (the invoice code's rule) no money moves, so
  * the run returns without a call. OFF BY DEFAULT (`RAZORPAY_RECONCILE_ENABLED`): a tick returns
@@ -270,6 +274,9 @@ export class RazorpayReconcileService {
     private readonly razorpay: RazorpayClient,
     private readonly events: EventsService,
     @Inject(SERVER_CONFIG) private readonly config: ServerConfig,
+    // PL-K21 (P-44) — the day's alert by email to a person. Optional so a hand-built instance (a
+    // unit test) needs none; Nest always injects it.
+    @Optional() private readonly alerts?: PaymentAlertMailer,
   ) {}
 
   async run(now: Date): Promise<RazorpayReconcileResult> {
@@ -365,6 +372,23 @@ export class RazorpayReconcileService {
       },
       idempotencyKey: reconcileAlertKey(now),
     });
+    // PL-K21 (P-44) — only the run that WROTE the day's alert emails it (once per day, however many
+    // ticks or replicas). After the event; the mailer never throws.
+    if (written && this.alerts) {
+      const companyOf = new Map(
+        [...orders.byProviderOrderId, ...orders.paidInWindow].map((o) => [o.orderId, o.payerId]),
+      );
+      await this.alerts.send({
+        kind: "reconcile",
+        day: now.toISOString().slice(0, 10),
+        paymentsChecked: s.paymentsChecked,
+        ordersChecked: s.ordersChecked,
+        findings: s.findings.map((f) => ({
+          ...f,
+          payerId: f.orderId === null ? null : (companyOf.get(f.orderId) ?? null),
+        })),
+      });
+    }
     return { ...counts, alerted: written };
   }
 }

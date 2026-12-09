@@ -52,21 +52,35 @@ interface Built {
   purchase: MockInstance<UnlockService["purchaseCredits"]>;
 }
 
+function modeOf(rollout: Rollout): "off" | "pilot" | "on" {
+  return rollout.startsWith("pilot") ? "pilot" : (rollout as "off" | "on");
+}
+
+/** One feature's pilot list, as the double answers it for the company. */
+function listedFor(rollout: Rollout, tenantKey: string): boolean {
+  if (rollout === "pilot-unreadable") throw new Error("connection reset");
+  return rollout === "pilot-listed" && tenantKey === COMPANY;
+}
+
+/**
+ * `contactRules` is the `contact_rules` switch (PL-K21, P-07: a real sale needs it on). It is `on`
+ * by default, so the #2749 table below reads exactly as it did before that rule.
+ */
 function build(
   rollout: Rollout,
   realPaymentsLive: boolean,
   tenancyMode: "off" | "on" = "off",
+  contactRules: Rollout = "on",
 ): Built {
-  const mode = rollout.startsWith("pilot") ? "pilot" : rollout;
   const config: ServerConfig = loadServerConfig({
     NODE_ENV: "test",
-    CREDIT_CHECKOUT_ROLLOUT: mode,
+    CREDIT_CHECKOUT_ROLLOUT: modeOf(rollout),
+    CONTACT_RULES_ROLLOUT: modeOf(contactRules),
     PAYER_ORG_TENANCY_MODE: tenancyMode,
   });
-  const isListed = vi.fn(async (_feature: string, tenantKey: string) => {
-    if (rollout === "pilot-unreadable") throw new Error("connection reset");
-    return rollout === "pilot-listed" && tenantKey === COMPANY;
-  });
+  const isListed = vi.fn(async (feature: string, tenantKey: string) =>
+    listedFor(feature === "contact_rules" ? contactRules : rollout, tenantKey),
+  );
   const rolloutService = new FeatureRolloutService(
     config,
     { isListed } as unknown as FeaturePilotRepository,
@@ -319,5 +333,62 @@ describe("#2749 — pilot asks the list by the TENANT key, never the raw id", ()
     expect(await svc.isRealCheckoutOpen(MEMBER)).toBe(false);
     expect(isListed).toHaveBeenCalledWith("credit_checkout", MEMBER);
     expect((await svc.getCredits(MEMBER)).checkout).toBe("none");
+  });
+});
+
+describe("PL-K21 (P-07) — no real sale while the contact rules are off for the company", () => {
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  /** `contact_rules` state → may the company buy (credit_checkout `on`, real payments live)? */
+  const SALE: Record<Rollout, boolean> = {
+    off: false,
+    "pilot-listed": true,
+    "pilot-unlisted": false,
+    "pilot-unreadable": false,
+    on: true,
+  };
+
+  for (const contactRules of ROLLOUTS) {
+    for (const checkout of ["on", "pilot-listed"] as const) {
+      it(`contact_rules ${contactRules}, credit_checkout ${checkout}: order ${SALE[contactRules] ? "open" : "closed"}, checkout "${SALE[contactRules] ? "real" : "none"}"`, async () => {
+        const { svc } = build(checkout, true, "off", contactRules);
+        expect(await svc.isRealCheckoutOpen(COMPANY)).toBe(SALE[contactRules]);
+        expect((await svc.getCredits(COMPANY)).checkout).toBe(SALE[contactRules] ? "real" : "none");
+      });
+    }
+  }
+
+  it("the contact rules never open a sale the checkout switch keeps closed", async () => {
+    for (const checkout of ["off", "pilot-unlisted", "pilot-unreadable"] as const) {
+      const { svc } = build(checkout, true, "off", "on");
+      expect(await svc.isRealCheckoutOpen(COMPANY), checkout).toBe(false);
+      expect((await svc.getCredits(COMPANY)).checkout, checkout).toBe("none");
+    }
+  });
+
+  it("the free packs and the ops grant are untouched: they move no money", async () => {
+    const { svc, purchase } = build("off", false, "off", "off");
+    expect(await svc.isMockPackPurchaseOpen(COMPANY)).toBe(true);
+    expect((await svc.getCredits(COMPANY)).checkout).toBe("free");
+    await expect(svc.grantPackForOps(COMPANY, "pack_50", CTX)).resolves.toEqual(GRANTED);
+    expect(purchase).toHaveBeenCalledTimes(1);
+  });
+
+  it("two pilot switches resolve the tenant ONCE and ask each list by the tenant key", async () => {
+    const { svc, isListed, resolve } = build("pilot-listed", true, "on", "pilot-listed");
+    expect(await svc.isRealCheckoutOpen(MEMBER)).toBe(true);
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(isListed).toHaveBeenCalledWith("credit_checkout", COMPANY);
+    expect(isListed).toHaveBeenCalledWith("contact_rules", COMPANY);
+  });
+
+  it("a closed checkout switch never reads the contact rules' list", async () => {
+    const { svc, isListed } = build("pilot-unlisted", true, "off", "pilot-listed");
+    expect(await svc.isRealCheckoutOpen(COMPANY)).toBe(false);
+    expect(isListed).toHaveBeenCalledTimes(1);
+    expect(isListed).toHaveBeenCalledWith("credit_checkout", COMPANY);
   });
 });

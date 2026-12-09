@@ -1,4 +1,11 @@
-import { Inject, Injectable, Logger, NotFoundException, Optional } from "@nestjs/common";
+import {
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import { InjectQueue } from "@nestjs/bullmq";
 import { Queue } from "bullmq";
 import { getRazorpayCredentials, type ServerConfig } from "@badabhai/config";
@@ -48,6 +55,7 @@ import {
   type PayerUnlockProjection,
 } from "./payer-unlock-view";
 import {
+  RAZORPAY_PROVIDER,
   UnlocksRepository,
   type Tx,
   type UnlockProjection,
@@ -90,6 +98,15 @@ import { onBriefNotice } from "./brief-notice";
 import { InvoiceIssuer } from "../invoices/invoice-issuer.service";
 import { InvoiceDocumentsService } from "../invoices/invoice-documents.service";
 import { CreditPurchaseReceiptMailer } from "../invoices/credit-purchase-receipt.mailer";
+import { PaymentAlertMailer } from "../payment-reconcile/payment-alert.mailer";
+import { ADMIN_ACTION_CODES } from "../admin/admin-action-codes";
+import {
+  adminSettleRefused,
+  alreadyPaidView,
+  checkPaymentForSettle,
+  type AdminSettleView,
+} from "./admin-settle";
+import type { FetchedPayment } from "./razorpay.client";
 import {
   creditGrantPilotListUnavailable,
   creditGrantRefused,
@@ -302,6 +319,10 @@ export class UnlockService {
     // #3170 — the receipt email after a credit pack is granted. Optional for the same reason as
     // `rollout`; absent, no receipt is sent. Nest always injects it.
     @Optional() private readonly receiptMailer?: CreditPurchaseReceiptMailer,
+    // Play launch PL-K21 (P-44) — the email to a person when a capture of the wrong amount holds an
+    // order. Optional for the same reason as `rollout`; absent, no email (the event still records
+    // the hold). Nest always injects it.
+    @Optional() private readonly paymentAlerts?: PaymentAlertMailer,
   ) {}
 
   /**
@@ -415,6 +436,21 @@ export class UnlockService {
   }
 
   /**
+   * Play launch PL-K21 (P-07) — may this company BUY credits with real money? Only while the
+   * contact rules (`contact_rules`, #2747) apply to it as well: with them off a paid open shows no
+   * number to dial or message, so a sale would take money for nothing usable. LAZY like
+   * {@link creditCheckoutStateIn}: `off` and `on` answer without resolving the tenant. A pilot list
+   * that cannot be read closes the sale (no order, no money). An absent rollout service reads as off.
+   * Asked only on the REAL side: the free mock packs and the ops grant move no money.
+   */
+  private async contactRulesOnForSale(
+    resolveScope: () => Promise<Pick<PayerTenantScope, "tenantKey">>,
+  ): Promise<boolean> {
+    if (this.rollout === undefined) return false;
+    return (await this.rollout.stateForPayer("contact_rules", resolveScope)) === "on";
+  }
+
+  /**
    * `POST /payer/credits`, the free mock packs (hardening 1): open only while real payments are
    * off AND the new rules do not apply to the company, so a company's free packs stop the moment
    * the rules start for it, not only when the global switch flips. A pilot list that cannot be
@@ -432,10 +468,16 @@ export class UnlockService {
    * live (the signature and the tenant ownership bind it to its buyer), and the webhook needs the
    * Razorpay webhook secret, which is configured only while real payments are live. So taking a
    * company out of the rollout stops its new orders and still settles the ones it already paid.
+   *
+   * PL-K21 (P-07): the contact rules must be on for the company too ({@link contactRulesOnForSale}).
+   * Both questions share ONE lazy resolution, so two `pilot` switches still resolve the tenant once.
    */
   async isRealCheckoutOpen(payerId: string): Promise<boolean> {
     if (!this.realPaymentsLive) return false;
-    return (await this.creditCheckoutState(payerId)) === "on";
+    let scope: Promise<PayerTenantScope> | undefined;
+    const resolveScope = () => (scope ??= this.tenancy.resolve(payerId));
+    if ((await this.creditCheckoutStateIn(resolveScope)) !== "on") return false;
+    return this.contactRulesOnForSale(resolveScope);
   }
 
   /**
@@ -463,13 +505,17 @@ export class UnlockService {
    * How the company can buy credits now (`GET /payer/credits`'s `checkout`), from the SAME gates
    * the purchase routes apply, for a scope the caller already resolved: `real` when the real
    * checkout is open for it, `free` when the mock packs are, `none` otherwise (a company outside
-   * the pilot while money is real, or a pilot list that could not be read).
+   * the pilot while money is real, a company whose contact rules are off (PL-K21, P-07), or a
+   * pilot list that could not be read).
    */
   private async checkoutModeIn(
     scope: Pick<PayerTenantScope, "tenantKey">,
   ): Promise<PayerCheckoutMode> {
     const state = await this.creditCheckoutStateIn(async () => scope);
-    if (this.realPaymentsLive) return state === "on" ? "real" : "none";
+    if (this.realPaymentsLive) {
+      if (state !== "on") return "none";
+      return (await this.contactRulesOnForSale(async () => scope)) ? "real" : "none";
+    }
     return state === "off" ? "free" : "none";
   }
 
@@ -1831,6 +1877,11 @@ export class UnlockService {
     },
     ctx: RequestContext,
     actorPayerId?: string,
+    /**
+     * PL-K21 (P-44) — the admin settle's audit row: runs on the settle's transaction, only for the
+     * call that GRANTED, before the invoice. Absent on the webhook and the verify.
+     */
+    onGrantedFirst?: (tx: Tx, order: PaymentOrder) => Promise<void>,
   ): Promise<SettleResult> {
     // #2751 — a non-pack product's settler (Managed Hiring) emits on the request's ids.
     const settleInput = {
@@ -1843,6 +1894,19 @@ export class UnlockService {
     // #2749 part 4 — the invoice this settle issued (null: none, or another channel settled).
     let invoiceId: string | null = null;
     const invoiceIssuer = this.invoiceIssuer;
+    const onGranted =
+      invoiceIssuer || onGrantedFirst
+        ? async (tx: Tx, order: PaymentOrder) => {
+            if (onGrantedFirst) await onGrantedFirst(tx, order);
+            if (invoiceIssuer) {
+              invoiceId = await invoiceIssuer.issueForSettledOrderWithinTx(
+                tx as unknown as Database,
+                order,
+                ctx,
+              );
+            }
+          }
+        : undefined;
     const result = await this.payments.settleOrder(settleInput, {
       // #2749 hardening 5 — `payment.held`, on the hold's own transaction (one per order)…
       onHeld: (tx, held, mismatch) => this.emitPaymentHeld(held, mismatch, "held", ctx, tx),
@@ -1854,19 +1918,28 @@ export class UnlockService {
       packReturnFor: (order) => this.packReturnFor(order),
       onPackReturn: (tx, order, returned) => this.emitPackCreditsReturned(tx, order, returned, ctx),
       // #2749 part 4 — one GST invoice per captured payment, in a savepoint of the settle: a
-      // failure records `payment.invoice_not_issued` and never refuses the money.
-      ...(invoiceIssuer
-        ? {
-            onGranted: async (tx: Tx, order: PaymentOrder) => {
-              invoiceId = await invoiceIssuer.issueForSettledOrderWithinTx(
-                tx as unknown as Database,
-                order,
-                ctx,
-              );
-            },
-          }
-        : {}),
+      // failure records `payment.invoice_not_issued` and never refuses the money. PL-K21: the admin
+      // settle's audit row first, on the same transaction.
+      ...(onGranted ? { onGranted } : {}),
     });
+    // PL-K21 (P-44) — a capture of the wrong amount just HELD the order (the hold's compare-and-set
+    // hands it to exactly one caller, so once per order): tell a person. After commit and NOT
+    // awaited; the mailer never throws (the catch is only a backstop).
+    if (result.outcome === "held") {
+      const held = result.order;
+      void this.paymentAlerts
+        ?.send({
+          kind: "held",
+          orderId: held.id,
+          payerId: held.payerId,
+          providerOrderId: held.providerOrderId,
+          paymentId: held.providerPaymentRef,
+          expectedPaise: result.mismatch.expectedPaise,
+          capturedPaise: result.mismatch.capturedPaise,
+          reason: result.mismatch.reason,
+        })
+        .catch(() => this.logger.error(`payment alert failed order_row=${held.id}`));
+    }
     // After commit, best effort and not awaited: the PDF (the first download renders it otherwise).
     if (result.outcome === "granted" && invoiceId !== null) {
       this.invoiceDocuments?.renderInvoiceInBackground(invoiceId);
@@ -1895,6 +1968,112 @@ export class UnlockService {
       }
     }
     return result;
+  }
+
+  /**
+   * Play launch PL-K21 (P-44) — `POST /admin/payment-orders/:id/settle`: a super admin settles one
+   * of our REAL orders on a Razorpay payment the books missed — the reconciliation's
+   * `captured_not_paid` (a lost webhook and no verify), or an order HELD for a capture of the wrong
+   * amount that Razorpay's own record shows was paid in full.
+   *
+   * RAZORPAY DECIDES, NOT THE ADMIN: the payment is read back by id and must be on this order,
+   * captured, and the order's whole total in INR ({@link checkPaymentForSettle}); anything else is
+   * a 409 with a closed reason and nothing changes (a payment of another amount is refunded in the
+   * Razorpay dashboard by hand: no credits or invoice were issued for it). A HELD order is taken
+   * off hold first ({@link PaymentGateway.releaseHeldOrder}) and then, like every other order,
+   * goes through {@link settleAndEmit}, the ONE settle path: the same claim (exactly once), credits,
+   * invoice, `payment.captured`, suspended-company alert and receipt as a webhook settle. The
+   * `audit_logs` row (the admin, the payment, the reason) commits on the settle's transaction.
+   *
+   * An order already paid changes nothing: on this payment it reads `already_paid`, on another one
+   * `duplicate_payment` (this payment is the duplicate the refund policy refunds, in the Razorpay
+   * dashboard). 404 for an unknown or non-Razorpay order; 503 while real payments are off, or when
+   * Razorpay cannot be read (nothing settled).
+   */
+  async settleOrderForAdmin(
+    adminId: string,
+    orderId: string,
+    input: { paymentId: string; reasonText: string },
+    ctx: RequestContext,
+  ): Promise<AdminSettleView> {
+    if (!this.realPaymentsLive || !getRazorpayCredentials(this.config)) {
+      throw new ServiceUnavailableException({
+        code: "REAL_PAYMENTS_OFF",
+        message: "Real payments are off, so there is no payment to settle.",
+      });
+    }
+    const order = await this.repo.findPaymentOrderById(orderId);
+    if (!order || order.provider !== RAZORPAY_PROVIDER) throw new NotFoundException();
+
+    let payment: FetchedPayment;
+    try {
+      payment = await this.payments.readPayment(input.paymentId);
+    } catch {
+      throw new ServiceUnavailableException({
+        code: "PROVIDER_UNAVAILABLE",
+        message: "Razorpay could not be read just now. Nothing was settled; try again in a minute.",
+      });
+    }
+    const checked = checkPaymentForSettle(order, payment);
+    if (!checked.ok) {
+      this.logger.warn(
+        `admin settle refused order_row=${order.id} reason=${checked.refusal}`,
+      );
+      throw adminSettleRefused(checked.refusal, checked);
+    }
+    if (order.status === "paid") return alreadyPaidView(order, payment.id, false);
+
+    const released =
+      order.status === "held"
+        ? (await this.payments.releaseHeldOrder(order.providerOrderId)) !== undefined
+        : false;
+    const result = await this.settleAndEmit(
+      {
+        providerOrderId: order.providerOrderId,
+        providerPaymentRef: payment.id,
+        captured: checked.captured,
+      },
+      ctx,
+      undefined,
+      (tx, claimed) =>
+        this.repo.insertAdminSettleAuditWithinTx(tx, {
+          adminId,
+          action: ADMIN_ACTION_CODES.payment_order_settled,
+          orderId: claimed.id,
+          metadata: {
+            payment_order_id: claimed.id,
+            payer_id: claimed.payerId,
+            payment_id: payment.id,
+            amount_paise: payment.amountPaise,
+            previous_status: order.status,
+            released_hold: released,
+            reason_text: input.reasonText,
+          },
+        }),
+    );
+    switch (result.outcome) {
+      case "granted":
+        this.logger.warn(
+          `admin settle: order settled by an admin order_row=${result.order.id} released_hold=${released}`,
+        );
+        return {
+          payment_order_id: result.order.id,
+          payer_id: result.order.payerId,
+          outcome: "settled",
+          order_status: result.order.status,
+          payment_id: payment.id,
+          paid_by_payment_id: result.order.providerPaymentRef,
+          credits_granted: result.credits,
+          released_hold: released,
+        };
+      case "already_settled":
+        return alreadyPaidView(result.order, payment.id, released);
+      case "held":
+      case "on_hold":
+        throw adminSettleRefused("order_held");
+      case "unknown_order":
+        throw new NotFoundException();
+    }
   }
 
   /**

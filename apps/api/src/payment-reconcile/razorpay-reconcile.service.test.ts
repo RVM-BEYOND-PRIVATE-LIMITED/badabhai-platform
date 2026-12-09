@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ServerConfig } from "@badabhai/config";
 import type { EventsService } from "../events/events.service";
 import type { FetchedPayment, RazorpayClient } from "../unlocks/razorpay.client";
+import type { PaymentAlert, PaymentAlertMailer } from "./payment-alert.mailer";
 import type {
   RazorpayReconcileRepository,
   ReconcileOrder,
@@ -25,6 +26,7 @@ import {
 
 const NOW = new Date("2026-11-19T21:30:00.000Z");
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const COMPANY = "cccccccc-0000-4000-8000-00000000000c";
 
 const pay = (n: number, over: Partial<FetchedPayment> = {}): FetchedPayment => ({
   id: `pay_${n}`,
@@ -37,6 +39,7 @@ const pay = (n: number, over: Partial<FetchedPayment> = {}): FetchedPayment => (
 
 const order = (n: number, over: Partial<ReconcileOrder> = {}): ReconcileOrder => ({
   orderId: uuid(n),
+  payerId: COMPANY,
   providerOrderId: `order_${n}`,
   status: "paid",
   providerPaymentRef: `pay_${n}`,
@@ -226,6 +229,8 @@ function setup(opts: {
   orders?: ReconcileOrdersSnapshot;
   fetchPayment?: (id: string) => Promise<FetchedPayment>;
   written?: boolean;
+  /** false = a hand-built instance with no mailer (the default here is one). */
+  mailer?: boolean;
 }) {
   const listPayments = vi.fn(async () => ({
     payments: opts.listed ?? [],
@@ -234,6 +239,7 @@ function setup(opts: {
   const fetchPayment = vi.fn(opts.fetchPayment ?? (async (id: string) => pay(Number(id.slice(4)))));
   const read = vi.fn(async () => opts.orders ?? snap([]));
   const emitOnce = vi.fn(async () => ({ event: {} as never, written: opts.written ?? true }));
+  const sendAlert = vi.fn(async (_alert: PaymentAlert) => true);
   const service = new RazorpayReconcileService(
     { read } as unknown as RazorpayReconcileRepository,
     { isLive: opts.isLive ?? true, listPayments, fetchPayment } as unknown as RazorpayClient,
@@ -242,12 +248,13 @@ function setup(opts: {
       RAZORPAY_RECONCILE_ENABLED: opts.enabled ?? true,
       PAYMENTS_PROVIDER_KEY: opts.keyId ?? "rzp_live_abc",
     } as ServerConfig,
+    opts.mailer === false ? undefined : ({ send: sendAlert } as unknown as PaymentAlertMailer),
   );
   const logger = (service as unknown as { logger: Record<string, (m: string) => void> }).logger;
   const error = vi.spyOn(logger, "error").mockImplementation(() => undefined);
   const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
   vi.spyOn(logger, "log").mockImplementation(() => undefined);
-  return { service, listPayments, fetchPayment, read, emitOnce, error, warn };
+  return { service, listPayments, fetchPayment, read, emitOnce, sendAlert, error, warn };
 }
 
 describe("RazorpayReconcileService.run", () => {
@@ -389,6 +396,57 @@ describe("RazorpayReconcileService.run", () => {
     await expect(t.service.run(NOW)).rejects.toThrow("payment provider payment list failed");
     expect(t.read).not.toHaveBeenCalled();
     expect(t.emitOnce).not.toHaveBeenCalled();
+  });
+});
+
+describe("PL-K21 (P-44) — the day's alert by email to a person", () => {
+  const findingsRun = (over: { written?: boolean; mailer?: boolean } = {}) =>
+    setup({
+      listed: [pay(1, { amountPaise: 1 }), pay(2), pay(7, { orderId: "order_7" })],
+      orders: snap([order(1), order(2, { status: "created", providerPaymentRef: null }), order(3)]),
+      fetchPayment: async () => {
+        throw new Error("payment provider payment fetch failed");
+      },
+      ...over,
+    });
+
+  it("the run that WROTE the day's alert emails it once, each finding with its company", async () => {
+    const t = findingsRun();
+    await t.service.run(NOW);
+    expect(t.sendAlert).toHaveBeenCalledTimes(1);
+    const alert = t.sendAlert.mock.calls[0]![0];
+    expect(alert).toMatchObject({
+      kind: "reconcile",
+      day: "2026-11-19",
+      paymentsChecked: 3,
+      ordersChecked: 2,
+    });
+    expect(alert.kind === "reconcile" && alert.findings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "captured_not_paid", orderId: uuid(2), payerId: COMPANY }),
+        expect.objectContaining({ kind: "paid_not_captured", orderId: uuid(3), payerId: COMPANY }),
+        expect.objectContaining({ kind: "amount_mismatch", orderId: uuid(1), payerId: COMPANY }),
+        expect.objectContaining({ kind: "captured_unknown_order", orderId: null, payerId: null }),
+      ]),
+    );
+  });
+
+  it("a deduped run (the day's alert already written) emails nothing", async () => {
+    const t = findingsRun({ written: false });
+    await t.service.run(NOW);
+    expect(t.sendAlert).not.toHaveBeenCalled();
+  });
+
+  it("a clean run emails nothing", async () => {
+    const t = setup({ listed: [pay(1)], orders: snap([order(1)]) });
+    await t.service.run(NOW);
+    expect(t.sendAlert).not.toHaveBeenCalled();
+  });
+
+  it("with no mailer (a hand-built instance) the run still alerts on the spine", async () => {
+    const t = findingsRun({ mailer: false });
+    expect(await t.service.run(NOW)).toMatchObject({ alerted: true });
+    expect(t.emitOnce).toHaveBeenCalledTimes(1);
   });
 });
 

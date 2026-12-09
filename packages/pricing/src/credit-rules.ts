@@ -60,10 +60,18 @@ const RULE_FIELDS = {
   returnedCreditsWindowMonths: int(0, 36).default(6),
   /** Days a credit returned after its lot expired stays valid in its new lot (#2750 defaults). */
   returnedLotValidityDays: int(1, 365).default(30),
-  /** Refund rule 1: an unused pack, within this many days of purchase (B4C-26). */
-  refundUnusedWithinDays: int(0, 90).default(7),
-  /** Refund rule 2: an unused pack, within this many days ... (B4C-27) */
-  refundLowMatchWithinDays: int(0, 90).default(30),
+  /**
+   * Refund rule 1: an unused pack, within this many days of purchase (B4C-26). 0 = the rule is
+   * closed. DEFAULT 0 (Play launch PL-K21, P-20): owner ruling 2026-12-08 made every payment
+   * non-refundable (marketing-web's refund policy), so neither pack rule opens unless an admin
+   * writes a revision that opens it. The brief's starting value was 7. The two exceptions the
+   * ruling keeps (a duplicate payment, money taken with nothing delivered) are payments that added
+   * no credits: they are settled from the admin console or refunded in the Razorpay dashboard,
+   * never through these pack rules.
+   */
+  refundUnusedWithinDays: int(0, 90).default(0),
+  /** Refund rule 2: an unused pack, within this many days ... (B4C-27). DEFAULT 0, as rule 1 (was 30). */
+  refundLowMatchWithinDays: int(0, 90).default(0),
   /** ... if the job drew FEWER than this many matching workers (B7-14). */
   refundLowMatchMinWorkers: int(1, 100).default(3),
   /** Most goodwill credits per company per IST calendar quarter (B4C-28). */

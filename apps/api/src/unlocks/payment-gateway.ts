@@ -16,6 +16,7 @@ import {
   RAZORPAY_CURRENCY,
   RazorpayClient,
   capturedStatusLabel,
+  type FetchedPayment,
 } from "./razorpay.client";
 import {
   captureMismatch,
@@ -786,6 +787,20 @@ export class PaymentGateway {
       priceInr: settled.order.amountInr,
       creditsReturned: 0,
     };
+  }
+
+  /**
+   * Play launch PL-K21 (P-44) — Razorpay's own record of one payment, for the admin settle. THROWS
+   * when it cannot be read (the client logged the error class): the caller answers 503 and settles
+   * nothing.
+   */
+  async readPayment(paymentId: string): Promise<FetchedPayment> {
+    return this.razorpay.fetchPayment(paymentId);
+  }
+
+  /** PL-K21 (P-44) — {@link UnlocksRepository.releaseHeldPaymentOrder}, for the admin settle only. */
+  async releaseHeldOrder(providerOrderId: string): Promise<PaymentOrder | undefined> {
+    return this.repo.releaseHeldPaymentOrder(providerOrderId);
   }
 
   /** The state a settle that lost a race reports: held stays held, anything else is settled. */

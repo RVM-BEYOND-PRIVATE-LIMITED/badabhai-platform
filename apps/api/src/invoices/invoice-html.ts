@@ -8,6 +8,12 @@ import { PdfRenderer } from "../common/pdf/pdf-renderer.service";
  * EVERY value is output-encoded ({@link PdfRenderer.escapeHtml}): the buyer's legal name and
  * address are typed by a company, and even the seller row is typed by hand. No round-off line
  * (owner ruling 2026-11-18: GST is rounded to the rupee). The HTML is never logged.
+ *
+ * Play launch PL-K21 (P-47): every document states that tax is NOT payable on reverse charge
+ * (CGST Rule 46(p); BadaBhai's credit packs and Managed Hiring are not notified reverse-charge
+ * services) and closes with the supplier's signatory block, "For <supplier> / Authorised
+ * signatory" (Rule 46(q), Rule 53 for a credit note). WHETHER A PRINTED BLOCK IS ENOUGH, or a
+ * digital signature is needed on a non-e-invoice, is the CA's call (flagged on the issue).
  */
 export interface TaxDocumentView {
   readonly kind: "invoice" | "credit_note";
@@ -109,6 +115,8 @@ export function buildTaxDocumentHtml(v: TaxDocumentView): string {
       table.lines td.num, table.lines th.num { text-align: right; }
       tr.total td { font-weight: 700; }
       .words { margin-top: 10px; }
+      .sign { margin-top: 32px; text-align: right; }
+      .sign__space { height: 40px; }
       @page { size: A4; margin: 12mm; }
     </style>
   </head>
@@ -119,6 +127,7 @@ export function buildTaxDocumentHtml(v: TaxDocumentView): string {
         <div>${v.kind === "invoice" ? "Invoice" : "Credit note"} no.: <span class="strong">${e(v.number)}</span></div>
         <div>Date: ${e(istDate(v.issuedAt))}</div>
         ${original}
+        <div>Tax payable on reverse charge: No</div>
       </div>
       <div class="parties">
         <div class="party">
@@ -149,6 +158,11 @@ export function buildTaxDocumentHtml(v: TaxDocumentView): string {
         </tbody>
       </table>
       <div class="words">Amount in words: ${e(rupeesInWords(v.totalPaise))}</div>
+      <div class="sign">
+        <div>For ${e(v.seller.legalName)}</div>
+        <div class="sign__space"></div>
+        <div>Authorised signatory</div>
+      </div>
     </main>
   </body>
 </html>`;

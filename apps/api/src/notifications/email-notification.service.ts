@@ -42,6 +42,10 @@ export type EmailPurpose =
   // amount paid, where the invoice is). Its own purpose: a burst of failures is buyers not told
   // their payment went through, not a credential or Managed Hiring signal.
   | "credit_purchase_receipt"
+  // Play launch PL-K21 (P-44) — the payment alert to a person: an order held for a capture of the
+  // wrong amount, or the nightly reconciliation's daily alert. Its own purpose: a burst of failures
+  // is money nobody was told to look at, not a buyer's receipt or an AI signal.
+  | "payment_alert"
   // #2787 — the first sign-in message to a company moved from BadaBhai Campus. Its own purpose: a
   // burst of failures is moved companies not told how to sign in, not a credential signal.
   | "move_notice";

@@ -27,6 +27,11 @@ const REASON = "Company bought the wrong pack by mistake";
 const FAKE_TX = { tx: true };
 const NOW = Date.now();
 const DAY = 24 * 60 * 60 * 1000;
+/**
+ * The pack refund rules with the brief's windows OPEN (7 and 30 days), to test how each rule
+ * decides. The defaults close both (owner ruling 2026-12-08, PL-K21 P-20): see the last block.
+ */
+const OPEN_RULES = { ...DEFAULT_CREDIT_RULES, refundUnusedWithinDays: 7, refundLowMatchWithinDays: 30 };
 
 const order = (over: Partial<PaymentOrder> = {}): PaymentOrder =>
   ({
@@ -103,7 +108,7 @@ function make(opts: { creditNotes?: boolean; live?: boolean } = {}) {
     ),
     audit: vi.fn(async () => undefined),
   };
-  const creditRules = { get: vi.fn(async () => ({ ...DEFAULT_CREDIT_RULES })) };
+  const creditRules = { get: vi.fn(async () => ({ ...OPEN_RULES })) };
   const razorpay = {
     isLive: opts.live ?? true,
     findRefundForRow: vi.fn(async () => null as { id: string; status: string; amountPaise: number } | null),
@@ -154,7 +159,7 @@ describe("refunds stay off until credit notes exist (owner ruling 2026-11-18)", 
 });
 
 describe("checkRefundRules (brief 4C.12)", () => {
-  const rules = DEFAULT_CREDIT_RULES;
+  const rules = OPEN_RULES;
   const at = (daysAfter: number) => new Date(NOW - 2 * DAY + daysAfter * DAY);
 
   it("rule 1: an unused pack within 7 days; not on day 8; never a used pack", () => {
@@ -480,5 +485,21 @@ describe("the refund webhook", () => {
     await expect(t.service.handleProviderRefundEvent(event("refund.speed_changed"))).resolves.toBe(
       "no_op",
     );
+  });
+});
+
+describe("PL-K21 (P-20) — the defaults follow the 2026-12-08 ruling: no pack is refundable", () => {
+  const at = (daysAfter: number) => new Date(NOW - 2 * DAY + daysAfter * DAY);
+
+  it("both windows default to 0 days", () => {
+    expect(DEFAULT_CREDIT_RULES.refundUnusedWithinDays).toBe(0);
+    expect(DEFAULT_CREDIT_RULES.refundLowMatchWithinDays).toBe(0);
+  });
+
+  it("an unused pack with no applicants is refused by both rules, even an hour after purchase", () => {
+    const facts = { lot: lot(), jobPostingId: JOB, applicants: 0 };
+    const checked = checkRefundRules(facts, DEFAULT_CREDIT_RULES, at(1 / 24));
+    expect(checked.unused).toMatchObject({ eligible: false, refusal: "window_passed" });
+    expect(checked.low_match).toMatchObject({ eligible: false, refusal: "window_passed" });
   });
 });

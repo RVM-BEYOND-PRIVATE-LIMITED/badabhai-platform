@@ -1277,7 +1277,15 @@ describe.skipIf(!RUN)("admin refunds — against real Postgres", () => {
   beforeAll(async () => {
     client = createDbClient(DATABASE_URL);
     unlocksRepo = new UnlocksRepository(client.db);
-    const rules = { get: vi.fn(async () => ({ ...DEFAULT_CREDIT_RULES })) };
+    // A saved revision that opens both refund rules: since PL-K21 (#3171) the defaults are 0 days
+    // (packs are non-refundable), and these cases are about what a refund does once allowed.
+    const rules = {
+      get: vi.fn(async () => ({
+        ...DEFAULT_CREDIT_RULES,
+        refundUnusedWithinDays: 7,
+        refundLowMatchWithinDays: 30,
+      })),
+    };
     service = new PaymentRefundsService(
       new PaymentRefundsRepository(client.db),
       rules as never,

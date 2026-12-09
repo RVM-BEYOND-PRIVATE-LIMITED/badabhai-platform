@@ -3,6 +3,7 @@ import { Module } from "@nestjs/common";
 
 import { RAZORPAY_RECONCILE_QUEUE } from "../queue/queue.constants";
 import { RazorpayClient } from "../unlocks/razorpay.client";
+import { PaymentAlertMailer } from "./payment-alert.mailer";
 import { RazorpayReconcileProcessor } from "./razorpay-reconcile.processor";
 import { RazorpayReconcileRepository } from "./razorpay-reconcile.repository";
 import { RazorpayReconcileService } from "./razorpay-reconcile.service";
@@ -21,6 +22,8 @@ import { RazorpayReconcileService } from "./razorpay-reconcile.service";
   imports: [BullModule.registerQueue({ name: RAZORPAY_RECONCILE_QUEUE })],
   providers: [
     RazorpayClient,
+    // PL-K21 (P-44) — the day's alert by email (EmailNotificationService is @Global).
+    PaymentAlertMailer,
     RazorpayReconcileRepository,
     RazorpayReconcileService,
     RazorpayReconcileProcessor,

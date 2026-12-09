@@ -10,6 +10,8 @@ const RAZORPAY = "razorpay";
 export interface ReconcileOrder {
   /** `payment_orders.id` (our uuid). */
   readonly orderId: string;
+  /** The company (wallet) the order was stamped with: who the payment alert's reader opens (PL-K21). */
+  readonly payerId: string;
   /** Razorpay's `order_*` id. */
   readonly providerOrderId: string;
   /** `created` | `paid` | `failed` | `held`. */
@@ -32,6 +34,7 @@ export interface ReconcileOrdersSnapshot {
 
 type Row = {
   order_id: string;
+  payer_id: string;
   provider_order_id: string;
   status: string;
   provider_payment_ref: string | null;
@@ -41,6 +44,7 @@ type Row = {
 
 const COLUMNS = sql`
   po.id::text AS order_id,
+  po.payer_id::text AS payer_id,
   po.provider_order_id,
   po.status,
   po.provider_payment_ref,
@@ -53,6 +57,7 @@ const COLUMNS = sql`
 function toOrder(r: Row): ReconcileOrder {
   return {
     orderId: r.order_id,
+    payerId: r.payer_id,
     providerOrderId: r.provider_order_id,
     status: r.status,
     providerPaymentRef: r.provider_payment_ref,

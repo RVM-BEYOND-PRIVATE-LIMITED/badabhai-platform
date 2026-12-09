@@ -80,6 +80,28 @@ describe("buildTaxDocumentHtml", () => {
     expect(html).toContain("Original invoice no.: BB/2026-27/0001 dated 10 Nov 2026");
   });
 
+  it("PL-K21 (P-47): states no reverse charge and ends with the supplier's signatory block", () => {
+    for (const kind of ["invoice", "credit_note"] as const) {
+      const html = buildTaxDocumentHtml(
+        view({
+          kind,
+          originalInvoice:
+            kind === "credit_note"
+              ? { number: "BB/2026-27/0001", issuedAt: new Date("2026-11-18T20:00:00Z") }
+              : null,
+          seller: { ...view().seller, legalName: "Fake & Seller Private Limited" },
+        }),
+      );
+      expect(html, kind).toContain("<div>Tax payable on reverse charge: No</div>");
+      // The supplier's name is output-encoded here too.
+      expect(html, kind).toContain("<div>For Fake &amp; Seller Private Limited</div>");
+      expect(html, kind).toContain("<div>Authorised signatory</div>");
+      expect(html.indexOf("Authorised signatory"), kind).toBeGreaterThan(
+        html.indexOf("Amount in words"),
+      );
+    }
+  });
+
   it("formats money, rates and IST dates", () => {
     expect(formatPaise(11_799_00)).toBe("₹11,799.00");
     expect(formatPaise(100_050)).toBe("₹1,000.50");

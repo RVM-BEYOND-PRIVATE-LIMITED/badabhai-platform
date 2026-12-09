@@ -208,7 +208,15 @@ describe.skipIf(!RUN)("GST invoices and credit notes (#2749 part 4) — against 
     });
     refunds = new PaymentRefundsService(
       new PaymentRefundsRepository(client.db),
-      { get: vi.fn(async () => ({ ...DEFAULT_CREDIT_RULES })) } as never,
+      // Both refund rules opened, as a saved revision would: the defaults are 0 days since PL-K21
+      // (#3171), and these cases are about the credit note a refund writes once allowed.
+      {
+        get: vi.fn(async () => ({
+          ...DEFAULT_CREDIT_RULES,
+          refundUnusedWithinDays: 7,
+          refundLowMatchWithinDays: 30,
+        })),
+      } as never,
       razorpay as never,
       events,
       new InvoiceCreditNotes(invoicesRepo, events),

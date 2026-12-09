@@ -161,6 +161,11 @@ export const ADMIN_ACTION_CODES = {
   // the admin) and each `payment.refund_status_changed`, ids and codes only.
   payment_refund_requested: "payment_refund_requested",
   payment_refund_retried: "payment_refund_retried",
+  // ── Play launch PL-K21 (P-44) — a real order settled by an admin on a Razorpay payment ─────
+  // The `audit_logs` row (entity `payment_order`) carries the payment id, the amount, the status
+  // it left (`created`, `failed` or `held`), whether a hold was released and the admin's reason;
+  // the spine records the settle's own `payment.captured`, exactly as a webhook settle does.
+  payment_order_settled: "payment_order_settled",
   // ── #2751 items 8 and 12 — the Managed Hiring desk: a tracker worker added or removed ───
   // The `audit_logs` row (entity `managed_hiring_order`) carries the worker, the staff note (add) or
   // the reason (remove); the spine records `managed_hiring.interest_added|removed` (actor = the
