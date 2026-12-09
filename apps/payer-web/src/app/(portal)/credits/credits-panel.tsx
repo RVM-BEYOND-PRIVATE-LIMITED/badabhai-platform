@@ -358,6 +358,10 @@ export function CreditsPanel({
                     <span className="bb-mono">{p.validityDays}</span> days
                   </p>
                 ) : null}
+                {/* PL-K21 (P-20): the refund policy says this is shown before you pay. */}
+                <p className="cred-pack__line">
+                  <Icon name="receipt" /> Non-refundable
+                </p>
                 <Button
                   variant={i === 0 ? "primary" : "secondary"}
                   block

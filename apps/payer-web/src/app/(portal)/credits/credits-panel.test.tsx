@@ -276,6 +276,20 @@ describe("credits panel — #2744: a tile shows only its catalogue values", () =
     }
   });
 
+  it("PL-K21 (P-20): every tile says Non-refundable before the Buy button, in both modes", () => {
+    for (const real of [false, true]) {
+      stateQueue = [null, null, null, null];
+      stateCursor = 0;
+      const rendered = findAll(CreditsPanel({ packs: PACKS, real }) as ReactElement, Card);
+      expect(rendered).toHaveLength(PACKS.length);
+      for (const tile of rendered) {
+        const text = textOf(tile);
+        expect(text, `real=${real} ${String(tile.key)}`).toContain("Non-refundable");
+        expect(text.indexOf("Non-refundable")).toBeLessThan(text.indexOf("Buy Pack"));
+      }
+    }
+  });
+
   it("no tile is flagged, labelled, rated per unlock or struck through — even under an offer", () => {
     for (const tile of tiles()) {
       expect((tile.props as { className?: string }).className, String(tile.key)).toBe("cred-pack");
