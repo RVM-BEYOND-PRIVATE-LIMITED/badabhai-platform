@@ -97,6 +97,51 @@ describe("the welcome rule (B7-06)", () => {
   });
 });
 
+describe("the move-day rule (#3121, owner ruling 9 Dec 2026)", () => {
+  const missing = (facts: Partial<WelcomeEligibilityFacts>) =>
+    WelcomeCreditsService.importIneligibility({ ...ELIGIBLE, ...facts });
+
+  it.each([
+    ["not approved by an admin", { verificationStatus: "pending" }],
+    ["no GSTIN and no proven phone", { hasGstNumber: false, phoneProven: false }],
+    ["no approved posting", { hasApprovedPosting: false }],
+  ] as const)("every placed company qualifies, even %s", (_label, facts) => {
+    expect(missing(facts as Partial<WelcomeEligibilityFacts>)).toBeNull();
+  });
+
+  it.each([
+    ["no company row", { role: null }, "no_company"],
+    ["a suspended company", { status: "suspended" }, "barred"],
+    ["an archived company", { status: "archived" }, "barred"],
+  ] as const)("%s still gets none", (_label, facts, why) => {
+    expect(missing(facts as Partial<WelcomeEligibilityFacts>)).toBe(why);
+  });
+
+  it("grants on move day without an approved posting, valid the import's days, trigger company_import", async () => {
+    const h = harness({ facts: { verificationStatus: "pending", hasGstNumber: false, hasApprovedPosting: false } });
+    const before = Date.now();
+    expect(await h.service.afterCompanyImported(OWNER, 90, ctx)).toBe("granted");
+    const [, input] = h.repo.grantOnce.mock.calls[0]!;
+    expect(input.credits).toBe(5);
+    const days = (input.expiresAt.getTime() - before) / 86_400_000;
+    expect(days).toBeGreaterThanOrEqual(89.99);
+    expect(days).toBeLessThan(90.01);
+    expect(h.emitted[0]).toMatchObject({ payload: { credits: 5, trigger: "company_import" } });
+  });
+
+  it("the posting trigger keeps #2750's rule: the same company is not eligible there", async () => {
+    const h = harness({ facts: { hasApprovedPosting: false } });
+    expect(await h.service.afterPostingApproved(OWNER, ctx)).toBe("not_eligible");
+    expect(h.repo.grantOnce).not.toHaveBeenCalled();
+  });
+
+  it("still behind the credit_rules switch", async () => {
+    const h = harness({ rules: "off" });
+    expect(await h.service.afterCompanyImported(OWNER, 90, ctx)).toBe("rules_off");
+    expect(h.repo.grantOnce).not.toHaveBeenCalled();
+  });
+});
+
 describe("the grant", () => {
   it("grants 5 credits valid 30 days, with ONE event on the grant's own transaction", async () => {
     const h = harness();
@@ -130,7 +175,7 @@ describe("the grant", () => {
 
   it("the settings move the grant with no deploy", async () => {
     const h = harness({ welcomeCredits: 8 });
-    await h.service.afterCompanyImported(OWNER, ctx);
+    await h.service.afterCompanyImported(OWNER, 90, ctx);
     expect(h.repo.grantOnce.mock.calls[0]![1].credits).toBe(8);
     expect(h.emitted[0]).toMatchObject({ payload: { credits: 8, trigger: "company_import" } });
   });

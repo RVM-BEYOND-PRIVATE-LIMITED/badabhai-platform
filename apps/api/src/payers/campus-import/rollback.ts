@@ -16,8 +16,9 @@
  *   - BALANCE (created): what the lot still holds is taken back with ONE compensating line,
  *     `campus_conversion_reversed` (`reverseLotWithinTx`). Credits the company already spent stay
  *     spent and are counted.
- *   - ACCOUNT (created): archived (`payer.archived`), as the admin archive does, with its other
- *     inventory frozen. NOT archived, and counted, when it is in use beyond the import: it has a
+ *   - ACCOUNT (created): its move-day welcome lot (#3121, owner ruling 9 Dec 2026) is taken back
+ *     like a converted lot (`campus_conversion_reversed`, keyed by the lot), then the account is
+ *     archived (`payer.archived`), as the admin archive does, with its other inventory frozen. NOT archived, and counted, when it is in use beyond the import: it has a
  *     posting no import created, or a paid order. An account the import only MATCHED (it existed before)
  *     is never archived. Live sessions end on the next request (the payer guard refuses an archived
  *     account); the CLI has no session store to sweep.
@@ -35,6 +36,7 @@ import {
   applications,
   companyImportBatches,
   companyImportRows,
+  creditLedger,
   instituteApplications,
   jobPostings,
   payerApplicantStages,
@@ -48,6 +50,7 @@ import {
 import type { EventsService } from "../../events/events.service";
 import { AdminActionsRepository } from "../../admin/admin-actions.repository";
 import { AdminCompaniesRepository } from "../../admin/companies/admin-companies.repository";
+import { welcomeCreditsIdempotencyKey } from "../../credit-rules/welcome-credits.repository";
 import { CampusImportRefusal, findBatch } from "./import-ledger.repository";
 
 export type PostingCloseOutcome = "closed" | "already_closed" | "not_closeable";
@@ -67,6 +70,8 @@ export interface RollbackSummary {
   postings: { closed: number; alreadyClosed: number; notCloseable: number };
   balances: { reversed: number; creditsTakenBack: number; creditsAlreadySpent: number; notReversed: Record<string, number> };
   accounts: { archived: number; alreadyArchived: number; keptExisting: number; keptInUse: number };
+  /** The move-day welcome lots of the accounts this rollback archived (#3121). */
+  welcome: { reversed: number; creditsTakenBack: number; creditsAlreadySpent: number };
 }
 
 /** The idempotency key of the compensating line for one lot. */
@@ -126,6 +131,7 @@ export async function rollbackCompanyImport(
     postings: { closed: 0, alreadyClosed: 0, notCloseable: 0 },
     balances: { reversed: 0, creditsTakenBack: 0, creditsAlreadySpent: 0, notReversed: {} },
     accounts: { archived: 0, alreadyArchived: 0, keptExisting: 0, keptInUse: 0 },
+    welcome: { reversed: 0, creditsTakenBack: 0, creditsAlreadySpent: 0 },
   };
   const { db } = deps;
   const batch = await findBatch(db, batchKey);
@@ -274,6 +280,27 @@ export async function rollbackCompanyImport(
           summary.accounts.keptInUse += 1;
           await markRolledBack(tx, row, ownPosting.length > 0 ? "kept_in_use_posting" : "kept_in_use_paid");
           return;
+        }
+        // The move-day welcome lot goes with the account it was given to (#3121). Every welcome lot
+        // on an account the import CREATED is the move's (granted on move day, once ever). Such an
+        // account is a solo company, so its wallet key is its own id. Found by the grant's key.
+        const [welcomeLine] = await tx
+          .select({ lotId: creditLedger.lotId })
+          .from(creditLedger)
+          .where(eq(creditLedger.idempotencyKey, welcomeCreditsIdempotencyKey(payerId)))
+          .limit(1);
+        const welcome = welcomeLine?.lotId
+          ? await reverseLotWithinTx(tx, {
+              payerId,
+              lotId: welcomeLine.lotId,
+              reason: "campus_conversion_reversed",
+              idempotencyKey: campusReversalKey(welcomeLine.lotId),
+            })
+          : null;
+        if (welcome?.applied) {
+          summary.welcome.reversed += 1;
+          summary.welcome.creditsTakenBack += welcome.credits;
+          summary.welcome.creditsAlreadySpent += welcome.spent;
         }
         // The admin archive's own login step: status, previous_status and the drive re-stamp
         // Campus reads; then the ADR-0037 inventory freeze.
