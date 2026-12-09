@@ -46,7 +46,6 @@ import {
   unlocks,
   type CompanyImportRowKind,
   type Database,
-  type LotReversalResult,
 } from "@badabhai/db";
 import type { EventsService } from "../../events/events.service";
 import { AdminActionsRepository } from "../../admin/admin-actions.repository";
@@ -78,27 +77,6 @@ export interface RollbackSummary {
 /** The idempotency key of the compensating line for one lot. */
 export function campusReversalKey(lotId: string): string {
   return `campus_conversion_reversed:${lotId}`;
-}
-
-/**
- * Take back the welcome lot of an account the import CREATED (#3121): every welcome lot on such an
- * account is the move's, since the move grants it on move day and the grant is once ever. Found by
- * its wallet key (`welcome_credits:<company>`); `null` when the account holds none (for example
- * `credit_rules` was off on move day). Idempotent per lot, like a converted lot's reversal.
- */
-async function reverseWelcomeLot(tx: Database, payerId: string): Promise<LotReversalResult | null> {
-  const [line] = await tx
-    .select({ lotId: creditLedger.lotId })
-    .from(creditLedger)
-    .where(eq(creditLedger.idempotencyKey, welcomeCreditsIdempotencyKey(payerId)))
-    .limit(1);
-  if (!line?.lotId) return null;
-  return reverseLotWithinTx(tx, {
-    payerId,
-    lotId: line.lotId,
-    reason: "campus_conversion_reversed",
-    idempotencyKey: campusReversalKey(line.lotId),
-  });
 }
 
 /** Undo order: what hangs off a posting first, the account last. */
@@ -303,8 +281,22 @@ export async function rollbackCompanyImport(
           await markRolledBack(tx, row, ownPosting.length > 0 ? "kept_in_use_posting" : "kept_in_use_paid");
           return;
         }
-        // The move-day welcome lot goes with the account it was given to (#3121).
-        const welcome = await reverseWelcomeLot(tx, payerId);
+        // The move-day welcome lot goes with the account it was given to (#3121). Every welcome lot
+        // on an account the import CREATED is the move's (granted on move day, once ever). Such an
+        // account is a solo company, so its wallet key is its own id. Found by the grant's key.
+        const [welcomeLine] = await tx
+          .select({ lotId: creditLedger.lotId })
+          .from(creditLedger)
+          .where(eq(creditLedger.idempotencyKey, welcomeCreditsIdempotencyKey(payerId)))
+          .limit(1);
+        const welcome = welcomeLine?.lotId
+          ? await reverseLotWithinTx(tx, {
+              payerId,
+              lotId: welcomeLine.lotId,
+              reason: "campus_conversion_reversed",
+              idempotencyKey: campusReversalKey(welcomeLine.lotId),
+            })
+          : null;
         if (welcome?.applied) {
           summary.welcome.reversed += 1;
           summary.welcome.creditsTakenBack += welcome.credits;
