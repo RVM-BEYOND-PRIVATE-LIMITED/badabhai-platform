@@ -10,6 +10,7 @@ import {
 import { publicConfig, resolvePayerTheme, THEME_COOKIE_NAME } from "../lib/config";
 import { getDisplayPrefsCached } from "../lib/display-prefs";
 import { ASYNC_CSS_SCRIPT, ASYNC_STYLESHEETS } from "../lib/theme";
+import { footerEnvironmentLabel } from "../lib/chrome-footer";
 
 export const metadata: Metadata = {
   title: "BadaBhai for Business",
@@ -30,6 +31,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   // from `prefers-color-scheme` BEFORE first paint — so the cookie path never mismatches on
   // hydration, and the system path is fixed before React mounts.
   const themeCookie = (await cookies()).get(THEME_COOKIE_NAME)?.value;
+  const environmentLabel = footerEnvironmentLabel(publicConfig.NEXT_PUBLIC_ENVIRONMENT);
   // #2822: when the server-saved choice is open for this company, the SERVER value wins over the
   // cookie (which stays the first-paint cache the no-FOUC script reads). While it is closed — or
   // when the read fails, which is the closed case — today's exact cookie/env resolution is used.
@@ -81,8 +83,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         {children}
         <div className="chrome-footer">
-          BadaBhai for Business · {publicConfig.NEXT_PUBLIC_ENVIRONMENT} · Worker identities
-          are masked and consent-gated.
+          BadaBhai for Business
+          {environmentLabel ? ` · ${environmentLabel}` : ""} · Worker identities are masked and
+          consent-gated.
         </div>
       </body>
     </html>
