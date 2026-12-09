@@ -16,18 +16,31 @@ const pii = {
 // NOTE: ConsoleSmsProvider was DELETED — worker OTP is real-only (Fast2SMS, no console
 // fallback), so its describe block was removed with it.
 
-describe("Fast2SmsProvider.toNationalNumber", () => {
+describe("Fast2SmsProvider.toIndianMobile", () => {
   it("strips a leading +91 to a 10-digit national number", () => {
-    expect(Fast2SmsProvider.toNationalNumber("+919876543210")).toBe("9876543210");
+    expect(Fast2SmsProvider.toIndianMobile("+919876543210")).toBe("9876543210");
   });
   it("strips a leading 91 without a plus", () => {
-    expect(Fast2SmsProvider.toNationalNumber("919876543210")).toBe("9876543210");
+    expect(Fast2SmsProvider.toIndianMobile("919876543210")).toBe("9876543210");
   });
   it("strips non-digit characters", () => {
-    expect(Fast2SmsProvider.toNationalNumber("+91 98765-43210")).toBe("9876543210");
+    expect(Fast2SmsProvider.toIndianMobile("+91 98765-43210")).toBe("9876543210");
   });
   it("keeps a bare 10-digit number", () => {
-    expect(Fast2SmsProvider.toNationalNumber("9876543210")).toBe("9876543210");
+    expect(Fast2SmsProvider.toIndianMobile("9876543210")).toBe("9876543210");
+  });
+  // PL-K24 (W-10): anything that is not an Indian mobile is never sent.
+  it.each([
+    ["a first digit below 6", "+915876543210"],
+    ["a leading zero", "+910987654321"],
+    ["the synthetic test range", "+910000000000"],
+    ["another country", "+447911123456"],
+    ["a US number", "+14155552671"],
+    ["too short", "+9198765432"],
+    ["too long", "+9198765432100"],
+    ["empty", ""],
+  ])("refuses %s", (_label, phone) => {
+    expect(Fast2SmsProvider.toIndianMobile(phone)).toBeNull();
   });
 });
 
@@ -147,6 +160,19 @@ describe("Fast2SmsProvider.sendOtp", () => {
       expect(e.message).not.toContain(CODE);
       expect(e.message).not.toContain("9876543210");
     });
+  });
+
+  it("PL-K24 (W-10): a number that is not an Indian mobile is refused before any request", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const provider = new Fast2SmsProvider(fast2smsConfig, pii);
+    for (const phoneE164 of ["+447911123456", "+915876543210", "+910000000000"]) {
+      const err = await provider.sendOtp({ phoneE164, code: CODE }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(SmsSendError);
+      expect((err as SmsSendError).reason).toBe("provider_rejected");
+      expect((err as Error).message).not.toContain(phoneE164.slice(-10));
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("throws when not fully configured (fail closed)", async () => {

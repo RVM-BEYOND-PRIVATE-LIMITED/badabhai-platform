@@ -1,9 +1,14 @@
 import { z } from "zod";
-import { e164PhoneSchema } from "@badabhai/validators";
+import { e164PhoneSchema, indianMobileE164Schema } from "@badabhai/validators";
 import { DeviceInfoSchema } from "./devices.dto";
 
+/**
+ * A code is texted only to an Indian mobile: "+91" and ten digits starting 6 to 9 (Play launch
+ * PL-K24, W-10). Any other number is a 400 before anything is sent. Verify keeps the plain E.164
+ * shape: it sends nothing, and no code exists for a number that was never sent one.
+ */
 export const OtpRequestSchema = z.object({
-  phone: e164PhoneSchema,
+  phone: indianMobileE164Schema,
 });
 export type OtpRequestDto = z.infer<typeof OtpRequestSchema>;
 

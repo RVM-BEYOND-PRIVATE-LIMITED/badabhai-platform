@@ -31,9 +31,11 @@ ones it had when it was generated. The erasure fan-out already does the same (AD
     privacy-correct outcome, but those workers lose the download until rendering is turned on and
     they regenerate.
 - Have the deployed API's `INTERNAL_SERVICE_TOKEN` ready. Do not paste it into shell history.
+- Run the calls in a shell on the production box. Ops routes answer on the server only (PL-K24):
+  through the public URL they are a `403`, with or without the token.
 
 ```bash
-API_BASE_URL=https://<deployed-api>          # the API, not payer-web
+API_BASE_URL=http://127.0.0.1:3001           # on the box: ops routes answer on the server only
 read -rs TOKEN                               # paste INTERNAL_SERVICE_TOKEN, then Enter
 call() {
   curl -sS -X POST "$API_BASE_URL/workers/resume-erasure-backfill" \

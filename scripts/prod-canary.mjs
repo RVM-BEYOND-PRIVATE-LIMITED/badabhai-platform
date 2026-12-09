@@ -27,10 +27,12 @@
 //   STAGE 3 — THE DPDP GATE HOLDS.  POST /consent/accept with no bearer must be rejected.
 //     Consent is invariant #6, and it used to accept whatever `worker_id` the body named.
 //
-//   STAGE 4 (ONLY when PROD_CANARY_OPS_TOKEN is set) — the ops console will actually work.
-//     The same routes, WITH the token, must NOT 401. This catches the P0-10 failure mode:
-//     the guard fails CLOSED, so a token that is missing or mismatched between the API and
-//     apps/web presents as a total ops-console outage. Better to learn that here.
+//   STAGE 4 (ONLY when PROD_CANARY_OPS_TOKEN is set) — the ops token, from where it is used.
+//     Ops routes answer on the server only (PL-K24): a shell on the box or a container beside
+//     the api. Run ON THE BOX against `http://127.0.0.1:3001`, the GET routes WITH the token
+//     must NOT be refused. This catches the P0-10 failure mode: the guard fails CLOSED, so a
+//     token that is missing or mismatched presents as a total ops outage. Run against the
+//     PUBLIC URL, the same GETs WITH the token must still be refused (401/403).
 //
 // PRIVACY (CLAUDE.md §2): prints route + status code only. It never prints a response
 // body, never prints the ops token, and never sends worker data.
@@ -242,6 +244,16 @@ function assertTransportSafeForSecrets(base) {
   );
 }
 
+/** A base URL on this machine: `localhost`, `127.0.0.1` or `::1`. */
+export function isLoopbackBase(base) {
+  try {
+    const host = new URL(base).hostname;
+    return host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1";
+  } catch {
+    return false;
+  }
+}
+
 async function call(base, method, path, body, token) {
   const headers = {};
   if (body !== undefined) headers["content-type"] = "application/json";
@@ -267,7 +279,9 @@ async function main() {
   console.log(
     `[prod-canary]   stages : health + guards + consent${
       opsStage
-        ? " + ops-token reachability"
+        ? isLoopbackBase(base)
+          ? " + ops-token reachability (on the box)"
+          : " + ops routes refuse the token from the public URL"
         : " (ops-token stage SKIPPED — PROD_CANARY_OPS_TOKEN not set)"
     }`,
   );
@@ -322,8 +336,30 @@ async function main() {
     `[prod-canary] PASS  stage 3 — all ${WORKER_AUTHED_ROUTES.length} worker-authed routes reject an anonymous caller`,
   );
 
-  // ── STAGE 4 — the ops console can actually reach the API ──────────────────
-  if (opsStage) {
+  // ── STAGE 4 — the ops token, from where it is used ────────────────────────
+  if (opsStage && !isLoopbackBase(base)) {
+    // PL-K24: from the internet the token opens nothing; the routes answer on the server only.
+    const open = [];
+    for (const [method, path, body] of OPS_ROUTES) {
+      if (method !== "GET") continue; // never send a write, even a rejected one, with a real token
+      const res = await call(base, method, path, body, OPS_TOKEN.trim());
+      if (!REJECTED.has(res.status)) open.push(`${method} ${path} -> ${res.status}`);
+      console.log(
+        `[prod-canary]   ${REJECTED.has(res.status) ? "ok  " : "OPEN"} ${method} ${path} -> ${res.status}`,
+      );
+    }
+    if (open.length > 0) {
+      fail(
+        `CRITICAL — ${open.length} ops route(s) answered the token from the public URL:\n  ` +
+          open.join("\n  ") +
+          "\nOps routes must answer on the server only. Stop the release.",
+      );
+    }
+    console.log(
+      "[prod-canary] PASS  stage 4 — the public URL refuses the ops routes even with the token " +
+        "(run on the box against http://127.0.0.1:3001 to check the token itself)",
+    );
+  } else if (opsStage) {
     const blocked = [];
     for (const [method, path, body] of OPS_ROUTES) {
       if (method !== "GET") continue; // never send a write, even a rejected one, with a real token

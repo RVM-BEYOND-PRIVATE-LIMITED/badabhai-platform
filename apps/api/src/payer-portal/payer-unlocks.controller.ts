@@ -48,6 +48,12 @@ import {
 /** #3170 — the hourly bucket the order-status reads count against (`PAYER_ORDER_STATUS_MAX_PER_HOUR`). */
 export const CREDIT_ORDER_STATUS_RATE_SCOPE = "payer_order_status";
 
+/** PL-K24 (P-79) — the hourly bucket new real orders count against (`PAYER_CREDIT_PURCHASE_MAX_PER_HOUR`). */
+export const CREDIT_ORDER_RATE_SCOPE = "payer_credit_order";
+
+/** PL-K24 — the hourly bucket free-pack purchases count against (`PAYER_CREDIT_PURCHASE_MAX_PER_HOUR`). */
+export const FREE_PACK_RATE_SCOPE = "payer_free_pack";
+
 /**
  * Payer-SELF disclosure surface (ADR-0019 Phase 1 — closes R16 / LC-1 / TD33).
  *
@@ -228,6 +234,12 @@ export class PayerUnlocksController {
     // window — so a payer who happened to tap during a config flip would keep being told the
     // route does not exist for three minutes after it did.
     if (!(await this.unlocks.isMockPackPurchaseOpen(payer.id))) throw new NotFoundException();
+    // PL-K24 — its own hourly bucket, charged after the gate (a closed route stays its plain 404)
+    // and before the guard, so a replay under the same key counts too. Fail-closed 429.
+    await this.disclosureRate.assertWithinHourlyCap(payer.id, {
+      scope: FREE_PACK_RATE_SCOPE,
+      cap: this.config.PAYER_CREDIT_PURCHASE_MAX_PER_HOUR,
+    });
 
     return this.idempotency.runOnce({
       namespace: "payer_idem",
@@ -309,6 +321,12 @@ export class PayerUnlocksController {
     // OUTSIDE THE GUARD, for the same reason as `POST /payer/credits`: a deployment-mode (or
     // rollout) 404 must never be pinned under a key for the window.
     if (!(await this.unlocks.isRealCheckoutOpen(payer.id))) throw new NotFoundException();
+    // PL-K24 (P-79) — its own hourly bucket per login, charged after the gate (a closed route stays
+    // its plain 404) and before the invoice check and the provider call. Fail-closed 429.
+    await this.disclosureRate.assertWithinHourlyCap(payer.id, {
+      scope: CREDIT_ORDER_RATE_SCOPE,
+      cap: this.config.PAYER_CREDIT_PURCHASE_MAX_PER_HOUR,
+    });
     // #2749 part 4 — every payment needs a GST invoice: 503 `INVOICES_UNAVAILABLE` with no active
     // seller row, 409 `BILLING_DETAILS_REQUIRED` until the company saved its billing details.
     // Outside the guard too: a refusal pinned under a key would keep refusing for the key's window

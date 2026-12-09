@@ -71,12 +71,14 @@ function build(
   realPaymentsLive: boolean,
   tenancyMode: "off" | "on" = "off",
   contactRules: Rollout = "on",
+  freeCreditPacksOff = false,
 ): Built {
   const config: ServerConfig = loadServerConfig({
     NODE_ENV: "test",
     CREDIT_CHECKOUT_ROLLOUT: modeOf(rollout),
     CONTACT_RULES_ROLLOUT: modeOf(contactRules),
     PAYER_ORG_TENANCY_MODE: tenancyMode,
+    FREE_CREDIT_PACKS_OFF: freeCreditPacksOff ? "true" : "false",
   });
   const isListed = vi.fn(async (feature: string, tenantKey: string) =>
     listedFor(feature === "contact_rules" ? contactRules : rollout, tenantKey),
@@ -390,5 +392,49 @@ describe("PL-K21 (P-07) — no real sale while the contact rules are off for the
     expect(await svc.isRealCheckoutOpen(COMPANY)).toBe(false);
     expect(isListed).toHaveBeenCalledTimes(1);
     expect(isListed).toHaveBeenCalledWith("credit_checkout", COMPANY);
+  });
+});
+
+/**
+ * PL-K24 (P-01) — `FREE_CREDIT_PACKS_OFF` (production's default) closes the free packs for every
+ * company, whatever the rollout says: `POST /payer/credits` is its 404 and `checkout` is never
+ * `free`. Everything else in the table above is unchanged: the real order and the ops grant.
+ */
+describe("PL-K24 — FREE_CREDIT_PACKS_OFF closes the free packs for every company", () => {
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  for (const rollout of ROLLOUTS) {
+    for (const live of [false, true] as const) {
+      const expected = TABLE[rollout][live ? "realLive" : "realOff"];
+      const checkout: PayerCheckoutMode = expected.checkout === "free" ? "none" : expected.checkout;
+      it(`rollout ${rollout}, real payments ${live ? "LIVE" : "off"}: free packs closed, order ${expected.order ? "open" : "closed"}, checkout "${checkout}"`, async () => {
+        const { svc } = build(rollout, live, "off", "on", true);
+        expect(await svc.isMockPackPurchaseOpen(COMPANY)).toBe(false);
+        expect(await svc.isRealCheckoutOpen(COMPANY)).toBe(expected.order);
+        expect((await svc.getCredits(COMPANY)).checkout).toBe(checkout);
+      });
+    }
+  }
+
+  it("production today (switch off, real payments off): no Buy, and no pilot list is read for it", async () => {
+    const { svc, isListed } = build("off", false, "off", "on", true);
+    expect(await svc.isMockPackPurchaseOpen(COMPANY)).toBe(false);
+    expect((await svc.getCredits(COMPANY)).checkout).toBe("none");
+    expect(isListed).not.toHaveBeenCalled();
+  });
+
+  it("the ops grant is not affected (it is its own route, on the server only)", async () => {
+    const { svc, purchase } = build("off", false, "off", "on", true);
+    await expect(svc.grantPackForOps(COMPANY, "pack_50", CTX)).resolves.toEqual(GRANTED);
+    expect(purchase).toHaveBeenCalledTimes(1);
+  });
+
+  it("the switch's default leaves the free packs exactly as before", async () => {
+    const { svc } = build("off", false);
+    expect(await svc.isMockPackPurchaseOpen(COMPANY)).toBe(true);
+    expect((await svc.getCredits(COMPANY)).checkout).toBe("free");
   });
 });

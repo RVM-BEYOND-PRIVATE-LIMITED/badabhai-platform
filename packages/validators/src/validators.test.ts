@@ -4,6 +4,8 @@ import { describe, it, expect } from "vitest";
 import {
   e164PhoneSchema,
   isE164Phone,
+  indianMobileE164Schema,
+  isIndianMobileE164,
   uuidSchema,
   emailSchema,
   otpDigitsSchema,
@@ -43,6 +45,35 @@ describe("e164PhoneSchema", () => {
 
   it.each(["9876543210", "+0123456789", "+12", "abc", "+12 3456 7890"])("rejects %s", (p) => {
     expect(e164PhoneSchema.safeParse(p).success).toBe(false);
+  });
+});
+
+describe("indianMobileE164Schema", () => {
+  it.each(["+919876543210", "+916000000000", "+917012345678", "+918123456789", " +919876543210 "])(
+    "accepts %s",
+    (p) => {
+      expect(isIndianMobileE164(p)).toBe(true);
+    },
+  );
+
+  it.each([
+    // A first digit below 6 is not an Indian mobile.
+    "+910987654321",
+    "+911234567890",
+    "+915876543210",
+    // The reserved synthetic test range.
+    "+910000000000",
+    // Other countries.
+    "+447911123456",
+    "+14155552671",
+    // Wrong length, missing country code, spaces inside.
+    "+9198765432",
+    "+9198765432100",
+    "9876543210",
+    "919876543210",
+    "+91 98765 43210",
+  ])("rejects %s", (p) => {
+    expect(indianMobileE164Schema.safeParse(p).success).toBe(false);
   });
 });
 

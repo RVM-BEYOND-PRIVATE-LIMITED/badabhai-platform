@@ -64,8 +64,14 @@ export class Fast2SmsProvider implements SmsProvider {
       throw new Error("Fast2SMS provider is not fully configured");
     }
 
-    const number = Fast2SmsProvider.toNationalNumber(input.phoneE164);
     const phoneHashPrefix = this.pii.hashPhone(input.phoneE164).slice(0, 8);
+    // Indian mobiles only (PL-K24, W-10). The routes that text a code already refuse any other
+    // number with a 400; this is the last check before the provider, so no caller can skip it.
+    const number = Fast2SmsProvider.toIndianMobile(input.phoneE164);
+    if (number === null) {
+      this.logger.error(`Fast2SMS not called: not an Indian mobile phone_hash=${phoneHashPrefix}`);
+      throw new SmsSendError("provider_rejected", "SMS not sent (not an Indian mobile number)");
+    }
 
     // DLT route params. `variables_values` is the substitution for the approved
     // template's {#var#}. If the template carries multiple variables the order is
@@ -133,14 +139,12 @@ export class Fast2SmsProvider implements SmsProvider {
   }
 
   /**
-   * Reduce an E.164 phone to the 10-digit national number Fast2SMS expects:
-   * strip a leading +91 / 91 country code and any non-digits.
+   * The 10-digit national number Fast2SMS expects, for an Indian mobile only: "+91" or "91" and
+   * ten digits starting 6 to 9, or those ten digits alone (spaces and dashes ignored). Any other
+   * number is null and is never sent (PL-K24, W-10): no number is cut down to its last ten digits.
    */
-  static toNationalNumber(phoneE164: string): string {
-    const digits = phoneE164.replace(/\D/g, "");
-    if (digits.length > 10 && digits.startsWith("91")) {
-      return digits.slice(digits.length - 10);
-    }
-    return digits.slice(-10);
+  static toIndianMobile(phone: string): string | null {
+    const match = /^(?:\+?91)?([6-9]\d{9})$/.exec(phone.replace(/[\s-]/g, ""));
+    return match ? match[1]! : null;
   }
 }
