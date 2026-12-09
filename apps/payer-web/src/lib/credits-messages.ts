@@ -19,7 +19,7 @@ export const CREDITS_MESSAGES: ErrorCatalogue = withCommon(
     in_flight: "This purchase is still processing — check again in a moment.",
     purchase_forbidden: "Buying credits isn't available for this account.",
     payment_unconfirmed:
-      "We couldn't confirm that payment yet. If money left your account, it will be credited automatically — contact support if it isn't.",
+      "We couldn't confirm that payment yet. If money left your account, the credits are added as soon as Razorpay confirms it — don't pay again.",
     verification_failed:
       "We couldn't confirm that payment. Please contact support if you were charged.",
     insufficient_credits: "You don't have enough credits for that yet.",

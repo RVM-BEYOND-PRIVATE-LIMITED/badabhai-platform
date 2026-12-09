@@ -11099,3 +11099,8 @@ body:has(.invite-landing) .chrome-footer {
 .trade-picker__unavailable {
   margin-bottom: 0;
 }
+
+/* Play launch PL-K20 (P-04): the GST words beside a pack's price, and the payment support line. */
+.cred-pack__price { flex-wrap: wrap; }
+.cred-pack__tax { font-size: var(--ui-body-sm-size); color: var(--text-muted); }
+.credits-support { margin: var(--space-3) 0 0; }

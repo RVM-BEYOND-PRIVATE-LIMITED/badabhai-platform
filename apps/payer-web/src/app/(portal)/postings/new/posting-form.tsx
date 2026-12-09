@@ -58,8 +58,9 @@ import {
   zeroReachLabel,
 } from "../../../../components/posting-preview-rail";
 import { createPostingAction, createPostingCheckoutAction } from "./actions";
-import { openCheckout } from "../../credits/razorpay-checkout";
-import { verifyPaymentAction } from "../../credits/actions";
+import { checkoutOutcomeLine, payInCheckout } from "../../credits/pay-in-checkout";
+import { CHECKOUT_SEE_CREDITS } from "../../../../lib/checkout-messages";
+import { useToast } from "../../../../components/ds/toast-provider";
 import type { PostingOptions } from "../../../../lib/contracts";
 import { withPublishedReach } from "../../../../lib/published-reach";
 import { usePortalNavigation } from "../../../../components/portal-navigation";
@@ -233,6 +234,8 @@ export function PostingForm({
   /** #2938 — the server's two posting buttons; null keeps today's single publish. */
   postingOptions?: PostingOptions | null;
 }) {
+  // PL-K20 (P-03): the Starter pack's payment outcome, said after the move to the applicants page.
+  const toast = useToast();
   // useState call order (mirrored positionally by posting-form.test.tsx): fields, fieldErrors,
   // error, navigating, selection, preview, requirements, benefits, reqDraft, benDraft, gap,
   // revealed. NEW state is APPENDED, never inserted, so the positional seeding keeps working.
@@ -536,24 +539,24 @@ export function PostingForm({
           return;
         }
         // #2938 — the job is live already; a dismissed or failed payment never unpublishes it.
+        // PL-K20 (P-03): checkout.js is loaded first, and the outcome is said in a toast, which
+        // the portal shell keeps across the move to the applicants page.
         if (res.checkout) {
           const order = await createPostingCheckoutAction(res.checkout);
           if (order.ok) {
-            const paid = await openCheckout({
-              orderId: order.orderId,
-              keyId: order.keyId,
-              amount: order.amount,
-              currency: order.currency,
-              name: "BadaBhai",
-              description: "Starter pack",
+            const outcome = await payInCheckout(order, "Starter pack");
+            toast.show(
+              checkoutOutcomeLine(outcome, {
+                paid: "Your job is live and the Starter pack's credits are in your balance.",
+                checking: CHECKOUT_SEE_CREDITS,
+              }),
+            );
+          } else {
+            toast.show({
+              tone: "danger",
+              title: "Your job is live",
+              message: `The Starter pack payment didn't start: ${order.error} You can buy credits on the Credits page.`,
             });
-            if (paid.outcome === "success") {
-              await verifyPaymentAction({
-                orderId: paid.orderId,
-                paymentId: paid.paymentId,
-                signature: paid.signature,
-              });
-            }
           }
         }
         navigate(withPublishedReach(`/postings/${res.postingId}/applicants`, res.reached), {

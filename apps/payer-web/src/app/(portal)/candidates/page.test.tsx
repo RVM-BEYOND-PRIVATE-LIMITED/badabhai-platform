@@ -190,7 +190,7 @@ const cardsOf = (markup: string) => {
 };
 const unlockButtons = (markup: string) =>
   Array.from(
-    markup.matchAll(/<button([^>]*)>(?:(?!<\/button>)[\s\S])*?Unlock contact \(1 credit\)/g),
+    markup.matchAll(/<button([^>]*)>(?:(?!<\/button>)[\s\S])*?Unlock contact<\/span>/g),
     (m) => m[1]!,
   );
 /** Every select in the markup, by its `name`, to its inner markup — one literal pattern. */
@@ -643,7 +643,7 @@ describe("all candidates — the list and its counts (ADR-0040 Decision 3)", () 
     expect(out).toContain('<p class="applicant__neutral">Sample profile — can’t be unlocked</p>');
     // One Unlock (the real card's), and it comes BEFORE the sample card's badge.
     expect(unlockButtons(out)).toHaveLength(1);
-    expect(out.indexOf("Unlock contact (1 credit)")).toBeLessThan(out.indexOf(badge));
+    expect(out.indexOf("Unlock contact")).toBeLessThan(out.indexOf(badge));
     expect(textOf(out)).toContain("Worker ••0002"); // the masked handle stays
   });
 

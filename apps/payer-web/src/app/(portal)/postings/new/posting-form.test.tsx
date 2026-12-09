@@ -156,6 +156,11 @@ vi.mock("react", async () => {
     useTransition: () => useTransition(),
   };
 });
+// PL-K20 (P-03): the Starter pack's payment outcome is a toast from the portal shell.
+const toastShow = vi.fn();
+vi.mock("../../../../components/ds/toast-provider", () => ({
+  useToast: () => ({ show: toastShow, dismiss: vi.fn() }),
+}));
 // The publish navigates through the shared helper (components/portal-navigation.ts — the shell's
 // "Opening …" cue); its router mechanics are that module's own suite.
 const navigate = vi.fn();

@@ -40,6 +40,14 @@ export interface TierPrice {
 export interface PricedCatalog {
   readonly products: readonly Product[];
   readonly prices?: readonly TierPrice[] | null;
+  /** Play launch PL-K20 (P-04): each credit pack's GST line and validity, by tier code. */
+  readonly packPrices?: ReadonlyMap<string, PackPriceLine> | null;
+}
+
+/** A credit pack's GST line (`₹999 plus GST (₹1,179)`) and how long its credits last. */
+export interface PackPriceLine {
+  readonly display?: string;
+  readonly validityDays?: number | null;
 }
 
 /** A tier's price as the payer sees and confirms it. */
@@ -92,7 +100,17 @@ export function offeredCreditPacks(catalog: PricedCatalog): CreditPack[] {
   if (!product || product.kind !== "credit_pack") return [];
   return product.tiers.flatMap((t) => {
     const price = chargedPrice(catalog, product.code, t);
-    return price === null ? [] : [{ code: t.code, ...price, credits: t.credits }];
+    if (price === null) return [];
+    const line = catalog.packPrices?.get(t.code);
+    return [
+      {
+        code: t.code,
+        ...price,
+        credits: t.credits,
+        ...(line?.display ? { priceDisplay: line.display } : {}),
+        ...(line?.validityDays !== undefined ? { validityDays: line.validityDays } : {}),
+      },
+    ];
   });
 }
 

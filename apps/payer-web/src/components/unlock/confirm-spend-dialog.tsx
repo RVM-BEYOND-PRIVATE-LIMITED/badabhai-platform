@@ -11,7 +11,7 @@
  * words (#2585): no "routed" or "relay".
  *
  * ONE ACTION, ONE COLOUR (#2585): the confirm is `primary` — Safety Yellow, the same button as the
- * card's "Unlock contact (1 credit)" that opened it, with the same lock-open glyph.
+ * card's "Unlock contact" that opened it, with the same lock-open glyph.
  */
 import type { ReactNode } from "react";
 import { ACTION_ICON } from "@badabhai/icons";
@@ -25,8 +25,11 @@ export interface ConfirmSpendDialogProps {
   onCancel: () => void;
   /** Confirm the spend — the caller runs the (ids-only) unlock exactly once per row. */
   onConfirm: () => void;
-  /** #2750 — the quoted cost of THIS open. Defaults to today's 1 credit. */
-  credits?: number;
+  /**
+   * #2750 — the quoted cost of THIS open. `null` when the quote could not be read: the dialog then
+   * names no price (Play launch PL-K20, P-39 — prices are per worker, never assume 1).
+   */
+  credits?: number | null;
   /** Heading. @default 'Unlock this contact?' */
   title?: ReactNode;
   /** Body copy. Defaults to the neutral MOCK explainer. */
@@ -43,9 +46,11 @@ export function ConfirmSpendDialog({
 }: ConfirmSpendDialogProps) {
   const body =
     children ??
-    (credits === 0
-      ? "This open is free — you already hold this contact. You reach them through BadaBhai — never a phone number."
-      : `This spends ${creditsLabel(credits)}. You reach them through BadaBhai — never a phone number. You can open the contact again until your access ends.`);
+    (credits === null
+      ? "This spends credits from your balance at this contact's price. You reach them through BadaBhai — never a phone number. You can open the contact again until your access ends."
+      : credits === 0
+        ? "This open is free — you already hold this contact. You reach them through BadaBhai — never a phone number."
+        : `This spends ${creditsLabel(credits)}. You reach them through BadaBhai — never a phone number. You can open the contact again until your access ends.`);
   return (
     <Dialog
       open={open}
@@ -58,7 +63,11 @@ export function ConfirmSpendDialog({
           </Button>
           {/* The row's Unlock button again — same colour, same lock-open glyph: one action. */}
           <Button variant="primary" iconLeft={ACTION_ICON.unlock} onClick={onConfirm}>
-            {credits === 0 ? "Open (free)" : `Unlock · ${creditsLabel(credits)}`}
+            {credits === null
+              ? "Unlock"
+              : credits === 0
+                ? "Open (free)"
+                : `Unlock · ${creditsLabel(credits)}`}
           </Button>
         </>
       }

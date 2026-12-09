@@ -239,13 +239,13 @@ describe("inbox mode — the unlock names THE ROW's posting (one worker, two pos
   it("the second row's Unlock → confirm spends with the SECOND row's posting as job context", async () => {
     unlockAction.mockResolvedValue(GRANTED);
     mount([ROW_A, ROW_B]);
-    const unlocks = (scope: ReactNode) => buttons(scope).filter((b) => b.text === "Unlock contact (1 credit)");
+    const unlocks = (scope: ReactNode) => buttons(scope).filter((b) => b.text === "Unlock contact");
     const second = cards()[1]!;
     unlocks(second)[0]!.onClick!();
     expect(unlockAction).not.toHaveBeenCalled(); // the dialog opened; nothing spent yet
     expect(cells[4]).toBe(W1);
     expect(cells[6]).toBe(P2);
-    await buttons().find((b) => b.text.startsWith("Unlock · 1 credit"))!.onClick!();
+    await buttons().find((b) => b.text === "Unlock")!.onClick!();
     expect(unlockAction).toHaveBeenCalledTimes(1);
     expect(unlockAction).toHaveBeenCalledWith({ postingId: P2, workerId: W1 });
     // The dialog closed and forgot the row.
@@ -256,22 +256,22 @@ describe("inbox mode — the unlock names THE ROW's posting (one worker, two pos
   it("the first row's Unlock names the first row's posting", async () => {
     unlockAction.mockResolvedValue(GRANTED);
     mount([ROW_A, ROW_B]);
-    buttons(cards()[0]!).find((b) => b.text === "Unlock contact (1 credit)")!.onClick!();
-    await buttons().find((b) => b.text.startsWith("Unlock · 1 credit"))!.onClick!();
+    buttons(cards()[0]!).find((b) => b.text === "Unlock contact")!.onClick!();
+    await buttons().find((b) => b.text === "Unlock")!.onClick!();
     expect(unlockAction).toHaveBeenCalledWith({ postingId: P1, workerId: W1 });
   });
 
   it("one grant per (payer, worker): unlocking him on one row shows BOTH of his rows unlocked", async () => {
     unlockAction.mockResolvedValue(GRANTED);
     mount([ROW_A, ROW_B, ROW_C]);
-    buttons(cards()[0]!).find((b) => b.text === "Unlock contact (1 credit)")!.onClick!();
-    await buttons().find((b) => b.text.startsWith("Unlock · 1 credit"))!.onClick!();
+    buttons(cards()[0]!).find((b) => b.text === "Unlock contact")!.onClick!();
+    await buttons().find((b) => b.text === "Unlock")!.onClick!();
     const [a, b, c] = cards();
     for (const card of [a!, b!]) {
       expect(buttons(card).map((x) => x.text)).toContain("Open contact");
-      expect(buttons(card).map((x) => x.text)).not.toContain("Unlock contact (1 credit)");
+      expect(buttons(card).map((x) => x.text)).not.toContain("Unlock contact");
     }
-    expect(buttons(c!).map((x) => x.text)).toContain("Unlock contact (1 credit)");
+    expect(buttons(c!).map((x) => x.text)).toContain("Unlock contact");
   });
 
   it("the masked resume names the row's posting as its disclosure context", async () => {
@@ -286,7 +286,7 @@ describe("inbox mode — the unlock names THE ROW's posting (one worker, two pos
 describe("inbox mode — confirm-on-spend is per ROW (security review I-1, N1, N2)", () => {
   const FAILED = { ok: false, error: "Couldn’t unlock right now. Please retry." };
   const unlockOn = (card: ReactNode) => buttons(card).find((b) => /unlock/i.test(b.text) && !b.text.startsWith("Unlock ·"));
-  const confirm = () => buttons().find((b) => b.text.startsWith("Unlock · 1 credit"))!.onClick!();
+  const confirm = () => buttons().find((b) => b.text === "Unlock")!.onClick!();
 
   it("his OTHER row never inherits a failed confirm: it shows a plain Unlock and confirms for ITS posting", async () => {
     unlockAction.mockResolvedValueOnce(FAILED).mockResolvedValueOnce(GRANTED);
@@ -298,9 +298,9 @@ describe("inbox mode — confirm-on-spend is per ROW (security review I-1, N1, N
 
     // Row A (which confirmed) offers its Retry and says why; row B never asked — nothing to retry.
     const [a, b] = cards();
-    expect(unlockOn(a!)!.text).toBe("Retry unlock (1 credit)");
+    expect(unlockOn(a!)!.text).toBe("Retry unlock");
     expect(deepText(a!)).toContain(FAILED.error);
-    expect(unlockOn(b!)!.text).toBe("Unlock contact (1 credit)");
+    expect(unlockOn(b!)!.text).toBe("Unlock contact");
     expect(deepText(b!)).not.toContain(FAILED.error);
 
     // B's Unlock OPENS the dialog — no spend on B's posting without a confirm.
@@ -445,7 +445,7 @@ describe("inbox mode — each card names its posting", () => {
     const [viewOnly, open] = cards();
     expect(buttons(viewOnly!).map((b) => b.text)).toEqual([]);
     expect(deepText(viewOnly!)).toContain("View only");
-    expect(buttons(open!).map((b) => b.text)).toContain("Unlock contact (1 credit)");
+    expect(buttons(open!).map((b) => b.text)).toContain("Unlock contact");
   });
 
   it("one worker on two postings is two cards with distinct keys", () => {
@@ -472,8 +472,8 @@ describe("inbox mode — faceless", () => {
       for (const id of [W1, W2]) expect(text).not.toContain(id);
     };
     check();
-    buttons(cards()[2]!).find((b) => b.text === "Unlock contact (1 credit)")!.onClick!();
-    await buttons().find((b) => b.text.startsWith("Unlock · 1 credit"))!.onClick!();
+    buttons(cards()[2]!).find((b) => b.text === "Unlock contact")!.onClick!();
+    await buttons().find((b) => b.text === "Unlock")!.onClick!();
     await buttons(cards()[2]!).find((b) => b.text === "Open contact")!.onClick!();
     expect(deepText()).toContain("RELAY-7h3k9q");
     check();

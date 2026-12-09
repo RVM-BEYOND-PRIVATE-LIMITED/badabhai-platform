@@ -193,7 +193,7 @@ function buttons(scope: ReactNode = currentTree): Btn[] {
 }
 const cards = () => elements().filter((el) => el.type === Card && el.props.className === "applicant");
 const button = (scope: ReactNode, text: string) => buttons(scope).find((b) => b.text === text);
-const confirm = () => buttons().find((b) => b.text.startsWith("Unlock · 1 credit"))!.onClick!();
+const confirm = () => buttons().find((b) => b.text === "Unlock")!.onClick!();
 
 /**
  * Deep visible text, expanding pure child components (never the hooked Dialog / icon button).
@@ -234,7 +234,7 @@ describe("the posting-less unlock (job_id null) — the same confirm-on-spend", 
     toastShow.mockClear();
     candidateUnlockAction.mockResolvedValue(GRANTED);
     mount([row(W1), row(W2)]);
-    button(cards()[1]!, "Unlock contact (1 credit)")!.onClick!();
+    button(cards()[1]!, "Unlock contact")!.onClick!();
     expect(candidateUnlockAction).not.toHaveBeenCalled(); // the dialog opened; nothing spent yet
     expect(cells[2]).toBe(W2);
     await confirm();
@@ -246,7 +246,7 @@ describe("the posting-less unlock (job_id null) — the same confirm-on-spend", 
     const [first, second] = cards();
     expect(buttons(second!).map((b) => b.text)).toEqual(["Open contact", "View masked resume"]);
     expect(deepText(second!)).toContain("Unlocked");
-    expect(buttons(first!).map((b) => b.text)).toEqual(["Unlock contact (1 credit)"]);
+    expect(buttons(first!).map((b) => b.text)).toEqual(["Unlock contact"]);
     // The grant is the portal's one success toast (#2583) — announced once, never list state.
     expect(cells[3]).toBeNull();
     expect(toastShow).toHaveBeenCalledTimes(1);
@@ -259,10 +259,10 @@ describe("the posting-less unlock (job_id null) — the same confirm-on-spend", 
       .mockResolvedValueOnce({ ok: false, error: "Unlock failed (service unavailable). Please retry." })
       .mockResolvedValueOnce(GRANTED);
     mount([row(W1)]);
-    button(cards()[0]!, "Unlock contact (1 credit)")!.onClick!();
+    button(cards()[0]!, "Unlock contact")!.onClick!();
     await confirm();
     expect(deepText(cards()[0]!)).toContain("Unlock failed (service unavailable). Please retry.");
-    await button(cards()[0]!, "Retry unlock (1 credit)")!.onClick!();
+    await button(cards()[0]!, "Retry unlock")!.onClick!();
     expect(cells[2]).toBeNull(); // no dialog the second time
     expect(candidateUnlockAction).toHaveBeenCalledTimes(2);
     // The grant is the portal's one success toast (#2583) — announced once, never list state.
@@ -273,7 +273,7 @@ describe("the posting-less unlock (job_id null) — the same confirm-on-spend", 
 
   it("Cancel closes the dialog and spends nothing", () => {
     mount([row(W1)]);
-    button(cards()[0]!, "Unlock contact (1 credit)")!.onClick!();
+    button(cards()[0]!, "Unlock contact")!.onClick!();
     buttons().find((b) => b.text === "Cancel")!.onClick!();
     expect(cells[2]).toBeNull();
     expect(candidateUnlockAction).not.toHaveBeenCalled();
@@ -282,7 +282,7 @@ describe("the posting-less unlock (job_id null) — the same confirm-on-spend", 
   it("an unavailable answer is the ONE neutral engaged state (no-oracle)", async () => {
     candidateUnlockAction.mockResolvedValue({ ok: true, view: { kind: "unavailable", message: "This profile isn’t available to unlock right now." } });
     mount([row(W1)]);
-    button(cards()[0]!, "Unlock contact (1 credit)")!.onClick!();
+    button(cards()[0]!, "Unlock contact")!.onClick!();
     await confirm();
     expect(deepText(cards()[0]!)).toContain("Currently engaged");
     expect(buttons(cards()[0]!)).toEqual([]);
@@ -292,9 +292,9 @@ describe("the posting-less unlock (job_id null) — the same confirm-on-spend", 
   it("a call that never arrives (offline) is a retryable error — never a stuck spinner", async () => {
     candidateUnlockAction.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     mount([row(W1)]);
-    button(cards()[0]!, "Unlock contact (1 credit)")!.onClick!();
+    button(cards()[0]!, "Unlock contact")!.onClick!();
     await confirm();
-    const b = button(cards()[0]!, "Retry unlock (1 credit)");
+    const b = button(cards()[0]!, "Retry unlock");
     expect(b).toBeDefined();
     expect(b!.disabled).toBe(false);
     expect(deepText(cards()[0]!)).toContain("Couldn’t reach BadaBhai. Please retry.");
@@ -408,7 +408,7 @@ describe("a SAMPLE row (R74) — badged, never offered an unlock", () => {  cons
     expect(deepText(sample!)).toContain(SAMPLE_LINE);
     expect(deepText(sample!)).toContain(workerHandle(W2)); // the masked handle stays
     expect(badges(real!)).not.toContain("Sample candidate");
-    expect(buttons(real!).map((b) => b.text)).toEqual(["Unlock contact (1 credit)"]);
+    expect(buttons(real!).map((b) => b.text)).toEqual(["Unlock contact"]);
     expect(deepText(real!)).not.toContain(SAMPLE_LINE);
   });
 
@@ -423,7 +423,7 @@ describe("a SAMPLE row (R74) — badged, never offered an unlock", () => {  cons
   it("the action is told the row's CURRENT flag: a row that turned sample under an open dialog", async () => {
     candidateUnlockAction.mockResolvedValue({ ok: true, view: { kind: "unavailable", message: "x" } });
     mount([row(W1)]);
-    button(cards()[0]!, "Unlock contact (1 credit)")!.onClick!();
+    button(cards()[0]!, "Unlock contact")!.onClick!();
     rerender([row(W1, { isSample: true })]);
     await confirm();
     expect(candidateUnlockAction.mock.calls[0]![0]).toStrictEqual({ workerId: W1, isSample: true });
@@ -440,7 +440,7 @@ describe("a SAMPLE row (R74) — badged, never offered an unlock", () => {  cons
 });
 
 describe("#2585 — after an unlock the balance updates with NO page reload", () => {
-  const unlockOn = (i: number) => button(cards()[i]!, "Unlock contact (1 credit)");
+  const unlockOn = (i: number) => button(cards()[i]!, "Unlock contact");
 
   it("the server's read-back is the list's balance at once: the alert, the other card's Unlock, the chip", async () => {
     candidateUnlockAction.mockResolvedValue({ ...GRANTED, readBack: { balance: 0, asOf: 200 } });
@@ -542,7 +542,7 @@ describe("#2750 — the contact cost on the open button", () => {
 
   it("a quote failure (null) keeps today's 1-credit button — the list never breaks", () => {
     mount([row(W1)], { unlockQuotes: null });
-    expect(button(cards()[0]!, "Unlock contact (1 credit)")).toBeDefined();
+    expect(button(cards()[0]!, "Unlock contact")).toBeDefined();
   });
 
   it("the confirm dialog states the quoted cost", () => {

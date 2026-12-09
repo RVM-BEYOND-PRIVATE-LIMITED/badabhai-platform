@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ACTION_ICON, Icon } from "@badabhai/icons";
+import { formatPackPriceLine } from "@badabhai/pricing";
 import type { CreditPack } from "../../../lib/contracts";
 import { Button, Card, Dialog, InlineNotice } from "../../../components/ds";
 import { CountUp } from "../../../components/ds/count-up";
@@ -10,8 +11,27 @@ import { useToast } from "../../../components/ds/toast-provider";
 import { formatInr } from "../../../lib/format";
 import { earlierPurchaseMessage, priceChangedMessage } from "../../../lib/purchase-messages";
 import { creditsErrorMessage } from "../../../lib/credits-messages";
+import {
+  CHECKOUT_NO_WINDOW,
+  CHECKOUT_PAID_LEAD,
+  CHECKOUT_SUPPORT_LEAD,
+} from "../../../lib/checkout-messages";
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "../../../lib/support";
 import { createOrderAction, topUpAction, verifyPaymentAction } from "./actions";
 import { loadCheckoutScript, openCheckout } from "./razorpay-checkout";
+import { PaymentWatch, type WatchReason, type WatchedOrder } from "./payment-watch";
+
+/**
+ * The tile's tax words beside its price: "plus GST (₹1,179)" (Play launch PL-K20, P-04: the
+ * checkout charges the GST-inclusive total, #2749 PR 3, so the tile says so). The server's line
+ * (`price.display`, B4C-06) when it sent one, else the same rule from `@badabhai/pricing`, which is
+ * what the API charges by. The price itself is already on the tile, so its lead is dropped.
+ */
+export function gstTail(pack: Pick<CreditPack, "priceInr" | "priceDisplay">): string {
+  const line = pack.priceDisplay ?? formatPackPriceLine(pack.priceInr);
+  const head = formatInr(pack.priceInr);
+  return line.startsWith(head) ? line.slice(head.length).trim() : line;
+}
 
 /**
  * Client credit-pack picker. Packs come from CONFIG (passed in as props from the server
@@ -26,10 +46,12 @@ import { loadCheckoutScript, openCheckout } from "./razorpay-checkout";
  * it arrives at runtime on the order response — it is not a `NEXT_PUBLIC_*` build value,
  * not a constant, and not derivable from anything shipped to the browser.
  *
- * HONEST COPY IS A REQUIREMENT, NOT POLISH. A dismissed modal says "cancelled", a failed
- * payment says "failed", and an unconfirmed verification says "if money left your account
- * it will be credited automatically". Nothing in this file can render a success message
- * without a server-confirmed balance behind it.
+ * HONEST COPY IS A REQUIREMENT, NOT POLISH (Play launch PL-K20). Closing the window, a failed try,
+ * an unconfirmed verification or a throw after the window opened is NOT an outcome: a UPI approval
+ * can land after the window closed. Each one hands the order to {@link PaymentWatch}, which asks
+ * the API where it stands and only then says paid, held, failed or "nothing yet". Nothing here says
+ * "you haven't been charged", and nothing renders a success message without a server-confirmed
+ * balance behind it.
  *
  * NO "MOCK" WORDING (owner ruling 2026-10-07, F35): a pack's button reads "Buy" in both modes
  * and the confirm carries no mock disclaimer. Only the copy changed — the mode still decides
@@ -50,12 +72,23 @@ import { loadCheckoutScript, openCheckout } from "./razorpay-checkout";
  * action; the others are secondary, so the screen has one primary. It marks a position, never a
  * value: no pack is singled out as the better buy (#2744).
  */
-export function CreditsPanel({ packs, real = false }: { packs: CreditPack[]; real?: boolean }) {
+export function CreditsPanel({
+  packs,
+  real = false,
+  balance,
+}: {
+  packs: CreditPack[];
+  real?: boolean;
+  /** The balance the page read, so the order watch can tell a paid order by it (PL-K20). */
+  balance?: number;
+}) {
   const router = useRouter();
   const [pendingCode, setPendingCode] = useState<string | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<CreditPack | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The real-mode order being checked after its window (PL-K20). A new object per watch.
+  const [watch, setWatch] = useState<WatchedOrder | null>(null);
   const [, startTransition] = useTransition();
   const toast = useToast();
 
@@ -90,16 +123,19 @@ export function CreditsPanel({ packs, real = false }: { packs: CreditPack[]; rea
   // It also remembers the price it was first confirmed at (#2085 L2 — see confirmMockTopUp).
   const purchaseKeyRef = useRef<{ key: string; packCode: string; priceInr: number } | null>(null);
 
-  /** Reuse the pending key for a retry of the SAME pack; mint a fresh one otherwise. */
+  /**
+   * Reuse the pending key for a retry of the SAME pack at the SAME price; mint a fresh one
+   * otherwise. (The mock confirm never gets here with a changed price — it stops first, #2085 L2;
+   * a real order at a changed price is a new purchase, never a replay of the old order.)
+   */
   function idempotencyKeyFor(pack: CreditPack): string {
-    if (purchaseKeyRef.current === null || purchaseKeyRef.current.packCode !== pack.code) {
-      purchaseKeyRef.current = {
-        key: crypto.randomUUID(),
-        packCode: pack.code,
-        priceInr: pack.priceInr,
-      };
+    const held = purchaseKeyRef.current;
+    if (held !== null && held.packCode === pack.code && held.priceInr === pack.priceInr) {
+      return held.key;
     }
-    return purchaseKeyRef.current.key;
+    const fresh = { key: crypto.randomUUID(), packCode: pack.code, priceInr: pack.priceInr };
+    purchaseKeyRef.current = fresh;
+    return fresh.key;
   }
 
   function resetBanners(): void {
@@ -177,11 +213,38 @@ export function CreditsPanel({ packs, real = false }: { packs: CreditPack[]; rea
     });
   }
 
-  /** REAL mode — order → Razorpay Checkout → server verify → refresh. */
+  /** Hand an order whose outcome is not known yet to the watch (PL-K20). */
+  function watchOrder(pack: CreditPack, orderId: string, reason: WatchReason): void {
+    setWatch({
+      orderId,
+      credits: pack.credits,
+      ...(balance !== undefined ? { balanceBefore: balance } : {}),
+      reason,
+      startedAt: Date.now(),
+    });
+  }
+
+  /** The watch found the order paid: the same toast as a verified payment. */
+  function onWatchPaid(credits: number, newBalance: number): void {
+    purchaseKeyRef.current = null;
+    setWatch(null);
+    announcePurchase(`${CHECKOUT_PAID_LEAD}Added ${credits} credits. `, credits, newBalance);
+    router.refresh();
+  }
+
+  /**
+   * REAL mode — order → Razorpay Checkout → server verify → refresh; anything short of a verified
+   * payment is watched, not declared (PL-K20).
+   */
   function onBuyReal(pack: CreditPack): void {
     resetBanners();
     setPendingCode(pack.code);
+    // One key per purchase (P-43): a re-tap of this pack replays the SAME order, so a slow answer
+    // or a second tap never makes a second Razorpay order.
+    const idempotencyKey = idempotencyKeyFor(pack);
     startTransition(async () => {
+      // Set once the payment window has opened: from then on, money may have moved.
+      let openedOrderId: string | null = null;
       try {
         // 1. The SERVER creates the order and resolves the price. The client never names
         //    an amount to charge; it says which pack, and the price on that pack's tile
@@ -189,24 +252,29 @@ export function CreditsPanel({ packs, real = false }: { packs: CreditPack[]; rea
         const order = await createOrderAction({
           packCode: pack.code,
           expectedPriceInr: pack.priceInr,
+          idempotencyKey,
         });
         if (!order.ok) {
           if ("priceChanged" in order) {
-            // No order exists, so no checkout opens at a price the payer did not see.
+            // No order exists, so no checkout opens at a price the payer did not see. A confirm
+            // at the new price is a new purchase.
+            purchaseKeyRef.current = null;
             setNotice(priceChangedMessage(order.currentPriceInr));
             router.refresh();
           } else {
+            if (order.freshKey) purchaseKeyRef.current = null;
             setError(creditsErrorMessage(order.error));
           }
           return;
         }
 
         // 2. Load + open checkout. A script that will not load is a failure, never a
-        //    silent no-op that leaves the payer staring at a spinner.
+        //    silent no-op that leaves the payer staring at a spinner. No window, no payment.
         if (!(await loadCheckoutScript())) {
-          setError("Couldn't open the payment window. Check your connection and retry.");
+          setError(CHECKOUT_NO_WINDOW);
           return;
         }
+        openedOrderId = order.orderId;
         const result = await openCheckout({
           orderId: order.orderId,
           keyId: order.keyId,
@@ -216,13 +284,9 @@ export function CreditsPanel({ packs, real = false }: { packs: CreditPack[]; rea
           description: `${pack.credits} unlock credits`,
         });
 
-        if (result.outcome === "dismissed") {
-          // Closing the modal is not a failure and not a success — say exactly that.
-          setNotice("Payment cancelled. You haven't been charged.");
-          return;
-        }
-        if (result.outcome === "failed") {
-          setError("Payment failed. No credits were added — you can try again.");
+        if (result.outcome !== "success") {
+          // Closed, or closed after a failed try: a UPI approval may still land. Check, don't say.
+          watchOrder(pack, order.orderId, result.outcome === "failed" ? "failed" : "closed");
           return;
         }
 
@@ -234,24 +298,23 @@ export function CreditsPanel({ packs, real = false }: { packs: CreditPack[]; rea
           signature: result.signature,
         });
         if (!verified.ok) {
-          setError(creditsErrorMessage(verified.error));
+          watchOrder(pack, order.orderId, "unconfirmed");
           return;
         }
+        purchaseKeyRef.current = null;
         announcePurchase(
           verified.creditsAdded > 0
-            ? `Payment successful. Added ${verified.creditsAdded} credits. `
-            : "Payment successful. ",
+            ? `${CHECKOUT_PAID_LEAD}Added ${verified.creditsAdded} credits. `
+            : CHECKOUT_PAID_LEAD,
           verified.creditsAdded,
           verified.balance,
           verified.creditsReturned ?? 0,
         );
         router.refresh();
       } catch {
-        // An unexpected client-side throw must not read as a failed purchase: the webhook
-        // settles independently of this browser.
-        setError(
-          "Something went wrong after payment. If money left your account, your credits will appear shortly.",
-        );
+        // Before the window opened nothing was paid; after, the order is watched like any other.
+        if (openedOrderId !== null) watchOrder(pack, openedOrderId, "unconfirmed");
+        else setError("Couldn't start checkout. Please retry.");
       } finally {
         setPendingCode(null);
       }
@@ -284,10 +347,17 @@ export function CreditsPanel({ packs, real = false }: { packs: CreditPack[]; rea
                 </div>
                 <div className="cred-pack__price">
                   <strong className="bb-mono">{formatInr(p.priceInr)}</strong>
+                  <span className="cred-pack__tax">{gstTail(p)}</span>
                 </div>
                 <p className="cred-pack__line">
                   <Icon name="check" /> <span className="bb-mono">{p.credits}</span> unlock credits
                 </p>
+                {typeof p.validityDays === "number" ? (
+                  <p className="cred-pack__line">
+                    <Icon name="hourglass" /> Credits last{" "}
+                    <span className="bb-mono">{p.validityDays}</span> days
+                  </p>
+                ) : null}
                 <Button
                   variant={i === 0 ? "primary" : "secondary"}
                   block
@@ -313,7 +383,18 @@ export function CreditsPanel({ packs, real = false }: { packs: CreditPack[]; rea
       <div aria-live="polite" className="credits-result">
         {notice ? <InlineNotice tone="info">{notice}</InlineNotice> : null}
         {error ? <InlineNotice tone="danger">{error}</InlineNotice> : null}
+        {real ? <PaymentWatch order={watch} onPaid={onWatchPaid} /> : null}
       </div>
+
+      {real ? (
+        <p className="cred-muted credits-support">
+          {CHECKOUT_SUPPORT_LEAD}{" "}
+          <a className="cred-link" href={SUPPORT_MAILTO}>
+            {SUPPORT_EMAIL}
+          </a>
+          .
+        </p>
+      ) : null}
 
       {/* Confirm-on-spend — the DS Dialog replaces the native `window.confirm`. Copy names the
           pack + price, and the post-confirm logic lives on the Confirm button. */}

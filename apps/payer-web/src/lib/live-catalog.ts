@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { DEFAULT_CATALOG, productSchema, type Product } from "@badabhai/pricing";
 import { payerFetch } from "./payer-http";
-import type { TierPrice } from "./pricing-config";
+import type { PackPriceLine, TierPrice } from "./pricing-config";
 
 /**
  * The LIVE pricing catalog seam (context-drift D-6).
@@ -44,6 +44,48 @@ export interface LiveCatalog {
   readonly prices: readonly TierPrice[] | null;
   /** false ⇒ the fetch failed and `products` is the DEFAULT_CATALOG fallback ("cached pricing"). */
   readonly live: boolean;
+  /**
+   * Play launch PL-K20 (P-04): each credit pack's GST line and validity, by tier code, from the
+   * catalogue's `credit_pack` tiers (`price.display`, `validityDays`). The shared product schema
+   * drops those fields, so they are read beside it; null when none came.
+   */
+  readonly packPrices?: ReadonlyMap<string, PackPriceLine> | null;
+}
+
+/**
+ * The credit-pack fields the shared product schema does not keep. Lenient, one product and one
+ * tier at a time: a product or tier that does not fit is skipped (its tile works the line out
+ * itself), never a reason to drop the others.
+ */
+const packProductWireSchema = z.object({
+  kind: z.literal("credit_pack"),
+  tiers: z.array(z.unknown()),
+});
+const packTierLineWireSchema = z.object({
+  code: z.string().min(1),
+  validityDays: z.number().int().positive().nullable().optional(),
+  price: z.object({ display: z.string().min(1) }).optional(),
+});
+
+/** The pack lines out of the raw catalogue answer; null when it carries none. */
+export function readPackPriceLines(raw: unknown): ReadonlyMap<string, PackPriceLine> | null {
+  const products = z.object({ products: z.array(z.unknown()) }).safeParse(raw);
+  if (!products.success) return null;
+  const lines = new Map<string, PackPriceLine>();
+  for (const candidate of products.data.products) {
+    const product = packProductWireSchema.safeParse(candidate);
+    if (!product.success) continue;
+    for (const rawTier of product.data.tiers) {
+      const tier = packTierLineWireSchema.safeParse(rawTier);
+      if (!tier.success) continue;
+      if (tier.data.price === undefined && tier.data.validityDays === undefined) continue;
+      lines.set(tier.data.code, {
+        ...(tier.data.price ? { display: tier.data.price.display } : {}),
+        ...(tier.data.validityDays !== undefined ? { validityDays: tier.data.validityDays } : {}),
+      });
+    }
+  }
+  return lines.size > 0 ? lines : null;
 }
 
 /**
@@ -82,8 +124,22 @@ const payerCatalogWireSchema = z.object({
 /** Fetch the live catalog; fail OPEN to the compile-time defaults (display-only seam). */
 export async function getLiveCatalog(): Promise<LiveCatalog> {
   try {
-    const wire = await payerFetch("/payer/pricing/catalog", { schema: payerCatalogWireSchema });
+    // The raw answer is kept beside the parse: the pack lines live in fields the product schema drops.
+    let raw: unknown = null;
+    const wire = await payerFetch("/payer/pricing/catalog", {
+      schema: z.unknown().transform((body, ctx) => {
+        raw = body;
+        const parsed = payerCatalogWireSchema.safeParse(body);
+        if (!parsed.success) {
+          ctx.addIssue({ code: "custom", message: "the catalog answer did not parse" });
+          return z.NEVER;
+        }
+        return parsed.data;
+      }),
+    });
+    const packPrices = readPackPriceLines(raw);
     return {
+      ...(packPrices ? { packPrices } : {}),
       products: wire.products,
       prices:
         wire.prices?.map((p) => ({

@@ -153,7 +153,7 @@ async function html(query: Query = {}): Promise<string> {
 const textOf = (markup: string) => markup.replace(/<[^>]+>/g, " ");
 const unlockButtons = (markup: string) =>
   Array.from(
-    markup.matchAll(/<button([^>]*)>(?:(?!<\/button>)[\s\S])*?Unlock contact \(1 credit\)/g),
+    markup.matchAll(/<button([^>]*)>(?:(?!<\/button>)[\s\S])*?Unlock contact<\/span>/g),
     (m) => m[1]!,
   );
 /**

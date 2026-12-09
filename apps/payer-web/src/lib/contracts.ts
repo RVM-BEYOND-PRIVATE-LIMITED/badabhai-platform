@@ -107,11 +107,22 @@ export const creditLotSchema = z.object({
 export type CreditLot = z.infer<typeof creditLotSchema>;
 
 /** A payer's own credit balance — the one legitimately-knowable signal (no-oracle). */
+/**
+ * How this company can buy credits now (`GET /payer/credits`'s `checkout`, #2749 item 10): `real`
+ * (Razorpay), `free` (the packs that take no money), `none` (no purchase open for it). Play launch
+ * PL-K20 (P-16): the Credits page draws its Buy buttons from this, the API's own answer, not from
+ * the website's setting.
+ */
+export const checkoutModeSchema = z.enum(["real", "free", "none"]);
+export type CheckoutMode = z.infer<typeof checkoutModeSchema>;
+
 export const creditBalanceSchema = z.object({
   payerId: z.string().uuid(),
   balance: z.number().int().nonnegative(),
   /** Wallet lots, soonest expiry first. Absent for a pre-#2749 API build. */
   lots: z.array(creditLotSchema).optional(),
+  /** Absent from an API that does not send it: the page then falls back to its own setting. */
+  checkout: checkoutModeSchema.optional(),
 });
 export type CreditBalance = z.infer<typeof creditBalanceSchema>;
 
@@ -937,6 +948,13 @@ export const creditPackSchema = z.object({
    */
   offerEndsAt: z.string().min(1).optional(),
   credits: z.number().int().positive(),
+  /**
+   * Play launch PL-K20 (P-04): the API's GST line for the pack, e.g. `₹999 plus GST (₹1,179)` —
+   * the total is what Razorpay charges. Absent when the catalogue did not send one.
+   */
+  priceDisplay: z.string().min(1).optional(),
+  /** How long the pack's credits last, in days (null: the catalogue sets none). */
+  validityDays: z.number().int().positive().nullable().optional(),
 });
 export type CreditPack = z.infer<typeof creditPackSchema>;
 
@@ -1378,6 +1396,8 @@ export const creditsWireSchema = z.object({
   payer_id: z.string().uuid(),
   balance: z.number().int().nonnegative(),
   lots: z.array(creditLotWireSchema).optional().default([]),
+  // An unknown word reads as absent, so a new mode never blanks the page.
+  checkout: z.string().optional().transform((v) => checkoutModeSchema.safeParse(v).data),
 });
 
 /**
@@ -1594,6 +1614,19 @@ export const creditOrderWireSchema = z.object({
   credits: z.number().int().positive(),
 });
 export type CreditOrder = z.infer<typeof creditOrderWireSchema>;
+
+/**
+ * `GET /payer/credits/orders/:orderId` — where one credit order stands (Play launch PL-K20, P-17).
+ * Lenient on purpose: the page polls it while a payment settles, and only `paid`, `held`, `failed`
+ * and `refunded` end the wait; any other word means "not settled yet".
+ */
+export const creditOrderStatusWireSchema = z.object({
+  order_id: z.string().min(1),
+  status: z.string().min(1),
+  credits: z.number().int().nonnegative().optional(),
+  balance: z.number().int().nonnegative().optional(),
+});
+export type CreditOrderStatusWire = z.infer<typeof creditOrderStatusWireSchema>;
 
 /**
  * POST /payer/credits/verify — the browser-side confirmation fallback. Returns the payer's

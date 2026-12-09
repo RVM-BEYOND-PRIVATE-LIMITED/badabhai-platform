@@ -132,7 +132,7 @@ const textOf = (markup: string) => markup.replace(/<[^>]+>/g, " ");
 /** The opening tag of every button whose content includes the row's Unlock label. */
 function unlockButtonTags(markup: string): string[] {
   return Array.from(
-    markup.matchAll(/<button([^>]*)>(?:(?!<\/button>)[\s\S])*?Unlock contact \(1 credit\)/g),
+    markup.matchAll(/<button([^>]*)>(?:(?!<\/button>)[\s\S])*?Unlock contact<\/span>/g),
     (m) => m[1]!,
   );
 }
@@ -214,7 +214,7 @@ describe("applicants page — the balance is an AFFORDANCE, never a gate", () =>
     expect(rows).toHaveLength(FEED.applicants.length);
     for (const row of rows) {
       const actions = row.slice(0, row.indexOf("</div>"));
-      expect(actions).toMatch(/<button[^>]*\bdisabled\b[^>]*>[\s\S]*Unlock contact \(1 credit\)/);
+      expect(actions).toMatch(/<button[^>]*\bdisabled\b[^>]*>[\s\S]*Unlock contact<\/span>/);
       expect(actions).toContain('<a href="/credits" class="bb-btn bb-btn--secondary">');
       expect(textOf(actions)).toMatch(/\bBuy credits\b/);
     }

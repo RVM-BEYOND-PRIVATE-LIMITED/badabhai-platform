@@ -85,8 +85,13 @@ function dashboard(
   balance: number,
   unlocks: UnlockHistoryItem[] = [],
   lots: CreditLot[] = [],
+  checkout?: "real" | "free" | "none",
 ): Dashboard {
-  return { credits: { payerId: PAYER, balance, lots }, unlocks, postings: [] };
+  return {
+    credits: { payerId: PAYER, balance, lots, ...(checkout ? { checkout } : {}) },
+    unlocks,
+    postings: [],
+  };
 }
 
 function setData(opts: {
@@ -94,8 +99,12 @@ function setData(opts: {
   unlocks?: UnlockHistoryItem[];
   topUps?: CreditTopUp[];
   lots?: CreditLot[];
+  /** The API's own checkout answer (PL-K20, P-16); absent = an older API. */
+  checkout?: "real" | "free" | "none";
 }) {
-  getDashboard.mockResolvedValue(dashboard(opts.balance, opts.unlocks ?? [], opts.lots ?? []));
+  getDashboard.mockResolvedValue(
+    dashboard(opts.balance, opts.unlocks ?? [], opts.lots ?? [], opts.checkout),
+  );
   getCreditTopUps.mockResolvedValue(opts.topUps ?? []);
 }
 
@@ -150,6 +159,7 @@ async function render(opts: {
   unlocks?: UnlockHistoryItem[];
   topUps?: CreditTopUp[];
   lots?: CreditLot[];
+  checkout?: "real" | "free" | "none";
 }) {
   setData(opts);
   const tree = (await CreditsPage()) as ReactElement;
@@ -403,6 +413,71 @@ describe("credits page — real vs mock payment mode (server-decided)", () => {
       expect(joined).not.toMatch(/rzp_(test|live)_/);
       expect(joined).not.toMatch(/key_secret|whsec|PAYMENTS_PROVIDER_SECRET/i);
     }
+  });
+});
+
+/**
+ * Play launch PL-K20 (P-16) — the API's checkout answer on GET /payer/credits decides the mode, from
+ * the same gates its purchase routes apply. A company outside a pilot sees no Buy buttons that then
+ * fail; the website's own setting is only the fallback for an older API.
+ */
+describe("credits page — PL-K20: the API's checkout answer decides the mode", () => {
+  const websiteReal = (on: boolean) =>
+    payerServerConfig.mockReturnValue({
+      apiBaseUrl: "http://localhost:3001",
+      paymentsEnableReal: on,
+      agencySupplyEnabled: false,
+    });
+
+  it("'real' from the API opens Razorpay even when the website's own setting is off", async () => {
+    websiteReal(false);
+    const { panelReal, joined } = await render({ balance: 50, checkout: "real" });
+    expect(panelReal).toBe(true);
+    expect(joined).toMatch(/Payments by Razorpay/i);
+  });
+
+  it("'free' from the API is the no-money packs even when the website's setting is on", async () => {
+    websiteReal(true);
+    const { panelReal, joined } = await render({ balance: 50, checkout: "free" });
+    expect(panelReal).toBe(false);
+    expect(joined).not.toMatch(/Payments by Razorpay/i);
+  });
+
+  it("'none': no packs, no Buy buttons, a plain line and where to write", async () => {
+    websiteReal(true);
+    const tree = await (async () => {
+      setData({ balance: 50, checkout: "none" });
+      return (await CreditsPage()) as ReactElement;
+    })();
+    const c = collect(tree);
+    const text = c.text.join(" ").replace(/\s+/g, " ");
+    expect(c.panelPacks).toBeUndefined();
+    expect(text).toMatch(/Buying credits isn.t open for your company yet/);
+    expect(text).toContain("it@rvmcad.org");
+    expect(text).not.toMatch(/Payments by Razorpay/i);
+  });
+});
+
+/** Play launch PL-K20 (P-48, P-49) — India dates and words that say what is true. */
+describe("credits page — PL-K20: India dates and honest words", () => {
+  it("a purchase at 00:30 IST is listed on that IST day, not the UTC day before", async () => {
+    const { joined } = await render({
+      balance: 50,
+      topUps: [topUp({ createdAt: "2026-12-08T19:00:00.000Z" })],
+    });
+    expect(joined).toContain("2026-12-09");
+    expect(joined).not.toContain("2026-12-08");
+  });
+
+  it("no 'reflect immediately', 'Encrypted Audit' or '100% Active'", async () => {
+    for (const checkout of ["real", "free"] as const) {
+      const { joined } = await render({ balance: 50, checkout });
+      expect(joined).not.toMatch(/reflect immediately|land in the balance above immediately/i);
+      expect(joined).not.toMatch(/Encrypted Audit/i);
+      expect(joined).not.toMatch(/100% Active/i);
+    }
+    const real = await render({ balance: 50, checkout: "real" });
+    expect(real.joined).toMatch(/added once the payment is confirmed/i);
   });
 });
 

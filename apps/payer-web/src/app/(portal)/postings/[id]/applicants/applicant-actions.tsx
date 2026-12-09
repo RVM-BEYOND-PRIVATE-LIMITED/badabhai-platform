@@ -1128,7 +1128,7 @@ export function ApplicantActions(props: ApplicantActionsProps) {
         open={confirmWorker !== null}
         onCancel={onCancelUnlock}
         onConfirm={onConfirmUnlock}
-        credits={quotedCredits(quotes, confirmWorker ?? "") ?? 1}
+        credits={quotedCredits(quotes, confirmWorker ?? "")}
       />
 
       {/* #2747 — every move into or out of Selected / Hired asks first. The copy never promises

@@ -4,13 +4,14 @@ import { z } from "zod";
 import { requirePayer } from "../../../lib/auth";
 import {
   createCreditOrder,
+  getCreditOrderStatus,
   getCredits,
   PurchaseConflictError,
   PurchaseForbiddenError,
   topUp,
   verifyCreditPayment,
 } from "../../../lib/payer-api";
-import { PriceMismatchError, isPayerStatus } from "../../../lib/payer-errors";
+import { PayerConflictError, PriceMismatchError, isPayerStatus } from "../../../lib/payer-errors";
 import {
   PRICE_UNREADABLE_MESSAGE,
   readExpectedPrice,
@@ -23,9 +24,13 @@ import {
  */
 const PURCHASE_NOT_AVAILABLE = "Buying credits isn't available for this account.";
 
-/** The honest confirm-failure line: money may have moved, the webhook settles, support is the fallback. */
+/**
+ * The honest confirm-failure line: money may have moved and Razorpay's confirmation settles it.
+ * Play launch PL-K20 (P-18, P-45): no "credited automatically" promise — a payment held for a
+ * person is not — and the Credits page goes on to check the order itself.
+ */
 const PAYMENT_UNCONFIRMED =
-  "We couldn't confirm that payment yet. If money left your account, it will be credited automatically — contact support if it isn't.";
+  "We couldn't confirm that payment yet. If money left your account, the credits are added as soon as Razorpay confirms it — don't pay again.";
 
 /**
  * MOCK credit top-up Server Action (XT5 / E-R2 — MOCK ledger only).
@@ -124,7 +129,7 @@ export async function topUpAction(input: {
     if (e instanceof PurchaseForbiddenError) return { ok: false, error: PURCHASE_NOT_AVAILABLE };
     // Every other failure collapses to ONE retryable line — the caller never learns whether the
     // pack, the org, or the backend was the reason (no-oracle, same posture as the gate).
-    return { ok: false, error: "Purchase failed (service unavailable). Please retry." };
+    return { ok: false, error: "We couldn't complete that purchase right now. Please try again." };
   }
 }
 
@@ -142,7 +147,9 @@ export type CreateOrderActionResult =
       packCode: string;
     }
   | PriceChangedResult
-  | { ok: false; error: string };
+  // `freshKey`: the purchase key cannot be used again (the API answered under it for good: a 5xx,
+  // or the key was bound to another body); the next tap mints a new one.
+  | { ok: false; error: string; freshKey?: boolean };
 
 export type VerifyPaymentActionResult =
   | {
@@ -168,6 +175,11 @@ export async function createOrderAction(input: {
   packCode: string;
   /** The ₹ the payer saw on the pack they chose (#2085) — sent as `expected_price_inr`. */
   expectedPriceInr?: number;
+  /**
+   * Play launch PL-K20 (P-43): the purchase's key, one per confirmed purchase. A retry under it
+   * gets the SAME order back (no second Razorpay order). Dropped if it is not a UUID.
+   */
+  idempotencyKey?: string;
 }): Promise<CreateOrderActionResult> {
   await requirePayer(); // GATE FIRST — authorization precedes validation and the seam.
 
@@ -177,9 +189,11 @@ export async function createOrderAction(input: {
   const confirmed = readExpectedPrice(input.expectedPriceInr);
   if (!confirmed.ok) return { ok: false, error: PRICE_UNREADABLE_MESSAGE };
   try {
+    const idempotencyKey = safeIdempotencyKey(input.idempotencyKey);
     const order = await createCreditOrder({
       packCode: input.packCode,
       expectedPriceInr: confirmed.value,
+      ...(idempotencyKey ? { idempotencyKey } : {}),
     });
     // null = a 404: an unknown pack OR real payments switched off. The API answers both
     // identically on purpose, so this message must not guess which.
@@ -198,16 +212,32 @@ export async function createOrderAction(input: {
     if (e instanceof PriceMismatchError) {
       return { ok: false, priceChanged: true, currentPriceInr: e.currentPriceInr };
     }
+    // P-43 — the first tap under this key is still preparing its order: wait, keep the key.
+    if (e instanceof PayerConflictError && e.reason === "in_flight") {
+      return {
+        ok: false,
+        error: "This checkout is still being prepared. Wait a moment, then tap Buy again.",
+      };
+    }
     // #2749 part 4 — a real checkout needs saved billing details first.
     if (isPayerStatus(e, 409)) {
       return { ok: false, error: "Add your billing details first, then retry the purchase." };
     }
+    // The key was bound to another purchase (`idempotency_key_reused`): a new key next time.
+    if (isPayerStatus(e, 422)) {
+      return { ok: false, error: "That purchase changed. Please tap Buy again.", freshKey: true };
+    }
     if (isPayerStatus(e, 503)) {
-      return { ok: false, error: "Checkout is temporarily unavailable. Please retry shortly." };
+      return {
+        ok: false,
+        error: "Checkout is temporarily unavailable. Please retry shortly.",
+        freshKey: true,
+      };
     }
     // A 403 created no order, so no money moved — and a retry is the same 403.
     if (e instanceof PurchaseForbiddenError) return { ok: false, error: PURCHASE_NOT_AVAILABLE };
-    return { ok: false, error: "Couldn't start checkout. Please retry." };
+    // Any other failure is replayed under the key for its window: the next tap uses a new one.
+    return { ok: false, error: "Couldn't start checkout. Please retry.", freshKey: true };
   }
 }
 
@@ -260,5 +290,58 @@ export async function verifyPaymentAction(input: {
       error:
         "Payment received, but we couldn't refresh your balance. It will update shortly — refresh in a moment.",
     };
+  }
+}
+
+/* ── Where a credit order stands (Play launch PL-K20, P-05/P-17/P-18) ───────── */
+
+export type CreditOrderCheck =
+  | { state: "paid"; balance: number; credits: number }
+  | { state: "held" }
+  | { state: "pending" };
+
+/**
+ * Ask the API where one of this company's credit orders stands, for the Credits page's check after
+ * the payment window closes, a try fails, or a payment is not confirmed yet.
+ *
+ * `GET /payer/credits/orders/:orderId` (#3185) answers the order's own status: `paid` (credits in,
+ * `balance` includes them), `held` (captured, a person checks it before any credits), and `created`
+ * or `failed` — neither final: a failed try leaves the SAME order payable, so both stay `pending`.
+ * Without that route (an older API, or real payments off) or on its neutral 404 the balance is the
+ * evidence: up by at least the pack's credits since the page read it means paid. Anything
+ * unreadable is `pending` — the caller keeps checking, and never turns a failed read into "not
+ * paid".
+ */
+export async function checkCreditOrderAction(input: {
+  orderId: string;
+  credits: number;
+  /** The balance the page showed before the purchase, when it had one. */
+  balanceBefore?: number;
+}): Promise<CreditOrderCheck> {
+  await requirePayer(); // GATE FIRST — same reasoning as the purchase actions.
+
+  const ids = z.object({
+    orderId: z.string().min(1).max(128),
+    credits: z.number().int().positive(),
+    balanceBefore: z.number().int().nonnegative().optional(),
+  });
+  if (!ids.safeParse(input).success) return { state: "pending" };
+  try {
+    const status = await getCreditOrderStatus(input.orderId);
+    if (status !== null) {
+      if (status.status === "paid") {
+        const balance = status.balance ?? (await getCredits()).balance;
+        return { state: "paid", balance, credits: status.credits ?? input.credits };
+      }
+      if (status.status === "held") return { state: "held" };
+      return { state: "pending" };
+    }
+    if (input.balanceBefore === undefined) return { state: "pending" };
+    const { balance } = await getCredits();
+    return balance >= input.balanceBefore + input.credits
+      ? { state: "paid", balance, credits: input.credits }
+      : { state: "pending" };
+  } catch {
+    return { state: "pending" };
   }
 }

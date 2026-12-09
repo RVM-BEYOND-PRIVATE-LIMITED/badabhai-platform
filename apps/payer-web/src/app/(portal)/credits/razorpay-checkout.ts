@@ -108,13 +108,20 @@ export function toCheckoutResult(response: RazorpayHandlerResponse): CheckoutRes
 }
 
 /**
- * Open Razorpay Checkout and resolve with the outcome. Resolves EXACTLY ONCE: the first of
- * success / dismiss / failure wins, so a `payment.failed` event followed by the modal close
- * cannot flip a settled outcome.
+ * Open Razorpay Checkout and resolve with the outcome. Resolves EXACTLY ONCE: on the success
+ * handler, or when the window closes.
+ *
+ * A FAILED TRY IS NOT THE END (Play launch PL-K20, P-06). Razorpay keeps its window open after a
+ * `payment.failed` so the buyer can try again (another card, another UPI app). Settling on that
+ * first failure ignored a successful retry in the same window, and the company could pay twice.
+ * Now a failure is only remembered: a later success still resolves `success`, and closing the
+ * window after a failure resolves `failed` (closing without one, `dismissed`). Either way the
+ * caller checks the order with the server before saying anything final.
  */
 export function openCheckout(options: CheckoutOptions): Promise<CheckoutResult> {
   return new Promise((resolve) => {
     let settled = false;
+    let triedAndFailed = false;
     const settle = (result: CheckoutResult): void => {
       if (settled) return;
       settled = true;
@@ -151,11 +158,15 @@ export function openCheckout(options: CheckoutOptions): Promise<CheckoutResult> 
         // whatever it needs on its own surface.
         handler: (response: RazorpayHandlerResponse) => settle(toCheckoutResult(response)),
         modal: {
-          // The payer closed the modal without paying. Honest, distinct outcome.
-          ondismiss: () => settle({ outcome: "dismissed" }),
+          // The window closed without a success: after a failed try that is a failure, otherwise a
+          // close. Neither is final for the money (a UPI approval can still arrive); see above.
+          ondismiss: () =>
+            settle(triedAndFailed ? { outcome: "failed" } : { outcome: "dismissed" }),
         },
       });
-      rzp.on("payment.failed", () => settle({ outcome: "failed" }));
+      rzp.on("payment.failed", () => {
+        triedAndFailed = true;
+      });
       rzp.open();
     } catch {
       settle({ outcome: "failed" });

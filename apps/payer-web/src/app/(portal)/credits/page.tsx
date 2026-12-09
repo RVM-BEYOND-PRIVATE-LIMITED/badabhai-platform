@@ -11,6 +11,9 @@ import { getLiveCatalog } from "../../../lib/live-catalog";
 import { payerServerConfig } from "../../../lib/server-config";
 import { formatInr } from "../../../lib/format";
 import { opaqueId } from "../../../lib/masking";
+import { istDay } from "../../../lib/ist-date";
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "../../../lib/support";
+import { checkoutModeFor } from "../../../lib/checkout-mode";
 import type { CreditTopUp, Dashboard, UnlockHistoryItem } from "../../../lib/contracts";
 import { Badge, Card } from "../../../components/ds";
 import { PageHeader } from "../../../components/page-header";
@@ -25,11 +28,8 @@ export const dynamic = "force-dynamic";
 /** The Buy Credits section's id — what the out-of-credits notice links to (#2744). */
 const PACKS_ANCHOR = "packs";
 
-/** ISO → yyyy-mm-dd for display; echoes the input on a parse failure. */
-function day(ts: string): string {
-  const d = new Date(ts);
-  return Number.isNaN(d.getTime()) ? ts : d.toISOString().slice(0, 10);
-}
+/** ISO → the IST yyyy-mm-dd for display (PL-K20, P-48); echoes the input on a parse failure. */
+const day = istDay;
 
 /**
  * Credit top-up + history (ADR-0019 Phase 1 — MOCK ledger, no real money / XT5) — composed
@@ -45,8 +45,8 @@ function day(ts: string): string {
  * balance and the history still render.
  * All ₹ / counts render in mono tabular.
  *
- * MOCK vs REAL is decided SERVER-SIDE by `payerServerConfig().paymentsEnableReal` and
- * passed down as one boolean. The client cannot choose its own mode, and the browser only
+ * MOCK vs REAL vs CLOSED is decided SERVER-SIDE: the API's `checkout` answer (PL-K20, P-16), or
+ * `payerServerConfig().paymentsEnableReal` when an older API sends none, passed down as one boolean. The client cannot choose its own mode, and the browser only
  * ever learns the PUBLIC `rzp_*` key id — which arrives on the order response, not from
  * this page and not from any `NEXT_PUBLIC_*` value. Only REAL mode adds copy (the Razorpay
  * lines). There is no "mock" / "staging preview" copy in either mode (owner ruling 2026-10-07,
@@ -61,8 +61,9 @@ function day(ts: string): string {
 export default async function CreditsPage() {
   await requirePayer(); // Signed-in payer, any org role — unauthenticated ⇒ /login.
 
-  // Server-resolved payment mode. Fail-closed: anything but an explicit "true" is MOCK.
-  const realPayments = payerServerConfig().paymentsEnableReal;
+  // The website's own payment setting. Fail-closed: anything but an explicit "true" is MOCK. Only a
+  // fallback now: the API's checkout answer, read with the balance below, decides the mode.
+  const websiteReal = payerServerConfig().paymentsEnableReal;
   // Priced at what each pack is charged (#2085 — the catalog's `prices[]`). Only a LIVE read
   // yields packs (#2744): a failed one (`live:false`) is null, never the compile-time defaults.
   const catalog = await getLiveCatalog();
@@ -111,11 +112,18 @@ export default async function CreditsPage() {
   const nextExpiryLabel = nextExpiry
     ? `${nextExpiry.credits} credit${nextExpiry.credits === 1 ? "" : "s"} expire on ${new Date(
         nextExpiry.expiresAt,
-      ).toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" })}`
+      ).toLocaleDateString("en-US", {
+        month: "short",
+        day: "2-digit",
+        year: "numeric",
+        timeZone: "Asia/Kolkata",
+      })}`
     : "No expiry";
   const unlocks: UnlockHistoryItem[] = dashboard?.unlocks ?? [];
   const history = buildTransactionHistory({ unlocks, topUps });
   const balance = dashboard?.credits.balance ?? null;
+  const mode = checkoutModeFor(dashboard?.credits.checkout, websiteReal);
+  const realPayments = mode === "real";
   // Out of credits outranks "running low" (the dashboard's rule too): one notice, never both. An
   // unread balance (null) is neither.
   const outOfCredits = balance !== null && balance <= 0;
@@ -127,10 +135,16 @@ export default async function CreditsPage() {
         title="Credits"
         description={`Your credit balance, the packs on sale, and your recent credit purchases and spends${realPayments ? " — pay securely via Razorpay; credits are added as soon as the payment is confirmed." : "."}`}
         actionsSlot={
-          <span className="cred-info">
-            <Icon name="info" />
-            <span>Purchased credits reflect immediately</span>
-          </span>
+          mode === "none" ? undefined : (
+            <span className="cred-info">
+              <Icon name="info" />
+              <span>
+                {realPayments
+                  ? "Credits are added once the payment is confirmed"
+                  : "Credits are added straight away"}
+              </span>
+            </span>
+          )
         }
       />
 
@@ -212,13 +226,28 @@ export default async function CreditsPage() {
               <div>
                 <h2 className="cred-section__title">Buy Credits</h2>
                 <p className="cred-section__sub">
-                  Pick a pack — the credits land in the balance above immediately and can be spent
-                  on any contact unlock.
+                  {realPayments
+                    ? "Pick a pack. Prices are before GST; you pay the total shown with GST. The credits are added to the balance above once the payment is confirmed, and can be spent on any contact unlock."
+                    : "Pick a pack — the credits are added to the balance above and can be spent on any contact unlock."}
                 </p>
               </div>
             </div>
-            {packs !== null ? (
-              <CreditsPanel packs={packs} real={realPayments} />
+            {mode === "none" ? (
+              <div className="state">
+                <span className="state__icon">
+                  <Icon name={ACTION_ICON.credits} />
+                </span>
+                <h3 className="state__title">Buying credits isn&rsquo;t open for your company yet</h3>
+                <p className="state__body">
+                  Your balance and your unlocks are unaffected. If you need credits now, write to{" "}
+                  <a className="cred-link" href={SUPPORT_MAILTO}>
+                    {SUPPORT_EMAIL}
+                  </a>
+                  .
+                </p>
+              </div>
+            ) : packs !== null ? (
+              <CreditsPanel packs={packs} real={realPayments} balance={dashboard.credits.balance} />
             ) : (
               <div className="state state--error">
                 <span className="state__icon">
@@ -314,7 +343,7 @@ export default async function CreditsPage() {
         <div className="cred-panel__foot">
           <span>All candidate identities protected</span>
           <span className="cred-panel__footend">
-            <Icon name="shield-check" /> Encrypted Audit
+            <Icon name={ACTION_ICON.calendar} /> Dates in India time
           </span>
         </div>
       </section>
@@ -368,8 +397,8 @@ export default async function CreditsPage() {
         </div>
         <div className="cred-panel__foot">
           <span>Expiry set per credit lot</span>
-          <span className="cred-panel__footend cred-panel__footend--green">
-            <Icon name="check-circle" /> 100% Active
+          <span className="cred-panel__footend">
+            <Icon name="hourglass" /> Unused credits expire on these dates
           </span>
         </div>
       </section>

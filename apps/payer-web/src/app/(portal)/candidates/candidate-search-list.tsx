@@ -442,7 +442,7 @@ export function CandidateSearchList({
         open={confirmWorker !== null}
         onCancel={() => setConfirmWorker(null)}
         onConfirm={onConfirmUnlock}
-        credits={quotedCredits(quotes, confirmWorker ?? "") ?? 1}
+        credits={quotedCredits(quotes, confirmWorker ?? "")}
       />
 
       {result ? (
