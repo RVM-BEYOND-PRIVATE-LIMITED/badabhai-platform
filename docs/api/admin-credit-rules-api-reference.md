@@ -37,8 +37,8 @@ The keys keep their stored spelling. The default is the brief's value, and the b
 | `returnedCreditsMax`          | 20      | 0–1000 | Most unused credits returned with a new pack                            |
 | `returnedCreditsWindowMonths` | 6       | 0–36   | Months after the old pack's expiry in which a new pack brings them back |
 | `returnedLotValidityDays`     | 30      | 1–365  | Validity of a credit returned after its lot expired                     |
-| `refundUnusedWithinDays`      | 7       | 0–90   | Refund rule 1: an unused pack within this many days of purchase         |
-| `refundLowMatchWithinDays`    | 30      | 0–90   | Refund rule 2: an unused pack within this many days, ...                |
+| `refundUnusedWithinDays`      | 0       | 0–90   | Refund rule 1: an unused pack within this many days of purchase (0 = closed; PL-K21, owner ruling 2026-12-08) |
+| `refundLowMatchWithinDays`    | 0       | 0–90   | Refund rule 2: an unused pack within this many days, ... (0 = closed, as rule 1) |
 | `refundLowMatchMinWorkers`    | 3       | 1–100  | ... if its job drew fewer than this many matching workers               |
 | `goodwillMaxPerQuarter`       | 5       | 0–1000 | Most goodwill credits per company per IST calendar quarter              |
 | `goodwillValidityDays`        | 30      | 1–365  | How long goodwill credits last                                          |

@@ -1124,6 +1124,15 @@ export const serverEnvSchema = z.object({
   //
   // DEFAULT OFF, AND OFF IS TODAY EXACTLY: the daily tick returns at once without a call or a query.
   RAZORPAY_RECONCILE_ENABLED: booleanFromString,
+  // Play launch PL-K21 (P-44) — THE PAYMENT ALERT TO A PERSON. A comma-separated list of the
+  // addresses told, by email, when (a) a capture of the wrong amount HOLDS an order (once per
+  // order, with the ids and what to do) and (b) the nightly reconciliation above raises its daily
+  // alert (once per day, the counts and up to 20 ids per kind). Ids, amounts and closed reasons
+  // only: no buyer name, phone or address. Validated at send time (an entry without `@` is
+  // skipped), never read from `admin_users`. Needs the REAL email pipeline (ADR-0038); a send that
+  // fails is logged and never throws. EMPTY (the default) = no email: the events and the admin
+  // dashboard's breach counter carry the signal as before.
+  PAYMENT_ALERT_EMAIL_TO: z.string().default(""),
   // THE DAILY FLOW CHECK (#2890, with #2769 and #2782 folded in). With it on, a daily READ-ONLY
   // tick counts each step of the posting → reach → application flow across BadaBhai and Campus
   // (jobs posted, RVM reviews waiting too long, live jobs with zero reach, Campus applications,

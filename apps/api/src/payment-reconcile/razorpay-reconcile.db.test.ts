@@ -111,6 +111,7 @@ describe.skipIf(!RUN)("#2773 Razorpay reconciliation read against Postgres", () 
     expect(snap.byProviderOrderId).toEqual([
       {
         orderId: ID.created,
+        payerId: PAYER,
         providerOrderId: rzp("created"),
         status: "created",
         providerPaymentRef: null,
@@ -119,6 +120,7 @@ describe.skipIf(!RUN)("#2773 Razorpay reconciliation read against Postgres", () 
       },
       {
         orderId: ID.paidNew,
+        payerId: PAYER,
         providerOrderId: rzp("paidNew"),
         status: "paid",
         providerPaymentRef: `pay_${TAG}_paidNew`,
@@ -127,6 +129,7 @@ describe.skipIf(!RUN)("#2773 Razorpay reconciliation read against Postgres", () 
       },
       {
         orderId: ID.paidStale,
+        payerId: PAYER,
         providerOrderId: rzp("paidStale"),
         status: "paid",
         providerPaymentRef: `pay_${TAG}_paidStale`,

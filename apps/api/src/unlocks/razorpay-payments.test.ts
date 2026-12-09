@@ -1,6 +1,11 @@
 import "reflect-metadata";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { Logger } from "@nestjs/common";
+import {
+  ConflictException,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import type { ServerConfig } from "@badabhai/config";
 import { DEFAULT_CATALOG, DEFAULT_CREDIT_RULES } from "@badabhai/pricing";
 import { DEFAULT_MATCH_CONFIG } from "@badabhai/match-engine";
@@ -334,6 +339,20 @@ function makeFakeRepo() {
 
     creditPack: vi.fn(async () => 0),
     getBalance: vi.fn(async (payerId: string) => balances.get(payerId) ?? 0),
+
+    // PL-K21 (P-44) — the admin settle's reads and writes.
+    findPaymentOrderById: vi.fn(async (id: string) =>
+      [...orders.values()].find((o) => o.id === id),
+    ),
+    // `status = 'held'` → `created`, one synchronous compare-and-set like the others.
+    releaseHeldPaymentOrder: vi.fn(async (providerOrderId: string, provider = "razorpay") => {
+      const row = orders.get(key(provider, providerOrderId));
+      if (!row || row.status !== "held") return undefined;
+      const next: PaymentOrder = { ...row, status: "created", updatedAt: new Date() };
+      orders.set(key(provider, providerOrderId), next);
+      return next;
+    }),
+    insertAdminSettleAuditWithinTx: vi.fn(async (_tx: Tx, _entry: Record<string, unknown>) => undefined),
   };
 
   return { repo, orders, ledger, balances, seedOrder, key, owned, packReturn };
@@ -350,6 +369,8 @@ function makeService(
     receiptMailer?: {
       sendForSettledOrder: (order: PaymentOrder, returned: number) => Promise<void>;
     };
+    /** PL-K21 — the payment alert mailer (absent: no email, as in a hand-built instance). */
+    paymentAlerts?: { send: (alert: unknown) => Promise<boolean> };
   } = {},
 ) {
   const fake = makeFakeRepo();
@@ -435,6 +456,7 @@ function makeService(
     undefined, // invoiceIssuer
     undefined, // invoiceDocuments
     opts.receiptMailer as never,
+    opts.paymentAlerts as never,
   );
   return { svc, payments, events, razorpay, pricing, payers, ...fake };
 }
@@ -2325,5 +2347,241 @@ describe("#3170 — the purchase receipt goes once per granted credit-pack order
     expect(d.ledger).toHaveLength(1);
     expect(d.orders.get(`razorpay:${PROVIDER_ORDER}`)?.status).toBe("paid");
     expect(emitted(d.events)).toEqual(["payment.captured"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Play launch PL-K21 (P-44) — a held order tells a person; the admin settle
+// ---------------------------------------------------------------------------
+
+describe("PL-K21 (P-44) — a capture of the wrong amount emails a person, once per order", () => {
+  const STAMPED = { amountInr: 2360, totalPaise: 236000 };
+  const alerts = () => ({ send: vi.fn(async (_alert: unknown) => true) });
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("the hold sends one alert with the ids and both amounts; a replay sends none", async () => {
+    const a = alerts();
+    const d = makeService({ paymentAlerts: a });
+    d.seedOrder(STAMPED);
+    expect(
+      await d.svc.handleRazorpayEvent(captureEvent(PROVIDER_ORDER, PAYMENT_ID, 200000), CTX),
+    ).toEqual({ result: "held" });
+    await d.svc.handleRazorpayEvent(captureEvent(PROVIDER_ORDER, PAYMENT_ID, 200000), CTX);
+    await tick();
+    expect(a.send).toHaveBeenCalledTimes(1);
+    expect(a.send).toHaveBeenCalledWith({
+      kind: "held",
+      orderId: ORDER_ROW,
+      payerId: PAYER,
+      providerOrderId: PROVIDER_ORDER,
+      paymentId: PAYMENT_ID,
+      expectedPaise: 236000,
+      capturedPaise: 200000,
+      reason: "amount_mismatch",
+    });
+  });
+
+  it("a capture of the right amount sends no alert", async () => {
+    const a = alerts();
+    const d = makeService({ paymentAlerts: a });
+    d.seedOrder(STAMPED);
+    await d.svc.handleRazorpayEvent(captureEvent(PROVIDER_ORDER, PAYMENT_ID, 236000), CTX);
+    await tick();
+    expect(a.send).not.toHaveBeenCalled();
+  });
+
+  it("an alert that FAILS never changes the hold's answer", async () => {
+    const a = { send: vi.fn(async () => Promise.reject(new Error("mail down"))) };
+    const d = makeService({ paymentAlerts: a });
+    d.seedOrder(STAMPED);
+    expect(
+      await d.svc.handleRazorpayEvent(captureEvent(PROVIDER_ORDER, PAYMENT_ID, 200000), CTX),
+    ).toEqual({ result: "held" });
+    await tick(); // the backstop catch runs: no unhandled rejection
+    expect(d.orders.get(`razorpay:${PROVIDER_ORDER}`)?.status).toBe("held");
+  });
+});
+
+describe("PL-K21 (P-44) — the admin settle: Razorpay's record decides, the ONE settle path grants", () => {
+  const STAMPED = { amountInr: 2360, totalPaise: 236000 };
+  const ADMIN = "dddddddd-0000-4000-8000-00000000000d";
+  const REASON = "Webhook lost; Razorpay shows the payment captured";
+  const OTHER_PAYMENT = "pay_TESTPAYMENT2";
+  let d: ReturnType<typeof makeService>;
+  const razorpayShows = (over: Record<string, unknown> = {}) =>
+    d.razorpay.fetchPayment.mockResolvedValue({
+      id: PAYMENT_ID,
+      orderId: PROVIDER_ORDER,
+      amountPaise: 236000,
+      currency: "INR",
+      status: "captured",
+      ...over,
+    } as never);
+  const settle = (paymentId: string = PAYMENT_ID, orderId: string = ORDER_ROW) =>
+    d.svc.settleOrderForAdmin(ADMIN, orderId, { paymentId, reasonText: REASON }, CTX);
+  const status = () => d.orders.get(`razorpay:${PROVIDER_ORDER}`)?.status;
+
+  beforeEach(() => {
+    d = makeService();
+    vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("a created order Razorpay shows paid in full: settled once, with its audit row and its capture event", async () => {
+    d.seedOrder(STAMPED);
+    razorpayShows();
+    expect(await settle()).toEqual({
+      payment_order_id: ORDER_ROW,
+      payer_id: PAYER,
+      outcome: "settled",
+      order_status: "paid",
+      payment_id: PAYMENT_ID,
+      paid_by_payment_id: PAYMENT_ID,
+      credits_granted: 50,
+      released_hold: false,
+    });
+    expect(d.razorpay.fetchPayment).toHaveBeenCalledWith(PAYMENT_ID);
+    expect(d.ledger).toHaveLength(1);
+    expect(d.balances.get(PAYER)).toBe(50);
+    expect(emitted(d.events)).toEqual(["payment.captured"]);
+    expect(d.repo.insertAdminSettleAuditWithinTx).toHaveBeenCalledTimes(1);
+    expect(d.repo.insertAdminSettleAuditWithinTx.mock.calls[0]![1]).toEqual({
+      adminId: ADMIN,
+      action: "payment_order_settled",
+      orderId: ORDER_ROW,
+      metadata: {
+        payment_order_id: ORDER_ROW,
+        payer_id: PAYER,
+        payment_id: PAYMENT_ID,
+        amount_paise: 236000,
+        previous_status: "created",
+        released_hold: false,
+        reason_text: REASON,
+      },
+    });
+  });
+
+  it("a FAILED order (the failure delivery came first) settles the same way", async () => {
+    d.seedOrder({ ...STAMPED, status: "failed" });
+    razorpayShows();
+    expect(await settle()).toMatchObject({ outcome: "settled", credits_granted: 50 });
+    expect(status()).toBe("paid");
+  });
+
+  it("a HELD order whose Razorpay record shows the whole total: taken off hold, then settled", async () => {
+    d.seedOrder(STAMPED);
+    // The webhook reported the wrong amount: held, nothing granted.
+    await d.svc.handleRazorpayEvent(captureEvent(PROVIDER_ORDER, PAYMENT_ID, 200000), CTX);
+    expect(status()).toBe("held");
+    razorpayShows();
+    expect(await settle()).toMatchObject({
+      outcome: "settled",
+      released_hold: true,
+      credits_granted: 50,
+    });
+    expect(d.repo.releaseHeldPaymentOrder).toHaveBeenCalledWith(PROVIDER_ORDER);
+    expect(status()).toBe("paid");
+    expect(d.ledger).toHaveLength(1);
+    expect(
+      (d.repo.insertAdminSettleAuditWithinTx.mock.calls[0]![1] as { metadata: object }).metadata,
+    ).toMatchObject({ previous_status: "held", released_hold: true });
+  });
+
+  it("Razorpay showing ANOTHER amount refuses with amount_differs; a held order stays held", async () => {
+    d.seedOrder(STAMPED);
+    await d.svc.handleRazorpayEvent(captureEvent(PROVIDER_ORDER, PAYMENT_ID, 200000), CTX);
+    razorpayShows({ amountPaise: 200000 });
+    const err = await settle().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect((err as ConflictException).getResponse()).toMatchObject({
+      code: "AMOUNT_DIFFERS",
+      expected_paise: 236000,
+      captured_paise: 200000,
+    });
+    expect(status()).toBe("held");
+    expect(d.repo.releaseHeldPaymentOrder).not.toHaveBeenCalled();
+    expect(d.ledger).toHaveLength(0);
+  });
+
+  it("a payment on another order, or not captured, refuses and changes nothing", async () => {
+    d.seedOrder(STAMPED);
+    razorpayShows({ orderId: "order_SOMEONEELSE" });
+    await expect(settle()).rejects.toMatchObject({
+      response: expect.objectContaining({ code: "PAYMENT_NOT_FOR_ORDER" }),
+    });
+    razorpayShows({ status: "authorized" });
+    await expect(settle()).rejects.toMatchObject({
+      response: expect.objectContaining({
+        code: "PAYMENT_NOT_CAPTURED",
+        payment_status: "authorized",
+      }),
+    });
+    expect(status()).toBe("created");
+    expect(d.ledger).toHaveLength(0);
+    expect(d.repo.insertAdminSettleAuditWithinTx).not.toHaveBeenCalled();
+  });
+
+  it("an order already paid on this payment is already_paid; on another payment, a duplicate", async () => {
+    d.seedOrder({ ...STAMPED, status: "paid", providerPaymentRef: PAYMENT_ID });
+    razorpayShows();
+    expect(await settle()).toMatchObject({ outcome: "already_paid", credits_granted: 0 });
+    razorpayShows({ id: OTHER_PAYMENT });
+    expect(await settle(OTHER_PAYMENT)).toMatchObject({
+      outcome: "duplicate_payment",
+      payment_id: OTHER_PAYMENT,
+      paid_by_payment_id: PAYMENT_ID,
+      credits_granted: 0,
+    });
+    expect(d.ledger).toHaveLength(0);
+    expect(d.repo.insertAdminSettleAuditWithinTx).not.toHaveBeenCalled();
+  });
+
+  it("racing the webhook: exactly one grant, and the admin is told which happened", async () => {
+    d.seedOrder(STAMPED);
+    razorpayShows();
+    const [, view] = await Promise.all([
+      d.svc.handleRazorpayEvent(captureEvent(PROVIDER_ORDER, PAYMENT_ID, 236000), CTX),
+      settle(),
+    ]);
+    expect(d.ledger).toHaveLength(1);
+    expect(["settled", "already_paid"]).toContain(view.outcome);
+    expect(emitted(d.events).filter((n) => n === "payment.captured")).toHaveLength(1);
+  });
+
+  it("unknown order: 404; Razorpay unreadable: 503 and nothing settled", async () => {
+    d.seedOrder(STAMPED);
+    await expect(settle(PAYMENT_ID, "99999999-0000-4000-8000-000000000009")).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    d.razorpay.fetchPayment.mockRejectedValue(new Error("razorpay down"));
+    const err = await settle().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ServiceUnavailableException);
+    expect((err as ServiceUnavailableException).getResponse()).toMatchObject({
+      code: "PROVIDER_UNAVAILABLE",
+    });
+    expect(status()).toBe("created");
+  });
+
+  it("a non-Razorpay order is a 404", async () => {
+    d.seedOrder({ ...STAMPED, provider: "mock" });
+    razorpayShows();
+    await expect(settle()).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it("real payments off: 503 before any read", async () => {
+    d.seedOrder(STAMPED);
+    vi.spyOn(d.svc, "realPaymentsLive", "get").mockReturnValue(false);
+    const err = await settle().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ServiceUnavailableException);
+    expect((err as ServiceUnavailableException).getResponse()).toMatchObject({
+      code: "REAL_PAYMENTS_OFF",
+    });
+    expect(d.razorpay.fetchPayment).not.toHaveBeenCalled();
+    expect(d.repo.findPaymentOrderById).not.toHaveBeenCalled();
   });
 });

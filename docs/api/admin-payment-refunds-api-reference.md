@@ -1,6 +1,6 @@
 # Admin refunds (`/admin/payment-orders/:id/refund`, `/admin/payment-refunds/*`)
 
-Issue #2750 items 10 and 12 · code: `apps/api/src/payment-refunds/*`, `apps/api/src/admin/payment-refunds/*` · table `payment_refunds` (migration `0186`) · settings `refundUnusedWithinDays` (7), `refundLowMatchWithinDays` (30), `refundLowMatchMinWorkers` (3) in `credit_rules_config` · ADR-0066 §2.11
+Issue #2750 items 10 and 12 · code: `apps/api/src/payment-refunds/*`, `apps/api/src/admin/payment-refunds/*` · table `payment_refunds` (migration `0186`) · settings `refundUnusedWithinDays` (0), `refundLowMatchWithinDays` (0), `refundLowMatchMinWorkers` (3) in `credit_rules_config` · ADR-0066 §2.11 · the admin settle (`POST /admin/payment-orders/:id/settle`, Play launch PL-K21) is at the end
 
 Capability `refund_payments` (super_admin only; owner ruling 2026-11-18). The admin is the session's. Companies have no refund route.
 
@@ -14,10 +14,12 @@ The credit note is written in the refund's own transaction (below), numbered in 
 
 A refund is always **full**: the order's whole total, GST included. The pack must be **unused**: nothing spent from its lot, and the lot not expired.
 
+**Both windows default to 0 days, so neither rule opens** (Play launch PL-K21, P-20). Owner ruling 2026-12-08 (the marketing site's refund policy) made every payment non-refundable, except a duplicate payment or money taken with nothing delivered. Those two are payments that added no credits and have no invoice: settle them below, or refund them in the Razorpay dashboard. An admin can still open a rule by writing a credit-rules revision with a window above 0. The brief's starting values were 7 and 30 days.
+
 | Rule | When | Counts from |
 |---|---|---|
-| `unused` | within `refundUnusedWithinDays` (7) days | the purchase (the settle that granted the credits) |
-| `low_match` | within `refundLowMatchWithinDays` (30) days, and the job drew **fewer than** `refundLowMatchMinWorkers` (3) applicants | the purchase. The job is the one the order was bought from, or one the admin names (it must be the company's) |
+| `unused` | within `refundUnusedWithinDays` (default 0: closed) days | the purchase (the settle that granted the credits) |
+| `low_match` | within `refundLowMatchWithinDays` (default 0: closed) days, and the job drew **fewer than** `refundLowMatchMinWorkers` (3) applicants | the purchase. The job is the one the order was bought from, or one the admin names (it must be the company's) |
 
 "Applicants" are the people who applied to that job (owner ruling 2026-11-18). Any real paid order can be refunded, pilot company or not.
 
@@ -102,3 +104,38 @@ A refund is always **full**: the order's whole total, GST included. The pack mus
 - `payment.refund_requested` `{refund_id, payment_order_id, payer_id, rule, amount_paise, credits_removed}` (actor: the admin).
 - `payment.refund_status_changed` `{refund_id, payment_order_id, payer_id, status, failure_code}`.
 - `credit_note.issued` `{credit_note_id, invoice_id, payment_refund_id, payer_id, financial_year, total_paise}` (in the refund's transaction).
+
+## `POST /admin/payment-orders/:id/settle` (Play launch PL-K21, P-44)
+
+`{ "payment_id": "pay_…", "reason_text": "…" }` (`reason_text`: the shared admin reason rule, 15–500 characters, no hard identifiers). Capability `refund_payments` (super_admin only), the actor the session admin.
+
+Settles one of our **real** orders on a Razorpay payment our books missed: the reconciliation's `captured_not_paid` (a lost webhook and no verify), or an order **held** for a capture of the wrong amount that Razorpay's own record shows was paid in full. **Razorpay's record decides**: the payment is read back by id (`GET /payments/:id`) and must be on this order, `captured`, and the order's whole total in INR. Then the order goes through the one settle path the webhook and the verify use: the same exactly-once claim, credits (or the Managed Hiring order), GST invoice, `payment.captured`, suspended-company alert and receipt email. A held order is first moved `held` → `created` (one compare-and-set); nothing else ever takes an order off hold. The `audit_logs` row (`payment_order_settled`, entity `payment_order`: the payment id, the amount, the status it left, whether a hold was released, the reason) commits on the settle's transaction.
+
+200:
+
+```json
+{
+  "payment_order_id": "…", "payer_id": "…",
+  "outcome": "settled",
+  "order_status": "paid",
+  "payment_id": "pay_…", "paid_by_payment_id": "pay_…",
+  "credits_granted": 50,
+  "released_hold": false
+}
+```
+
+`outcome`: `settled` (this call granted), `already_paid` (paid on this payment already: nothing changed), `duplicate_payment` (paid on **another** payment: this one is the duplicate the refund policy refunds, in the Razorpay dashboard; nothing changed).
+
+| Status | `code` | When |
+|---|---|---|
+| 404 | | unknown order, or not a Razorpay order |
+| 409 | `PAYMENT_NOT_FOR_ORDER` | the payment is on another Razorpay order |
+| 409 | `PAYMENT_NOT_CAPTURED` (+ `payment_status`) | Razorpay does not show it captured |
+| 409 | `AMOUNT_DIFFERS` (+ `expected_paise`, `captured_paise`) | another amount or currency: refund it in the Razorpay dashboard (no credits or invoice were issued for it) |
+| 409 | `ORDER_HELD` | the order was held again mid-settle (a race): try again |
+| 503 | `REAL_PAYMENTS_OFF` | real payments are off |
+| 503 | `PROVIDER_UNAVAILABLE` | Razorpay could not be read: nothing settled |
+
+## The payment alert email (PL-K21, P-44)
+
+With `PAYMENT_ALERT_EMAIL_TO` set (comma-separated; empty = no email), a person is emailed (purpose `payment_alert`) when a capture of the wrong amount holds an order (once per order) and when the nightly reconciliation raises its daily alert (once per day, up to 20 ids per kind, each with its company id). Ids, amounts, closed reasons and what to do; no buyer name, phone or address, and no link.

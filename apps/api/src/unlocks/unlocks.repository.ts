@@ -41,6 +41,7 @@ import {
   workerInstituteLinks,
   managedHiringInterest,
   managedHiringOrders,
+  auditLogs,
   RVM_INSTITUTE_CODE,
 } from "@badabhai/db";
 import { MANAGED_HIRING_PAID_STATUSES, type PaymentOrderProductKind } from "@badabhai/types";
@@ -1413,6 +1414,51 @@ export class UnlocksRepository {
       const held = rows[0];
       if (held && withinTx) await withinTx(tx, held);
       return held;
+    });
+  }
+
+  /**
+   * Play launch PL-K21 (P-44) — TAKE A HELD ORDER OFF HOLD, for the admin settle only
+   * (`UnlockService.settleOrderForAdmin`), after Razorpay's OWN record of a payment on this order
+   * showed the whole total captured. One compare-and-set from `held` to `created`; the order then
+   * goes through the ONE settle claim like any other. `undefined` when the order is not held (paid
+   * or settled meanwhile, or unknown): the caller's settle then reports that state. Nothing else
+   * ever moves an order out of `held`: the webhook, the verify and a failure delivery cannot.
+   */
+  async releaseHeldPaymentOrder(
+    providerOrderId: string,
+    provider: string = RAZORPAY_PROVIDER,
+  ): Promise<PaymentOrder | undefined> {
+    const rows = await this.db
+      .update(paymentOrders)
+      .set({ status: "created", updatedAt: sql`now()` })
+      .where(
+        and(
+          eq(paymentOrders.provider, provider),
+          eq(paymentOrders.providerOrderId, providerOrderId),
+          eq(paymentOrders.status, "held"),
+        ),
+      )
+      .returning();
+    return rows[0];
+  }
+
+  /**
+   * PL-K21 (P-44) — the admin settle's `audit_logs` row (the admin, the order, the payment, the
+   * reason), on the settle's own transaction: written only by the call that granted, so the
+   * settle and its record commit together.
+   */
+  async insertAdminSettleAuditWithinTx(
+    tx: Tx,
+    entry: { adminId: string; action: string; orderId: string; metadata: Record<string, unknown> },
+  ): Promise<void> {
+    await tx.insert(auditLogs).values({
+      actorType: "admin",
+      actorId: entry.adminId,
+      action: entry.action,
+      entityType: "payment_order",
+      entityId: entry.orderId,
+      metadata: entry.metadata,
     });
   }
 

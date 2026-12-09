@@ -20,6 +20,7 @@ import { RazorpayWebhookGuard } from "./razorpay-webhook.guard";
 import { CreditLotExpirySweepProcessor } from "./credit-lot-expiry-sweep.processor";
 import { PaymentRefundsModule } from "../payment-refunds/payment-refunds.module";
 import { InvoicesModule } from "../invoices/invoices.module";
+import { PaymentAlertMailer } from "../payment-reconcile/payment-alert.mailer";
 
 /**
  * Contact Unlock + Reveal (ADR-0010, Stream A): the routed-disclosure monetization
@@ -89,6 +90,9 @@ import { InvoicesModule } from "../invoices/invoices.module";
     // the narrow checkout face those modules use.
     PaidOrderSettlers,
     ProductCheckoutService,
+    // Play launch PL-K21 (P-44) — the email to a person when an order is held. A stateless class
+    // over the @Global email service and config, provided here as in RazorpayReconcileModule.
+    PaymentAlertMailer,
   ],
   // Export ONLY the service (the fail-closed chokepoint) so the payer-portal route
   // group (ADR-0019) can reuse the exact same disclosure logic. UnlocksRepository

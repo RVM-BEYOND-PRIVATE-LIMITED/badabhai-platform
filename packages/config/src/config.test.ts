@@ -1305,6 +1305,15 @@ describe("loadServerConfig", () => {
       expect(loadServerConfig({ RAZORPAY_RECONCILE_ENABLED: "true" }).RAZORPAY_RECONCILE_ENABLED).toBe(true);
       expect(() => loadServerConfig({ RAZORPAY_RECONCILE_ENABLED: "yes" })).toThrow();
     });
+
+    it("PAYMENT_ALERT_EMAIL_TO (PL-K21) is empty by default: no payment alert email", () => {
+      expect(loadServerConfig({}).PAYMENT_ALERT_EMAIL_TO).toBe("");
+      expect(loadServerConfig({ PAYMENT_ALERT_EMAIL_TO: "" }).PAYMENT_ALERT_EMAIL_TO).toBe("");
+      expect(
+        loadServerConfig({ PAYMENT_ALERT_EMAIL_TO: "a@example.com, b@example.com" })
+          .PAYMENT_ALERT_EMAIL_TO,
+      ).toBe("a@example.com, b@example.com");
+    });
   });
 
   describe("the daily flow check (#2890)", () => {
