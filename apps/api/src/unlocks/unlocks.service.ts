@@ -16,7 +16,12 @@ import {
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { PayloadInputOf } from "@badabhai/event-schema";
-import type { PayerCheckoutMode, PayerCreditsResponse, PaymentOrderOrigin } from "@badabhai/types";
+import type {
+  PayerCheckoutMode,
+  PayerCreditOrderStatusResponse,
+  PayerCreditsResponse,
+  PaymentOrderOrigin,
+} from "@badabhai/types";
 import {
   normalizeTradeLevelKey,
   priceTierForTradeRows,
@@ -84,6 +89,7 @@ import { RvmWaiversRepository, type WaiverMatch } from "../rvm-waivers/rvm-waive
 import { onBriefNotice } from "./brief-notice";
 import { InvoiceIssuer } from "../invoices/invoice-issuer.service";
 import { InvoiceDocumentsService } from "../invoices/invoice-documents.service";
+import { CreditPurchaseReceiptMailer } from "../invoices/credit-purchase-receipt.mailer";
 import {
   creditGrantPilotListUnavailable,
   creditGrantRefused,
@@ -293,6 +299,9 @@ export class UnlockService {
     // always injects them.
     @Optional() private readonly invoiceIssuer?: InvoiceIssuer,
     @Optional() private readonly invoiceDocuments?: InvoiceDocumentsService,
+    // #3170 — the receipt email after a credit pack is granted. Optional for the same reason as
+    // `rollout`; absent, no receipt is sent. Nest always injects it.
+    @Optional() private readonly receiptMailer?: CreditPurchaseReceiptMailer,
   ) {}
 
   /**
@@ -1470,6 +1479,40 @@ export class UnlockService {
     };
   }
 
+  /**
+   * #3170 (P-17) — where one of the caller's company's credit-pack checkouts stands
+   * (`GET /payer/credits/orders/:orderId`), so the website can follow a payment after checkout
+   * closes. `providerOrderId` is the Razorpay order id the website got from
+   * `POST /payer/credits/order`.
+   *
+   * Null — the route's neutral 404 — for an unknown order, another tenant's order and a non-pack
+   * (Managed Hiring) order alike: the caller cannot tell them apart, so this is no order-id oracle.
+   * The order must carry the tenant key the SESSION payer resolves to (ADR-0053), the same binding
+   * `/credits/verify` applies.
+   *
+   * `status` is the order row's, unmapped (see {@link PayerCreditOrderStatusResponse}). It reads
+   * only our own row, never Razorpay, so a payment that was authorised but not captured is
+   * `created` until a capture settles it. `balance` is the tenant wallet's now.
+   *
+   * READ-ONLY: it settles nothing and writes nothing, so it emits no event.
+   */
+  async getCreditOrderStatus(
+    payerId: string,
+    providerOrderId: string,
+  ): Promise<PayerCreditOrderStatusResponse | null> {
+    const scope = await this.tenancy.resolve(payerId);
+    const order = await this.repo.findPaymentOrder(providerOrderId);
+    if (!order || order.payerId !== scope.tenantKey || order.productKind !== "credit_pack") {
+      return null;
+    }
+    return {
+      order_id: order.providerOrderId,
+      status: order.status,
+      credits: order.creditsGranted,
+      balance: await this.repo.getBalance(scope.tenantKey),
+    };
+  }
+
   // ===========================================================================
   // Credits (MOCK pack purchase — alpha; real Razorpay is a later human-gated stream)
   // ===========================================================================
@@ -1839,6 +1882,17 @@ export class UnlockService {
         idempotencyKey: `payment.captured:order:${result.order.id}`,
       });
       await this.alertIfPayerSuspended(result.order.payerId, result.order.id, ctx);
+      // #3170 — the receipt email, once per order: only the call that GRANTED reaches here (the
+      // settle's claim lets one channel grant), and the mailer skips a non-pack order. After
+      // commit and NOT awaited: it never slows, fails or undoes the settle (it swallows its own
+      // errors; the catch here is only a backstop against an unhandled rejection), so the
+      // webhook's and the verify's answers are unchanged.
+      if (result.order.productKind === "credit_pack") {
+        const orderRowId = result.order.id;
+        void this.receiptMailer
+          ?.sendForSettledOrder(result.order, result.creditsReturned)
+          .catch(() => this.logger.error(`credit receipt failed order=${orderRowId}`));
+      }
     }
     return result;
   }

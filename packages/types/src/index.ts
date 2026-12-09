@@ -1962,6 +1962,26 @@ export function isPaymentOrderStatus(value: unknown): value is PaymentOrderStatu
 }
 
 /**
+ * The reply of `GET /payer/credits/orders/:orderId` (#3170): where one of the caller's company's
+ * credit-pack checkouts stands, so the website can follow a payment after checkout closes.
+ *  - `order_id` — the Razorpay order id the website asked about (echoed);
+ *  - `status` — the order's {@link PaymentOrderStatus}, unmapped. For a reader: `created` = no
+ *    captured payment yet (a payment the bank authorised but Razorpay has not captured stays
+ *    `created`; it becomes `paid` when the capture is settled); `paid` = the credits were added;
+ *    `failed` = the last attempt failed, but the buyer may still pay on the same order, so it is
+ *    not final; `held` = a payment was captured but nothing was added, and the team will sort it
+ *    out (final for the website). A refund does not change it (the order stays `paid`);
+ *  - `credits` — the credits this order buys (stamped at order creation; added only when `paid`);
+ *  - `balance` — the caller's company wallet balance now (as on `GET /payer/credits`).
+ */
+export interface PayerCreditOrderStatusResponse {
+  readonly order_id: string;
+  readonly status: PaymentOrderStatus;
+  readonly credits: number;
+  readonly balance: number;
+}
+
+/**
  * Where a purchase started (the button a company pressed; #2749 item 9, #2781's numbers screen).
  * `credits_page` = the Credits page itself; `unlock_prompt` = an "out of credits" prompt on a
  * contact open; `candidate_search` = the candidate search list; `posting_flow` = a job posting's

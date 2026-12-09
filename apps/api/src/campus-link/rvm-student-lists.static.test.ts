@@ -125,6 +125,7 @@ const COMPANY_ROUTES: Readonly<Record<string, RvmListClass>> = {
   "GET /payer/credit-notes/:P/download": NONE,
   "GET /payer/credits": NONE,
   "GET /payer/credits/ledger": NONE,
+  "GET /payer/credits/orders/:P": NONE, // #3170 — one own order's status and the balance
   "GET /payer/invoices": NONE,
   "GET /payer/invoices/:P/download": NONE,
   "GET /payer/job-posting-chat/sessions": NONE,

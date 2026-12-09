@@ -1531,6 +1531,12 @@ export const serverEnvSchema = z.object({
   // each page is at most 50 masked rows, so the default bounds a login to 6,000 masked rows an
   // hour — identity still costs a credit per worker. Fail-closed (a Redis outage rejects).
   PAYER_CANDIDATE_SEARCH_MAX_PER_HOUR: z.coerce.number().int().positive().default(120),
+  // #3170 (Play launch PL-K20, P-17) — per-PAYER hourly cap on `GET /payer/credits/orders/:orderId`,
+  // the read the website polls while a checkout finishes (every few seconds for a few minutes).
+  // Its own bucket (scope "payer_order_status") on the same PayerDisclosureRateLimit, so following a
+  // payment never starves the applicant reads. The default allows about ten followed checkouts an
+  // hour. Fail-closed (a Redis outage rejects: the website then says the payment is processing).
+  PAYER_ORDER_STATUS_MAX_PER_HOUR: z.coerce.number().int().positive().default(600),
   // #2838 (ADR-0064 §4) — per-COMPANY daily cap on the DISTINCT workers the all-candidates search
   // shows pre-pay facts for (first name, trade, area, expected salary) while APPLICANT_FACTS_ROLLOUT
   // is on for it. Counted per tenant key per IST day in Redis; a worker already shown today costs

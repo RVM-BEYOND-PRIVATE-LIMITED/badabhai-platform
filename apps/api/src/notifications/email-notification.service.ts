@@ -38,6 +38,10 @@ export type EmailPurpose =
   // own purpose: a burst of failures is a company not told about the service it paid for, not a
   // credential or AI signal.
   | "managed_hiring_update"
+  // #3170 — the receipt a company gets once its credit-pack payment is settled (credits added,
+  // amount paid, where the invoice is). Its own purpose: a burst of failures is buyers not told
+  // their payment went through, not a credential or Managed Hiring signal.
+  | "credit_purchase_receipt"
   // #2787 — the first sign-in message to a company moved from BadaBhai Campus. Its own purpose: a
   // burst of failures is moved companies not told how to sign in, not a credential signal.
   | "move_notice";

@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { PayersModule } from "../payers/payers.module";
 import { StorageModule } from "../storage/storage.module";
+import { CreditPurchaseReceiptMailer } from "./credit-purchase-receipt.mailer";
 import { InvoiceCreditNotes } from "./invoice-credit-notes.service";
 import { InvoiceDocumentsService } from "./invoice-documents.service";
 import { InvoiceIssuer } from "./invoice-issuer.service";
@@ -17,11 +18,13 @@ import { PayerInvoicesController } from "./payer-invoices.controller";
  *  - {@link InvoicesService}: billing details, the invoice list, the downloads and the real
  *    checkout's invoice gate (PayerPortalModule's `POST /payer/credits/order`).
  *  - {@link InvoiceDocumentsService}: the PDF (WeasyPrint) in the private `INVOICES_BUCKET`.
+ *  - {@link CreditPurchaseReceiptMailer} (#3170): the receipt email after a credit pack is
+ *    granted (UnlocksModule's settle, after commit), pointing the buyer at the invoice.
  *
  * Imports PayersModule (PayerAuthGuard and the tenant resolver) and StorageModule. PdfRenderer
- * (PdfModule), PiiCryptoService, EventsService, DATABASE and SERVER_CONFIG are @Global. It imports
- * nothing that imports it back (UnlocksModule, PaymentRefundsModule and PayerPortalModule import
- * this one), so no cycle.
+ * (PdfModule), PiiCryptoService, EmailNotificationService, EventsService, DATABASE and SERVER_CONFIG
+ * are @Global. It imports nothing that imports it back (UnlocksModule, PaymentRefundsModule and
+ * PayerPortalModule import this one), so no cycle.
  */
 @Module({
   imports: [PayersModule, StorageModule],
@@ -32,7 +35,14 @@ import { PayerInvoicesController } from "./payer-invoices.controller";
     InvoiceCreditNotes,
     InvoiceDocumentsService,
     InvoicesService,
+    CreditPurchaseReceiptMailer,
   ],
-  exports: [InvoiceIssuer, InvoiceCreditNotes, InvoicesService, InvoiceDocumentsService],
+  exports: [
+    InvoiceIssuer,
+    InvoiceCreditNotes,
+    InvoicesService,
+    InvoiceDocumentsService,
+    CreditPurchaseReceiptMailer,
+  ],
 })
 export class InvoicesModule {}
