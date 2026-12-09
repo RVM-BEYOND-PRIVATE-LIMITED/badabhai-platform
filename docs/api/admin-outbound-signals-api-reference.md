@@ -65,7 +65,7 @@ Newest row first, keyset on `(created_at, id)` DESC (to the microsecond). `nextC
 | `timeout`, `network`, `http_status` | 14 attempts (about 32 hours) failed to reach RVM or got a retryable status | yes, once RVM is reachable again   |
 | `abandoned`                         | claimed 14 times with no outcome (a sender crashing on it)                 | after the crash is fixed           |
 | `not_available`                     | RVM answered `404 NOT_AVAILABLE` (the student is not available there)      | only if RVM has fixed the student  |
-| `rejected`                          | RVM refused the body (400/413/415/422; today also every withdrawal)        | only after RVM's route accepts it  |
+| `rejected`                          | RVM refused the body (400/413/415/422)                                     | only after RVM's route accepts it  |
 | `contract`                          | the stored row or the built body does not match the contract               | no, until the code is fixed        |
 | `context_missing`                   | the posting, its title or the company name is gone                         | no, unless the posting is restored |
 
