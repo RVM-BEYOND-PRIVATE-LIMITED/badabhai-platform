@@ -1275,6 +1275,14 @@ describe("loadServerConfig", () => {
       ).toBe(50);
       expect(() => loadServerConfig({ PAYER_UNLOCK_OUTCOME_MAX_PER_HOUR: "0" })).toThrow();
     });
+
+    it("PAYER_ORDER_STATUS_MAX_PER_HOUR (#3170) defaults to 600 and must be positive", () => {
+      expect(loadServerConfig({}).PAYER_ORDER_STATUS_MAX_PER_HOUR).toBe(600);
+      expect(
+        loadServerConfig({ PAYER_ORDER_STATUS_MAX_PER_HOUR: "50" }).PAYER_ORDER_STATUS_MAX_PER_HOUR,
+      ).toBe(50);
+      expect(() => loadServerConfig({ PAYER_ORDER_STATUS_MAX_PER_HOUR: "0" })).toThrow();
+    });
   });
 
   describe("the nightly credit balance audit (#2774)", () => {

@@ -162,6 +162,7 @@ describe.skipIf(!RUN)("payment orders (#2749 PR 3) — against real Postgres", (
       { assertWithinHourlyCap: async () => undefined } as never,
       seam,
       { assertCheckoutInvoiceable: async () => undefined } as never,
+      config,
     );
   });
 

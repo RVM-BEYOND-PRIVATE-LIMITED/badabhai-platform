@@ -428,6 +428,8 @@ const CONTRACT: ControllerContract[] = [
       buyPack: [P, PCG],
       createOrder: [P, PCG],
       verifyPayment: [P, PCG],
+      // #3170 — the read the website polls after checkout: the same posture, the session payer.
+      creditOrderStatus: [P, PCG],
     },
   },
   // PUBLIC Razorpay capture webhook. It CANNOT carry a session guard — Razorpay's servers
