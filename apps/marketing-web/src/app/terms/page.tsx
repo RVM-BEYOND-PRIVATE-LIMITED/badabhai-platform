@@ -22,7 +22,7 @@ export default function TermsPage() {
             <h2>1. Who provides the service</h2>
             <p>
               BadaBhai ({SITE.domain}) is a service provided by <strong>{SITE.legalName}</strong>,{" "}
-              {SITE.registeredAddress.join(" ")} (GSTIN {SITE.gstin}). Contact:{" "}
+              {SITE.registeredAddress.join(" ")}. Contact:{" "}
               <a href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a>,{" "}
               <a href={SITE.supportPhoneHref}>{SITE.supportPhoneDisplay}</a>. By creating an account
               or buying credits, you accept these terms for yourself or for the company you act for.

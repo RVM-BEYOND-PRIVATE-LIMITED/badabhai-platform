@@ -2,24 +2,24 @@
  * Single source of truth for the Razorpay-review copy on the public marketing
  * site (badabhai.ai).
  *
- * BadaBhai takes payments through RVM Beyond Private Limited's Razorpay
- * account, so the seller named on every page is RVM Beyond. The company
- * details, the footer line and the product line below are the owner's exact
- * wording (Razorpay brief, December 2026): change them only with the owner.
+ * The seller named on every page is BadaBhai Labs Private Limited (owner
+ * ruling 2026-12-09, replacing RVM Beyond Private Limited from the December
+ * 2026 Razorpay brief). No GSTIN is shown until BadaBhai Labs has its own:
+ * RVM Beyond's GSTIN must never appear under the BadaBhai Labs name. Change
+ * the company details, the footer line and the product line only with the owner.
  */
 export const SITE = {
-  legalName: "RVM Beyond Private Limited",
+  legalName: "BadaBhai Labs Private Limited",
   brandName: "BadaBhai",
   domain: "badabhai.ai",
-  /** The home page names the seller in exactly this sentence (Razorpay brief). */
-  productLine: "BadaBhai is a product of RVM Beyond Private Limited.",
-  gstin: "06AAMCR6124P1ZT",
+  /** The home page names the seller in exactly this sentence. */
+  productLine: "BadaBhai is a product of BadaBhai Labs Private Limited.",
   registeredAddress: [
     "Third, 5R/5, Neelam Chowk, Behind Saluja Petrol Pump,",
     "New Industrial Township 5,",
     "Faridabad, Haryana 121001",
   ],
-  supportEmail: "hr@rvmcad.org",
+  supportEmail: "it@rvmcad.org",
   supportPhoneDisplay: "+91 77220 47855",
   supportPhoneHref: "tel:+917722047855",
   supportHours: "Monday to Saturday, 10:00 AM to 6:00 PM IST",
@@ -29,11 +29,11 @@ export const SITE = {
     name: "Vishal Narwat",
     title: "Head of Operations",
   },
-  lastUpdated: "8 December 2026",
+  lastUpdated: "9 December 2026",
 } as const;
 
-/** The footer's legal line, word for word (Razorpay brief). */
-export const COPYRIGHT_LINE = `© 2026 ${SITE.legalName}. All rights reserved. GSTIN: ${SITE.gstin}`;
+/** The footer's legal line, word for word. */
+export const COPYRIGHT_LINE = `© 2026 ${SITE.legalName}. All rights reserved.`;
 
 /**
  * GST at 18%, rounded to the whole rupee. The same rule the invoices use

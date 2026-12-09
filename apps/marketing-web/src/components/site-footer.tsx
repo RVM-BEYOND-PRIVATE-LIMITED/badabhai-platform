@@ -4,8 +4,7 @@ import { COMPLIANCE_LINKS, COPYRIGHT_LINE, PORTALS, SITE } from "../site-config"
 /**
  * Global footer — rendered on EVERY public page (home + every policy page).
  * Every policy page is one click away, and the legal line names the seller
- * (RVM Beyond Private Limited) with its GSTIN, word for word as the Razorpay
- * brief asks.
+ * (SITE.legalName) word for word.
  */
 export function SiteFooter() {
   return (
