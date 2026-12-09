@@ -44,9 +44,6 @@ export default function ContactPage() {
               <p>
                 <strong>Working hours:</strong> {SITE.supportHours}
               </p>
-              <p>
-                <strong>GSTIN:</strong> {SITE.gstin}
-              </p>
             </div>
             <h2>What to include in your message</h2>
             <ul>

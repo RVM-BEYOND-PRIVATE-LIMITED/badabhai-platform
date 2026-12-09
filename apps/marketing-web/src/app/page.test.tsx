@@ -14,7 +14,7 @@ describe("HomePage", () => {
   it("renders the hero headline and value proposition", () => {
     expect(html).toContain("Skilled workers. Verified employers. Matched by AI.");
     expect(html).toContain("no resume required");
-    expect(html).toContain("BadaBhai is a product of RVM Beyond Private Limited.");
+    expect(html).toContain("BadaBhai is a product of BadaBhai Labs Private Limited.");
   });
 
   it("has no visible skip link (removed at the owner's request)", () => {
@@ -63,7 +63,7 @@ describe("HomePage", () => {
   it("footer states the consent invariant and carries real support channels", () => {
     expect(html).toContain("collected with consent");
     // Razorpay compliance: verifiable operational channels (domain-matched email + phone).
-    expect(html).toContain("mailto:hr@rvmcad.org");
+    expect(html).toContain("mailto:it@rvmcad.org");
     expect(html).toContain("tel:");
   });
 

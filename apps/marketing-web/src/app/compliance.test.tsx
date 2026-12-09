@@ -12,9 +12,10 @@ import WorkersPage from "./workers/page";
 import { COMPLIANCE_LINKS, SITE, gstTotalInr, priceWithGst } from "../site-config";
 
 /**
- * Razorpay website review gate. Razorpay pays out to RVM Beyond Private Limited, so every page
- * must name it as the seller, link every policy page from the footer, and carry no placeholder.
- * The exact sentences below are the owner's wording from the Razorpay brief (December 2026).
+ * Razorpay website review gate. Every page names BadaBhai Labs Private Limited as the seller
+ * (owner ruling 2026-12-09, replacing RVM Beyond Private Limited), links every policy page from
+ * the footer, and carries no placeholder. No GSTIN is shown until BadaBhai Labs has its own.
+ * The other exact sentences below are the owner's wording from the Razorpay brief (December 2026).
  */
 
 /** renderToStaticMarkup escapes apostrophes and ampersands; compare on decoded text. */
@@ -54,9 +55,9 @@ describe("Razorpay review pages", () => {
       }
     });
 
-    it(`${name}: footer carries the exact copyright + GSTIN line`, () => {
+    it(`${name}: footer carries the exact copyright line`, () => {
       expect(text(render())).toContain(
-        "© 2026 RVM Beyond Private Limited. All rights reserved. GSTIN: 06AAMCR6124P1ZT",
+        "© 2026 BadaBhai Labs Private Limited. All rights reserved.",
       );
     });
 
@@ -69,7 +70,10 @@ describe("Razorpay review pages", () => {
         "[company]",
         "[working hours]",
         "xxxx",
-        "badabhai labs",
+        "rvm beyond",
+        "06aamcr6124p1zt",
+        "gstin:",
+        "hr@rvmcad.org",
         "support@badabhai.ai",
         "associated with",
         "partner of",
@@ -86,7 +90,7 @@ describe("Razorpay review pages", () => {
 
   it("home names the seller in the exact product line and says who pays", () => {
     const t = text(renderToStaticMarkup(<HomePage />));
-    expect(t).toContain("BadaBhai is a product of RVM Beyond Private Limited.");
+    expect(t).toContain("BadaBhai is a product of BadaBhai Labs Private Limited.");
     expect(t).toContain("Companies only. Workers never pay.");
     for (const trade of ["CNC", "sheet metal", "3D CAD"]) expect(t).toContain(trade);
   });
@@ -124,14 +128,13 @@ describe("Razorpay review pages", () => {
   it("contact carries every company detail exactly", () => {
     const t = text(renderToStaticMarkup(<ContactPage />));
     for (const detail of [
-      "RVM Beyond Private Limited",
+      "BadaBhai Labs Private Limited",
       "Third, 5R/5, Neelam Chowk, Behind Saluja Petrol Pump,",
       "New Industrial Township 5,",
       "Faridabad, Haryana 121001",
-      "hr@rvmcad.org",
+      "it@rvmcad.org",
       "+91 77220 47855",
       SITE.supportHours,
-      "06AAMCR6124P1ZT",
     ]) {
       expect(t, `contact missing "${detail}"`).toContain(detail);
     }
@@ -139,7 +142,7 @@ describe("Razorpay review pages", () => {
 
   it("terms: seller, credits, opened contacts, Indian law and Faridabad courts", () => {
     const t = text(renderToStaticMarkup(<TermsPage />));
-    expect(t).toContain("a service provided by RVM Beyond Private Limited");
+    expect(t).toContain("a service provided by BadaBhai Labs Private Limited");
     expect(t).toContain("Post fake jobs");
     expect(t).toContain("Misuse a worker's phone number");
     expect(t).toContain("They cannot be moved to another company");
@@ -154,7 +157,7 @@ describe("Razorpay review pages", () => {
     expect(t).toContain("We do not sell personal data");
     expect(t).toContain("remove your personal data");
     expect(t).toContain("Vishal Narwat, Head of Operations");
-    expect(t).toContain("hr@rvmcad.org");
+    expect(t).toContain("it@rvmcad.org");
     expect(t).toContain("+91 77220 47855");
     expect(t).toContain("Razorpay");
   });
@@ -165,7 +168,7 @@ describe("Razorpay review pages", () => {
     expect(t).toContain("you were charged twice for the same purchase");
     expect(t).toContain("money left your account but the credits were never added");
     expect(t).toContain("Packs do not renew automatically, so there is nothing to cancel.");
-    expect(t).toContain("Email hr@rvmcad.org with the payment details");
+    expect(t).toContain("Email it@rvmcad.org with the payment details");
     expect(t).toContain("5 to 7 working days, to the original payment method");
     // Owner ruling 2026-12-08: the old refund rules must never come back on this page.
     expect(t).not.toContain("can be refunded within 7 days");
@@ -184,7 +187,7 @@ describe("Razorpay review pages", () => {
   it("delivery policy carries the brief's sentence", () => {
     const t = text(renderToStaticMarkup(<DeliveryPolicyPage />));
     expect(t).toContain(
-      "BadaBhai is an online service. Nothing is shipped. Credits are added to your account right after payment. If credits do not appear within 1 hour, contact us at hr@rvmcad.org.",
+      "BadaBhai is an online service. Nothing is shipped. Credits are added to your account right after payment. If credits do not appear within 1 hour, contact us at it@rvmcad.org.",
     );
   });
 });

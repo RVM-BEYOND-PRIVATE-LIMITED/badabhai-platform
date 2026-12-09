@@ -100,7 +100,7 @@ export default function PricingPage() {
             <h2>Paying</h2>
             <ul>
               <li>Payments are taken securely by Razorpay (UPI, cards, net banking) on behalf of {SITE.legalName}.</li>
-              <li>A GST invoice is issued for every purchase (GSTIN {SITE.gstin}).</li>
+              <li>A GST invoice is issued for every purchase.</li>
               <li>Packs are one-time purchases. Nothing renews automatically.</li>
               <li>
                 Questions? Write to <a href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a> or
