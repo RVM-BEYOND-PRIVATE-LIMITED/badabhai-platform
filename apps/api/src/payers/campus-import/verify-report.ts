@@ -105,6 +105,13 @@ export interface CompanyLine {
   matchedBy: string | null;
   gstin: string | null;
   phone: string | null;
+  /**
+   * #3121 item 3 — a GSTIN clash: the company's GSTIN is already on a BadaBhai company record, so it
+   * was NOT moved (`gstin_on_badabhai` / `gstin_shared_on_badabhai`), and the existing account ids
+   * (space-separated) for the admin. Null otherwise.
+   */
+  clashReason: string | null;
+  clashPayerIds: string | null;
 }
 
 export interface JobLine {
@@ -177,6 +184,11 @@ export function compareSides(
       matchedBy: detailText(fact, "matched_by"),
       gstin: detailText(fact, "gstin"),
       phone: detailText(fact, "phone"),
+      clashReason:
+        fact?.state === "exception" && fact.reason !== null && GSTIN_CLASH_REASONS.has(fact.reason)
+          ? fact.reason
+          : null,
+      clashPayerIds: detailText(fact, "badabhai_payer_ids"),
       campusCredits: cp.balances.credits,
       badabhaiCredits: 0,
       differences: 0,
@@ -473,23 +485,75 @@ const csvCell = (v: string | number | boolean | null): string => {
   const s = v === null ? "" : String(v);
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
-const csv = (header: readonly string[], rows: readonly (readonly (string | number | boolean | null)[])[]): string =>
+/** A CSV text: a header line, then one line per row (cells escaped). Shared with `--precheck`. */
+export const csvText = (header: readonly string[], rows: readonly (readonly (string | number | boolean | null)[])[]): string =>
   [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
 
-export const REPORT_FILES = ["companies.csv", "jobs.csv", "differences.csv"] as const;
+/** #3121 items 3 and 9 — the owner's two review lists, written by `--report` and `--precheck`. */
+export const OWNER_LIST_FILES = ["gstin_clashes.csv", "no_phone.csv"] as const;
+
+export const REPORT_FILES = ["companies.csv", "jobs.csv", "differences.csv", ...OWNER_LIST_FILES] as const;
+
+/** The ledger reasons of a GSTIN clash (#3121 item 3): never merged, listed for an admin. */
+export const GSTIN_CLASH_REASONS: ReadonlySet<string> = new Set(["gstin_on_badabhai", "gstin_shared_on_badabhai"]);
+
+/** True for a no-phone state: the company has no sign-in phone, so no SMS sign-in (#3121 item 9). */
+export function isNoPhoneState(phone: string | null): boolean {
+  return phone !== null && phone !== "proven" && phone !== "unproven";
+}
+
+/** One company as the two owner lists read it: ids and codes only. */
+export interface OwnerListCompany {
+  companySourceId: string;
+  clashReason: string | null;
+  clashPayerIds: string | null;
+  phone: string | null;
+}
+
+/** Create `dir`, refusing one that already holds anything, so files are never mixed with older ones. */
+export function prepareEmptyFolder(dir: string): void {
+  if (existsSync(dir) && readdirSync(dir).length > 0) {
+    throw new Error(`the report folder ${dir} is not empty; give a new --out folder`);
+  }
+  mkdirSync(dir, { recursive: true });
+}
+
+/**
+ * Write the owner's review lists into a prepared folder (#3121 "done when": the clash list and the
+ * no-phone list are reviewed by the owner):
+ *   - `gstin_clashes.csv`: a Campus company whose GSTIN is already on a BadaBhai company record, with
+ *     the existing account id(s). It is never merged automatically: an admin decides.
+ *   - `no_phone.csv`: a Campus company with no usable sign-in phone, with the reason. It signs in by
+ *     e-mail code until it confirms a phone.
+ */
+export function writeOwnerLists(dir: string, companies: readonly OwnerListCompany[]): void {
+  writeFileSync(
+    join(dir, "gstin_clashes.csv"),
+    csvText(
+      ["company_source_id", "reason", "badabhai_payer_ids"],
+      companies.filter((c) => c.clashReason !== null).map((c) => [c.companySourceId, c.clashReason, c.clashPayerIds]),
+    ),
+    { flag: "wx" },
+  );
+  writeFileSync(
+    join(dir, "no_phone.csv"),
+    csvText(
+      ["company_source_id", "phone"],
+      companies.filter((c) => isNoPhoneState(c.phone)).map((c) => [c.companySourceId, c.phone]),
+    ),
+    { flag: "wx" },
+  );
+}
 
 /**
  * Write the report into `dir`: created if missing, refused if it already holds anything, so a
  * report is never mixed with an older one.
  */
 export function writeReportFiles(dir: string, report: VerificationReport): void {
-  if (existsSync(dir) && readdirSync(dir).length > 0) {
-    throw new Error(`the report folder ${dir} is not empty; give a new --out folder`);
-  }
-  mkdirSync(dir, { recursive: true });
+  prepareEmptyFolder(dir);
   writeFileSync(
     join(dir, "companies.csv"),
-    csv(
+    csvText(
       [
         "company_source_id",
         "campus_moves",
@@ -511,6 +575,7 @@ export function writeReportFiles(dir: string, report: VerificationReport): void 
         "matched_by",
         "gstin",
         "phone",
+        "clash_payer_ids",
       ],
       report.companies.map((l) => [
         l.companySourceId,
@@ -532,13 +597,14 @@ export function writeReportFiles(dir: string, report: VerificationReport): void 
         l.matchedBy,
         l.gstin,
         l.phone,
+        l.clashPayerIds,
       ]),
     ),
     { flag: "wx" },
   );
   writeFileSync(
     join(dir, "jobs.csv"),
-    csv(
+    csvText(
       ["company_source_id", "job_source_id", "posting_id", "posting_status", "campus_applicants", "moved", "held", "other"],
       report.jobs.map((j) => [
         j.companySourceId,
@@ -555,12 +621,13 @@ export function writeReportFiles(dir: string, report: VerificationReport): void 
   );
   writeFileSync(
     join(dir, "differences.csv"),
-    csv(
+    csvText(
       ["company_source_id", "scope", "source_id", "explained", "code", "campus", "badabhai"],
       report.differences.map((d) => [d.companySourceId, d.scope, d.sourceId, d.explained, d.code, d.campus, d.badabhai]),
     ),
     { flag: "wx" },
   );
+  writeOwnerLists(dir, report.companies);
 }
 
 /** One keys-only text value from a ledger row's detail, or null. */

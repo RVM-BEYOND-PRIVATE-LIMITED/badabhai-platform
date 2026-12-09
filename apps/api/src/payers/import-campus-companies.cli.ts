@@ -50,6 +50,13 @@
  * The batch is marked `applied` once a run has been through every step (jobs and applications
  * included); a run without `--worker-hold-live` leaves it `applying`.
  *
+ * PRECHECK (#3121 items 3 and 9), read only, before move day:
+ *   node apps/api/dist/payers/import-campus-companies.cli.js --precheck --bundle <folder> [--out <empty folder>]
+ * For every company: a new account, the existing account it would join (by phone, then e-mail), or
+ * an exception. Writes `precheck.csv`, `gstin_clashes.csv` (a GSTIN already on a BadaBhai company:
+ * never merged, an admin decides) and `no_phone.csv` (no usable sign-in phone). One READ ONLY
+ * transaction; ids and codes only.
+ *
  * REPORT (#2754 item 11), read only:
  *   node apps/api/dist/payers/import-campus-companies.cli.js --report --batch <key>  *        --bundle <the same folder> [--plan-quota <file>] [--out <empty folder>]
  * For every company of the bundle, Campus's side (from the bundle, by the import's own rules) next
@@ -130,6 +137,7 @@ import {
 } from "./campus-import/import-jobs";
 import { buildJobImportDeps, buildRollbackDeps, buildWelcomeCredits } from "./campus-import/job-import-wiring";
 import { offerWelcomeCredits } from "./campus-import/import-welcome";
+import { PRECHECK_FILES, formatPrecheck, precheckCompanies, writePrecheckFiles } from "./campus-import/precheck";
 import {
   moveNoticeLogExists,
   notifyMovedCompanies,
@@ -160,6 +168,7 @@ export type ImportCampusCompaniesArgs =
     }
   | { mode: "synthetic"; out: string; companies: number; seed: string; phones: string[] }
   | { mode: "report"; bundle: string; planQuota: Record<string, number>; batch: string; out: string }
+  | { mode: "precheck"; bundle: string; out: string }
   | { mode: "rollback"; batch: string; runBy: string }
   | {
       mode: "notify";
@@ -189,6 +198,7 @@ export function parseImportCampusCompaniesArgs(argv: readonly string[]): ImportC
       "plan-quota": { type: "string" },
       apply: { type: "boolean", default: false },
       report: { type: "boolean", default: false },
+      precheck: { type: "boolean", default: false },
       rollback: { type: "boolean", default: false },
       batch: { type: "string" },
       "run-by": { type: "string" },
@@ -240,6 +250,19 @@ export function parseImportCampusCompaniesArgs(argv: readonly string[]): ImportC
     if (values[flag] !== undefined) throw new Error(`--${flag} needs --notify`);
   }
   if (values.send) throw new Error("--send needs --notify");
+  if (values.precheck) {
+    if (values.apply || values.report || values.rollback) {
+      throw new Error("--precheck cannot be combined with --apply, --report or --rollback");
+    }
+    for (const flag of ["plan-quota", "batch", "run-by", "agents", "credit-validity-days", "write-synthetic"] as const) {
+      if (values[flag] !== undefined) throw new Error(`--${flag} cannot be used with --precheck`);
+    }
+    if (values.test || values.rehearsal || values["worker-hold-live"]) {
+      throw new Error("--test, --rehearsal and --worker-hold-live cannot be used with --precheck");
+    }
+    if (!values.bundle) throw new Error("--precheck needs --bundle <folder>");
+    return { mode: "precheck", bundle: values.bundle, out: values.out ?? "campus-import-precheck" };
+  }
   if (values.rollback) {
     if (values.apply || values.report) throw new Error("--rollback cannot be combined with --apply or --report");
     if (values.bundle !== undefined) throw new Error("--rollback reads the import ledger, not a bundle: drop --bundle");
@@ -677,6 +700,36 @@ async function report(
   }
 }
 
+/**
+ * `--precheck` (#3121 items 3 and 9), READ ONLY: what the move would find on BadaBhai for each
+ * company, and the owner's two review lists, before move day. One `READ ONLY` transaction.
+ */
+async function precheck(
+  args: Extract<ImportCampusCompaniesArgs, { mode: "precheck" }>,
+  log: (line: string) => void,
+): Promise<number> {
+  const bundle = readCampusBundle(args.bundle);
+  const { connectionString } = enforceOpsGuard({
+    script: IMPORT_CAMPUS_COMPANIES_SCRIPT,
+    connectionString: process.env.DATABASE_URL,
+    mutating: false,
+  });
+  const config: ServerConfig = loadServerConfig();
+  const client = createDbClient(connectionString, { max: 1 });
+  try {
+    const lines = await precheckCompanies(client.db, new PiiCryptoService(config), bundle);
+    writePrecheckFiles(args.out, lines);
+    log(
+      `[${IMPORT_CAMPUS_COMPANIES_SCRIPT}] PRECHECK (read only) of bundle sha256 ${bundle.manifestSha256.slice(0, 12)}… ` +
+        `written to ${args.out}: ${PRECHECK_FILES.join(", ")}`,
+    );
+    for (const line of formatPrecheck(lines)) log(line);
+    return 0;
+  } finally {
+    await client.sql.end({ timeout: 5 });
+  }
+}
+
 export async function run(
   argv: readonly string[],
   log: (line: string) => void = console.log,
@@ -684,6 +737,7 @@ export async function run(
   const args = parseImportCampusCompaniesArgs(argv);
   if (args.mode === "apply") return apply(args, log);
   if (args.mode === "report") return report(args, log);
+  if (args.mode === "precheck") return precheck(args, log);
   if (args.mode === "rollback") return rollback(args, log);
   if (args.mode === "notify") return notify(args, log);
   if (args.mode === "synthetic") {

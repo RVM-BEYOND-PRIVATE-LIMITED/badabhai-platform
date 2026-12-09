@@ -194,13 +194,14 @@ describe("compareSides", () => {
 describe("writeReportFiles", () => {
   const bundle = pilotBundle();
 
-  it("writes the three files with ids, counts and codes, and no personal detail", () => {
+  it("writes the five files with ids, counts and codes, and no personal detail", () => {
     const dir = join(mkdtempSync(join(tmpdir(), "campus-report-")), "out");
     const f = cleanImport(bundle);
     f.ledger.clear();
     writeReportFiles(dir, compareSides(bundle, {}, facts(f)));
-    expect(readdirSync(dir).sort()).toEqual(["companies.csv", "differences.csv", "jobs.csv"]);
-    const all = ["companies.csv", "differences.csv", "jobs.csv"].map((n) => readFileSync(join(dir, n), "utf8")).join("\n");
+    const files = ["companies.csv", "differences.csv", "gstin_clashes.csv", "jobs.csv", "no_phone.csv"];
+    expect(readdirSync(dir).sort()).toEqual(files);
+    const all = files.map((n) => readFileSync(join(dir, n), "utf8")).join("\n");
     expect(all.split("\n")[0]).toMatch(/^company_source_id,campus_moves,ledger,/);
     for (const c of bundle.companies) {
       expect(all).not.toContain(c.name);
@@ -213,10 +214,68 @@ describe("writeReportFiles", () => {
     expect(all).not.toMatch(/@/);
   });
 
+  it("lists a GSTIN clash with the existing account, and a company without a usable phone (#3121 items 3 and 9)", () => {
+    const dir = join(mkdtempSync(join(tmpdir(), "campus-report-")), "out");
+    const f = cleanImport(bundle);
+    const [c1, c2, c3] = bundle.companies;
+    f.ledger.set(`company:${c1!.source_id}`, {
+      state: "exception",
+      targetId: null,
+      reason: "gstin_on_badabhai",
+      detail: { phone: "proven", gstin: "stored", badabhai_payer_ids: "payer-existing" },
+    });
+    f.ledger.set(`company:${c2!.source_id}`, {
+      state: "created",
+      targetId: `payer-${c2!.source_id}`,
+      reason: null,
+      detail: { phone: "sign_in_phone_shared", gstin: "none" },
+    });
+    f.ledger.set(`company:${c3!.source_id}`, {
+      state: "created",
+      targetId: `payer-${c3!.source_id}`,
+      reason: null,
+      detail: { phone: "unproven", gstin: "none" },
+    });
+    const report = compareSides(bundle, {}, facts(f));
+    expect(report.companies.find((c) => c.companySourceId === c1!.source_id)).toMatchObject({
+      clashReason: "gstin_on_badabhai",
+      clashPayerIds: "payer-existing",
+      payerId: null,
+    });
+    writeReportFiles(dir, report);
+    const lines = (n: string) => readFileSync(join(dir, n), "utf8").trim().split("\n");
+    expect(lines("gstin_clashes.csv")).toEqual([
+      "company_source_id,reason,badabhai_payer_ids",
+      `${c1!.source_id},gstin_on_badabhai,payer-existing`,
+    ]);
+    expect(lines("no_phone.csv")).toEqual(["company_source_id,phone", `${c2!.source_id},sign_in_phone_shared`]);
+    expect(lines("companies.csv")[0]).toMatch(/,matched_by,gstin,phone,clash_payer_ids$/);
+  });
+
   it("refuses a folder that already holds something", () => {
     const dir = mkdtempSync(join(tmpdir(), "campus-report-"));
     writeFileSync(join(dir, "old.csv"), "x");
     expect(() => writeReportFiles(dir, compareSides(bundle, {}, facts(cleanImport(bundle))))).toThrow("is not empty");
+  });
+});
+
+describe("the --precheck arguments (#3121)", () => {
+  it("needs a bundle, names a default folder, and takes --out", () => {
+    expect(() => parseImportCampusCompaniesArgs(["--precheck"])).toThrow("--precheck needs --bundle");
+    expect(parseImportCampusCompaniesArgs(["--bundle", "x", "--precheck"])).toEqual({
+      mode: "precheck",
+      bundle: "x",
+      out: "campus-import-precheck",
+    });
+    expect(parseImportCampusCompaniesArgs(["--bundle", "x", "--precheck", "--out", "p"])).toMatchObject({ out: "p" });
+  });
+
+  it("is read only: it refuses every write mode and apply flag", () => {
+    const base = ["--bundle", "x", "--precheck"];
+    expect(() => parseImportCampusCompaniesArgs([...base, "--apply"])).toThrow("cannot be combined");
+    expect(() => parseImportCampusCompaniesArgs([...base, "--rollback"])).toThrow("cannot be combined");
+    expect(() => parseImportCampusCompaniesArgs([...base, "--batch", "b-1"])).toThrow("cannot be used with --precheck");
+    expect(() => parseImportCampusCompaniesArgs([...base, "--worker-hold-live"])).toThrow("cannot be used with --precheck");
   });
 });
 

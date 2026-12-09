@@ -9,9 +9,15 @@
  *   1. the phone the account would hold (E.164 hash on `payers.phone_hash`) — two or more accounts
  *      on that phone already is an EXCEPTION, resolved by hand (`report:shared-payer-phones`);
  *   2. the sign-in e-mail (`payers.email_hash`, unique);
- *   3. the GSTIN (`employer_profiles` / `agency_profiles.gst_number_hash`).
  * A matched account is never changed: no field of it is overwritten. Only its phone proof may be
  * added, when Campus proved the very phone it already holds.
+ *
+ * A GSTIN IS NEVER A MATCH (#3121 item 3, owner ruling 2–3 Dec 2026: "list the pair for an admin,
+ * never merge them automatically"). When neither the phone nor the e-mail finds an account but the
+ * company's GSTIN is already on a BadaBhai company record (`employer_profiles` /
+ * `agency_profiles.gst_number_hash`), the company is an EXCEPTION, `gstin_on_badabhai` (or
+ * `gstin_shared_on_badabhai` when two records hold it), and its ledger row names the BadaBhai
+ * account(s) (`detail.badabhai_payer_ids`) for the admin's clash list (`--precheck`, `--report`).
  *
  * CREATE goes through `PayersRepository.createOrGet`, never `PayerAuthService.signup`, so the
  * sign-up grant (`FreeTierService.grantQuietly`) does not fire (#2754 Money defaults). Accounts are
@@ -74,7 +80,7 @@ const bump = (tally: Record<string, number>, key: string): void => {
   tally[key] = (tally[key] ?? 0) + 1;
 };
 
-function cleanGstin(value: string | null | undefined): string | null {
+export function cleanGstin(value: string | null | undefined): string | null {
   if (!value) return null;
   const v = value.replace(/\s+/g, "").toUpperCase();
   return GSTIN_SHAPE.test(v) ? v : null;
@@ -82,11 +88,17 @@ function cleanGstin(value: string | null | undefined): string | null {
 
 type Match =
   | { kind: "none" }
-  | { kind: "matched"; payerId: string; by: "phone" | "email" | "gstin" }
-  | { kind: "exception"; reason: string };
+  | { kind: "matched"; payerId: string; by: "phone" | "email" }
+  /** `badabhaiPayerIds`: the existing account(s) behind a GSTIN clash, for the admin's list. */
+  | { kind: "exception"; reason: string; badabhaiPayerIds?: readonly string[] };
 
-/** Steps 1 to 3 of the match, inside the company's transaction. */
-async function findExisting(
+export type AccountMatch = Match;
+
+/**
+ * The match (phone, then e-mail) and the GSTIN clash check, inside the caller's transaction. Reads
+ * only: the import calls it in the company's own transaction, `--precheck` in a read-only one.
+ */
+export async function findExistingAccount(
   tx: Database,
   pii: PiiCryptoService,
   phone: string | null,
@@ -122,9 +134,9 @@ async function findExisting(
       .from(agencyProfiles)
       .where(eq(agencyProfiles.gstNumberHash, hash))
       .limit(2);
-    const ids = [...new Set([...employer, ...agency].map((r) => r.id))];
-    if (ids.length > 1) return { kind: "exception", reason: "gstin_shared_on_badabhai" };
-    if (ids[0]) return { kind: "matched", payerId: ids[0], by: "gstin" };
+    const ids = [...new Set([...employer, ...agency].map((r) => r.id))].sort();
+    if (ids.length > 1) return { kind: "exception", reason: "gstin_shared_on_badabhai", badabhaiPayerIds: ids };
+    if (ids.length === 1) return { kind: "exception", reason: "gstin_on_badabhai", badabhaiPayerIds: ids };
   }
   return { kind: "none" };
 }
@@ -197,6 +209,19 @@ async function markTest(
   });
 }
 
+/**
+ * A company's sign-in phone state: `proven` / `unproven`, or the no-phone reason (no SMS sign-in:
+ * the company signs in by e-mail code). #3121 item 9's no-phone list reads it.
+ */
+export function companyPhoneState(decision: {
+  phone: string | null;
+  phoneProven: boolean;
+  noPhoneReason: string | null;
+}): string {
+  if (decision.phone === null) return decision.noPhoneReason ?? "none";
+  return decision.phoneProven ? "proven" : "unproven";
+}
+
 /** One company, in its own transaction. */
 async function importOne(
   deps: CompanyImportDeps,
@@ -232,20 +257,21 @@ async function importOne(
 
     const role: PayerRole = opts.agentSourceIds.has(company.source_id) ? "agent" : "employer";
     const gstin = cleanGstin(company.gst?.gstin);
-    const match = await findExisting(tx, deps.pii, decision.phone, decision.email, gstin);
+    const detail: Record<string, unknown> = {
+      role,
+      verification: decision.verification,
+      phone: companyPhoneState(decision),
+      gstin: company.gst?.gstin ? (gstin ? "stored" : "invalid") : "none",
+    };
+    const match = await findExistingAccount(tx, deps.pii, decision.phone, decision.email, gstin);
     if (match.kind === "exception") {
-      await ledger("exception", null, match.reason, {});
+      if (match.badabhaiPayerIds) detail.badabhai_payer_ids = match.badabhaiPayerIds.join(" ");
+      await ledger("exception", null, match.reason, detail);
       return { outcome: "exception" as const, payerId: null, reason: match.reason, proof: null };
     }
 
     let payerId: string;
     let outcome: "created" | "matched";
-    const detail: Record<string, unknown> = {
-      role,
-      verification: decision.verification,
-      phone: decision.phone === null ? (decision.noPhoneReason ?? "none") : decision.phoneProven ? "proven" : "unproven",
-      gstin: company.gst?.gstin ? (gstin ? "stored" : "invalid") : "none",
-    };
 
     if (match.kind === "matched") {
       const [existing] = await tx

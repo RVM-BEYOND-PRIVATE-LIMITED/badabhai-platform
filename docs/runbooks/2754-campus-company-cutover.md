@@ -12,12 +12,13 @@ stage), the contacts it had already opened, and its unused CV views as credits. 
 report files carry Campus ids, BadaBhai ids, counts and reason codes only. The bundle itself does
 carry personal data, so it lives only in a private folder and is deleted after the move.
 
-## The five modes
+## The six modes
 
 | Mode | Command (after `pnpm --filter @badabhai/api build`) | Writes? |
 |---|---|---|
 | Dry run | `node apps/api/dist/payers/import-campus-companies.cli.js --bundle <folder> [--plan-quota <file>]` | No |
 | Apply | `… --bundle <folder> --apply --batch <key> --run-by <name> [flags below]` | Yes |
+| Pre-check (#3121) | `… --precheck --bundle <folder> [--out <empty folder>]` | No (one READ ONLY transaction) |
 | Report | `… --report --batch <key> --bundle <same folder> [--out <empty folder>]` | No |
 | Rollback | `… --rollback --batch <key> --run-by <name>` | Yes |
 | Notify (#2787) | `… --notify --batch <key> --signin-url <address> [--send --run-by <name>] [--sms-template-id <id>]` | Only with `--send` |
@@ -107,6 +108,22 @@ Every line must be true. Write down who checked it.
    apply prints a WARNING with the number of companies that got none.
 8. **Rehearsed.** The local rehearsal (next section) has passed on the current build, and the
    dummy-company pilot has passed on production.
+9. **The owner has reviewed the two lists (#3121 "done when").** Run the read-only pre-check on the
+   final export against production; it writes nothing:
+
+   ```bash
+   $CLI --precheck --bundle <folder> --out <empty folder>
+   ```
+
+   - `gstin_clashes.csv`: a Campus company whose GSTIN is already on a BadaBhai company record,
+     with the existing account id(s). The import NEVER merges it (it is the exception
+     `gstin_on_badabhai`, or `gstin_shared_on_badabhai`); an admin decides each pair.
+   - `no_phone.csv`: a company with no usable sign-in phone, with the reason. It signs in by e-mail
+     code until it confirms a phone.
+   - `precheck.csv`: every company, with a new account, the existing account it joins (by phone,
+     then e-mail), or the exception it would hit.
+
+   `--report` writes the same two lists after the apply.
 
 ## Rehearsal on the local stack
 
