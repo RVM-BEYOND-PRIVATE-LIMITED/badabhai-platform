@@ -126,14 +126,14 @@ export const CREDIT_RULE_FIELDS: readonly CreditRuleField[] = Object.freeze([
   {
     key: "refundUnusedWithinDays",
     label: "Unused-pack refund window (days)",
-    help: "Refund rule 1: an unused pack within this many days of purchase.",
+    help: "Refund rule 1: an unused pack within this many days of purchase. 0 = closed: packs are non-refundable (policy since 8 Dec 2026).",
     min: 0,
     max: 90,
   },
   {
     key: "refundLowMatchWithinDays",
     label: "Low-match refund window (days)",
-    help: "Refund rule 2: an unused pack within this many days.",
+    help: "Refund rule 2: an unused pack within this many days. 0 = closed: packs are non-refundable (policy since 8 Dec 2026).",
     min: 0,
     max: 90,
   },
