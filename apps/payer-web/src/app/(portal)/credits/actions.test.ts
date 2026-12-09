@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PriceMismatchError } from "../../../lib/payer-errors";
+import { PayerConflictError, PayerHttpError, PriceMismatchError } from "../../../lib/payer-errors";
 import { PRICE_UNREADABLE_MESSAGE } from "../../../lib/price-confirmation";
 
 /**
@@ -40,6 +40,7 @@ const topUp = vi.fn();
 const createCreditOrder = vi.fn();
 const verifyCreditPayment = vi.fn();
 const getCredits = vi.fn();
+const getCreditOrderStatus = vi.fn();
 
 /**
  * The REAL typed 409 the seam throws (#1165). The action does `e instanceof PurchaseConflictError`,
@@ -90,11 +91,17 @@ vi.mock("../../../lib/payer-api", () => ({
     calls.push("getCredits");
     return getCredits();
   },
+  getCreditOrderStatus: (id: string) => {
+    calls.push("getCreditOrderStatus");
+    return getCreditOrderStatus(id);
+  },
   PurchaseConflictError,
   PurchaseForbiddenError,
 }));
 
-const { topUpAction, createOrderAction, verifyPaymentAction } = await import("./actions");
+const { topUpAction, createOrderAction, verifyPaymentAction, checkCreditOrderAction } = await import(
+  "./actions"
+);
 
 /** The least-privileged member is the DEFAULT caller, so every happy path proves Recruiter access. */
 const RECRUITER = {
@@ -209,7 +216,7 @@ describe("topUpAction — purchase path (XT5/XB-A: pack CODE only)", () => {
     const res = await topUpAction({ packCode: "pack_50" });
     expect(res.ok).toBe(false);
     if (!res.ok && "error" in res) {
-      expect(res.error).toBe("Purchase failed (service unavailable). Please retry.");
+      expect(res.error).toBe("We couldn't complete that purchase right now. Please try again.");
       expect(res.error).not.toMatch(/payer_id|forbidden|owner|recruiter|\d{4}/i);
     }
   });
@@ -280,7 +287,8 @@ describe("createOrderAction — gate FIRST, pack CODE only, no secret in the res
   it("a seam throw collapses to one retryable line with no reason or PII", async () => {
     createCreditOrder.mockRejectedValueOnce(new Error("payer_id p1 at 98765 43210 unauthorized"));
     const res = await createOrderAction({ packCode: "pack_50" });
-    expect(res).toEqual({ ok: false, error: "Couldn't start checkout. Please retry." });
+    // PL-K20 (P-43): the API answered under this purchase's key for good, so the next tap mints one.
+    expect(res).toEqual({ ok: false, error: "Couldn't start checkout. Please retry.", freshKey: true });
   });
 });
 
@@ -342,7 +350,11 @@ describe("verifyPaymentAction — gate FIRST, and NEVER a fabricated success", (
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error).toMatch(/couldn't confirm/i);
-      expect(res.error).toMatch(/credited automatically/i); // never tells a payer they lost money
+      // Never tells a payer they lost money, and (PL-K20, P-18) never promises credits a held
+      // payment would not get: they come when Razorpay confirms, and a second payment is warned off.
+      expect(res.error).toMatch(/added as soon as Razorpay confirms it/i);
+      expect(res.error).toMatch(/don't pay again/i);
+      expect(res.error).not.toMatch(/credited automatically/i);
       expect(res.error).not.toMatch(/signature|forged|payer_id/i); // no oracle
     }
   });
@@ -505,7 +517,135 @@ describe("a 403 from the API on a purchase (#2079) surfaces neutrally", () => {
     expect(res).toEqual({
       ok: false,
       error:
-        "We couldn't confirm that payment yet. If money left your account, it will be credited automatically — contact support if it isn't.",
+        "We couldn't confirm that payment yet. If money left your account, the credits are added as soon as Razorpay confirms it — don't pay again.",
     });
+  });
+});
+
+/**
+ * Play launch PL-K20 (P-43) — the order carries the purchase's key, and each kind of refusal says
+ * whether that key may be used again.
+ */
+describe("createOrderAction — one key per purchase (PL-K20, P-43)", () => {
+  const KEY = "8f14e45f-ceea-467f-a0e6-c3c1b1e1f2a3";
+
+  beforeEach(() => {
+    createCreditOrder.mockReset();
+  });
+
+  it("forwards a UUID key to the seam, and drops one that is not a UUID", async () => {
+    createCreditOrder.mockResolvedValue({ orderId: "order_1", keyId: "rzp_k", amount: 117900, currency: "INR", packCode: "pack_50" });
+    await createOrderAction({ packCode: "pack_50", idempotencyKey: KEY });
+    expect(createCreditOrder.mock.calls[0]![0]).toMatchObject({ idempotencyKey: KEY });
+    await createOrderAction({ packCode: "pack_50", idempotencyKey: "not a key" });
+    expect(createCreditOrder.mock.calls[1]![0]).not.toHaveProperty("idempotencyKey");
+  });
+
+  it("the first tap still preparing (409 in_flight): wait, and KEEP the key", async () => {
+    createCreditOrder.mockRejectedValueOnce(
+      new PayerConflictError("/payer/credits/order", "duplicate in flight", "in_flight"),
+    );
+    const res = await createOrderAction({ packCode: "pack_50", idempotencyKey: KEY });
+    expect(res).toEqual({
+      ok: false,
+      error: "This checkout is still being prepared. Wait a moment, then tap Buy again.",
+    });
+  });
+
+  it("a 409 with no reason is still the billing-details refusal, key kept", async () => {
+    createCreditOrder.mockRejectedValueOnce(new PayerConflictError("/payer/credits/order", null));
+    const res = await createOrderAction({ packCode: "pack_50", idempotencyKey: KEY });
+    expect(res).toEqual({ ok: false, error: "Add your billing details first, then retry the purchase." });
+  });
+
+  it("a key bound to another purchase (422): a fresh key next time", async () => {
+    createCreditOrder.mockRejectedValueOnce(new PayerHttpError("/payer/credits/order", 422));
+    const res = await createOrderAction({ packCode: "pack_50", idempotencyKey: KEY });
+    expect(res).toEqual({ ok: false, error: "That purchase changed. Please tap Buy again.", freshKey: true });
+  });
+
+  it("a 503 is replayed under its key: a fresh key next time", async () => {
+    createCreditOrder.mockRejectedValueOnce(new PayerHttpError("/payer/credits/order", 503));
+    const res = await createOrderAction({ packCode: "pack_50", idempotencyKey: KEY });
+    expect(res).toMatchObject({ ok: false, freshKey: true });
+  });
+
+  it("a 403 created no order and keeps no key promise either way", async () => {
+    createCreditOrder.mockRejectedValueOnce(new PurchaseForbiddenError());
+    const res = await createOrderAction({ packCode: "pack_50", idempotencyKey: KEY });
+    expect(res).not.toHaveProperty("freshKey");
+  });
+});
+
+/**
+ * Play launch PL-K20 (P-05, P-17, P-18) — where an order stands, for the Credits page's watch. The
+ * API's order-status route answers when it exists; without it (404, an older API) the balance is
+ * the evidence. Anything unreadable is `pending` — never "not paid".
+ */
+describe("checkCreditOrderAction — the watch's one question", () => {
+  const INPUT = { orderId: "order_1", credits: 50, balanceBefore: 10 };
+
+  beforeEach(() => {
+    getCreditOrderStatus.mockReset();
+    getCredits.mockReset();
+  });
+
+  it("GATE FIRST: requirePayer() runs before any read; a refused caller reads nothing", async () => {
+    getCreditOrderStatus.mockResolvedValue({ order_id: "order_1", status: "paid", credits: 50, balance: 60 });
+    await checkCreditOrderAction(INPUT);
+    expect(calls[0]).toBe("requirePayer");
+    calls.length = 0;
+    requirePayer.mockRejectedValueOnce(REDIRECT);
+    await expect(checkCreditOrderAction(INPUT)).rejects.toBe(REDIRECT);
+    expect(calls).toEqual(["requirePayer"]);
+  });
+
+  it("paid: the server's credits and balance", async () => {
+    getCreditOrderStatus.mockResolvedValue({ order_id: "order_1", status: "paid", credits: 50, balance: 60 });
+    expect(await checkCreditOrderAction(INPUT)).toEqual({ state: "paid", credits: 50, balance: 60 });
+    expect(getCreditOrderStatus).toHaveBeenCalledWith("order_1");
+  });
+
+  it("paid without a balance on the answer reads the balance", async () => {
+    getCreditOrderStatus.mockResolvedValue({ order_id: "order_1", status: "paid" });
+    getCredits.mockResolvedValue({ payerId: "p1", balance: 61, lots: [] });
+    expect(await checkCreditOrderAction(INPUT)).toEqual({ state: "paid", credits: 50, balance: 61 });
+  });
+
+  it("held ends the watch; created and failed are still pending (#3185: a failed try leaves the order payable)", async () => {
+    for (const [status, state] of [
+      ["held", "held"],
+      ["failed", "pending"],
+      ["created", "pending"],
+      ["something_new", "pending"],
+    ] as const) {
+      getCreditOrderStatus.mockResolvedValueOnce({ order_id: "order_1", status });
+      expect((await checkCreditOrderAction(INPUT)).state, status).toBe(state);
+    }
+  });
+
+  it("no status route (404): the balance up by the pack's credits is paid; anything less is pending", async () => {
+    getCreditOrderStatus.mockResolvedValue(null);
+    getCredits.mockResolvedValueOnce({ payerId: "p1", balance: 60, lots: [] });
+    expect(await checkCreditOrderAction(INPUT)).toEqual({ state: "paid", credits: 50, balance: 60 });
+    getCredits.mockResolvedValueOnce({ payerId: "p1", balance: 59, lots: [] });
+    expect(await checkCreditOrderAction(INPUT)).toEqual({ state: "pending" });
+  });
+
+  it("no status route and no balance before: pending, and the balance is not read", async () => {
+    getCreditOrderStatus.mockResolvedValue(null);
+    expect(await checkCreditOrderAction({ orderId: "order_1", credits: 50 })).toEqual({ state: "pending" });
+    expect(getCredits).not.toHaveBeenCalled();
+  });
+
+  it("a read that fails is pending, never 'not paid'", async () => {
+    getCreditOrderStatus.mockRejectedValue(new Error("503"));
+    expect(await checkCreditOrderAction(INPUT)).toEqual({ state: "pending" });
+  });
+
+  it("an input that does not fit is pending and reads nothing", async () => {
+    expect(await checkCreditOrderAction({ orderId: "", credits: 50 })).toEqual({ state: "pending" });
+    expect(await checkCreditOrderAction({ orderId: "order_1", credits: 0 })).toEqual({ state: "pending" });
+    expect(getCreditOrderStatus).not.toHaveBeenCalled();
   });
 });

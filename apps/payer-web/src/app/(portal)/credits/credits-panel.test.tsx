@@ -4,7 +4,7 @@ import type * as ReactModule from "react";
 import { Button, Card, Dialog } from "../../../components/ds";
 import type { CreditPack } from "../../../lib/contracts";
 import { formatInr } from "../../../lib/format";
-import { creditsErrorMessage } from "../../../lib/credits-messages";
+import { gstPriceLine } from "@badabhai/pricing";
 
 /**
  * CREDITS PANEL — the per-purchase Idempotency-Key LIFECYCLE (#1165 / #1046).
@@ -26,10 +26,12 @@ let stateQueue: unknown[] = [];
 let stateCursor = 0;
 // The setter for each useState slot from the LAST render, so a test can assert WHICH toast a
 // handler set. useState order in credits-panel: 0 pendingCode, 1 pendingConfirm, 2 notice,
-// 3 error. A completed purchase is no longer panel state: it is a toast (#2583, `toastShow`).
+// 3 error, 4 watch (PL-K20). A completed purchase is no longer panel state: it is a toast (#2583,
+// `toastShow`).
 let stateSetters: ReturnType<typeof vi.fn>[] = [];
 const NOTICE_IDX = 2;
 const ERROR_IDX = 3;
+const WATCH_IDX = 4;
 const useState = vi.fn((initial: unknown) => {
   const i = stateCursor++;
   const seeded = i < stateQueue.length ? stateQueue[i] : initial;
@@ -82,7 +84,11 @@ vi.mock("./razorpay-checkout", () => ({
   openCheckout: (i: unknown) => openCheckout(i),
 }));
 
-const { CreditsPanel } = await import("./credits-panel");
+// The order watch's own polling is payment-watch.test.ts's; here it is an element with props.
+vi.mock("./payment-watch", () => ({ PaymentWatch: () => null }));
+
+const { CreditsPanel, gstTail } = await import("./credits-panel");
+const { PaymentWatch } = await import("./payment-watch");
 const { CountUp } = await import("../../../components/ds/count-up");
 
 const PACK_A: CreditPack = { code: "pack_50", priceInr: 2000, credits: 50 };
@@ -255,13 +261,16 @@ describe("credits panel — #2744: a tile shows only its catalogue values", () =
     return acc;
   }
 
-  it("every tile's only ₹ figure is the pack's charged price, beside its credits", () => {
+  it("every tile's ₹ figures are the pack's price and, beside it, its total with GST (PL-K20, P-04)", () => {
     const rendered = tiles();
     expect(rendered.map((t) => t.key)).toEqual(PACKS.map((p) => p.code));
     for (const [i, tile] of rendered.entries()) {
       const pack = PACKS[i]!;
       const text = textOf(tile).replace(/\s+/g, " ");
-      expect(text.match(/₹[\d,]+/g), pack.code).toEqual([formatInr(pack.priceInr)]);
+      expect(text.match(/₹[\d,]+/g), pack.code).toEqual([
+        formatInr(pack.priceInr),
+        formatInr(gstPriceLine(pack.priceInr).totalPaise / 100),
+      ]);
       expect(text, pack.code).toContain(`Pack ${pack.credits}`);
       expect(text, pack.code).toContain(`${pack.credits} unlock credits`);
     }
@@ -472,13 +481,42 @@ describe("credits panel — #2085: the price shown is the price sent; a refused 
     }
   });
 
-  it("#2741: no tile mentions GST or tax: the server charges the pack price and computes no tax", () => {
+  it("PL-K20 (P-04): every tile says 'plus GST' and the total Razorpay charges (#2749 PR 3), never a saving", () => {
     stateQueue = [null, null, null, null];
     stateCursor = 0;
     const tree = CreditsPanel({ packs: PACKS, real: false }) as ReactElement;
     for (const tile of findAll(tree, Card)) {
-      expect(textOf(tile)).not.toMatch(/\bGST\b|\btax\b/i);
+      const pack = PACKS.find((p) => p.code === tile.key)!;
+      const text = textOf(tile).replace(/\s+/g, " ");
+      // The brief's line (B4C-06): "₹2,000 plus GST (₹2,360)".
+      expect(text, pack.code).toContain(
+        `${formatInr(pack.priceInr)} plus GST (${formatInr(gstPriceLine(pack.priceInr).totalPaise / 100)})`,
+      );
+      expect(text, pack.code).not.toMatch(/save|saving|discount/i);
     }
+  });
+
+  it("PL-K20 (P-04): the server's own price line wins over the one worked out here", () => {
+    expect(gstTail({ priceInr: 999 })).toBe("plus GST (₹1,179)");
+    expect(gstTail({ priceInr: 999, priceDisplay: "₹999 plus GST (₹1,199)" })).toBe(
+      "plus GST (₹1,199)",
+    );
+    // A line that does not start with the tile's price is shown whole, never cut.
+    expect(gstTail({ priceInr: 999, priceDisplay: "GST extra: ₹1,179 in all" })).toBe(
+      "GST extra: ₹1,179 in all",
+    );
+  });
+
+  it("PL-K20: a pack's validity shows when the catalogue sets one, and nothing when it does not", () => {
+    stateQueue = [null, null, null, null];
+    stateCursor = 0;
+    const tree = CreditsPanel({
+      packs: [{ ...PACK_A, validityDays: 365 }, { ...PACK_B, validityDays: null }],
+      real: false,
+    }) as ReactElement;
+    const [a, b] = findAll(tree, Card);
+    expect(textOf(a).replace(/\s+/g, " ")).toContain("Credits last 365 days");
+    expect(textOf(b)).not.toMatch(/Credits last/);
   });
 
   it("a refused price: a neutral notice with the new price, the page refreshed, ONE call, no retry", async () => {
@@ -511,15 +549,20 @@ describe("credits panel — #2085: the price shown is the price sent; a refused 
     const tilePrice = findAll(tile, "div").find((d) =>
       String((d.props as { className?: string }).className).includes("cred-pack__price"),
     )!;
-    // The tile's charged figure is the only ₹ on it (#2744: no struck list price beside it).
-    const figures = textOf(tilePrice).match(/₹[\d,]+/g) ?? [];
+    // The tile's price is its one bold figure (#2744: no struck list price beside it); the
+    // other ₹ beside it is the total with GST (PL-K20, P-04).
+    const figures = textOf(findAll(tilePrice, "strong")).match(/₹[\d,]+/g) ?? [];
     expect(figures).toHaveLength(1);
     const shown = rupees(figures[0]!);
     (findAll(tile, Button)[0]!.props as { onClick: () => void }).onClick();
     await new Promise((r) => setTimeout(r, 0));
 
     expect(createOrderAction).toHaveBeenCalledTimes(1);
-    expect(createOrderAction).toHaveBeenCalledWith({ packCode: "pack_200", expectedPriceInr: shown });
+    expect(createOrderAction).toHaveBeenCalledWith({
+      packCode: "pack_200",
+      expectedPriceInr: shown,
+      idempotencyKey: "key-1",
+    });
     expect(shown).toBe(6000);
     expect(loadCheckoutScript).not.toHaveBeenCalled();
     expect(openCheckout).not.toHaveBeenCalled();
@@ -579,8 +622,10 @@ describe("credits panel — #2085 L2: a held key is never sent under a different
  * alone. Checkout opens with the server's order (its amount, not one the panel works out). A failed
  * or dismissed callback verifies nothing and announces nothing. A successful callback is only a
  * claim until `verifyPaymentAction` answers: `ok:false` or a throw shows no success toast, and the
- * toast follows `ok:true` only, at the server's balance. Tests only — razorpay-checkout.ts and
- * actions.ts (the payments owner's review) are unchanged.
+ * toast follows `ok:true` only, at the server's balance.
+ *
+ * Play launch PL-K20: anything short of a verified payment once the window opened — closed, failed,
+ * unconfirmed, a throw — is handed to the order watch (state slot 4), never declared.
  */
 describe("credits panel — #2744: real mode says 'paid' only after the server confirms", () => {
   /** The server's order: its amount is unlike the tile's price on purpose, to prove whose it is. */
@@ -630,29 +675,51 @@ describe("credits panel — #2744: real mode says 'paid' only after the server c
     );
   });
 
-  it("a FAILED checkout callback: nothing verified, no success toast, the failure said", async () => {
+  /** The watch the panel started (its last call), or undefined. */
+  const lastWatch = () =>
+    argsOf(stateSetters[WATCH_IDX]!).filter((w) => w !== null).at(-1) as
+      | { orderId: string; credits: number; balanceBefore?: number; reason: string }
+      | undefined;
+  /** Nothing in the panel says the company was not charged or that the payment failed. */
+  function saidNothingFinal(): void {
+    const said = [...argsOf(stateSetters[NOTICE_IDX]!), ...argsOf(stateSetters[ERROR_IDX]!)]
+      .filter((x) => typeof x === "string")
+      .join(" ");
+    expect(said).not.toMatch(/haven't been charged|not been charged|payment failed|cancelled/i);
+  }
+
+  it("PL-K20 (P-06): a window closed after a failed try is WATCHED, never declared failed", async () => {
     openCheckout.mockResolvedValue({ outcome: "failed" });
     await buyReal();
     expect(verifyPaymentAction).not.toHaveBeenCalled();
     expect(toastShow).not.toHaveBeenCalled();
-    expect(argsOf(stateSetters[ERROR_IDX]!)).toContain(
-      "Payment failed. No credits were added — you can try again.",
-    );
+    expect(lastWatch()).toMatchObject({ orderId: ORDER.orderId, credits: PACK_A.credits, reason: "failed" });
+    saidNothingFinal();
     expect(routerRefresh).not.toHaveBeenCalled();
   });
 
-  it("a DISMISSED checkout: nothing verified, no success toast, a neutral notice", async () => {
+  it("PL-K20 (P-05): a closed window is WATCHED — a UPI approval can land after it closed", async () => {
     openCheckout.mockResolvedValue({ outcome: "dismissed" });
     await buyReal();
     expect(verifyPaymentAction).not.toHaveBeenCalled();
     expect(toastShow).not.toHaveBeenCalled();
-    expect(argsOf(stateSetters[NOTICE_IDX]!)).toContain(
-      "Payment cancelled. You haven't been charged.",
-    );
+    expect(lastWatch()).toMatchObject({ orderId: ORDER.orderId, reason: "closed" });
+    saidNothingFinal();
     expect(argsOf(stateSetters[ERROR_IDX]!)).toEqual([null]);
   });
 
-  it("a successful callback is only a claim: verification ok:false shows no success toast", async () => {
+  it("the watch knows the balance the page showed, so a paid order shows by it", async () => {
+    openCheckout.mockResolvedValue({ outcome: "dismissed" });
+    stateQueue = [null, null, null, null, null];
+    stateCursor = 0;
+    const tree = CreditsPanel({ packs: [PACK_A, PACK_B], real: true, balance: 12 }) as ReactElement;
+    const tile = findAll(tree, Card).find((c) => c.key === PACK_A.code)!;
+    (findAll(tile, Button)[0]!.props as { onClick: () => void }).onClick();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(lastWatch()).toMatchObject({ balanceBefore: 12 });
+  });
+
+  it("a successful callback is only a claim: verification ok:false shows no success toast — it is watched", async () => {
     openCheckout.mockResolvedValue(CALLBACK_PAID);
     verifyPaymentAction.mockResolvedValue({ ok: false, error: "payment_unconfirmed" });
     await buyReal();
@@ -663,20 +730,92 @@ describe("credits panel — #2744: real mode says 'paid' only after the server c
       paymentId: CALLBACK_PAID.paymentId,
       signature: CALLBACK_PAID.signature,
     });
-    // …and its refusal is what the payer sees: no "paid", no refresh.
+    // …and its refusal is not the end (P-18): no "paid", no refresh, the order is watched.
     expect(toastShow).not.toHaveBeenCalled();
-    expect(argsOf(stateSetters[ERROR_IDX]!)).toContain(creditsErrorMessage("payment_unconfirmed"));
+    expect(lastWatch()).toMatchObject({ orderId: ORDER.orderId, reason: "unconfirmed" });
     expect(routerRefresh).not.toHaveBeenCalled();
   });
 
-  it("a verification that throws shows no success toast either", async () => {
+  it("a verification that throws shows no success toast either — the order is watched", async () => {
     openCheckout.mockResolvedValue(CALLBACK_PAID);
     verifyPaymentAction.mockRejectedValue(new Error("network down"));
     await buyReal();
     expect(toastShow).not.toHaveBeenCalled();
-    const errors = argsOf(stateSetters[ERROR_IDX]!);
-    expect(errors).toContainEqual(expect.stringContaining("If money left your account"));
-    expect(errors.join(" ")).not.toMatch(PAID);
+    expect(lastWatch()).toMatchObject({ orderId: ORDER.orderId, reason: "unconfirmed" });
+    saidNothingFinal();
+  });
+
+  it("a throw BEFORE the window opened moved no money: an error, nothing watched", async () => {
+    createOrderAction.mockRejectedValue(new Error("network down"));
+    await buyReal();
+    expect(openCheckout).not.toHaveBeenCalled();
+    expect(lastWatch()).toBeUndefined();
+    expect(argsOf(stateSetters[ERROR_IDX]!)).toContain("Couldn't start checkout. Please retry.");
+  });
+
+  it("a script that will not load opens no window: said, nothing watched", async () => {
+    loadCheckoutScript.mockResolvedValue(false);
+    await buyReal();
+    expect(openCheckout).not.toHaveBeenCalled();
+    expect(lastWatch()).toBeUndefined();
+    expect(argsOf(stateSetters[ERROR_IDX]!)).toContain(
+      "The payment window didn't open. Check your connection and try again.",
+    );
+  });
+
+  it("the watch finding the order paid is the same toast at the server's balance, and the page refreshes", () => {
+    stateQueue = [null, null, null, null, null];
+    stateCursor = 0;
+    const tree = CreditsPanel({ packs: [PACK_A, PACK_B], real: true, balance: 10 }) as ReactElement;
+    const watch = findAll(tree, PaymentWatch)[0]!;
+    (watch.props as { onPaid: (credits: number, balance: number) => void }).onPaid(50, 60);
+    expect(toastShow).toHaveBeenCalledTimes(1);
+    const shown = toastShow.mock.calls[0]![0] as { tone: string; message: ReactNode };
+    expect(shown.tone).toBe("success");
+    expect(textOf(shown.message)).toMatch(PAID);
+    expect(findAll(shown.message, CountUp)[0]!.props).toMatchObject({ from: 10, to: 60 });
+    expect(argsOf(stateSetters[WATCH_IDX]!)).toContain(null);
+    expect(routerRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("PL-K20 (P-43): a re-tap of the same pack sends the SAME order key; a success retires it", async () => {
+    openCheckout.mockResolvedValue({ outcome: "dismissed" });
+    await buyReal();
+    await buyReal();
+    const keys = () =>
+      createOrderAction.mock.calls.map((c) => (c[0] as { idempotencyKey?: string }).idempotencyKey);
+    expect(keys()).toEqual(["key-1", "key-1"]);
+    openCheckout.mockResolvedValue(CALLBACK_PAID);
+    verifyPaymentAction.mockResolvedValue({ ok: true, balance: 73, creditsAdded: 30 });
+    await buyReal();
+    await buyReal();
+    expect(keys()).toEqual(["key-1", "key-1", "key-1", "key-2"]);
+  });
+
+  it("PL-K20 (P-43): a key the API will not take again is dropped; the next tap mints a new one", async () => {
+    createOrderAction.mockResolvedValueOnce({ ok: false, error: "That purchase changed. Please tap Buy again.", freshKey: true });
+    await buyReal();
+    createOrderAction.mockResolvedValueOnce({ ok: false, error: "This checkout is still being prepared." });
+    await buyReal();
+    await buyReal();
+    const keys = createOrderAction.mock.calls.map((c) => (c[0] as { idempotencyKey?: string }).idempotencyKey);
+    // freshKey → new key; a plain refusal (in flight) keeps it.
+    expect(keys).toEqual(["key-1", "key-2", "key-2"]);
+  });
+
+  it("real mode names where to write about a payment, as a mail link (P-18)", () => {
+    stateQueue = [null, null, null, null, null];
+    stateCursor = 0;
+    const tree = CreditsPanel({ packs: [PACK_A, PACK_B], real: true }) as ReactElement;
+    const mail = findAll(tree, "a").find((a) =>
+      String((a.props as { href?: string }).href).startsWith("mailto:"),
+    );
+    expect((mail!.props as { href: string }).href).toBe("mailto:it@rvmcad.org");
+    // The no-money packs have no payment to ask about.
+    stateCursor = 0;
+    const mock = CreditsPanel({ packs: [PACK_A, PACK_B], real: false }) as ReactElement;
+    expect(findAll(mock, "a")).toEqual([]);
+    expect(findAll(mock, PaymentWatch)).toEqual([]);
   });
 
   it("only verification ok:true shows the success toast: once, after the server answered, at its balance", async () => {

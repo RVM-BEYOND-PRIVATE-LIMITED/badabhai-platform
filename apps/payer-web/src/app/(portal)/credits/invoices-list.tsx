@@ -4,11 +4,7 @@ import { useState } from "react";
 import { getInvoiceDownloadAction } from "./invoice-actions";
 import { paiseToInr } from "../../../lib/invoice-format";
 import type { Invoice } from "../../../lib/invoices";
-
-function day(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toISOString().slice(0, 10);
-}
+import { istDay } from "../../../lib/ist-date";
 
 /**
  * #2749 part 4 — the company's invoices, newest first, with the tax lines and a fresh short-lived
@@ -18,17 +14,36 @@ export function InvoicesList({ invoices }: { invoices: Invoice[] }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  /**
+   * Play launch PL-K20 (P-46): the new tab opens ON THE CLICK, before the link is fetched. A tab
+   * opened after the wait is not "user-initiated" any more, and popup blockers (iPhone Safari)
+   * stopped it with no word. The blank tab is pointed at the document once the link arrives,
+   * closed if it does not; if the browser gave no tab at all, this tab goes to the document.
+   */
   async function download(kind: "invoice" | "credit_note", id: string): Promise<void> {
     const key = `${kind}:${id}`;
+    const tab = window.open("about:blank", "_blank");
+    if (tab) tab.opener = null; // the document's page gets no handle on this one
     setBusy(key);
-    const res = await getInvoiceDownloadAction(kind, id);
+    let res: Awaited<ReturnType<typeof getInvoiceDownloadAction>>;
+    try {
+      res = await getInvoiceDownloadAction(kind, id);
+    } catch {
+      res = {
+        ok: false,
+        preparing: false,
+        error: "We couldn't prepare that document. Please try again.",
+      };
+    }
     setBusy(null);
     if (!res.ok) {
+      tab?.close();
       setError(res.error);
       return;
     }
     setError(null);
-    window.open(res.url, "_blank", "noopener,noreferrer");
+    if (tab) tab.location.href = res.url;
+    else window.location.assign(res.url);
   }
 
   return (
@@ -36,7 +51,9 @@ export function InvoicesList({ invoices }: { invoices: Invoice[] }) {
       <div className="cred-panel__head">
         <div>
           <h2 className="cred-panel__title">Invoices</h2>
-          <p className="cred-panel__sub">GST invoices for your credit purchases, newest first.</p>
+          <p className="cred-panel__sub">
+            GST invoices for your credit purchases, newest first. Dates are India time.
+          </p>
         </div>
       </div>
       <div className="cred-panel__body">
@@ -44,7 +61,7 @@ export function InvoicesList({ invoices }: { invoices: Invoice[] }) {
           <div className="cred-empty">
             <h3 className="cred-empty__title">No invoices yet</h3>
             <p className="cred-empty__body">
-              Your first invoice appears here after a real pack purchase.
+              Your first invoice appears here after you buy a credit pack.
             </p>
           </div>
         ) : (
@@ -65,7 +82,7 @@ export function InvoicesList({ invoices }: { invoices: Invoice[] }) {
                 {invoices.map((inv) => (
                   <tr key={inv.id}>
                     <td className="mono">{inv.invoice_number}</td>
-                    <td className="mono">{day(inv.issued_at)}</td>
+                    <td className="mono">{istDay(inv.issued_at)}</td>
                     <td>{inv.description}</td>
                     <td className="num">{paiseToInr(inv.taxable_paise)}</td>
                     <td className="num">

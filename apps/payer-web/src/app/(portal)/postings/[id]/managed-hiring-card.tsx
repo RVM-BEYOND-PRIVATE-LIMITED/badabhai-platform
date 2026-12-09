@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "../../../../components/ds";
-import { openCheckout } from "../../credits/razorpay-checkout";
-import { verifyPaymentAction } from "../../credits/actions";
+import { Button, InlineNotice } from "../../../../components/ds";
+import { checkoutOutcomeLine, payInCheckout } from "../../credits/pay-in-checkout";
+import { CHECKOUT_JOB_CHECKING } from "../../../../lib/checkout-messages";
 import {
   buyManagedHiringAction,
   requestCallbackAction,
@@ -32,6 +32,8 @@ export function ManagedHiringCard({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // PL-K20 (P-03): what happened to the last payment, said on the card.
+  const [outcome, setOutcome] = useState<ReturnType<typeof checkoutOutcomeLine> | null>(null);
   const [asked, setAsked] = useState(
     quote.offer === "callback" && quote.callback_request_id !== null,
   );
@@ -39,6 +41,8 @@ export function ManagedHiringCard({
   async function buy(): Promise<void> {
     if (quote.offer !== "order") return;
     setBusy(true);
+    setError(null);
+    setOutcome(null);
     const res = await buyManagedHiringAction({
       jobPostingId,
       expectedPriceInr: quote.price.price_inr,
@@ -49,21 +53,21 @@ export function ManagedHiringCard({
       setError(res.error);
       return;
     }
-    const paid = await openCheckout({
-      orderId: res.checkout.provider_order_id,
-      keyId: res.checkout.key_id,
-      amount: res.checkout.amount,
-      currency: res.checkout.currency,
-      name: "BadaBhai",
-      description: "Managed Hiring",
-    });
-    if (paid.outcome === "success") {
-      await verifyPaymentAction({
-        orderId: paid.orderId,
-        paymentId: paid.paymentId,
-        signature: paid.signature,
-      });
-    }
+    const result = await payInCheckout(
+      {
+        orderId: res.checkout.provider_order_id,
+        keyId: res.checkout.key_id,
+        amount: res.checkout.amount,
+        currency: res.checkout.currency,
+      },
+      "Managed Hiring",
+    );
+    setOutcome(
+      checkoutOutcomeLine(result, {
+        paid: "Managed Hiring is paid for this job.",
+        checking: CHECKOUT_JOB_CHECKING,
+      }),
+    );
     setBusy(false);
     router.refresh();
   }
@@ -134,6 +138,16 @@ export function ManagedHiringCard({
           </>
         )}
         <p className="panel__sub">{quote.terms}</p>
+        <div aria-live="polite">
+          {outcome ? (
+            <InlineNotice
+              tone={outcome.tone === "neutral" ? "info" : outcome.tone}
+              title={outcome.title}
+            >
+              {outcome.message}
+            </InlineNotice>
+          ) : null}
+        </div>
         {error ? <p className="applicant__error">{error}</p> : null}
       </div>
     </section>

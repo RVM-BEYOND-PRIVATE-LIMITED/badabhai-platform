@@ -47,12 +47,13 @@ export function creditsLabel(credits: number): string {
 }
 
 /**
- * The open button's copy. Without a quote it is EXACTLY today's button; with one, the
- * brief's wording ("Open for 1 credit" / "Open for 2 credits"), and free at 0.
+ * The open button's copy: the brief's wording with a quote ("Open for 1 credit" / "Open for 2
+ * credits"), free at 0. Without a quote it names no price (Play launch PL-K20, P-39): prices are
+ * per worker, so "1 credit" was a guess.
  */
 export function openButtonLabel(credits: number | null, waived = false): string {
   if (waived) return "Free: RVM placement team";
-  if (credits === null) return "Unlock contact (1 credit)";
+  if (credits === null) return "Unlock contact";
   if (credits === 0) return "Open (free)";
   return `Open for ${creditsLabel(credits)}`;
 }
@@ -60,7 +61,7 @@ export function openButtonLabel(credits: number | null, waived = false): string 
 /** A failed attempt keeps its retry affordance, at the price the server will charge. */
 export function retryOpenButtonLabel(credits: number | null, waived = false): string {
   if (waived) return "Free: RVM placement team — retry";
-  if (credits === null) return "Retry unlock (1 credit)";
+  if (credits === null) return "Retry unlock";
   if (credits === 0) return "Retry — open (free)";
   return `Retry — open for ${creditsLabel(credits)}`;
 }

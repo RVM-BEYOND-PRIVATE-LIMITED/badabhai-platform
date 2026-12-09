@@ -267,10 +267,10 @@ const ROUTED = {
 /** Drive the confirm-on-spend flow: open the dialog, then confirm (which runs the unlock). */
 async function driveUnlock() {
   // First Unlock click OPENS the DS Dialog (the spend gate) — no spend yet.
-  find("Unlock contact (1 credit)")!.onClick!();
+  find("Unlock contact")!.onClick!();
   expect(unlockAction).not.toHaveBeenCalled();
   // The dialog confirm Button now exists (confirmWorker is set) — confirming runs the unlock.
-  await findStarts("Unlock · 1 credit")!.onClick!();
+  await buttons().find((b) => b.text === "Unlock")!.onClick!();
 }
 
 describe("applicant feed — (a) no Call/WhatsApp at any stage; the routed card is the contact read-out", () => {
@@ -312,7 +312,7 @@ describe("applicant feed — (a') a held grant starts the row unlocked (F10)", (
     revealContactAction.mockResolvedValue(ROUTED);
     mount([A, B], 5, { [A.workerId]: HELD });
     // A starts granted; B is offered the spend as usual.
-    expect(buttons().filter((b) => b.text === "Unlock contact (1 credit)")).toHaveLength(1);
+    expect(buttons().filter((b) => b.text === "Unlock contact")).toHaveLength(1);
     expect(deepText()).toContain("2026-11-04");
     await findStarts("Open contact")!.onClick!();
     expect(revealContactAction).toHaveBeenCalledWith({ unlockId: HELD.unlockId });
@@ -331,11 +331,11 @@ describe("applicant feed — confirm-on-spend: the first Unlock opens the dialog
     unlockAction.mockResolvedValue(GRANTED);
     mount([A]);
     // First click opens the dialog — no spend yet.
-    find("Unlock contact (1 credit)")!.onClick!();
+    find("Unlock contact")!.onClick!();
     expect(unlockAction).not.toHaveBeenCalled();
     // The Cancel + confirm Buttons are present (the dialog is open).
     expect(find("Cancel")).toBeDefined();
-    const confirm = findStarts("Unlock · 1 credit");
+    const confirm = buttons().find((b) => b.text === "Unlock");
     expect(confirm).toBeDefined();
     // Confirming spends exactly once, with ids only.
     await confirm!.onClick!();
@@ -495,16 +495,16 @@ describe("applicant feed — a posting's own feed is unchanged by the inbox's pe
       .mockResolvedValueOnce(GRANTED);
     mount([A, B]);
     await driveUnlock();
-    expect(find("Retry unlock (1 credit)")).toBeDefined();
+    expect(find("Retry unlock")).toBeDefined();
     expect(deepText()).toContain("Couldn’t unlock right now. Please retry.");
-    await find("Retry unlock (1 credit)")!.onClick!();
+    await find("Retry unlock")!.onClick!();
     expect(cells[4]).toBeNull(); // the dialog never reopened
     expect(unlockAction.mock.calls.map((c) => c[0])).toEqual([
       { postingId: POSTING, workerId: A.workerId },
       { postingId: POSTING, workerId: A.workerId },
     ]);
     // The other applicant was never confirmed: his Unlock still opens the dialog first.
-    find("Unlock contact (1 credit)")!.onClick!();
+    find("Unlock contact")!.onClick!();
     expect(cells[4]).toBe(B.workerId);
     expect(unlockAction).toHaveBeenCalledTimes(2);
   });
@@ -534,7 +534,7 @@ const withClass = (cls: string) =>
     (el) =>
       typeof el.props?.className === "string" && el.props.className.split(/\s+/).includes(cls),
   );
-const unlockButtons = () => buttons().filter((b) => b.text === "Unlock contact (1 credit)");
+const unlockButtons = () => buttons().filter((b) => b.text === "Unlock contact");
 
 describe("#2585 — after an unlock the balance updates with NO page reload", () => {
   it("the server's read-back is the list's balance at once: the alert, every other Unlock, the chip", async () => {

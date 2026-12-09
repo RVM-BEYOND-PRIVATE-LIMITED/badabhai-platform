@@ -292,7 +292,7 @@ export default async function DashboardPage({
           status={
             unlocks === null ? undefined : <span className="dash-stat-note">revealed</span>
           }
-          caption={unlocks === null ? UNREAD_CAPTION : "Cost: 1 credit / profile"}
+          caption={unlocks === null ? UNREAD_CAPTION : "Each contact's price shows before you unlock"}
         />
 
         {/* The plans card rides the same strip as a dark Quick Action tile — the one

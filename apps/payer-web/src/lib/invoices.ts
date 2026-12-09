@@ -44,7 +44,15 @@ export const invoiceSchema = z.object({
 });
 export type Invoice = z.infer<typeof invoiceSchema>;
 
-export const invoiceListSchema = z.array(invoiceSchema);
+/**
+ * `GET /payer/invoices` answers `{ invoices: [...] }` (apps/api `InvoicesService.listInvoices`).
+ * Play launch PL-K20 (P-02): this read expected a bare array, so every answer failed to parse and
+ * the page showed "No invoices yet" to companies that had paid. The bare array is still accepted,
+ * so neither shape can blank the list again.
+ */
+export const invoiceListSchema = z
+  .union([z.object({ invoices: z.array(invoiceSchema) }), z.array(invoiceSchema)])
+  .transform((wire) => (Array.isArray(wire) ? wire : wire.invoices));
 export type InvoiceList = z.infer<typeof invoiceListSchema>;
 
 export function getBillingDetails(): Promise<BillingDetails> {

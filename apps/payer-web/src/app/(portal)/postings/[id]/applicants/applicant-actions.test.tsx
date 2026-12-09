@@ -258,7 +258,7 @@ describe("ApplicantActions — CONFIRM-ON-SPEND on the FIRST unlock per row (C11
   it("confirming in the dialog runs the unlock with ONLY ids (no amount) and marks confirmed", () => {
     // Seed confirmWorker = WORKER so the dialog's success Button reads it on click.
     const { buttons } = collect(render({ confirmWorker: WORKER }));
-    const confirm = buttons.find((b) => b.text.includes("Unlock · 1 credit"));
+    const confirm = buttons.find((b) => b.text === "Unlock");
     expect(confirm).toBeDefined();
     confirm!.onClick!();
     // confirmedUnlock is setter index 1; the updater marks WORKER confirmed.
@@ -280,7 +280,7 @@ describe("ApplicantActions — CONFIRM-ON-SPEND on the FIRST unlock per row (C11
     unlockAction.mockResolvedValueOnce({ ok: true, view: { kind: "granted", handle: "h", channel: "c" } });
     toastShow.mockClear();
     let { buttons } = collect(render({ confirmWorker: WORKER }));
-    buttons.find((b) => b.text.includes("Unlock · 1 credit"))!.onClick!();
+    buttons.find((b) => b.text === "Unlock")!.onClick!();
     await new Promise((r) => setTimeout(r, 0));
     // `result` is setter index 5: cleared, never "granted"; the grant is ONE toast.
     expect(setters[5]).toHaveBeenCalledWith(null);
@@ -290,7 +290,7 @@ describe("ApplicantActions — CONFIRM-ON-SPEND on the FIRST unlock per row (C11
 
     toastShow.mockClear();
     ({ buttons } = collect(render({ confirmWorker: WORKER })));
-    buttons.find((b) => b.text.includes("Unlock · 1 credit"))!.onClick!();
+    buttons.find((b) => b.text === "Unlock")!.onClick!();
     await new Promise((r) => setTimeout(r, 0));
     expect(setters[5]).toHaveBeenCalledWith("unavailable");
     expect(toastShow).not.toHaveBeenCalled();
@@ -614,7 +614,7 @@ describe("ApplicantActions — ERROR: retryable inline error, the row/feed are n
       rows: { [WORKER]: { ...baseRow, unlockError: "Unlock failed (service unavailable). Please retry." } },
     });
     const { buttons, ariaLiveCount } = collect(tree);
-    const retry = buttons.find((b) => b.text === "Retry unlock (1 credit)");
+    const retry = buttons.find((b) => b.text === "Retry unlock");
     expect(retry).toBeDefined(); // retryable: the action button stays, relabeled
     expect(retry!.onClick).toBeTypeOf("function");
     expect(ariaLiveCount).toBeGreaterThanOrEqual(1);
@@ -633,7 +633,7 @@ describe("ApplicantActions — CURRENTLY ENGAGED: one neutral state, identical c
     expect(joined).toContain("Currently engaged"); // constant label — identical for every cause
     expect(joined).toContain(NEUTRAL_UNLOCK_MESSAGE); // the mapper's single neutral message
     // Terminal no-oracle state (NOT a transient error) ⇒ there is no per-row unlock/retry button.
-    // (The always-present confirm-dialog footer carries "Unlock · 1 credit"; that is chrome, not
+    // (The always-present confirm-dialog footer carries "Unlock"; that is chrome, not
     // the row affordance — the ROW unlock button reads "Unlock contact" / "Retry unlock".)
     const { buttons } = collect(tree);
     expect(buttons.find((b) => b.text.includes("Unlock contact") || b.text.includes("Retry unlock"))).toBeUndefined();
@@ -1091,7 +1091,7 @@ describe("ApplicantActions — W2-B card anatomy: identity → tags → toolbar 
     const all = elements(render({}));
     const band = all.find((e) => hasClass(e, "applicant__contact"))!;
     const toolbar = all.find((e) => hasClass(e, "applicant__actions"))!;
-    expect(buttonLabels(band)).toEqual(["Unlock contact (1 credit)"]);
+    expect(buttonLabels(band)).toEqual(["Unlock contact"]);
     expect(buttonLabels(toolbar)).toEqual(["Keep", "Pass"]);
     // The toolbar is exactly ONE group (triage); the Call / WhatsApp group is gone (F09).
     expect(childEls(toolbar).map((k) => String(k.props.className))).toEqual([
@@ -1280,9 +1280,9 @@ describe("ApplicantActions — every row control leads with its icon (F08)", () 
     const tree = render({ confirmWorker: WORKER });
     expect(iconOf(tree, "Keep")).toBe("bookmark-simple");
     expect(iconOf(tree, "Pass")).toBe(ACTION_ICON.reject);
-    expect(iconOf(tree, "Unlock contact (1 credit)")).toBe(ACTION_ICON.unlock);
-    // The dialog's spend button ("Unlock · 1 credit") is the same action — the same icon.
-    expect(iconOf(tree, "Unlock · 1 credit")).toBe(ACTION_ICON.unlock);
+    expect(iconOf(tree, "Unlock contact")).toBe(ACTION_ICON.unlock);
+    // The dialog's spend button ("Unlock" — no quote read, PL-K20 P-39) is the same action — the same icon.
+    expect(iconOf(tree, "Unlock")).toBe(ACTION_ICON.unlock);
   });
 
   it("'Mark as contacted' (routed rows) carries one too, so the toolbar reads as one set", () => {
@@ -1320,7 +1320,7 @@ describe("ApplicantActions — every row control leads with its icon (F08)", () 
 describe("ApplicantActions — a disabled Unlock says WHY in visible text, not a dead title (F27)", () => {
   it("balance 0: no `title` on the disabled Unlock; it is described by the visible hint beneath it", () => {
     const tree = render({ applicants: [A, B], balance: 0 });
-    const unlocks = collect(tree).buttons.filter((b) => b.text === "Unlock contact (1 credit)");
+    const unlocks = collect(tree).buttons.filter((b) => b.text === "Unlock contact");
     expect(unlocks).toHaveLength(2);
     const hints = elements(tree).filter((e) => hasClass(e, "applicant__hint"));
     for (const [i, u] of unlocks.entries()) {
@@ -1341,7 +1341,7 @@ describe("ApplicantActions — a disabled Unlock says WHY in visible text, not a
   it("a positive balance (incl. the unread-balance 1): Unlock enabled, described by nothing", () => {
     for (const balance of [1, 5]) {
       const unlock = collect(render({ balance })).buttons.find(
-        (b) => b.text === "Unlock contact (1 credit)",
+        (b) => b.text === "Unlock contact",
       )!;
       expect(unlock.disabled).toBe(false);
       expect(unlock.describedBy).toBeUndefined();
@@ -1366,11 +1366,11 @@ describe("ApplicantActions — an applicant the payer already unlocked STARTS un
       els.filter((e) => e.type === Button).map((e) => textOf(e.props.children as ReactNode).trim());
     // A: the payer holds a live grant — the band is the granted one, with its window end.
     expect(labels(held!)).toContain("Open contact");
-    expect(labels(held!)).not.toContain("Unlock contact (1 credit)");
+    expect(labels(held!)).not.toContain("Unlock contact");
     expect(held!.some((e) => e.type === Badge && textOf(e.props.children as ReactNode) === "Unlocked")).toBe(true);
     expect(gatherText(cards[0]!)).toContain("2026-11-04");
     // B: not held — the spend is offered as before.
-    expect(labels(fresh!)).toContain("Unlock contact (1 credit)");
+    expect(labels(fresh!)).toContain("Unlock contact");
   });
 
   it("opening the held row's contact reveals THAT grant — no unlock, no confirm, no spend", () => {

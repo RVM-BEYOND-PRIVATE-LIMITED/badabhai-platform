@@ -35,6 +35,8 @@ import {
   capacitySchema,
   creditLedgerWireSchema,
   creditOrderWireSchema,
+  creditOrderStatusWireSchema,
+  type CreditOrderStatusWire,
   creditsWireSchema,
   creditTopUpSchema,
   dueUnlocksPageWireSchema,
@@ -382,6 +384,7 @@ export async function getCredits(): Promise<CreditBalance> {
       expiresAt: l.expires_at,
       packCode: l.pack_code,
     })),
+    ...(wire.checkout ? { checkout: wire.checkout } : {}),
   };
 }
 
@@ -1110,10 +1113,17 @@ export async function createCreditOrder(input: {
   /** #2938 — a paid posting tap carries the job as its origin. */
   origin?: "posting_flow";
   originJobPostingId?: string;
+  /**
+   * Play launch PL-K20 (P-43): one key per confirmed purchase. A retry under it replays the first
+   * order (no second Razorpay order); the API binds it to this body.
+   */
+  idempotencyKey?: string;
 }): Promise<CreditOrder | null> {
   try {
     return await payerFetch("/payer/credits/order", {
       method: "POST",
+      // A plain property: the API's route check (payer-client-routes.static.test) reads no spread.
+      idempotencyKey: input.idempotencyKey,
       // pack CODE (+ the confirmed price guard) — never an amount to charge
       body: {
         pack_code: input.packCode,
@@ -1164,6 +1174,25 @@ export async function verifyCreditPayment(input: {
     // The API refused the CONFIRM call — the checkout may still have charged; the webhook
     // settles independently of this route.
     if (isPayerStatus(e, 403)) throw new PurchaseForbiddenError();
+    throw e;
+  }
+}
+
+/**
+ * GET /payer/credits/orders/:orderId — where one of the company's credit orders stands (Play launch
+ * PL-K20, P-17/P-18). The Credits page polls it after the payment window closes or a payment is not
+ * confirmed yet, so it never says "not charged" while a UPI approval is still on its way.
+ *
+ * Null on a 404: an unknown order, another company's order (the API answers both alike), or an API
+ * without this route yet — the caller then falls back to the balance. XB-A: session-scoped.
+ */
+export async function getCreditOrderStatus(orderId: string): Promise<CreditOrderStatusWire | null> {
+  try {
+    return await payerFetch(`/payer/credits/orders/${encodeURIComponent(orderId)}`, {
+      schema: creditOrderStatusWireSchema,
+    });
+  } catch (e) {
+    if (isPayerStatus(e, 404)) return null;
     throw e;
   }
 }
