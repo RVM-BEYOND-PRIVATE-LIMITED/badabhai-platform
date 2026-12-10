@@ -1,38 +1,18 @@
 /**
- * PAY-SEC-08 — baseline security headers for the portal.
- *
- * SCOPE NOTE, deliberately: there is NO `Content-Security-Policy` here yet. The root layout
- * injects an inline no-FOUC theme script (`src/lib/theme.ts` → `<head>`), so a strict CSP needs
- * a nonce or hash threaded through that script or the portal renders unstyled on first paint.
- * That change has to be verified against a running app, and this repo has no browser test of any
- * kind (GAP-XC-07) — so shipping a CSP blind would risk breaking every page to satisfy a header.
- * The headers below are the ones that are safe without runtime verification. CSP stays open as
- * follow-up work, tracked in GAP_REGISTER.md.
- *
- * `Strict-Transport-Security` is likewise omitted: TLS terminates at the host/edge (the portal is
- * not deployed by any workflow today — GAP-XC-06), and emitting HSTS from a local dev server
- * would pin the developer's browser to https for the whole domain.
+ * PAY-SEC-08 + Play launch PL-K24 (P-75) — the portal's security headers, including the content
+ * security policy and (production builds only) HSTS. The list and the reason for every source in
+ * the policy live in ./security-headers.mjs, which src/security-headers.test.ts reads.
  */
 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { securityHeaders } from "./security-headers.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const securityHeaders = [
-  // Stop the browser second-guessing a declared Content-Type.
-  { key: "X-Content-Type-Options", value: "nosniff" },
-  // The portal is never legitimately framed; clickjacking has no use case here.
-  { key: "X-Frame-Options", value: "DENY" },
-  // Portal URLs carry posting/worker ids in the path — never leak them to a third party.
-  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  // No feature of the portal needs these; deny by default rather than on request.
-  {
-    key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
-  },
-  { key: "X-DNS-Prefetch-Control", value: "off" },
-];
+// `next build` runs with NODE_ENV=production and `next dev` with development, so the built image
+// carries the production policy and HSTS, and the dev server keeps what it needs to reload.
+const PRODUCTION = process.env.NODE_ENV === "production";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -68,7 +48,7 @@ const nextConfig = {
   // stylesheet (`role-art.css`, `@import`ed by globals.css), compiled with the app.
   transpilePackages: ["@badabhai/icons", "@badabhai/role-art", "@badabhai/theme-web"],
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [{ source: "/:path*", headers: securityHeaders({ production: PRODUCTION }) }];
   },
 };
 
