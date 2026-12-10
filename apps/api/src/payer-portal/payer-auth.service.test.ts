@@ -35,11 +35,19 @@ const SYNTHETIC_EMAIL = `e2e-1${PAYER_TEST_LOGIN_DOMAIN}`;
 const ORG = "Acme Manufacturing Pvt Ltd";
 const PHONE = "+919876543210";
 
-function setup(over: { method?: "email_otp" | "whatsapp" | "supabase"; sms?: boolean } = {}) {
+function setup(
+  over: {
+    method?: "email_otp" | "whatsapp" | "supabase";
+    sms?: boolean;
+    signupCreditsOff?: boolean;
+  } = {},
+) {
   const config = {
     PAYER_LOGIN_METHOD: over.method ?? "email_otp",
     // #2754 — company SMS codes; off unless a test arms it.
     PAYER_SMS_OTP_ENABLED: over.sms ?? false,
+    // DV-04 — the sign-up credits; granted unless a test closes them.
+    SIGNUP_FREE_CREDITS_OFF: over.signupCreditsOff ?? false,
     OTP_RESEND_COOLDOWN_SECONDS: 30,
     PAYER_PASSWORD_MAX_ATTEMPTS: 5,
     PAYER_PASSWORD_LOCKOUT_SECONDS: 900,
@@ -227,6 +235,38 @@ describe("PayerAuthService.signup", () => {
     // B5: an existing account is NEVER mutated on the signup path — no org ensure either.
     expect(d.orgs.ensureSoloOrg).not.toHaveBeenCalled();
     expect(res).toMatchObject({ status: "code_sent" }); // same neutral shape as a new signup
+  });
+});
+
+describe("PayerAuthService.signup — DV-04 SIGNUP_FREE_CREDITS_OFF", () => {
+  const BODY = { role: "employer" as const, email: EMAIL, org_name: ORG, phone: PHONE };
+
+  it("grants the sign-up credits to a NEW account while the switch is off (dev and tests)", async () => {
+    const d = setup({ signupCreditsOff: false });
+    await d.svc.signup(BODY, CTX);
+    expect(d.freeTier.grantQuietly).toHaveBeenCalledWith(PAYER_ID);
+  });
+
+  it("grants nothing while the switch is on, and the account, event and response are unchanged", async () => {
+    const off = setup({ signupCreditsOff: true });
+    const on = setup({ signupCreditsOff: false });
+    const resOff = await off.svc.signup(BODY, CTX);
+    const resOn = await on.svc.signup(BODY, CTX);
+
+    expect(off.freeTier.grantQuietly).not.toHaveBeenCalled();
+    expect(off.orgs.ensureSoloOrg).toHaveBeenCalledWith(PAYER_ID);
+    expect(off.events.emit.mock.calls.some((c) => c[0].event_name === "payer.created")).toBe(true);
+    // XB-H — the caller cannot tell whether credits were granted.
+    expect(resOff).toEqual(resOn);
+  });
+
+  it("an EXISTING account is never granted, switch on or off", async () => {
+    for (const signupCreditsOff of [true, false]) {
+      const d = setup({ signupCreditsOff });
+      d.payers.createOrGet.mockResolvedValueOnce({ id: PAYER_ID, created: false });
+      await d.svc.signup(BODY, CTX);
+      expect(d.freeTier.grantQuietly).not.toHaveBeenCalled();
+    }
   });
 });
 

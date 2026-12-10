@@ -367,6 +367,21 @@ NestJS boot assertion).
   GitHub `production` variable keeps the packs closed. Set it to `false` to open them. Bridged like
   the switches above (`ci.yml` `env:` + `envs:`, preflighted in `staging-deploy.sh`'s
   bridged-boolean list). Values lowercase `true`/`false`/`1`/`0`/empty only.
+- **Sign-up credits closed (DV-04)** — `SIGNUP_FREE_CREDITS_OFF`, api only (`booleanFromString`,
+  default `false` = a company that signs itself up gets `match_config.free_unlock_credits`, as in
+  dev and the tests). `true` skips that grant on `POST /payer/signup`; the account, `payer.created`
+  and the response are unchanged. Credits then come from a real purchase, the welcome credits
+  (#2750: an admin-verified company with an approved posting) or an admin grant. A login an admin
+  creates still gets them. **Production defaults to `true`** (compose
+  `${SIGNUP_FREE_CREDITS_OFF:-true}` on `api`). `pnpm db:grant:free-tier --apply` writes no grant without
+  `--signup-credits-open` (it cannot read this switch). Bridged like
+  the switches above. Values lowercase `true`/`false`/`1`/`0`/empty only.
+- **Company daily contact opens (DV-04)** — `PAYER_DAILY_OPEN_MAX`, api only (default `40`): the
+  new contacts one company (the tenant key) may open per IST calendar day, every company, employer or
+  agency, pilot or not. Over it, `POST /payer/unlocks` answers `daily_limit_reached` with the limit,
+  before anything about the worker is read, and `unlock.company_daily_limit_reached`
+  is emitted. An agency under the credit rules keeps its own `agencyDailyOpenLimit` when that is
+  lower. Not bridged: it runs on its default.
 - **Messaging / push** — `MESSAGING_ENABLE_REAL` (WhatsApp), `PUSH_ENABLE_REAL` (FCM, security
   alerts only in this phase — security pushes are exempt from the numeric daily ceiling).
 - **Post-completion chat companion (ADR-0044)** — `CHAT_COMPANION_ENABLED` (default off; off is

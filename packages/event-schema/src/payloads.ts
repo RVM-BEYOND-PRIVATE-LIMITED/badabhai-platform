@@ -1976,6 +1976,25 @@ export const UnlockLimitReachedPayload = z
 export type UnlockLimitReachedPayload = z.infer<typeof UnlockLimitReachedPayload>;
 
 /**
+ * DV-04 — a NEW open refused because this company (the tenant key) already opened `max` new
+ * contacts this IST calendar day (`PAYER_DAILY_OPEN_MAX`). Every company, employer or agency, pilot
+ * or not. A NEW name beside `unlock.limit_reached`, whose closed limit enum stays as shipped
+ * (invariant #8). Decided from the company's own count before the worker is read, so it names none.
+ *
+ * FACELESS: the tenant key and the limit in force. Nothing else.
+ */
+export const UnlockCompanyDailyLimitReachedPayload = z
+  .object({
+    payer_id: uuidSchema,
+    /** The limit in force (`PAYER_DAILY_OPEN_MAX` at the time). */
+    max: z.number().int().positive(),
+  })
+  .strict();
+export type UnlockCompanyDailyLimitReachedPayload = z.infer<
+  typeof UnlockCompanyDailyLimitReachedPayload
+>;
+
+/**
  * A routed contact was revealed — channel KIND + counts ONLY. The number / handle /
  * relay destination / routing token NEVER appears here (F-5, non-tradeable #2).
  */

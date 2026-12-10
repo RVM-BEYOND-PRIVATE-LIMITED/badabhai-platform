@@ -1552,6 +1552,12 @@ export const serverEnvSchema = z.object({
   // charged after the route's own open/closed check. A buyer needs a handful an hour; the default
   // leaves room for retries. Fail-closed (a Redis outage rejects).
   PAYER_CREDIT_PURCHASE_MAX_PER_HOUR: z.coerce.number().int().positive().default(20),
+  // DV-04 — per-COMPANY (tenant key) daily cap on NEW contact opens, per IST calendar day: every
+  // company, employer or agency, pilot or not. Counted from the company's own `unlocks` rows before
+  // the worker is read (no oracle) and re-checked under the company lock inside the open. Over it,
+  // `daily_limit_reached` + `unlock.company_daily_limit_reached`. An agency under the credit rules
+  // keeps its own `agencyDailyOpenLimit` when that is lower. Not bridged: runs on its default.
+  PAYER_DAILY_OPEN_MAX: z.coerce.number().int().positive().default(40),
   // #2838 (ADR-0064 §4) — per-COMPANY daily cap on the DISTINCT workers the all-candidates search
   // shows pre-pay facts for (first name, trade, area, expected salary) while APPLICANT_FACTS_ROLLOUT
   // is on for it. Counted per tenant key per IST day in Redis; a worker already shown today costs
@@ -2128,6 +2134,13 @@ export const serverEnvSchema = z.object({
   // company the team invites can never take credits through Buy without paying. The ops grant
   // (`POST /payers/:id/credits`) is not affected.
   FREE_CREDIT_PACKS_OFF: booleanFromString,
+  // DV-04 — the sign-up credits (ADR-0036 §8, `match_config.free_unlock_credits`) closed for a
+  // company that signs ITSELF up (`POST /payer/signup`): the account is created exactly as before,
+  // with no credit grant. Credits then come from a real purchase, the welcome credits (an
+  // admin-verified company with an approved posting) or an admin grant. A login an admin creates
+  // (`AdminPayerLoginsService`) is not affected. Default false here (dev and the tests grant, as
+  // before); the PRODUCTION compose defaults it to TRUE (`${SIGNUP_FREE_CREDITS_OFF:-true}`).
+  SIGNUP_FREE_CREDITS_OFF: booleanFromString,
 
   // Worker push notifications (ADR-0034 — FCM). SECURITY ALERTS ONLY in this phase
   // (new-device login + logged-out-everywhere); resume/profile/voice pushes are

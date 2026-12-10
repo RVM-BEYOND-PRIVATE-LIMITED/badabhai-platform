@@ -129,6 +129,8 @@ interface SetupOpts {
   appliedToTenant?: boolean;
   /** #2750 item 6: the company's account role (default employer). */
   payerRole?: "employer" | "agent";
+  /** DV-04: `PAYER_DAILY_OPEN_MAX` (default: absent from CAPS, so no company daily limit). */
+  dailyOpenMax?: number;
 }
 
 function setup(opts: SetupOpts = {}) {
@@ -347,7 +349,9 @@ function setup(opts: SetupOpts = {}) {
     pii as unknown as PiiCryptoService,
     payments,
     events as unknown as EventsService,
-    CAPS,
+    opts.dailyOpenMax === undefined
+      ? CAPS
+      : ({ ...CAPS, PAYER_DAILY_OPEN_MAX: opts.dailyOpenMax } as unknown as ServerConfig),
     referralBonusQueue as unknown as Queue<ReferralBonusJobData>,
     // ADR-0036 §7 — read only for `free_tier_credits` on the credits_exhausted signal.
     // The DEFAULTS are the shipped V1 values, so the stub returns them rather than a
@@ -3180,10 +3184,16 @@ describe("#2750 item 6 — the opening limits", () => {
     expect(s.txMethods.upsertGrant).not.toHaveBeenCalled();
   });
 
-  it("an employer account is never stopped by the agency limit (B4C-18)", async () => {
-    const s = setup({ creditRules: "on", payerRole: "employer", todayOpens: 500 });
+  it("an employer account is never stopped by the agency limit (B4C-18), only by the company one", async () => {
+    // DV-04 — every company has the company daily limit; set high, the agency rule's 40 is not used.
+    const s = setup({
+      creditRules: "on",
+      payerRole: "employer",
+      todayOpens: 500,
+      dailyOpenMax: 1000,
+    });
     expect(await open(s)).toMatchObject({ status: "granted" });
-    expect(s.repo.countTenantOpensSince).not.toHaveBeenCalled();
+    expect(limitEvents(s)).toEqual([]);
   });
 
   it("the IST day starts at 18:30 UTC the evening before", () => {
@@ -3193,5 +3203,74 @@ describe("#2750 item 6 — the opening limits", () => {
     expect(istDayStart(new Date("2026-11-17T18:30:00Z")).toISOString()).toBe(
       "2026-11-17T18:30:00.000Z",
     );
+  });
+});
+
+// ===========================================================================
+// DV-04 — the company daily open limit (PAYER_DAILY_OPEN_MAX), every company
+// ===========================================================================
+describe("DV-04 — the company daily open limit", () => {
+  const open = (s: ReturnType<typeof setup>) =>
+    s.svc.requestUnlock({ payerId: PAYER, workerId: WORKER, jobId: null }, CTX);
+  const named = (s: ReturnType<typeof setup>, name: string) =>
+    s.events.emit.mock.calls
+      .map((c) => c[0] as Record<string, unknown>)
+      .filter((e) => e.event_name === name);
+
+  it("an employer OUTSIDE the credit rules at 40 opens today is refused before the worker is read", async () => {
+    const s = setup({ dailyOpenMax: 40, todayOpens: 40 });
+    expect(await open(s)).toEqual({ status: "daily_limit_reached", daily_limit: 40 });
+    expect(s.consents.findLatestByWorker).not.toHaveBeenCalled();
+    expect(s.repo.withTransaction).not.toHaveBeenCalled();
+    expect(s.txMethods.tryDebitCredits).not.toHaveBeenCalled();
+    expect(named(s, "unlock.company_daily_limit_reached").map((e) => e.payload)).toEqual([
+      { payer_id: PAYER, max: 40 },
+    ]);
+    expect(named(s, "unlock.limit_reached")).toEqual([]);
+  });
+
+  it("at 39 the open goes ahead, re-checked under the company lock inside the transaction", async () => {
+    const s = setup({ dailyOpenMax: 40, todayOpens: 39 });
+    expect(await open(s)).toMatchObject({ status: "granted" });
+    expect(s.repo.lockTenantOpens).toHaveBeenCalledTimes(1);
+    expect(s.repo.countTenantOpensSince).toHaveBeenCalledTimes(2);
+    expect(named(s, "unlock.company_daily_limit_reached")).toEqual([]);
+  });
+
+  it("the in-transaction re-check refuses a company that reached the line meanwhile", async () => {
+    const s = setup({ dailyOpenMax: 40, todayOpens: 39 });
+    s.repo.countTenantOpensSince.mockResolvedValueOnce(39).mockResolvedValueOnce(40);
+    expect(await open(s)).toEqual({ status: "daily_limit_reached", daily_limit: 40 });
+    expect(s.txMethods.upsertGrant).not.toHaveBeenCalled();
+    expect(s.txMethods.tryDebitCredits).not.toHaveBeenCalled();
+    expect(named(s, "unlock.company_daily_limit_reached")).toHaveLength(1);
+  });
+
+  it("an employer under the credit rules is capped too (pilot or not)", async () => {
+    const s = setup({ dailyOpenMax: 40, creditRules: "on", payerRole: "employer", todayOpens: 40 });
+    expect(await open(s)).toEqual({ status: "daily_limit_reached", daily_limit: 40 });
+  });
+
+  it("an agency under the credit rules keeps its own lower limit and its own event", async () => {
+    const s = setup({ dailyOpenMax: 60, creditRules: "on", payerRole: "agent", todayOpens: 40 });
+    expect(await open(s)).toEqual({ status: "daily_limit_reached", daily_limit: 40 });
+    expect(named(s, "unlock.limit_reached").map((e) => e.payload)).toEqual([
+      { payer_id: PAYER, worker_id: null, limit: "agency_daily_opens", max: 40 },
+    ]);
+    expect(named(s, "unlock.company_daily_limit_reached")).toEqual([]);
+  });
+
+  it("a company limit LOWER than the agency rule wins for that agency", async () => {
+    const s = setup({ dailyOpenMax: 20, creditRules: "on", payerRole: "agent", todayOpens: 20 });
+    expect(await open(s)).toEqual({ status: "daily_limit_reached", daily_limit: 20 });
+    expect(named(s, "unlock.company_daily_limit_reached").map((e) => e.payload)).toEqual([
+      { payer_id: PAYER, max: 20 },
+    ]);
+  });
+
+  it("an agency outside the credit rules gets the company limit", async () => {
+    const s = setup({ dailyOpenMax: 40, payerRole: "agent", todayOpens: 40 });
+    expect(await open(s)).toEqual({ status: "daily_limit_reached", daily_limit: 40 });
+    expect(named(s, "unlock.company_daily_limit_reached")).toHaveLength(1);
   });
 });

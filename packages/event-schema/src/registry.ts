@@ -421,6 +421,12 @@ export const EVENT_REGISTRY = {
   "unlock.cap_exceeded": { version: 1, domain: "unlock", payload: p.UnlockCapExceededPayload },
   // #2750 item 6 — a credit-rules opening limit refused a new open (pilot companies). v1.
   "unlock.limit_reached": { version: 1, domain: "unlock", payload: p.UnlockLimitReachedPayload },
+  // DV-04 — the company daily open limit refused a new open (every company). v1.
+  "unlock.company_daily_limit_reached": {
+    version: 1,
+    domain: "unlock",
+    payload: p.UnlockCompanyDailyLimitReachedPayload,
+  },
   "contact.revealed": { version: 1, domain: "contact", payload: p.ContactRevealedPayload },
   "contact.viewed": { version: 1, domain: "contact", payload: p.ContactViewedPayload },
   "unlock.reopened": { version: 1, domain: "unlock", payload: p.UnlockReopenedPayload },

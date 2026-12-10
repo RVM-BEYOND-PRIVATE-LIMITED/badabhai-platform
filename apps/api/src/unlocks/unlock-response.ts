@@ -84,9 +84,10 @@ export interface WorkerUnavailableThisWeekResponse {
 }
 
 /**
- * #2750 item 6 (ADR-0066 §2.7) — an agency account under the credit rules has opened its daily
- * number of new contacts (`agencyDailyOpenLimit`, the IST calendar day). Decided from the
- * company's own count before anything about the worker is read. Nothing was debited or opened.
+ * The company has opened its daily number of new contacts (the IST calendar day): DV-04's
+ * `PAYER_DAILY_OPEN_MAX` for every company, or, for an agency under the credit rules, #2750 item 6's
+ * `agencyDailyOpenLimit` when lower (ADR-0066 §2.7). Decided from the company's own count before
+ * anything about the worker is read. Nothing was debited or opened.
  */
 export interface DailyLimitReachedResponse {
   readonly status: "daily_limit_reached";

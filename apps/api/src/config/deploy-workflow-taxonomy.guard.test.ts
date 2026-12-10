@@ -586,6 +586,19 @@ describe("the four Phase-9 flags, as they reach the box", () => {
       /RETIRED_PRODUCTS_OFF_SALE:\s*\$\{\{\s*vars\.RETIRED_PRODUCTS_OFF_SALE\s*\}\}/,
       /envs:[^\n]*\bRETIRED_PRODUCTS_OFF_SALE\b/,
     ],
+    // PL-K24 (P-01) — the free credit packs, closed in production unless the variable says false.
+    [
+      "FREE_CREDIT_PACKS_OFF",
+      /FREE_CREDIT_PACKS_OFF:\s*\$\{\{\s*vars\.FREE_CREDIT_PACKS_OFF\s*\}\}/,
+      /envs:[^\n]*\bFREE_CREDIT_PACKS_OFF\b/,
+    ],
+    // DV-04 — the sign-up credits of a company that signs itself up, closed in production unless
+    // the variable says false.
+    [
+      "SIGNUP_FREE_CREDITS_OFF",
+      /SIGNUP_FREE_CREDITS_OFF:\s*\$\{\{\s*vars\.SIGNUP_FREE_CREDITS_OFF\s*\}\}/,
+      /envs:[^\n]*\bSIGNUP_FREE_CREDITS_OFF\b/,
+    ],
     // #2749 part 5b — real payments' master gate. Before this it reached the container only from
     // the box shell; now the environment secret is its one arming path (api AND payer-web), and
     // the deploy preflight refuses it true without the three Razorpay secrets below.
@@ -785,6 +798,10 @@ describe("the four Phase-9 flags, as they reach the box", () => {
     ["CREDIT_CHECKOUT_ROLLOUT", "off"],
     // #2749 item 11 — false keeps plans, boosts, capacity, top-ups, offers and coupons on sale.
     ["RETIRED_PRODUCTS_OFF_SALE", "false"],
+    // PL-K24 (P-01) and DV-04 — CLOSED when the variable is absent: no free packs, no sign-up
+    // credits. Only an explicit false opens them.
+    ["FREE_CREDIT_PACKS_OFF", "true"],
+    ["SIGNUP_FREE_CREDITS_OFF", "true"],
     // #2749 part 5b — false is today's mock credits: the real checkout 404s, the free packs open.
     ["PAYMENTS_ENABLE_REAL", "false"],
     // #2509 — the zod default: 20/hour/IP until the secret (or a box export) says otherwise.
