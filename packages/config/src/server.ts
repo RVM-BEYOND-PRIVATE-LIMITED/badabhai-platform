@@ -1546,6 +1546,12 @@ export const serverEnvSchema = z.object({
   // payment never starves the applicant reads. The default allows about ten followed checkouts an
   // hour. Fail-closed (a Redis outage rejects: the website then says the payment is processing).
   PAYER_ORDER_STATUS_MAX_PER_HOUR: z.coerce.number().int().positive().default(600),
+  // Play launch PL-K24 (P-79) — per-PAYER hourly cap on STARTING a credit purchase: a real order
+  // (`POST /payer/credits/order`) and a free pack (`POST /payer/credits`, while those are open), each
+  // on its own bucket of the same PayerDisclosureRateLimit ("payer_credit_order", "payer_free_pack"),
+  // charged after the route's own open/closed check. A buyer needs a handful an hour; the default
+  // leaves room for retries. Fail-closed (a Redis outage rejects).
+  PAYER_CREDIT_PURCHASE_MAX_PER_HOUR: z.coerce.number().int().positive().default(20),
   // #2838 (ADR-0064 §4) — per-COMPANY daily cap on the DISTINCT workers the all-candidates search
   // shows pre-pay facts for (first name, trade, area, expected salary) while APPLICANT_FACTS_ROLLOUT
   // is on for it. Counted per tenant key per IST day in Redis; a worker already shown today costs
@@ -2114,6 +2120,14 @@ export const serverEnvSchema = z.object({
   // retire, the owner switches it. It must be true no later than PAYMENTS_ENABLE_REAL (hardening 7):
   // these products have no real-payments path, so they would stay free once packs cost money.
   RETIRED_PRODUCTS_OFF_SALE: booleanFromString,
+  // Play launch PL-K24 (P-01) — the free credit packs (`POST /payer/credits`, real payments off)
+  // closed for every company: the route answers its neutral 404 and `GET /payer/credits` says
+  // `checkout: "none"` where it said `"free"`, so the website shows no Buy button. Credits then come
+  // from a real purchase or an admin grant. Default false here (the packs open, as in dev and the
+  // tests); the PRODUCTION compose defaults it to TRUE (`${FREE_CREDIT_PACKS_OFF:-true}`), so a
+  // company the team invites can never take credits through Buy without paying. The ops grant
+  // (`POST /payers/:id/credits`) is not affected.
+  FREE_CREDIT_PACKS_OFF: booleanFromString,
 
   // Worker push notifications (ADR-0034 — FCM). SECURITY ALERTS ONLY in this phase
   // (new-device login + logged-out-everywhere); resume/profile/voice pushes are

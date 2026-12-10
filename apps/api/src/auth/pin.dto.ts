@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { e164PhoneSchema } from "@badabhai/validators";
+import { e164PhoneSchema, indianMobileE164Schema } from "@badabhai/validators";
 import { DeviceInfoSchema } from "./devices.dto";
 import type { LoginResponse } from "./auth.dto";
 
@@ -40,9 +40,12 @@ export const PinVerifySchema = z.object({
 });
 export type PinVerifyDto = z.infer<typeof PinVerifySchema>;
 
-/** Body of POST /auth/pin/reset/request — send an OTP to the phone to start a PIN reset. */
+/**
+ * Body of POST /auth/pin/reset/request — send an OTP to the phone to start a PIN reset. An Indian
+ * mobile only, like `POST /auth/otp/request` (PL-K24, W-10): this route texts a code too.
+ */
 export const PinResetRequestSchema = z.object({
-  phone: e164PhoneSchema,
+  phone: indianMobileE164Schema,
 });
 export type PinResetRequestDto = z.infer<typeof PinResetRequestSchema>;
 

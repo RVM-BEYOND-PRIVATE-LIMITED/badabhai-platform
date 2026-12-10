@@ -271,7 +271,8 @@ function makeCtrl(realPaymentsLive: boolean) {
   const idempotency = { runOnce: vi.fn(async (o: { work: () => Promise<unknown> }) => o.work()) };
   const ctrl = new PayerUnlocksController(
     unlocks as never,
-    {} as never,
+    // PL-K24: starting a purchase charges an hourly bucket; under the cap here.
+    { assertWithinHourlyCap: vi.fn(async () => undefined) } as never,
     idempotency as never,
     { assertCheckoutInvoiceable: async () => undefined } as never,
     {} as never,

@@ -82,6 +82,8 @@ On a credit-pack tier this write also refuses, with a `400` that names the field
 - a `priceInr` above `10,000,000`.
 
 - **Auth:** header `x-internal-service-token` (the shared `INTERNAL_SERVICE_TOKEN`).
+- **Where from:** a shell on the production box, against `http://127.0.0.1:3001`. Since PL-K24
+  the ops routes answer on the server only; through the public URL they are a `403`, token or not.
 - **`updated_by`:** a uuid naming whoever is publishing. Replace the zero uuid below.
 
 ```json

@@ -34,6 +34,25 @@ export function isE164Phone(value: string): boolean {
   return e164PhoneSchema.safeParse(value).success;
 }
 
+/**
+ * An Indian mobile number in E.164: "+91", then ten digits that start with 6, 7, 8 or 9.
+ * Every number a worker code is texted to must be one: the SMS provider delivers to Indian
+ * mobiles only.
+ */
+export const INDIAN_MOBILE_E164_PATTERN = /^\+91[6-9]\d{9}$/;
+
+export const indianMobileE164Schema = z
+  .string()
+  .trim()
+  .regex(
+    INDIAN_MOBILE_E164_PATTERN,
+    "Must be an Indian mobile number: +91 and 10 digits starting with 6, 7, 8 or 9",
+  );
+
+export function isIndianMobileE164(value: string): boolean {
+  return indianMobileE164Schema.safeParse(value).success;
+}
+
 /** Lowercased, trimmed email — shared by every login/admin-invite surface. */
 export const emailSchema = z.string().trim().toLowerCase().email().max(254);
 

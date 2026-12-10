@@ -841,6 +841,10 @@ services:
       # `:-false` so an unset or empty secret keeps them on sale, today's catalogue. Must be true
       # no later than PAYMENTS_ENABLE_REAL (hardening 7). Bridged from the `production` secret.
       RETIRED_PRODUCTS_OFF_SALE: ${RETIRED_PRODUCTS_OFF_SALE:-false}
+      # Play launch PL-K24 (P-01) — the free credit packs CLOSED in production unless the owner opens
+      # them: `:-true`, so an unset or empty variable keeps Buy from adding credits without a payment.
+      # Set the `production` variable to false to open them again (dev and the tests default open).
+      FREE_CREDIT_PACKS_OFF: ${FREE_CREDIT_PACKS_OFF:-true}
       POSTING_CHOICE_ROLLOUT: ${POSTING_CHOICE_ROLLOUT:-off}
       # #2751 items 4-13 — Managed Hiring, company by company. Off = no Managed Hiring route, no
       # sweep, contacts priced as before. Same `:-off` grammar and preflight as the switches above.

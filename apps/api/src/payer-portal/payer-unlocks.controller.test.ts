@@ -20,7 +20,12 @@ import type { Request } from "express";
 import { RequestIdempotency } from "../common/idempotency/request-idempotency.service";
 import { caught, renderedError } from "../common/idempotency/replay-fidelity.test-support";
 import { assertExpectedPrice } from "../pricing/charge-price";
-import { PayerUnlocksController, creditOrderFingerprint } from "./payer-unlocks.controller";
+import {
+  CREDIT_ORDER_RATE_SCOPE,
+  FREE_PACK_RATE_SCOPE,
+  PayerUnlocksController,
+  creditOrderFingerprint,
+} from "./payer-unlocks.controller";
 import type { AuthenticatedPayer } from "../payers/payer-auth.guard";
 import type { RequestContext } from "../common/request-context";
 
@@ -37,8 +42,11 @@ const CTX: RequestContext = {
   requestId: "req-1",
 };
 const WORKER = "cccccccc-0000-4000-8000-000000000003";
-/** #3170 — the one config value the controller reads (the order-status cap). */
-const TEST_CONFIG = { PAYER_ORDER_STATUS_MAX_PER_HOUR: 600 } as never;
+/** The config values the controller reads: the order-status cap (#3170), the purchase cap (PL-K24). */
+const TEST_CONFIG = {
+  PAYER_ORDER_STATUS_MAX_PER_HOUR: 600,
+  PAYER_CREDIT_PURCHASE_MAX_PER_HOUR: 20,
+} as never;
 const UNLOCK = "dddddddd-0000-4000-8000-000000000004";
 
 function makeCtrl() {
@@ -117,7 +125,7 @@ function makeCtrl() {
     runOnce: vi.fn(async (o: { work: () => Promise<unknown> }) => o.work()),
   };
   // #2749 part 4 — the invoice gate on a real order, passing unless a case arms it.
-  const invoices = { assertCheckoutInvoiceable: vi.fn(async () => undefined) };
+  const invoices = { assertCheckoutInvoiceable: vi.fn(async (): Promise<void> => undefined) };
   const ctrl = new PayerUnlocksController(
     unlocks as never,
     disclosureRate as never,
@@ -1009,5 +1017,80 @@ describe("PayerUnlocksController — the credit order status (#3170)", () => {
     expect(pipe.transform("order_TEST1")).toBe("order_TEST1");
     expect(() => pipe.transform("")).toThrow(BadRequestException);
     expect(() => pipe.transform("o".repeat(129))).toThrow(BadRequestException);
+  });
+});
+
+/**
+ * PL-K24 (P-79) — STARTING a purchase is capped per login per hour, each route on its own bucket,
+ * charged after the route's own gate (a closed route stays its plain 404 and costs nothing) and
+ * before anything is bought, invoiced or ordered.
+ */
+describe("PayerUnlocksController — the purchase caps (PL-K24)", () => {
+  let d: ReturnType<typeof makeCtrl>;
+  beforeEach(() => {
+    d = makeCtrl();
+  });
+
+  it("a free pack charges its own bucket for the SESSION payer", async () => {
+    await d.ctrl.buyPack({ pack_code: "starter" }, PAYER_A, NO_KEY, CTX);
+    expect(d.disclosureRate.assertWithinHourlyCap).toHaveBeenCalledWith(PAYER_A.id, {
+      scope: FREE_PACK_RATE_SCOPE,
+      cap: 20,
+    });
+  });
+
+  it("a tripped free-pack cap buys nothing", async () => {
+    d.disclosureRate.assertWithinHourlyCap.mockRejectedValueOnce(new Error("429"));
+    await expect(d.ctrl.buyPack({ pack_code: "starter" }, PAYER_A, NO_KEY, CTX)).rejects.toThrow(
+      "429",
+    );
+    expect(d.unlocks.purchaseCredits).not.toHaveBeenCalled();
+  });
+
+  it("closed free packs stay the plain 404 and charge nothing", async () => {
+    d.unlocks.realPaymentsLive = true;
+    await expect(
+      d.ctrl.buyPack({ pack_code: "starter" }, PAYER_A, NO_KEY, CTX),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(d.disclosureRate.assertWithinHourlyCap).not.toHaveBeenCalled();
+  });
+
+  it("a real order charges its own bucket, before the invoice check and the order", async () => {
+    d.unlocks.realPaymentsLive = true;
+    const seen: string[] = [];
+    d.disclosureRate.assertWithinHourlyCap.mockImplementationOnce(async () => {
+      seen.push("cap");
+    });
+    d.invoices.assertCheckoutInvoiceable.mockImplementationOnce(async () => {
+      seen.push("invoice");
+    });
+    await d.ctrl.createOrder({ pack_code: "pack_50" }, PAYER_A, NO_KEY, CTX);
+    expect(d.disclosureRate.assertWithinHourlyCap).toHaveBeenCalledWith(PAYER_A.id, {
+      scope: CREDIT_ORDER_RATE_SCOPE,
+      cap: 20,
+    });
+    expect(seen).toEqual(["cap", "invoice"]);
+    expect(d.unlocks.createCreditOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it("a tripped order cap creates no order and asks for no invoice check", async () => {
+    d.unlocks.realPaymentsLive = true;
+    d.disclosureRate.assertWithinHourlyCap.mockRejectedValueOnce(new Error("429"));
+    await expect(
+      d.ctrl.createOrder({ pack_code: "pack_50" }, PAYER_A, NO_KEY, CTX),
+    ).rejects.toThrow("429");
+    expect(d.invoices.assertCheckoutInvoiceable).not.toHaveBeenCalled();
+    expect(d.unlocks.createCreditOrder).not.toHaveBeenCalled();
+  });
+
+  it("a closed checkout stays the plain 404 and charges nothing", async () => {
+    await expect(
+      d.ctrl.createOrder({ pack_code: "pack_50" }, PAYER_A, NO_KEY, CTX),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(d.disclosureRate.assertWithinHourlyCap).not.toHaveBeenCalled();
+  });
+
+  it("the two routes never share a bucket with each other or with the order-status reads", () => {
+    expect(new Set([FREE_PACK_RATE_SCOPE, CREDIT_ORDER_RATE_SCOPE, "payer_order_status"]).size).toBe(3);
   });
 });

@@ -358,6 +358,15 @@ NestJS boot assertion).
   the same name (compose `${RETIRED_PRODUCTS_OFF_SALE:-false}` on `api`, `ci.yml` `env:` + `envs:`,
   preflighted in `scripts/deploy/staging-deploy.sh`'s bridged-boolean list). It must be `true` **no
   later than** real payments (hardening 7). Values lowercase `true`/`false`/`1`/`0`/empty only.
+- **Free credit packs closed (Play launch PL-K24, P-01)** — `FREE_CREDIT_PACKS_OFF`, api only
+  (`booleanFromString`, default `false` = the free packs open, as in dev and the tests). `true`
+  closes them for every company: `POST /payer/credits` answers its neutral 404 and
+  `GET /payer/credits` says `checkout: "none"` where it said `"free"`, so the website shows no Buy
+  button and credits come from a real purchase or an admin grant. The ops grant is not affected.
+  **Production defaults to `true`** (compose `${FREE_CREDIT_PACKS_OFF:-true}` on `api`): an unset
+  GitHub `production` variable keeps the packs closed. Set it to `false` to open them. Bridged like
+  the switches above (`ci.yml` `env:` + `envs:`, preflighted in `staging-deploy.sh`'s
+  bridged-boolean list). Values lowercase `true`/`false`/`1`/`0`/empty only.
 - **Messaging / push** — `MESSAGING_ENABLE_REAL` (WhatsApp), `PUSH_ENABLE_REAL` (FCM, security
   alerts only in this phase — security pushes are exempt from the numeric daily ceiling).
 - **Post-completion chat companion (ADR-0044)** — `CHAT_COMPANION_ENABLED` (default off; off is
@@ -872,6 +881,12 @@ NestJS boot assertion).
   website polls every few seconds while a checkout finishes; the default allows about ten followed
   checkouts an hour. Not a flag — the route opens with real payments. Runs on its default; neither
   compose file forwards it.
+- **Payer credit purchase cap (Play launch PL-K24, P-79)** — `PAYER_CREDIT_PURCHASE_MAX_PER_HOUR`,
+  api only (default 20 per payer login per UTC hour, fail-closed). Bounds STARTING a purchase:
+  `POST /payer/credits/order` (a real order, bucket `payer_credit_order`) and `POST /payer/credits`
+  (a free pack, bucket `payer_free_pack`), each charged after the route's own open/closed check, so
+  a closed route stays its neutral 404. Not a flag. Runs on its default; neither compose file
+  forwards it.
 - **Pre-pay facts daily cap (#2838, ADR-0064 §4, owner ruling 2026-11-19)** —
   `APPLICANT_FACTS_SEARCH_DAILY_DISTINCT_CAP`, api only (default 300). While
   `APPLICANT_FACTS_ROLLOUT` is on for a company, the all-candidates search shows the facts before

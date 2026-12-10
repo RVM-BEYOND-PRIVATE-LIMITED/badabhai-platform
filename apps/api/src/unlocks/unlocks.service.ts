@@ -455,10 +455,18 @@ export class UnlockService {
    * off AND the new rules do not apply to the company, so a company's free packs stop the moment
    * the rules start for it, not only when the global switch flips. A pilot list that cannot be
    * read closes it too: the company might be a pilot one.
+   *
+   * PL-K24 (P-01): `FREE_CREDIT_PACKS_OFF` closes them for every company, without reading the
+   * rollout (production defaults it on).
    */
   async isMockPackPurchaseOpen(payerId: string): Promise<boolean> {
-    if (this.realPaymentsLive) return false;
+    if (this.realPaymentsLive || this.freeCreditPacksOff) return false;
     return (await this.creditCheckoutState(payerId)) === "off";
+  }
+
+  /** PL-K24 (P-01) — the free credit packs are closed for every company (`FREE_CREDIT_PACKS_OFF`). */
+  private get freeCreditPacksOff(): boolean {
+    return this.config?.FREE_CREDIT_PACKS_OFF === true;
   }
 
   /**
@@ -506,11 +514,13 @@ export class UnlockService {
    * the purchase routes apply, for a scope the caller already resolved: `real` when the real
    * checkout is open for it, `free` when the mock packs are, `none` otherwise (a company outside
    * the pilot while money is real, a company whose contact rules are off (PL-K21, P-07), or a
-   * pilot list that could not be read).
+   * pilot list that could not be read). PL-K24 (P-01): never `free` while `FREE_CREDIT_PACKS_OFF`
+   * is on, the same as {@link isMockPackPurchaseOpen}.
    */
   private async checkoutModeIn(
     scope: Pick<PayerTenantScope, "tenantKey">,
   ): Promise<PayerCheckoutMode> {
+    if (!this.realPaymentsLive && this.freeCreditPacksOff) return "none";
     const state = await this.creditCheckoutStateIn(async () => scope);
     if (this.realPaymentsLive) {
       if (state !== "on") return "none";
