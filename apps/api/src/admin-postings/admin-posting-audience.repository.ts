@@ -17,6 +17,7 @@ import {
 import type { JobPostingStatus } from "@badabhai/types";
 import { DATABASE } from "../database/database.module";
 import type { AudienceListFilter, ShownTo } from "./admin-posting-audience.dto";
+import { afterCursor, keysetSortKey, type ListCursor } from "./list-cursor";
 
 /** One posting locked for an admin audience decision, with everything the rules read. */
 export interface LockedAudiencePosting {
@@ -65,6 +66,8 @@ export interface AudienceListRow {
   decidedAt: Date | null;
   changedSinceDecision: boolean;
   createdAt: Date;
+  /** `jp.created_at` at full precision, for the next page's cursor only (`list-cursor.ts`). */
+  sortKey: string;
 }
 
 /**
@@ -285,7 +288,7 @@ export class AdminPostingAudienceRepository {
   async list(q: {
     filter: AudienceListFilter;
     limit: number;
-    after?: { createdAt: Date; id: string };
+    after?: ListCursor;
   }): Promise<AudienceListRow[]> {
     const toWorkers = reachesBadaBhaiWorkers("jp");
     const toCampus = reachesRvmStudents(sql.raw("jp.audience"));
@@ -298,14 +301,12 @@ export class AdminPostingAudienceRepository {
       badabhai: sql`${toWorkers} AND NOT ${toCampus}`,
       changed,
     };
-    const after =
-      q.after === undefined
-        ? sql``
-        : sql`AND (jp.created_at, jp.id) > (${q.after.createdAt.toISOString()}::timestamptz, ${q.after.id}::uuid)`;
+    const after = afterCursor(sql.raw("jp.created_at"), sql.raw("jp.id"), q.after);
     const rows = (await this.db.execute(sql`
       SELECT jp.id, jp.payer_id, jp.org_label, jp.role_title, jp.city, jp.role_kind,
              jp.vacancy_band, jp.status, (jp.hidden_at IS NOT NULL) AS hidden, jp.audience,
              jp.rvm_branch_ids, jp.rvm_course_ids, jp.created_at,
+             ${keysetSortKey(sql.raw("jp.created_at"))} AS sort_key,
              ${toCampus} AS to_campus, ${toWorkers} AS to_workers,
              (ct.trade_key IS NOT NULL) AS taught_at_campus,
              ${rvmReviewStateNow({ posting: "jp", review: "r" })} AS review_state_now,
@@ -352,6 +353,7 @@ function toListRow(r: Record<string, unknown>): AudienceListRow {
     decidedAt: r.decided_at === null || r.decided_at === undefined ? null : date(r.decided_at),
     changedSinceDecision: r.changed_since_decision === true,
     createdAt: date(r.created_at),
+    sortKey: String(r.sort_key),
   };
 }
 

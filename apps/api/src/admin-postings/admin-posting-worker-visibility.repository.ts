@@ -12,6 +12,7 @@ import {
 } from "@badabhai/db";
 import type { JobPostingStatus } from "@badabhai/types";
 import { DATABASE } from "../database/database.module";
+import { afterCursor, keysetSortKey, type ListCursor } from "./list-cursor";
 import type { WorkerVisibilityListFilter } from "./admin-posting-worker-visibility.dto";
 
 /** One Campus-origin posting as the admin list reads it. */
@@ -33,6 +34,8 @@ export interface WorkerVisibilityListRow {
   decidedByAdminId: string | null;
   decidedAt: Date | null;
   createdAt: Date;
+  /** `v.created_at` at full precision, for the next page's cursor only (`list-cursor.ts`). */
+  sortKey: string;
 }
 
 /** A visibility row locked for a change, with the posting's audience. */
@@ -74,7 +77,7 @@ export class AdminPostingWorkerVisibilityRepository {
   async list(q: {
     filter: WorkerVisibilityListFilter;
     limit: number;
-    after?: { createdAt: Date; id: string };
+    after?: ListCursor;
   }): Promise<WorkerVisibilityListRow[]> {
     const filter =
       q.filter === "on"
@@ -82,16 +85,14 @@ export class AdminPostingWorkerVisibilityRepository {
         : q.filter === "off"
           ? sql`v.state = 'off' AND v.decided_at IS NOT NULL`
           : sql`v.state = 'off' AND v.decided_at IS NULL`;
-    const after =
-      q.after === undefined
-        ? sql``
-        : sql`AND (v.created_at, v.job_posting_id) > (${q.after.createdAt.toISOString()}::timestamptz, ${q.after.id}::uuid)`;
+    const after = afterCursor(sql.raw("v.created_at"), sql.raw("v.job_posting_id"), q.after);
     const rows = (await this.db.execute(sql`
       SELECT v.job_posting_id, jp.payer_id, jp.org_label, jp.role_title, jp.city, jp.role_kind,
              jp.status,
              (jp.hidden_at IS NOT NULL) AS hidden, jp.audience,
              ${rvmReviewStateNow({ posting: "jp", review: "r" })} AS review_state_now,
-             v.origin, v.state, v.decided_by_admin_id, v.decided_at, v.created_at
+             v.origin, v.state, v.decided_by_admin_id, v.decided_at, v.created_at,
+             ${keysetSortKey(sql.raw("v.created_at"))} AS sort_key
       FROM job_posting_worker_visibility v
       JOIN job_postings jp ON jp.id = v.job_posting_id
       LEFT JOIN job_posting_institute_reviews r
@@ -173,5 +174,6 @@ function toListRow(r: Record<string, unknown>): WorkerVisibilityListRow {
     decidedByAdminId: (r.decided_by_admin_id as string | null) ?? null,
     decidedAt: r.decided_at === null || r.decided_at === undefined ? null : date(r.decided_at),
     createdAt: date(r.created_at),
+    sortKey: String(r.sort_key),
   };
 }

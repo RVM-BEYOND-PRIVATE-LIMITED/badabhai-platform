@@ -9,6 +9,7 @@ import {
 import { GENERAL_CNC_SKILL_ID } from "@badabhai/taxonomy";
 import type { JobPostingStatus } from "@badabhai/types";
 import { DATABASE } from "../database/database.module";
+import { afterCursor, keysetSortKey, type ListCursor } from "./list-cursor";
 
 /** One queued posting as the narrow list reads it. */
 export interface NarrowQueueRow {
@@ -19,6 +20,11 @@ export interface NarrowQueueRow {
   status: JobPostingStatus;
   origin: CampusWorkerVisibilityOrigin;
   postedAt: Date;
+  /**
+   * `jp.created_at` at full precision: the key the queue is ORDERED by, so the next page's cursor
+   * (`list-cursor.ts`). Not `postedAt`, which is a different column for a published draft.
+   */
+  sortKey: string;
 }
 
 /** A posting locked for narrowing, with everything the rules read. */
@@ -58,15 +64,13 @@ export class AdminCampusNarrowRepository {
    */
   async list(q: {
     limit: number;
-    after?: { createdAt: Date; id: string };
+    after?: ListCursor;
   }): Promise<NarrowQueueRow[]> {
-    const after =
-      q.after === undefined
-        ? sql``
-        : sql`AND (jp.created_at, jp.id) > (${q.after.createdAt.toISOString()}::timestamptz, ${q.after.id}::uuid)`;
+    const after = afterCursor(sql.raw("jp.created_at"), sql.raw("jp.id"), q.after);
     const rows = (await this.db.execute(sql`
       SELECT jp.id AS job_posting_id, jp.payer_id, jp.org_label, jp.role_title, jp.status,
-             v.origin, COALESCE(jp.published_at, jp.created_at) AS posted_at
+             v.origin, COALESCE(jp.published_at, jp.created_at) AS posted_at,
+             ${keysetSortKey(sql.raw("jp.created_at"))} AS sort_key
       FROM job_postings jp
       JOIN job_posting_worker_visibility v ON v.job_posting_id = jp.id
       WHERE jp.status = 'open'
@@ -116,5 +120,6 @@ function toQueueRow(r: Record<string, unknown>): NarrowQueueRow {
     status: r.status as JobPostingStatus,
     origin: r.origin as CampusWorkerVisibilityOrigin,
     postedAt: dateOf(r.posted_at),
+    sortKey: String(r.sort_key),
   };
 }

@@ -19,11 +19,8 @@ import type {
   AdminPostingWorkerVisibilityRepository,
   LockedVisibility,
 } from "./admin-posting-worker-visibility.repository";
-import {
-  AdminPostingWorkerVisibilityService,
-  decodeCursor,
-  encodeCursor,
-} from "./admin-posting-worker-visibility.service";
+import { AdminPostingWorkerVisibilityService } from "./admin-posting-worker-visibility.service";
+import { decodeCursor, encodeCursor } from "./list-cursor";
 
 /**
  * #2891 — the admin control of a Campus-origin posting's BadaBhai worker visibility, without a
@@ -222,11 +219,8 @@ describe("the wire contract", () => {
   });
 
   it("the cursor round-trips, and a forged one is a 400", () => {
-    const at = new Date("2026-11-17T10:00:00.000Z");
-    expect(decodeCursor(encodeCursor({ createdAt: at, id: POSTING }))).toEqual({
-      createdAt: at,
-      id: POSTING,
-    });
+    const sortKey = "2026-11-17T10:00:00.000600Z";
+    expect(decodeCursor(encodeCursor({ sortKey, id: POSTING }))).toEqual({ sortKey, id: POSTING });
     expect(() => decodeCursor("not-a-cursor")).toThrow();
   });
 });

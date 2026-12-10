@@ -14,7 +14,7 @@ import {
   AdminCampusNarrowRepository,
   type LockedNarrowPosting,
 } from "./admin-campus-narrow.repository";
-import { decodeCursor, encodeCursor } from "./admin-posting-worker-visibility.service";
+import { decodeCursor, encodeCursor } from "./list-cursor";
 import type {
   NarrowQueueItem,
   NarrowQueueQueryDto,
@@ -76,7 +76,7 @@ export class AdminCampusNarrowService {
       })),
       next_cursor:
         rows.length > query.limit && last !== undefined
-          ? encodeCursor({ createdAt: last.postedAt, id: last.jobPostingId })
+          ? encodeCursor({ sortKey: last.sortKey, id: last.jobPostingId })
           : null,
     };
   }
