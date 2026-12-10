@@ -218,6 +218,15 @@ function rowOwnerParty(rowPayerId: string): EventParty {
   return { actorId: rowPayerId, payerId: rowPayerId };
 }
 
+/** The daily open limit in force for one company, and the rule that set it (DV-04, #2750 item 6). */
+interface DailyOpenLimit {
+  readonly max: number;
+  readonly rule: "company" | "agency";
+}
+
+/** `PAYER_DAILY_OPEN_MAX`'s schema default (packages/config), for a config built without it. */
+const DEFAULT_PAYER_DAILY_OPEN_MAX = 40;
+
 /**
  * UnlockService — the SINGLE fail-closed disclosure chokepoint (ADR-0010 §D4; the
  * {@link UnlockGuardService} of the contract). It is the ONLY writer of `unlocks` /
@@ -605,6 +614,18 @@ export class UnlockService {
     // waived job or company): no credit is needed, so a company with none still opens him.
     // #2750 — the rules' numbers, read once (cached 30 s); null while the company is off.
     const rules = creditRules === "on" ? await this.creditRules!.get() : null;
+    // DAILY OPEN LIMIT, per company and IST calendar day. DV-04: every company opens at most
+    // `PAYER_DAILY_OPEN_MAX` new contacts a day. #2750 item 6 (brief 4C.8, B4C-18): an AGENCY under
+    // the credit rules keeps `agencyDailyOpenLimit` when that is lower. Decided from the company's
+    // own count, before anything about the worker is read (no oracle: it comes before the price,
+    // which reads his card under the rules) and re-checked under a per-company lock inside the
+    // transaction, so two opens at once cannot both pass the line.
+    const dailyLimit = await this.dailyOpenLimitOf(tenant, rules);
+    if ((await this.repo.countTenantOpensSince(tenant, istDayStart(new Date()))) >= dailyLimit.max) {
+      await this.emitDailyLimitReached(party, dailyLimit, ctx);
+      return { status: "daily_limit_reached", daily_limit: dailyLimit.max };
+    }
+
     const priced =
       rules !== null
         ? await this.priceOpen(tenant, workerId, rules)
@@ -624,20 +645,6 @@ export class UnlockService {
       }
       return neutralUnavailable();
     }
-    // #2750 item 6 (brief 4C.8, B4C-18) — an AGENCY account under the credit rules opens at most
-    // `agencyDailyOpenLimit` new contacts per IST calendar day; an employer account is never
-    // stopped by it. Decided from the company's own count, before anything about the worker is
-    // read (no oracle), and re-checked under a per-company lock inside the transaction, so two
-    // opens at once cannot both pass the line.
-    const agencyDailyLimit = rules !== null ? await this.agencyDailyLimitOf(tenant, rules) : null;
-    if (
-      agencyDailyLimit !== null &&
-      (await this.repo.countTenantOpensSince(tenant, istDayStart(new Date()))) >= agencyDailyLimit
-    ) {
-      await this.emitLimitReached(party, null, "agency_daily_opens", agencyDailyLimit, ctx);
-      return { status: "daily_limit_reached", daily_limit: agencyDailyLimit };
-    }
-
     // #2750 — `credits_charged` rides a grant ONLY under the credit rules (off: the body as today).
     const charged = (credits: number): number | undefined =>
       creditRules === "on" ? credits : undefined;
@@ -732,23 +739,19 @@ export class UnlockService {
         }
         // else: none, or lapsed with the rule off — fall through to a (paid) grant below.
 
-        // #2750 item 6 — the agency daily limit, re-checked under the company's lock (taken after
-        // the worker lock: worker → company → wallet). Still before the consent gate, so the
-        // answer never depends on the worker.
-        if (agencyDailyLimit !== null) {
-          await this.repo.lockTenantOpens(tx, tenant);
-          if (
-            (await this.repo.countTenantOpensSince(tenant, istDayStart(new Date()), tx)) >=
-            agencyDailyLimit
-          ) {
-            events.push(() =>
-              this.emitLimitReached(party, null, "agency_daily_opens", agencyDailyLimit, ctx),
-            );
-            return {
-              response: { status: "daily_limit_reached", daily_limit: agencyDailyLimit },
-              events,
-            };
-          }
+        // The daily open limit, re-checked under the company's lock (taken after the worker lock:
+        // worker → company → wallet). Still before the consent gate, so the answer never depends
+        // on the worker.
+        await this.repo.lockTenantOpens(tx, tenant);
+        if (
+          (await this.repo.countTenantOpensSince(tenant, istDayStart(new Date()), tx)) >=
+          dailyLimit.max
+        ) {
+          events.push(() => this.emitDailyLimitReached(party, dailyLimit, ctx));
+          return {
+            response: { status: "daily_limit_reached", daily_limit: dailyLimit.max },
+            events,
+          };
         }
 
         // ---- [1] employer_sharing CONSENT gate (fail closed) ------------------
@@ -2399,10 +2402,50 @@ export class UnlockService {
     return (applied as unknown as unknown[]).length === 0;
   }
 
-  /** #2750 item 6 — the agency daily limit for this company, or null (an employer: no limit). */
-  private async agencyDailyLimitOf(tenant: TenantKey, rules: CreditRules): Promise<number | null> {
+  /**
+   * The daily open limit in force for this company, and which rule set it. DV-04:
+   * `PAYER_DAILY_OPEN_MAX` for every company. #2750 item 6: an agency under the credit rules
+   * (`rules` non-null) keeps `agencyDailyOpenLimit` when that is lower or equal, so a pilot
+   * agency's refusal and its `unlock.limit_reached` are unchanged. Never absent: a config without
+   * the key (a hand-built instance) falls back to the schema default, so the cap cannot fail open.
+   */
+  private async dailyOpenLimitOf(
+    tenant: TenantKey,
+    rules: CreditRules | null,
+  ): Promise<DailyOpenLimit> {
+    const company: DailyOpenLimit = {
+      max: this.config?.PAYER_DAILY_OPEN_MAX ?? DEFAULT_PAYER_DAILY_OPEN_MAX,
+      rule: "company",
+    };
+    if (rules === null) return company;
     const facts = await this.payers.findAuthFacts(tenant);
-    return facts?.role === "agent" ? rules.agencyDailyOpenLimit : null;
+    if (facts?.role !== "agent") return company;
+    const agency = rules.agencyDailyOpenLimit;
+    return agency <= company.max ? { max: agency, rule: "agency" } : company;
+  }
+
+  /** The refusal's event: the #2750 agency rule keeps its own name; the DV-04 cap has its own. */
+  private async emitDailyLimitReached(
+    party: EventParty,
+    limit: DailyOpenLimit,
+    ctx: RequestContext,
+  ): Promise<void> {
+    if (limit.rule === "agency") {
+      await this.emitLimitReached(party, null, "agency_daily_opens", limit.max, ctx);
+      return;
+    }
+    const payload: PayloadInputOf<"unlock.company_daily_limit_reached"> = {
+      payer_id: party.payerId,
+      max: limit.max,
+    };
+    await this.events.emit({
+      event_name: "unlock.company_daily_limit_reached",
+      actor: { actor_type: "payer", actor_id: party.actorId },
+      subject: { subject_type: "payer", subject_id: party.payerId },
+      payload,
+      correlationId: ctx.correlationId,
+      requestId: ctx.requestId,
+    });
   }
 
   private async emitLimitReached(

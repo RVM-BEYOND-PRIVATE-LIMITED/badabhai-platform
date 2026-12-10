@@ -41,6 +41,19 @@ describe("isProductKindOffSale — the rule", () => {
     }
   });
 
+  it("DV-04: real payments on take them off sale whatever the switch says; only the pack and Managed Hiring stay", () => {
+    const real = { RETIRED_PRODUCTS_OFF_SALE: false, PAYMENTS_ENABLE_REAL: true };
+    expect(retiredProductsOffSale(real)).toBe(true);
+    expect(ALL_KINDS.filter((kind) => !isProductKindOffSale(real, kind))).toEqual([
+      "credit_pack",
+      "managed_hiring",
+    ]);
+    // Real payments off and the switch off: everything stays on sale, as before.
+    expect(
+      retiredProductsOffSale({ RETIRED_PRODUCTS_OFF_SALE: false, PAYMENTS_ENABLE_REAL: false }),
+    ).toBe(false);
+  });
+
   it("is an ALLOW-list: only the credit pack and Managed Hiring survive, so a kind added later is off sale by default", () => {
     expect([...KINDS_SOLD_AFTER_RETIREMENT]).toEqual(["credit_pack", "managed_hiring"]);
   });

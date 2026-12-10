@@ -1,5 +1,4 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import type { ServerConfig } from "@badabhai/config";
 import {
   safeParseCatalog,
   resolvePrice,
@@ -19,7 +18,7 @@ import { PricingRepository } from "./pricing.repository";
 import type { UpdateCatalogDto, QuoteQueryDto } from "./pricing.dto";
 import { chargeQuote } from "./charge-price";
 import { CREDIT_PACK_PRODUCT, creditPackSale, type SellablePack } from "./credit-pack-sale";
-import { isProductKindOffSale } from "./retired-products";
+import { isProductKindOffSale, type RetiredProductsConfig } from "./retired-products";
 
 /** The active catalog + provenance (fail-closed: falls back to the typed default). */
 export interface ActiveCatalog {
@@ -149,9 +148,10 @@ export class PricingService {
   constructor(
     private readonly repo: PricingRepository,
     private readonly events: EventsService,
-    // #2749 item 11 — RETIRED_PRODUCTS_OFF_SALE, read through `retired-products.ts` only.
+    // #2749 item 11 — RETIRED_PRODUCTS_OFF_SALE (and, DV-04, PAYMENTS_ENABLE_REAL), read through
+    // `retired-products.ts` only.
     @Inject(SERVER_CONFIG)
-    private readonly config: Pick<ServerConfig, "RETIRED_PRODUCTS_OFF_SALE">,
+    private readonly config: RetiredProductsConfig,
   ) {}
 
   /** Load + validate the active catalog, failing closed to the typed default. */

@@ -24,8 +24,13 @@
  * / org name) is NEVER read — the script selects `payers.id` and nothing else.
  *
  *   pnpm db:grant:free-tier                       # dry run
- *   pnpm db:grant:free-tier --apply               # write
- *   pnpm db:grant:free-tier --apply --repair-balances
+ *   pnpm db:grant:free-tier --apply --signup-credits-open   # write
+ *   pnpm db:grant:free-tier --apply --repair-balances       # balances only (no grant pending)
+ *
+ * DV-04 — production closes the sign-up credits (`SIGNUP_FREE_CREDITS_OFF`, compose default true),
+ * and this script cannot read that switch. So `--apply` WRITES NO GRANT unless the operator also
+ * passes `--signup-credits-open`, confirming the credits are meant to be given: without it a run
+ * with grants pending fails before anything is written.
  */
 import { eq, notInArray, sql as dsql } from "drizzle-orm";
 
@@ -43,6 +48,25 @@ import {
 } from "./match-v1-cli";
 
 const NAME = "grant:free-tier";
+
+/** DV-04 — the operator's confirmation that sign-up credits are open where this runs. */
+export const SIGNUP_CREDITS_OPEN_FLAG = "signup-credits-open";
+
+/**
+ * DV-04 — refuse to write grants unless confirmed. A dry run, or an apply with nothing pending
+ * (e.g. `--repair-balances` alone), is always allowed. Pure, so it is tested without a database.
+ */
+export function assertGrantsConfirmed(opts: {
+  apply: boolean;
+  pending: number;
+  confirmed: boolean;
+}): void {
+  if (!opts.apply || opts.pending === 0 || opts.confirmed) return;
+  throw new Error(
+    `${opts.pending} grant(s) pending and --${SIGNUP_CREDITS_OPEN_FLAG} not given: sign-up ` +
+      "credits are closed in production (SIGNUP_FREE_CREDITS_OFF). Nothing was written.",
+  );
+}
 
 /** Fallback if `match_config` has not been seeded (D1 seeds 50). */
 const FALLBACK_FREE_CREDITS = 50;
@@ -109,6 +133,12 @@ async function main(): Promise<void> {
     const alreadyGranted = new Set(granted.map((r) => r.key as string));
 
     const pending = allPayers.filter((p) => !alreadyGranted.has(freeTierIdempotencyKey(p.id)));
+
+    assertGrantsConfirmed({
+      apply: opts.apply,
+      pending: pending.length,
+      confirmed: argFlag(SIGNUP_CREDITS_OPEN_FLAG),
+    });
 
     let ledgerWritten = 0;
     let balanceRowsWritten = 0;

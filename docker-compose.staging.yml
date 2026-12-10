@@ -845,6 +845,10 @@ services:
       # them: `:-true`, so an unset or empty variable keeps Buy from adding credits without a payment.
       # Set the `production` variable to false to open them again (dev and the tests default open).
       FREE_CREDIT_PACKS_OFF: ${FREE_CREDIT_PACKS_OFF:-true}
+      # DV-04 — the sign-up credits CLOSED in production unless the owner opens them: `:-true`, so a
+      # company that signs itself up gets no credits. Set the `production` variable to false to grant
+      # them again (dev and the tests default to granting).
+      SIGNUP_FREE_CREDITS_OFF: ${SIGNUP_FREE_CREDITS_OFF:-true}
       POSTING_CHOICE_ROLLOUT: ${POSTING_CHOICE_ROLLOUT:-off}
       # #2751 items 4-13 — Managed Hiring, company by company. Off = no Managed Hiring route, no
       # sweep, contacts priced as before. Same `:-off` grammar and preflight as the switches above.

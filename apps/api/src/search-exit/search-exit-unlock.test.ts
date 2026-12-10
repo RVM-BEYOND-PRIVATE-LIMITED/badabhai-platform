@@ -112,6 +112,9 @@ function setup(opts: Opts = {}) {
     getBalance: vi.fn(async () => 5),
     // #2749: the no-credit check reads SPENDABLE credits (past-due lots do not count).
     getSpendableBalance: vi.fn(async () => 5),
+    // DV-04 — every open counts the company's opens today (none here) under its lock.
+    countTenantOpensSince: vi.fn(async () => 0),
+    lockTenantOpens: vi.fn(async () => undefined),
     findOwnedJobRef: vi.fn(async () => null),
     legacyJobExists: vi.fn(async () => true),
     findAgencyTwinSourceJobId: vi.fn(async () => null),

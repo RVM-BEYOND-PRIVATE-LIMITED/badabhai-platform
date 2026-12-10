@@ -27,18 +27,27 @@ import type { ServerConfig } from "@badabhai/config";
 // retirement too. It is never in the payer catalogue either way (its quote serves it).
 export const KINDS_SOLD_AFTER_RETIREMENT: readonly ProductKind[] = ["credit_pack", "managed_hiring"];
 
-/** Is the switch on? The one reader of `RETIRED_PRODUCTS_OFF_SALE` (a static test pins it). */
-export function retiredProductsOffSale(
-  config: Pick<ServerConfig, "RETIRED_PRODUCTS_OFF_SALE">,
-): boolean {
-  return config.RETIRED_PRODUCTS_OFF_SALE === true;
+/**
+ * The config this file reads: the switch, and the real-payments flag that implies it (DV-04). The
+ * flag is optional only so a caller holding just the switch still type-checks; the parsed server
+ * config always carries it.
+ */
+export type RetiredProductsConfig = Pick<ServerConfig, "RETIRED_PRODUCTS_OFF_SALE"> &
+  Partial<Pick<ServerConfig, "PAYMENTS_ENABLE_REAL">>;
+
+/**
+ * Are the retired products off sale? The one reader of `RETIRED_PRODUCTS_OFF_SALE` (a static test
+ * pins it). DV-04: ALSO whenever `PAYMENTS_ENABLE_REAL` is on, whatever the switch says: these
+ * products have no real-payments path. The deploy preflight already refuses the flag without the
+ * switch; this makes the service hold the same rule on its own.
+ * The raw flag, not `areRealPaymentsEnabled`: a flag set without its credentials closes them too.
+ */
+export function retiredProductsOffSale(config: RetiredProductsConfig): boolean {
+  return config.RETIRED_PRODUCTS_OFF_SALE === true || config.PAYMENTS_ENABLE_REAL === true;
 }
 
 /** True when `kind` is off sale under `config` (always false while the switch is off). */
-export function isProductKindOffSale(
-  config: Pick<ServerConfig, "RETIRED_PRODUCTS_OFF_SALE">,
-  kind: ProductKind,
-): boolean {
+export function isProductKindOffSale(config: RetiredProductsConfig, kind: ProductKind): boolean {
   return retiredProductsOffSale(config) && !KINDS_SOLD_AFTER_RETIREMENT.includes(kind);
 }
 

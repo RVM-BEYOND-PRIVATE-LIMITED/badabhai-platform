@@ -139,6 +139,20 @@ describe("payments config (ADR-0010 §D5 / F-6 — mock credits in alpha)", () =
     expect(() => loadServerConfig({ RETIRED_PRODUCTS_OFF_SALE: "yes" })).toThrow();
   });
 
+  it("DV-04: SIGNUP_FREE_CREDITS_OFF defaults to false in code (production's compose defaults it to true)", () => {
+    expect(loadServerConfig({}).SIGNUP_FREE_CREDITS_OFF).toBe(false);
+    expect(loadServerConfig({ SIGNUP_FREE_CREDITS_OFF: "" }).SIGNUP_FREE_CREDITS_OFF).toBe(false);
+    expect(loadServerConfig({ SIGNUP_FREE_CREDITS_OFF: "true" }).SIGNUP_FREE_CREDITS_OFF).toBe(true);
+    expect(() => loadServerConfig({ SIGNUP_FREE_CREDITS_OFF: "yes" })).toThrow();
+  });
+
+  it("DV-04: PAYER_DAILY_OPEN_MAX defaults to 40 and must be a positive whole number", () => {
+    expect(loadServerConfig({}).PAYER_DAILY_OPEN_MAX).toBe(40);
+    expect(loadServerConfig({ PAYER_DAILY_OPEN_MAX: "25" }).PAYER_DAILY_OPEN_MAX).toBe(25);
+    expect(() => loadServerConfig({ PAYER_DAILY_OPEN_MAX: "0" })).toThrow();
+    expect(() => loadServerConfig({ PAYER_DAILY_OPEN_MAX: "2.5" })).toThrow();
+  });
+
   it("exposes config-driven cap defaults (not hard-coded)", () => {
     const config = loadServerConfig({});
     expect(config.UNLOCK_MAX_REVEALS_PER_WORKER_PER_DAY).toBe(5);

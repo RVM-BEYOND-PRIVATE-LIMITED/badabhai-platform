@@ -152,7 +152,15 @@ export class PayerAuthService {
       // grant. `grantQuietly` swallows + logs — a payer whose ACCOUNT was created must
       // not get a 500 because a credit grant hiccuped, and the grant is repairable by
       // re-running `db:grant:free-tier` while the signup is not.
-      await this.freeTier.grantQuietly(id);
+      //
+      // DV-04 — `SIGNUP_FREE_CREDITS_OFF` (production's default) skips the grant for a company
+      // that signs itself up: no credits until a payment, the welcome rule or an admin grant. The
+      // response is unchanged either way (XB-H).
+      if (this.config.SIGNUP_FREE_CREDITS_OFF === true) {
+        this.logger.log(`signup credits skipped payer=${id} (SIGNUP_FREE_CREDITS_OFF)`);
+      } else {
+        await this.freeTier.grantQuietly(id);
+      }
     }
 
     // Issue a code to the canonical stored contact (uniform for new + existing — no
