@@ -31,7 +31,7 @@ import type {
   AudienceSetDto,
   ShownTo,
 } from "./admin-posting-audience.dto";
-import { decodeCursor, encodeCursor } from "./admin-posting-worker-visibility.service";
+import { decodeCursor, encodeCursor } from "./list-cursor";
 
 /** One live posting on the admin "where jobs show" list (wire shape). */
 export interface AudienceListItem {
@@ -145,7 +145,7 @@ export class AdminPostingAudienceService {
       })),
       next_cursor:
         rows.length > query.limit && last !== undefined
-          ? encodeCursor({ createdAt: last.createdAt, id: last.jobPostingId })
+          ? encodeCursor({ sortKey: last.sortKey, id: last.jobPostingId })
           : null,
     };
   }

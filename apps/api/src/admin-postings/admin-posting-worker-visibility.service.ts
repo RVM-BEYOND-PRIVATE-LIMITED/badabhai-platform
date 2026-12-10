@@ -1,9 +1,8 @@
-import { BadRequestException, Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { audienceReachesBadaBhaiWorkers, rvmReviewStateFor } from "@badabhai/db";
 import { postingTradeFor } from "@badabhai/taxonomy";
 import type { PayloadInputOf } from "@badabhai/event-schema";
 import { ADMIN_ACTION_CODES } from "../admin/admin-action-codes";
-import { isCanonicalUuid } from "../common/uuid";
 import type { RequestContext } from "../common/request-context";
 import { EventsService } from "../events/events.service";
 import { JobPostingsService } from "../job-postings/job-postings.service";
@@ -15,6 +14,7 @@ import type {
   WorkerVisibilityResult,
   WorkerVisibilitySetDto,
 } from "./admin-posting-worker-visibility.dto";
+import { decodeCursor, encodeCursor } from "./list-cursor";
 
 /** One Campus-origin posting on the admin list (wire shape). */
 export interface WorkerVisibilityListItem {
@@ -96,7 +96,7 @@ export class AdminPostingWorkerVisibilityService {
       })),
       next_cursor:
         rows.length > query.limit && last !== undefined
-          ? encodeCursor({ createdAt: last.createdAt, id: last.jobPostingId })
+          ? encodeCursor({ sortKey: last.sortKey, id: last.jobPostingId })
           : null,
     };
   }
@@ -220,22 +220,4 @@ function outcome(
   state: "on" | "off" | null,
 ): WorkerVisibilityResult {
   return { posting_id: postingId, outcome: result, state };
-}
-
-/** An opaque list cursor: the last row's `(created_at, posting id)`. */
-export function encodeCursor(row: { createdAt: Date; id: string }): string {
-  return Buffer.from(JSON.stringify([row.createdAt.toISOString(), row.id])).toString("base64url");
-}
-
-export function decodeCursor(cursor: string): { createdAt: Date; id: string } {
-  try {
-    const [at, id] = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")) as unknown[];
-    const createdAt = new Date(String(at));
-    if (typeof id !== "string" || !isCanonicalUuid(id) || Number.isNaN(createdAt.getTime())) {
-      throw new Error("shape");
-    }
-    return { createdAt, id };
-  } catch {
-    throw new BadRequestException({ code: "VALIDATION_FAILED", message: "cursor is not valid" });
-  }
 }

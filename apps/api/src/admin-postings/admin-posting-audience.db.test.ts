@@ -17,6 +17,7 @@ import { AdminPostingAudienceRepository } from "./admin-posting-audience.reposit
 import { AdminPostingAudienceService } from "./admin-posting-audience.service";
 import { AdminPostingsRepository } from "./admin-postings.repository";
 import { AdminPostingWorkerVisibilityRepository } from "./admin-posting-worker-visibility.repository";
+import { encodeCursor } from "./list-cursor";
 
 /**
  * #2956 — AN ADMIN DECIDES WHERE A JOB SHOWS, against a real Postgres: the owner's three cases end
@@ -432,4 +433,95 @@ async function cleanupHeld(client: DbClient): Promise<void> {
   for (const id of HELD_ALL) await q`DELETE FROM job_postings WHERE id = ${id}::uuid`;
   await q`DELETE FROM campus_trades WHERE added_by_admin_id = ${ADMIN2}::uuid OR removed_by_admin_id = ${ADMIN2}::uuid`;
   await q`DELETE FROM payers WHERE id = ${PAYER2}::uuid`;
+}
+
+/**
+ * #2956 walk, 10 Dec 2026: "Next page" on "where jobs show" served the same page again. Postings
+ * written in one transaction share one `created_at` to the MICROSECOND, and the cursor carried
+ * milliseconds, so its bound let the whole batch back in. Six jobs here: five in one microsecond
+ * and one later in the same millisecond, paged two at a time through the service. Each must come
+ * back exactly once, in order, and the last page must end the list (`list-cursor.ts`).
+ */
+const ADMIN3 = uuid(0x29560204);
+const PAYER3 = uuid(0x29560203);
+const PAGED = [1, 2, 3, 4, 5, 6].map((n) => uuid(0x29563000 + n));
+/** After every other fixture in this file, so a cursor placed before it isolates this batch. */
+const BATCH_AT = "2099-06-01T00:00:00.123456Z";
+const SAME_MS_LATER = "2099-06-01T00:00:00.123789Z";
+
+describe.skipIf(!RUN)("#2956 the list pages through jobs created in one microsecond", () => {
+  let client!: DbClient;
+  let service!: AdminPostingAudienceService;
+
+  beforeAll(async () => {
+    client = createDbClient(DATABASE_URL, { max: 1 });
+    await cleanupPaged(client);
+    const { sql: q } = client;
+    await q`
+      INSERT INTO payers (id, role, email_enc, email_hash, org_name_enc, status)
+      VALUES (${PAYER3}::uuid, 'employer', 'enc:t2956-paged', 'hash:t2956-paged',
+              'enc:org-t2956-paged', 'active')
+      ON CONFLICT (id) DO NOTHING
+    `;
+    await q`
+      INSERT INTO campus_trades (trade_key, added_by_admin_id)
+      VALUES ('cnc_turner', ${ADMIN3}::uuid)
+      ON CONFLICT (trade_key) DO UPDATE SET removed_at = NULL, removed_by_admin_id = NULL
+    `;
+    for (const [i, id] of PAGED.entries()) {
+      const at = i === PAGED.length - 1 ? SAME_MS_LATER : BATCH_AT;
+      await q`
+        INSERT INTO job_postings (id, created_by, payer_id, org_label, role_title, vacancy_band,
+                                  status, audience, role_kind, published_at, city, created_at)
+        VALUES (${id}::uuid, ${CREATED_BY}::uuid, ${PAYER3}::uuid, 'Paged Fixture',
+                ${`t2956p job ${i + 1}`}, '2-5', 'open', 'badabhai_workers', 'cnc_turner',
+                '2099-04-01T00:00:00Z', 'Pune', ${at}::text::timestamptz)
+      `;
+    }
+    const eventsService = new EventsService(new EventsRepository(client.db), {
+      NODE_ENV: "test",
+    } as never);
+    service = new AdminPostingAudienceService(
+      new AdminPostingAudienceRepository(client.db),
+      new AdminPostingsRepository(client.db),
+      new PostingAudienceService(
+        {} as FeatureRolloutService,
+        new PostingAudienceRepository(client.db),
+        eventsService,
+      ),
+      { materializeAfterWorkerVisibility: vi.fn(async () => true) } as unknown as JobPostingsService,
+      eventsService,
+    );
+  }, 60_000);
+
+  afterAll(async () => {
+    if (client !== undefined) {
+      await cleanupPaged(client);
+      await client.sql.end({ timeout: 5 });
+    }
+  }, 60_000);
+
+  it("returns each job once, in order, and then stops", async () => {
+    // A cursor just before the batch: the same shape the service mints, so other rows in a shared
+    // local database stay out of the count.
+    let cursor: string | undefined = encodeCursor({
+      sortKey: "2099-01-01T00:00:00.000000Z",
+      id: uuid(0),
+    });
+    const seen: string[] = [];
+    for (let page = 0; page < 10 && cursor !== undefined; page += 1) {
+      const result = await service.list({ filter: "to_decide", limit: 2, cursor });
+      seen.push(...result.postings.map((p) => p.posting_id));
+      cursor = result.next_cursor ?? undefined;
+    }
+    expect(cursor).toBeUndefined();
+    expect(seen).toEqual([...PAGED.slice(0, 5)].sort().concat(PAGED[5]!));
+  }, 30_000);
+});
+
+async function cleanupPaged(client: DbClient): Promise<void> {
+  const { sql: q } = client;
+  for (const id of PAGED) await q`DELETE FROM job_postings WHERE id = ${id}::uuid`;
+  await q`DELETE FROM campus_trades WHERE added_by_admin_id = ${ADMIN3}::uuid`;
+  await q`DELETE FROM payers WHERE id = ${PAYER3}::uuid`;
 }
