@@ -8,6 +8,7 @@ import { focusControl } from "../../lib/form-focus";
 import { passwordSignInAction, type PasswordSignInActionResult } from "./actions";
 import { IDENTIFIER_REQUIRED, PASSWORD_REQUIRED, PASSWORD_SIGNIN_UNAVAILABLE } from "./messages";
 import { PasswordField } from "./password-field";
+import { FORGOT_PASSWORD_LABEL } from "./password-rules";
 import { shakeClass } from "./shake";
 
 /** Stable ids — the parent moves focus here by id when the view changes (login-form.tsx). */
@@ -36,6 +37,11 @@ export interface PasswordSignInFormProps {
   onChangeRequired: (pending: { identifier: string; temporaryPassword: string }) => void;
   /** "Use email code instead". The typed login ID travels, so an email is never retyped. */
   onUseEmailCode: (identifier: string) => void;
+  /**
+   * P-24 (#3178) — "Forgot password?": the parent opens the code door, and a verified code then
+   * leads to choosing a new password. The typed login ID travels, like `onUseEmailCode`'s.
+   */
+  onForgotPassword: (identifier: string) => void;
 }
 
 /**
@@ -55,6 +61,7 @@ export function PasswordSignInForm({
   onSignedIn,
   onChangeRequired,
   onUseEmailCode,
+  onForgotPassword,
 }: PasswordSignInFormProps) {
   // useState call order (the node render tests seed by it): password, identifierError,
   // passwordError, error, notice, shake, succeeded, arrived.
@@ -167,6 +174,15 @@ export function PasswordSignInForm({
         onClick={() => onUseEmailCode(identifier.trim())}
       >
         Use email code instead
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        iconLeft="lock-key-open"
+        disabled={pending || succeeded}
+        onClick={() => onForgotPassword(identifier.trim())}
+      >
+        {FORGOT_PASSWORD_LABEL}
       </Button>
 
       <p className="login-trust">

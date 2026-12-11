@@ -20,6 +20,7 @@ import { CompanyProfilePanel } from "./company-profile-panel";
 import { CompanyLogoPanel } from "./company-logo-panel";
 import { COMPANY_PROFILE_DESCRIPTION } from "./company-profile-messages";
 import { EMAIL_SUPPORT_HELPER } from "./messages";
+import { ACCOUNT_PASSWORD_PANEL_SUB } from "../../set-password/messages";
 
 export const dynamic = "force-dynamic";
 
@@ -153,8 +154,8 @@ export default async function AccountPage() {
             <h2 className="panel__title">Password</h2>
             <p className="panel__sub">
               {session.hasPassword === true
-                ? "Change the password you use to sign in. You don’t need to enter the old one."
-                : "Set a password so you can sign in without waiting for a code."}
+                ? ACCOUNT_PASSWORD_PANEL_SUB.change
+                : ACCOUNT_PASSWORD_PANEL_SUB.set}
             </p>
           </div>
           <div className="panel__actions">

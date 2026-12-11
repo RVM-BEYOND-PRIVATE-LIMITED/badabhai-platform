@@ -116,6 +116,7 @@ function signInForm(overrides: Partial<SignInProps> = {}) {
       onSignedIn: vi.fn(),
       onChangeRequired: vi.fn(),
       onUseEmailCode: vi.fn(),
+      onForgotPassword: vi.fn(),
       ...overrides,
     } as SignInProps,
   };
@@ -250,6 +251,14 @@ describe("password sign-in form — outcomes", () => {
     const form = signInForm({ identifier: " owner@example.com " });
     click(button(form.render(), "Use email code instead"));
     expect(form.parent.props.onUseEmailCode).toHaveBeenCalledWith("owner@example.com");
+  });
+
+  it("P-24: 'Forgot password?' hands the trimmed login ID to the parent, and never signs in", () => {
+    const form = signInForm({ identifier: " owner@example.com " });
+    click(button(form.render(), "Forgot password?"));
+    expect(form.parent.props.onForgotPassword).toHaveBeenCalledWith("owner@example.com");
+    expect(form.parent.props.onUseEmailCode).not.toHaveBeenCalled();
+    expect(passwordSignInAction).not.toHaveBeenCalled();
   });
 
   it("arrives with the parent's message: guidance as a neutral toast, a refusal as a danger toast", () => {
