@@ -904,13 +904,14 @@ Future<void> initAuthLocator({
   }
 
   // #3196 — a `/j/<id>` job link, remembered through sign-in so the home shell
-  // opens the job once. Same lazy-prefs registration as the referral store; the
-  // router and the shell do nothing when it is absent. A test-supplied
-  // [pendingJobLink] wins.
-  if (!locator.isRegistered<PendingJobLinkStore>()) {
-    locator.registerSingleton<PendingJobLinkStore>(
-      pendingJobLink ?? const SharedPrefsPendingJobLinkStore(),
-    );
+  // opens the job once. Registered ONLY when the caller supplies it (`main.dart`
+  // passes the real prefs-backed store; tests pass an in-memory one or nothing,
+  // and the router/shell then do nothing). Unlike the referral store it is not
+  // defaulted here: a shell entry awaits this read, and plain prefs never answer
+  // under `flutter test`, which would stall every shell the suite pumps.
+  if (pendingJobLink != null &&
+      !locator.isRegistered<PendingJobLinkStore>()) {
+    locator.registerSingleton<PendingJobLinkStore>(pendingJobLink);
   }
 
   // Trade-form marker completion (which marker pages the server already
