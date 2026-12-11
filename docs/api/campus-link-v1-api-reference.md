@@ -819,10 +819,11 @@ characters).
   own `match_skill_id` always counts for a student who picks the trade.
 - `form_version`: the sha256 (hex) of everything else in the answer as canonical JSON. It changes
   whenever anything above changes. Store it with the student's level and skill answers.
-- **Old answers stay valid.** A trade later switched off, or an option later removed, does not make
-  a stored answer wrong: BadaBhai's import reads the `role_kind` and the `mskill_*` ids an answer
-  carries, and each `mskill_*` id is a closed vocabulary that is never reused. It does not require
-  the version to be the current one.
+- **Old answers stay valid on their own version.** BadaBhai's import reads the `role_kind` and
+  the `mskill_*` ids an answer carries (each `mskill_*` id is a closed vocabulary that is never
+  reused), and never requires the version to be the current one. As for every Campus value, a trade
+  whose posting switch is off when the import runs gives no skill and is reported. The bundle
+  fields are in `docs/api/student-import-cli.md`, "Skills and months".
 - `404` (no body code) for a trade that does not exist or is switched off, exactly as for an unknown
   route. Cache each trade's form with the catalogue.
 

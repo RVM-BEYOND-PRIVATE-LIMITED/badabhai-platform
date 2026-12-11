@@ -32,7 +32,7 @@ This reads the bundle and the database and writes nothing. It prints:
 - held students by reason (below);
 - `externals`: the outside candidates on their own (#3127): how many lines Campus marked external, their totals and their held reasons. They are counted in the main totals too;
 - the problem list's kinds;
-- every **unmapped** job role, domain, skill, CAD package and course, with how many students carry it. Students who qualify but have not signed up or agreed yet are counted here too.
+- every **unmapped** job role, domain, skill, CAD package, Campus-form trade (`form_trade`) and Campus-form skill (`form_skill`), with how many students carry it. Students who qualify but have not signed up or agreed yet are counted here too. The RVM course is no longer read, so it is never listed (see "Skills and months" below).
 
 The JSON file adds the per-student list, by Campus id only.
 
@@ -52,6 +52,25 @@ STUDENT_MOVE_ENABLED=true CAMPUS_EXPORT_PASSPHRASE='…' node apps/api/dist/work
 - In the ledger, a link is action `updated` with reason `linked`.
 
 Students who agree later are linked by the next run: re-run the same or a newer bundle.
+
+### Skills and months (#3204 B3, ADR-0067 amendment of 11 Dec 2026)
+
+- **No trade from the course.** The import never reads `rvm.course` or `rvm.trade` for skills (D4, D5). The student picks his trade on the Campus profile form.
+- **Training is not experience.** An RVM certification's `training_months` never counts (D3). A certification's role or skills give their match skill at 0 months; a job (`experience`, `skill_experience`) still gives its months.
+- **A line with the Campus profile form** (the `form` object, below) takes its match skills from the form only (owner ruling Q7). The free-text fields still fill the profile's display text: skill names, work history and certificates.
+  - The picked trade (`role_kind`) gives its own match skill. It takes the longest "used on a job" band among the picked skills, or 0.
+  - Each picked skill (`skill_id`, an `mskill_*` id) gives that match skill. "Learned in course" is 0 months; "used on a job" is its band: `under_1y` 0, `1_3y` 24, `3_5y` 48, `5_10y` 84, `over_10y` 144 months (the same numbers as a BadaBhai trade form's band, ADR-0069).
+  - A trade that is not a posting trade, or a skill that is not a match skill, is reported (`form_trade` / `form_skill`). One whose posting switch is off is reported `trade_switched_off` and gets no skill. The catalogue version is not checked: an answer stays valid on its own version.
+- **The `form` object** (additive to bundle v1 and v2; a line without it is read as before). The reader is strict on the fields marked *: a bad value makes the line a line error.
+
+  | Field | Type | |
+  | --- | --- | --- |
+  | `role_kind` * | text, 1–64 | the trade, from `GET trades/catalogue` |
+  | `skills` * | list, at most 100 | each `{ skill_id* (mskill_*), learned* ("course" or "job"), band ("under_1y" … "over_10y", or null) }` |
+  | `trade_level` | text or null | the student's level (a ladder `rung`); kept on Campus, not a match input |
+  | `catalogue_version`, `form_version` | text or null | from the two `trades` routes |
+  | `completed_at` | ISO 8601 or null | when the student completed the form |
+  | `profile_version` | whole number or null | Campus's profile version (D11) |
 
 ### Outside candidates (#3127)
 

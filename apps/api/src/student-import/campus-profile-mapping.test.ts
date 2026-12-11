@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LIVE_POSTING_TRADE_KINDS, TRADE_CATALOGUE, isMatchSkillId } from "@badabhai/taxonomy";
 import {
+  CAMPUS_FORM_BAND_MONTHS,
   campusRoleSkill,
   campusSoftwareSkill,
   mapCampusStudentProfile,
@@ -9,10 +10,12 @@ import {
 } from "./campus-profile-mapping";
 
 /**
- * #2887, ruled by #3014 — the Campus profile mapping. Roles and courses go through the one Campus
- * table (CEO pack v2 section 7): a name the table does not hold, or whose new trade is switched
- * off, is HELD (reported, no skill); a "label only" name is listed, not reported; nothing is
- * guessed. Software names keep the 17 Nov certain table, behind the same release gate.
+ * #2887, ruled by #3014 — the Campus profile mapping. Roles go through the one Campus table (CEO
+ * pack v2 section 7): a name the table does not hold, or whose new trade is switched off, is HELD
+ * (reported, no skill); a "label only" name is listed, not reported; nothing is guessed. Software
+ * names keep the 17 Nov certain table, behind the same release gate. Since #3204 B3 (ADR-0067
+ * amendment of 11 Dec 2026): no trade from the course, no training months, and a line with the
+ * Campus form takes its skills from the form only.
  */
 
 /** Production today: the 0198 seed, the 16 live kinds. */
@@ -209,10 +212,8 @@ describe("mapCampusStudentProfile", () => {
       LIVE,
     );
     expect(out.skills).toEqual([]);
-    expect(out.labelOnly).toEqual([
-      { field: "course", value: "Revit Architecture" },
-      { field: "job_role", value: "Architectural Designer" },
-    ]);
+    // D5: the course is not read, so it is neither a label nor reported.
+    expect(out.labelOnly).toEqual([{ field: "job_role", value: "Architectural Designer" }]);
     expect(out.unmapped).toEqual([
       { field: "cad_software", value: "Revit", reason: "no_certain_skill" },
       { field: "job_domain", value: "Design Civil", reason: "no_certain_skill" },
@@ -251,22 +252,45 @@ describe("mapCampusStudentProfile", () => {
     expect(on.skills.map((s) => s.skillId)).toEqual(["mskill_quality_engineer"]);
   });
 
-  it("two RVM courses give both trades", () => {
-    const out = mapCampusStudentProfile({ rvm: { course: "CNC, VMC", trade: null } }, LIVE);
-    expect(out.skills.map((s) => s.skillId)).toEqual(["mskill_cnc_turner", "mskill_vmc_operator"]);
+  it("no trade comes from the RVM course or trade, and the course is not reported (D4, D5)", () => {
+    for (const course of [
+      "CNC, VMC",
+      "CNC",
+      "SolidWorks",
+      "Spoken English",
+      "Revit Architecture",
+    ]) {
+      const out = mapCampusStudentProfile({ rvm: { course, trade: "CNC" } }, ALL);
+      expect(out.skills, course).toEqual([]);
+      expect(out.unmapped, course).toEqual([]);
+      expect(out.labelOnly, course).toEqual([]);
+    }
   });
 
-  it("a CNC course is the CNC Turner, never the CNC Programmer", () => {
-    const out = mapCampusStudentProfile({ rvm: { course: "CNC", trade: null } }, LIVE);
-    expect(out.skills.map((s) => s.skillId)).toEqual(["mskill_cnc_turner"]);
-  });
-
-  it("an unknown course is held and named", () => {
-    const out = mapCampusStudentProfile({ rvm: { course: "Spoken English", trade: null } }, LIVE);
-    expect(out.skills).toEqual([]);
-    expect(out.unmapped).toEqual([
-      { field: "course", value: "Spoken English", reason: "not_in_table" },
+  it("an RVM certification's training months never count: its skills come at 0 months (D3)", () => {
+    const out = mapCampusStudentProfile(
+      {
+        rvm_certifications: [
+          { job_role: "CAM Programmer", skills: ["SolidWorks"], training_months: 36 },
+        ],
+      },
+      LIVE,
+    );
+    expect(out.skills.map((s) => [s.skillId, s.months, s.monthsBucketed])).toEqual([
+      ["mskill_cad_designer_3d", 0, 0],
+      ["mskill_cam_programmer", 0, 0],
     ]);
+  });
+
+  it("a job's months still count for the same skill a certification names", () => {
+    const out = mapCampusStudentProfile(
+      {
+        experience: [{ job_role: "CAM Programmer", duration_months: 30 }],
+        rvm_certifications: [{ job_role: "CAM Programmer", training_months: 60 }],
+      },
+      LIVE,
+    );
+    expect(out.skills.map((s) => [s.skillId, s.months])).toEqual([["mskill_cam_programmer", 30]]);
   });
 
   it("reports each distinct value once, however often it appears", () => {
@@ -309,9 +333,112 @@ describe("mapCampusStudentProfile", () => {
     expect(out.certificates[0]!.name).toHaveLength(120);
     expect(out.certificates[0]!.year).toBeNull();
   });
+});
 
-  it("the RVM course gives the same skill a linked student's grant gets", () => {
-    const out = mapCampusStudentProfile({ rvm: { course: "SolidWorks", trade: null } }, LIVE);
-    expect(out.skills.map((s) => s.skillId)).toEqual(["mskill_cad_designer_3d"]);
+describe("a line with the Campus profile form (#3204 B3)", () => {
+  const FORM_LINE = {
+    // Free text that would map on a line without the form: ignored here (owner ruling Q7).
+    profile: { job_role: "CAD Designer", cad_software: ["SolidWorks"], skills: ["AutoCAD"] },
+    experience: [{ job_role: "CAM Programmer", duration_months: 40 }],
+    rvm: { course: "CNC", trade: "CNC" },
+    form: {
+      role_kind: "cnc_turner",
+      skills: [
+        { skill_id: "mskill_vmc_operator", learned: "course" as const, band: null },
+        { skill_id: "mskill_cnc_turner", learned: "job" as const, band: "1_3y" as const },
+      ],
+    },
+  };
+
+  it("takes the trade and the picked skills from the form only; course 0 months, job its band", () => {
+    const out = mapCampusStudentProfile(FORM_LINE, LIVE);
+    expect(out.skills.map((s) => [s.skillId, s.months, s.monthsBucketed])).toEqual([
+      ["mskill_cnc_turner", 24, 24],
+      ["mskill_vmc_operator", 0, 0],
+    ]);
+    expect(out.unmapped).toEqual([]);
+    expect(out.labelOnly).toEqual([]);
+  });
+
+  it("gives the trade's own skill the longest job band, or 0 when every skill was learned in course", () => {
+    const longest = mapCampusStudentProfile(
+      {
+        form: {
+          role_kind: "cnc_turner",
+          skills: [
+            { skill_id: "mskill_vmc_operator", learned: "job", band: "5_10y" },
+            { skill_id: "mskill_vmc_operator", learned: "job", band: "under_1y" },
+          ],
+        },
+      },
+      LIVE,
+    );
+    expect(longest.skills.map((s) => [s.skillId, s.months])).toEqual([
+      ["mskill_cnc_turner", 84],
+      ["mskill_vmc_operator", 84],
+    ]);
+    const course = mapCampusStudentProfile(
+      {
+        form: {
+          role_kind: "cnc_turner",
+          skills: [{ skill_id: "mskill_vmc_operator", learned: "course", band: "over_10y" }],
+        },
+      },
+      LIVE,
+    );
+    // "Learned in course" is 0 whatever band was sent (D3).
+    expect(course.skills.map((s) => [s.skillId, s.months])).toEqual([
+      ["mskill_cnc_turner", 0],
+      ["mskill_vmc_operator", 0],
+    ]);
+  });
+
+  it("uses ADR-0069's band months", () => {
+    expect(CAMPUS_FORM_BAND_MONTHS).toEqual({
+      under_1y: 0,
+      "1_3y": 24,
+      "3_5y": 48,
+      "5_10y": 84,
+      over_10y: 144,
+    });
+  });
+
+  it("reports a trade or skill it cannot place, and holds one switched off; never guesses", () => {
+    const out = mapCampusStudentProfile(
+      {
+        form: {
+          role_kind: "no_such_trade",
+          skills: [
+            { skill_id: "mskill_not_real", learned: "job", band: "1_3y" },
+            { skill_id: "mskill_quality_engineer", learned: "job", band: "1_3y" },
+          ],
+        },
+      },
+      LIVE,
+    );
+    expect(out.skills).toEqual([]);
+    expect(out.unmapped).toEqual([
+      { field: "form_skill", value: "mskill_not_real", reason: "no_certain_skill" },
+      { field: "form_skill", value: "mskill_quality_engineer", reason: "trade_switched_off" },
+      { field: "form_trade", value: "no_such_trade", reason: "not_in_table" },
+    ]);
+    const on = mapCampusStudentProfile(
+      {
+        form: {
+          role_kind: "quality_engineer",
+          skills: [{ skill_id: "mskill_quality_engineer", learned: "job", band: "3_5y" }],
+        },
+      },
+      ALL,
+    );
+    expect(on.skills.map((s) => [s.skillId, s.months])).toEqual([["mskill_quality_engineer", 48]]);
+  });
+
+  it("a line whose form names no trade is read as a line without the form", () => {
+    const out = mapCampusStudentProfile(
+      { profile: { job_role: "CAM Programmer" }, form: { role_kind: "  " } },
+      LIVE,
+    );
+    expect(out.skills.map((s) => s.skillId)).toEqual(["mskill_cam_programmer"]);
   });
 });

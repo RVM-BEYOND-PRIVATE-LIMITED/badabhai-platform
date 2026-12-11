@@ -1429,7 +1429,7 @@ describe.skipIf(!RUN)("#3014 the Campus table — import held roles, and the hel
     }
   });
 
-  it("a dry run lists the held role and course, with the reason, and writes nothing", async () => {
+  it("a dry run lists the held roles with the reason, never the course (D5); writes nothing", async () => {
     const report = await importCampusStudents(client.db, pii, await bundleOf(), {
       apply: false,
       batchLabel: null,
@@ -1442,9 +1442,10 @@ describe.skipIf(!RUN)("#3014 the Campus table — import held roles, and the hel
       expect.arrayContaining([
         { field: "job_role", value: HELD_ROLE, reason: "not_in_table", students: 1 },
         { field: "job_role", value: "Quality Engineer", reason: "trade_switched_off", students: 1 },
-        { field: "course", value: HELD_COURSE, reason: "not_in_table", students: 1 },
       ]),
     );
+    // #3204 B3 (ADR-0067 amendment of 11 Dec 2026, D5): the import no longer reads the course.
+    expect(report.unmapped.filter((u) => u.field === "course")).toEqual([]);
     const rows = await client.sql<{ n: number }[]>`
       SELECT count(*)::int AS n FROM workers WHERE phone_hash = ${pii.hashPhone(`+91${PHONE_E}`)}`;
     expect(Number(rows[0]!.n)).toBe(0);

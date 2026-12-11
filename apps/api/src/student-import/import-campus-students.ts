@@ -78,9 +78,15 @@ import {
  * status) never apply to him; an RVM student never moves on this path. The report counts outside
  * candidates on their own as well.
  *
- * ROLES AND COURSES (#3014) are translated by the one Campus table (pack section 7). The trade
- * release switch (#3002) is read ONCE per run: a role or course whose trade companies cannot post
- * yet is held (reported, no skill). A failed read refuses the run before anything is written.
+ * ROLES (#3014) are translated by the one Campus table (pack section 7). The trade release switch
+ * (#3002) is read ONCE per run: a role, or a Campus-form trade or skill, whose trade companies
+ * cannot post yet is held (reported, no skill). A failed read refuses the run before anything is
+ * written.
+ *
+ * THE CAMPUS PROFILE FORM (#3204 B3, ADR-0067 amendment of 11 Dec 2026). A line that carries the
+ * form takes its match skills from the form only (owner ruling Q7): "learned in course" at 0
+ * months, "used on a job" at its band. No trade comes from the RVM course, and an RVM
+ * certification's training months never count, on any line (D3–D5).
  */
 
 /** The fields the import may write, as admin-override fact keys (the marker's vocabulary). */
