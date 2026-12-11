@@ -5,7 +5,7 @@ import {
   isMatchSkillId,
   matchSkillIndustry,
   normalizeCampusName,
-  rvmCourseTrades,
+  postingTradeFor,
   type CampusHeldReason,
   type CampusHint,
   type CampusTranslation,
@@ -21,28 +21,40 @@ import {
  * bulk run. Nothing is guessed: a student whose values are all unmapped gets no skill row and
  * reaches no job.
  *
- * ROLES AND COURSES (#3014): through the ONE Campus table (`@badabhai/taxonomy`
- * campus-trade-map, CEO pack v2 section 7). A role or course the table does not name, or whose
- * trade companies cannot post yet (#3002 switch off), is HELD: reported, no skill. A "label only"
- * role or course (civil, architecture, HVAC design, Revit, Staad) is ruled, so it is not reported
- * as unmapped; it is listed in `labelOnly` and gets no skill (#3033 keeps it as a label). Hints the
- * table declares are listed in `hints`, never written (owner ruling 25 Nov 2026).
+ * ROLES (#3014): through the ONE Campus table (`@badabhai/taxonomy` campus-trade-map, CEO pack
+ * v2 section 7). A role the table does not name, or whose trade companies cannot post yet (#3002
+ * switch off), is HELD: reported, no skill. A "label only" role (civil, architecture, HVAC design)
+ * is ruled, so it is not reported as unmapped; it is listed in `labelOnly` and gets no skill
+ * (#3033 keeps it as a label). Hints the table declares are listed in `hints`, never written
+ * (owner ruling 25 Nov 2026).
  *
- * WHERE A SKILL COMES FROM (in this order, all of them feeding one set):
+ * NO TRADE FROM THE COURSE (ADR-0067 amendment of 11 Dec 2026, D4 and D5). The RVM course and
+ * trade are not read: courses are not linked to matching, and the student picks his trade on the
+ * Campus form. (The #2752 search grant still reads the course: owner ruling Q9.)
+ *
+ * TRAINING IS NOT EXPERIENCE (D3). An RVM certification's `training_months` is never counted.
+ *
+ * A LINE WITH THE CAMPUS PROFILE FORM (`form`, #3204 B3; owner ruling Q7): its match skills come
+ * from the form ONLY, never from the free-text fields below ({@link formSkills}):
+ *   - the picked trade's own match skill, and each picked skill's `mskill_*` id;
+ *   - "learned in course" is 0 months; "used on a job" is its band (ADR-0069's band table,
+ *     {@link CAMPUS_FORM_BAND_MONTHS}); the trade's own skill takes the longest "job" band, or 0;
+ *   - a trade that is not a posting trade, or a skill that is not a match skill, is reported, and a
+ *     trade or skill whose posting switch is off is held, as every Campus value is. Never guessed.
+ *
+ * A LINE WITHOUT THE FORM: WHERE A SKILL COMES FROM (all of them feeding one set):
  *   1. the profile's `job_role`, and each experience row's and RVM certification's `job_role`
  *      (pack 7.2; CAD Designer reads the profile's `cad_software` for its AutoCAD-only rule);
  *   2. the profile's `cad_software` and `skills`, each experience row's and RVM certification's
- *      `skills`, and each `skill_experience` row's `skill` (the 17 Nov software table below);
- *   3. the RVM course and trade (pack 7.3, `rvmCourseTrades`), the same rule a linked student's
- *      search grant reads, so a moved student and a linked student with the same course get the
- *      same skills. Two courses give both trades.
+ *      `skills`, and each `skill_experience` row's `skill` (the 17 Nov software table below).
  * `job_domain` and `industry` never decide a skill on their own: every domain spans several skills,
  * so a domain is reported when nothing else on the profile maps.
  *
- * MONTHS per skill: the most months any evidence for that skill states (a `skill_experience` row,
- * an experience row's `duration_months` for its role or skills, an RVM certification's
- * `training_months`), bucketed down to 6-month steps like every derived skill row
- * (`bucketMonthValue`; under 6 months reads as 0, "not recorded"). Never the profile's total.
+ * MONTHS per skill (no form): the most months any JOB evidence for that skill states (a
+ * `skill_experience` row, an experience row's `duration_months` for its role or skills). An RVM
+ * certification gives its skills at 0 months (D3). Bucketed down to 6-month steps like every
+ * derived skill row (`bucketMonthValue`; under 6 months reads as 0, "not recorded"). Never the
+ * profile's total.
  *
  * PURE: no database, no clock, no I/O. The import CLI feeds it one bundle line and writes what it
  * returns, subject to the field source marker (a field the worker edited on BadaBhai is kept).
@@ -92,10 +104,50 @@ export interface CampusStudentProfileInput {
         readonly training_months?: number | null;
       }[]
     | null;
+  /** #3204 B3 — the Campus profile form's answers, or none (a line from before the form). */
+  readonly form?: CampusFormInput | null;
+}
+
+/** "Learned in course" or "used on a job" (D3). */
+export const CAMPUS_FORM_LEARNED = ["course", "job"] as const;
+export type CampusFormLearned = (typeof CAMPUS_FORM_LEARNED)[number];
+
+/**
+ * The Campus form's experience bands, as months (#3204 B3). The same numbers a BadaBhai trade
+ * form's band gives (ADR-0069: under one year 0, 1–3 years 24, 3–5 years 48, 5–10 years 84,
+ * over 10 years 144), so a Campus student and a BadaBhai worker with the same band rank the same.
+ */
+export const CAMPUS_FORM_BAND_MONTHS = {
+  under_1y: 0,
+  "1_3y": 24,
+  "3_5y": 48,
+  "5_10y": 84,
+  over_10y: 144,
+} as const;
+export type CampusFormBand = keyof typeof CAMPUS_FORM_BAND_MONTHS;
+export const CAMPUS_FORM_BANDS = Object.keys(CAMPUS_FORM_BAND_MONTHS) as CampusFormBand[];
+
+/** The parts of a bundle line's `form` this reads (`campus-student-bundle.ts` validates them). */
+export interface CampusFormInput {
+  readonly role_kind?: string | null;
+  readonly skills?:
+    | readonly {
+        readonly skill_id?: string | null;
+        readonly learned?: CampusFormLearned | null;
+        readonly band?: CampusFormBand | null;
+      }[]
+    | null;
 }
 
 /** Where an unmapped value was found. */
-export type UnmappedField = "job_role" | "job_domain" | "skill" | "cad_software" | "course";
+export type UnmappedField =
+  | "job_role"
+  | "job_domain"
+  | "skill"
+  | "cad_software"
+  | "course"
+  | "form_trade"
+  | "form_skill";
 
 /** Why a value is unmapped: the Campus table's held reasons, or no certain skill (the rest). */
 export type UnmappedReason = CampusHeldReason | "no_certain_skill";
@@ -211,6 +263,65 @@ function monthsOf(value: number | null | undefined): number | null {
     : null;
 }
 
+/** Whether the line carries the Campus profile form (a trade was picked). */
+function hasForm(input: CampusStudentProfileInput): boolean {
+  return clean(input.form?.role_kind) !== null;
+}
+
+type Reporter = (
+  field: UnmappedField,
+  value: string | null | undefined,
+  reason?: UnmappedReason,
+) => void;
+
+/**
+ * #3204 B3 — the match skills a Campus form answer gives, with their months (before bucketing).
+ *
+ *   - The trade: a posting trade's own match skill (`postingTradeFor`). Not a posting trade:
+ *     reported `form_trade` / `not_in_table`. Its posting switch off: `trade_switched_off`.
+ *   - Each picked skill: a match skill id whose trade companies may post now. Not a match skill:
+ *     `form_skill` / `no_certain_skill`; switched off: `trade_switched_off`.
+ *   - Months: "course" 0 (D3); "job" its band ({@link CAMPUS_FORM_BAND_MONTHS}), 0 with no band.
+ *     The trade's own skill takes the longest "job" band among the picked skills, or 0.
+ *
+ * The catalogue version is not checked: an answer stays valid on its own version (ADR-0067
+ * amendment of 11 Dec 2026); only the closed vocabulary and the release switch decide.
+ */
+export function formSkills(
+  form: CampusFormInput,
+  ctx: CampusMappingContext,
+  report: Reporter,
+): { skillId: MatchSkillId; months: number }[] {
+  const out: { skillId: MatchSkillId; months: number }[] = [];
+  const picked = (form.skills ?? []).map((s) => ({
+    skillId: clean(s.skill_id),
+    months: s.learned === "job" && s.band ? CAMPUS_FORM_BAND_MONTHS[s.band] : 0,
+  }));
+  const longestJob = picked.reduce((max, s) => Math.max(max, s.months), 0);
+
+  const roleKind = clean(form.role_kind);
+  const trade = postingTradeFor(roleKind);
+  if (!trade || !isMatchSkillId(trade.matchSkillId)) {
+    report("form_trade", roleKind, "not_in_table");
+  } else if (!campusSkillReleased(trade.matchSkillId, ctx.postingEnabled)) {
+    report("form_trade", roleKind, "trade_switched_off");
+  } else {
+    out.push({ skillId: trade.matchSkillId, months: longestJob });
+  }
+
+  for (const s of picked) {
+    if (s.skillId === null) continue;
+    if (!isMatchSkillId(s.skillId)) {
+      report("form_skill", s.skillId);
+    } else if (!campusSkillReleased(s.skillId, ctx.postingEnabled)) {
+      report("form_skill", s.skillId, "trade_switched_off");
+    } else {
+      out.push({ skillId: s.skillId, months: s.months });
+    }
+  }
+  return out;
+}
+
 /** A four-digit year at the start of a Campus date string ("2023", "2023-05-01"), or null. */
 function yearOf(value: string | null | undefined): number | null {
   const m = typeof value === "string" ? /^(\d{4})/.exec(value.trim()) : null;
@@ -305,35 +416,37 @@ export function mapCampusStudentProfile(
   const profile = input.profile ?? {};
   let anySkill = false;
 
-  if (role(profile.job_role, null)) anySkill = true;
-  for (const s of profile.cad_software ?? []) if (named("cad_software", s, null)) anySkill = true;
-  for (const s of profile.skills ?? []) if (named("skill", s, null)) anySkill = true;
-  for (const row of input.skill_experience ?? []) {
-    if (named("skill", row.skill, monthsOf(row.months))) anySkill = true;
-  }
-  for (const row of input.experience ?? []) {
-    const m = monthsOf(row.duration_months);
-    if (role(row.job_role, m)) anySkill = true;
-    for (const s of row.skills ?? []) if (named("skill", s, m)) anySkill = true;
-  }
-  for (const row of input.rvm_certifications ?? []) {
-    const m = monthsOf(row.training_months);
-    if (role(row.job_role, m)) anySkill = true;
-    for (const s of row.skills ?? []) if (named("skill", s, m)) anySkill = true;
+  if (hasForm(input)) {
+    // #3204 B3, owner ruling Q7: a form line's match skills come from the form only.
+    for (const s of formSkills(input.form!, ctx, report)) credit(s.skillId, s.months);
+  } else {
+    anySkill = legacySkills();
   }
 
-  // The RVM course and trade (pack 7.3): the same rule a linked student's grant reads. Every
-  // course gives its trade at trainee; two courses give both.
-  const fromCourse = rvmCourseTrades([input.rvm?.course, input.rvm?.trade], ctx.postingEnabled);
-  for (const t of fromCourse.trades) {
-    credit(t.skillId, null);
-    anySkill = true;
+  /** A line without the form: the free-text fields, as before (no course, no training months). */
+  function legacySkills(): boolean {
+    let any = false;
+    if (role(profile.job_role, null)) any = true;
+    for (const s of profile.cad_software ?? []) if (named("cad_software", s, null)) any = true;
+    for (const s of profile.skills ?? []) if (named("skill", s, null)) any = true;
+    for (const row of input.skill_experience ?? []) {
+      if (named("skill", row.skill, monthsOf(row.months))) any = true;
+    }
+    for (const row of input.experience ?? []) {
+      const m = monthsOf(row.duration_months);
+      if (role(row.job_role, m)) any = true;
+      for (const s of row.skills ?? []) if (named("skill", s, m)) any = true;
+    }
+    // D3: training is not experience. A certification gives its skills at 0 months.
+    for (const row of input.rvm_certifications ?? []) {
+      if (role(row.job_role, 0)) any = true;
+      for (const s of row.skills ?? []) if (named("skill", s, 0)) any = true;
+    }
+    return any;
   }
-  for (const c of fromCourse.labelOnly) label("course", c);
-  for (const h of fromCourse.held) report("course", h.course, h.reason);
 
   // A domain is a hint only: reported when nothing on the profile mapped, so a ruling can follow.
-  if (!anySkill) {
+  if (!hasForm(input) && !anySkill) {
     report("job_domain", profile.job_domain);
     for (const row of input.experience ?? []) report("job_domain", row.job_domain);
     for (const row of input.rvm_certifications ?? []) report("job_domain", row.job_domain);

@@ -2,6 +2,11 @@ import { createDecipheriv, createHash, scryptSync } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import {
+  CAMPUS_FORM_BANDS,
+  CAMPUS_FORM_LEARNED,
+  type CampusFormBand,
+} from "./campus-profile-mapping";
 
 /**
  * #2887 — the reader for Campus's student export (bundle format v1,
@@ -216,6 +221,28 @@ export const CampusStudentLineSchema = z.looseObject({
           }),
         )
         .nullish(),
+    })
+    .nullish(),
+  // #3204 B3 — the Campus profile form (additive to v1 and v2; a line without it reads as it did).
+  // Strict on what the import reads (the trade, each skill's id, "course"/"job" and band); the rest
+  // (versions, level, times) is carried for the record and never decides a skill.
+  form: z
+    .looseObject({
+      catalogue_version: MaybeString,
+      form_version: MaybeString,
+      role_kind: z.string().min(1).max(64),
+      trade_level: MaybeString,
+      skills: z
+        .array(
+          z.looseObject({
+            skill_id: z.string().min(1).max(64),
+            learned: z.enum(CAMPUS_FORM_LEARNED),
+            band: z.enum(CAMPUS_FORM_BANDS as [CampusFormBand, ...CampusFormBand[]]).nullish(),
+          }),
+        )
+        .max(100),
+      completed_at: MaybeString,
+      profile_version: z.number().int().nonnegative().nullish(),
     })
     .nullish(),
   changed_at: MaybeString,
