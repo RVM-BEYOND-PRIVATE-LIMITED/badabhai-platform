@@ -264,6 +264,14 @@ export function createCampusLinkMock(options: { token: string }) {
         return ok({ student_ref: ref.data, state: "unlinked" });
       }
 
+      // #3204 B1 — the trade catalogue and the example trade's form; any other trade is a 404.
+      case "GET trades/:id": {
+        if (segments[1] === "catalogue") return ok(examples.TRADE_CATALOGUE_EXAMPLE);
+        return segments[1] === examples.TRADE_FORM_EXAMPLE.role_kind
+          ? ok(examples.TRADE_FORM_EXAMPLE)
+          : notFound(url.pathname);
+      }
+
       // #2746 — the example request only; the status filter applies, nothing else is stored.
       // #2811 — and the example erasure, whatever the status (an erasure has none).
       case "GET drive-requests": {
