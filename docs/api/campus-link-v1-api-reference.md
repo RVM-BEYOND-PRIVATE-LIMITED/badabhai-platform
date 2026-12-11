@@ -83,6 +83,9 @@ Every error uses the api's envelope: `{ statusCode, error: { code, message? }, r
 | `PUT applications-check`            | Campus reports its nightly applications check           | #2890      |
 | `PUT waivers`                       | Set or clear the waiver of one company or one job       | #2750      |
 | `GET waivers`                       | The waivers in force, with the opens each paid for      | #2750      |
+| `GET trades/catalogue`              | The trade picker for the Campus profile form (#3204)    | **new**    |
+| `GET trades/:role_kind`             | One trade's levels and skills for the Campus form       | **new**    |
+| `GET job-postings/:id/group-1-students` | Group 1 students for one job, `student_ref`s only | B5, planned |
 
 The two waiver routes (#2750 item 5) answer a neutral 404 until BadaBhai's credit rules are
 switched on (`CREDIT_RULES_ROLLOUT` pilot or on); see `PUT waivers` below. `PUT applications-check`
@@ -734,6 +737,130 @@ breach (`campus_report_missing`): a Campus that stopped checking, or cannot reac
 it is there to catch. Any `outbox_undelivered` or missing id above zero is a breach by default.
 Until Campus sends the report, BadaBhai sets `outbox_undelivered_max=off,campus_missing_max=off` in
 `FLOW_CHECK_THRESHOLDS`, which also stops the missing report from alerting.
+
+### GET trades/catalogue
+
+**New (Campus profile form, B1, #3204).** The trade picker of the Campus profile form: the same
+trades, labels and order a company sees when it posts a job on BadaBhai
+(`GET /payer/posting-trades/catalogue`), served from the same code (`PostingTradesService`).
+
+No query. Read-only: no `Idempotency-Key`, no event; the guard writes the audit row as for every
+call. The examples for both `trades` routes are `TRADE_CATALOGUE_EXAMPLE` and `TRADE_FORM_EXAMPLE`
+in `campus-link.examples.ts`, which CI parses against their schemas and whose versions it
+recomputes.
+
+```json
+{
+  "catalogue_version": "1c45698e7c98d3ed760ffd7ad60cfdb197fe6ddf5bb568819b27fd22508003bd",
+  "trades": [
+    {
+      "role_kind": "cnc_turner",
+      "role_label": "CNC Turner",
+      "department": "machining",
+      "department_label": "Machining",
+      "kind": "shop_floor"
+    }
+  ]
+}
+```
+
+- `trades`: every trade whose posting switch is on, in department order, then catalogue order.
+  A trade switched off disappears from this list; a trade switched on appears.
+- `catalogue_version`: the sha256 (hex) of `trades` as canonical JSON (keys sorted, arrays in
+  order). It changes whenever anything in `trades` changes (a trade added or removed, a label or a
+  department changed) and never otherwise, on any server. Store it with the student's trade answer.
+- **Cache the last good copy** and serve the form from it. BadaBhai being down, slow or answering an
+  error must never block a registration: keep the cached copy and try again later. Refreshing
+  once an hour is enough.
+
+### GET trades/:role_kind
+
+**New (Campus profile form, B1, #3204).** One trade's levels and skills: the same choices a company
+sees for that trade when it posts a job (`GET /payer/posting-trades/:roleKind`). The example is
+shortened to two levels and one question.
+
+`role_kind` is a value from the catalogue (lower-case letters, digits and `_`, up to 64
+characters).
+
+```json
+{
+  "role_kind": "cnc_turner",
+  "role_label": "CNC Turner",
+  "department": "machining",
+  "match_skill_id": "mskill_cnc_turner",
+  "form_version": "0fbca1ffe0a5f3124dc800696e984ba44357dfd35d2a6bcd03d8d3788852cdf4",
+  "ladder": [
+    { "rung": "trainee", "months_floor": "0-1", "evidence": "ITI, helper signals", "confirmed": false },
+    { "rung": "operator", "months_floor": "1+", "evidence": "proven program, wear offset", "confirmed": false }
+  ],
+  "questions": [
+    {
+      "question_key": "turning_operation",
+      "prompt": "Kaunse turning operation aap karte hain?",
+      "answer_type": "multi_select",
+      "options": [
+        {
+          "option_key": "facing_od",
+          "value": "facing_od",
+          "label": "Facing aur OD turning",
+          "match": false,
+          "match_skill_ids": []
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `ladder`: the trade's levels, lowest first. The student's level is one `rung`. The company form's
+  unlock price tier is not part of this answer.
+- `questions` / `options`: the skill choices. `match: true` marks an option that names a match skill
+  (`match_skill_ids`); an option with `match: false` is a detail only and reaches no job. The trade's
+  own `match_skill_id` always counts for a student who picks the trade.
+- `form_version`: the sha256 (hex) of everything else in the answer as canonical JSON. It changes
+  whenever anything above changes. Store it with the student's level and skill answers.
+- **Old answers stay valid.** A trade later switched off, or an option later removed, does not make
+  a stored answer wrong: BadaBhai's import reads the `role_kind` and the `mskill_*` ids an answer
+  carries, and each `mskill_*` id is a closed vocabulary that is never reused. It does not require
+  the version to be the current one.
+- `404` (no body code) for a trade that does not exist or is switched off, exactly as for an unknown
+  route. Cache each trade's form with the catalogue.
+
+### GET job-postings/:id/group-1-students
+
+**Planned (B5). Not live yet.** Owner ruling of 11 Dec 2026
+(`docs/sprint-plans/campus-profile-form-phase1.md`, Q1 and Q2).
+
+The students the RVM student app may notify about one job (D7): **Group 1** only, meaning a student
+who holds one of the job's own skills, or a related skill with at least 36 months on it. The same
+rule ranks applicants on BadaBhai (the rank key's tier with its 36-month floor), so the two never
+disagree.
+
+Query: `cursor`, `limit` (1–1000, default 500). Read-only: no `Idempotency-Key`, no event.
+
+```json
+{
+  "job_posting_id": "b2c4e6f8-1a3b-4c5d-8e7f-90a1b2c3d4e5",
+  "computed_at": "2026-12-15T09:30:00.000+05:30",
+  "student_refs": ["0f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a"],
+  "next_cursor": null
+}
+```
+
+- **`student_ref`s only.** No name, phone, skill, months or count leaves BadaBhai on this route. The
+  push text is the student app's, and it names no company and no pay.
+- **Who is listed.** A student with an active RVM link (his `student_ref`), whose BadaBhai account is
+  not suspended or being deleted, whose consent is live, and who is in Group 1 for this job, from
+  his skills as BadaBhai holds them when the call is made.
+- **Which jobs answer.** A job whose audience includes RVM students, that is open and not hidden,
+  and that the placement team has approved. A job for BadaBhai workers only is a `404`, so the route
+  cannot be used to probe other jobs. A job that is not open: `409 POSTING_NOT_OPEN`. A job not
+  approved: `409 POSTING_NOT_APPROVED`.
+- **What Campus still applies.** The job's branch and course targeting, the weekly limit of one push
+  per student and the push text are the student app's (R2). BadaBhai filters on skills only.
+- **When to call it.** After the placement team approves a new job (the `GET job-postings` feed shows
+  `review_state: "approved"`). The list is computed on each call and stored nowhere: two calls can
+  differ if a student's skills changed in between. Order is by `student_ref`; `next_cursor` pages.
 
 ## Decisions behind this shape (answers to Campus's points of 13 Nov 2026)
 

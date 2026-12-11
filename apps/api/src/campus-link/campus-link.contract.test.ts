@@ -29,6 +29,8 @@ import {
   CampusSearchGrantSchema,
   CampusTargetingOptionsBodySchema,
   CampusTargetingOptionsResponseSchema,
+  CampusTradeCatalogueSchema,
+  CampusTradeFormSchema,
   CampusUnlinkResponseSchema,
   CampusWaiverBodySchema,
   CampusWaiverPageSchema,
@@ -40,6 +42,7 @@ import {
 } from "./campus-link.contract";
 import * as examples from "./campus-link.examples";
 import { largestTargetingBody } from "./campus-targeting.test-support";
+import { contentVersion } from "./campus-trades.mapper";
 
 const PAIRS: ReadonlyArray<[string, z.ZodType, unknown]> = [
   ["posting", CampusPostingSchema, examples.POSTING_EXAMPLE],
@@ -92,6 +95,8 @@ const PAIRS: ReadonlyArray<[string, z.ZodType, unknown]> = [
     CampusApplicationsCheckResponseSchema,
     examples.APPLICATIONS_CHECK_RESPONSE_EXAMPLE,
   ],
+  ["trade catalogue", CampusTradeCatalogueSchema, examples.TRADE_CATALOGUE_EXAMPLE],
+  ["trade form", CampusTradeFormSchema, examples.TRADE_FORM_EXAMPLE],
 ];
 
 describe("Campus contract v1 — every published example parses against its schema", () => {
@@ -623,5 +628,20 @@ describe("Campus contract v1 — PUT applications-check (#2890)", () => {
     expect(parse({ not_sent: -1 })).toBe(false);
     expect(parse({ outbox_undelivered: 1.5 })).toBe(false);
     expect(parse({ checked_at: "2026-11-20T03:30:00+15:00" })).toBe(false);
+  });
+});
+
+describe("Campus contract v1 — the trade catalogue's versions are its content (#3204 B1)", () => {
+  it("each example's version is the sha256 of the rest of its own content", () => {
+    const { catalogue_version, trades } = examples.TRADE_CATALOGUE_EXAMPLE;
+    expect(contentVersion(trades)).toBe(catalogue_version);
+    const { form_version, ...form } = examples.TRADE_FORM_EXAMPLE;
+    expect(contentVersion(form)).toBe(form_version);
+  });
+
+  it("the form's ladder carries no price tier", () => {
+    const keys = Object.keys(CampusTradeFormSchema.shape.ladder.element.shape);
+    expect(keys).not.toContain("priceTier");
+    expect(keys).not.toContain("price_tier");
   });
 });

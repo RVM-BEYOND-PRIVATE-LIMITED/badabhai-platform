@@ -40,6 +40,7 @@ import { CandidatesModule } from "./candidates/candidates.module";
 import { CampusJobsModule } from "./campus-link/campus-jobs.module";
 import { CampusLinkModule } from "./campus-link/campus-link.module";
 import { CampusReviewModule } from "./campus-link/campus-review.module";
+import { CampusTradesModule } from "./campus-link/campus-trades.module";
 import { CampusWaiversModule } from "./campus-link/campus-waivers.module";
 import { ReachDeskModule } from "./reach-desk/reach-desk.module";
 import { ManagedHiringModule } from "./managed-hiring/managed-hiring.module";
@@ -165,6 +166,8 @@ import { AppVersionModule } from "./app-version/app-version.module";
     CampusReviewModule,
     // #2750 item 5 - the placement team's waiver switch (404 while the credit rules are off).
     CampusWaiversModule,
+    // #3204 B1 - the Campus profile form's trade catalogue (the posting catalogue, read-only).
+    CampusTradesModule,
     // #2750 item 7 - the couldn't-reach guarantee: the company's report route and the deadline
     // sweep (404 / inert while the credit rules are off). The desk routes are AdminModule's.
     ReachDeskModule,

@@ -909,6 +909,63 @@ export const CampusApplicationsCheckResponseSchema = z.object({
   recorded: z.boolean(),
 });
 
+// ─── GET trades/catalogue, GET trades/:role_kind (Campus profile form, B1, #3204) ──
+
+/**
+ * A trade's role kind: lower-case letters, digits and `_`, up to 64 characters. Anything else names
+ * no trade, so the route answers the plain 404 the payer route gives (it is not a 400).
+ */
+export const CAMPUS_TRADE_ROLE_KIND = /^[a-z0-9_]{1,64}$/;
+
+/** `catalogue_version` / `form_version`: sha256 hex of the answer's canonical JSON. */
+export const CampusTradeVersionSchema = ContentHashSchema;
+
+export const CampusTradeCatalogueRowSchema = z.object({
+  role_kind: z.string().regex(CAMPUS_TRADE_ROLE_KIND),
+  role_label: z.string().min(1),
+  department: z.string().min(1),
+  department_label: z.string().min(1),
+  kind: z.enum(["shop_floor", "desk"]),
+});
+
+export const CampusTradeCatalogueSchema = z.object({
+  catalogue_version: CampusTradeVersionSchema,
+  trades: z.array(CampusTradeCatalogueRowSchema),
+});
+
+/** One level of a trade. The payer form's price tier is not part of the Campus answer. */
+export const CampusTradeLadderRungSchema = z.object({
+  rung: z.string().min(1),
+  months_floor: z.string(),
+  evidence: z.string(),
+  confirmed: z.boolean(),
+});
+
+export const CampusTradeOptionSchema = z.object({
+  option_key: z.string().min(1),
+  value: z.string(),
+  label: z.string(),
+  match: z.boolean(),
+  match_skill_ids: z.array(z.string().regex(/^mskill_[a-z0-9_]+$/)),
+});
+
+export const CampusTradeQuestionSchema = z.object({
+  question_key: z.string().min(1),
+  prompt: z.string(),
+  answer_type: z.enum(["single_select", "multi_select"]),
+  options: z.array(CampusTradeOptionSchema),
+});
+
+export const CampusTradeFormSchema = z.object({
+  role_kind: z.string().regex(CAMPUS_TRADE_ROLE_KIND),
+  role_label: z.string().min(1),
+  department: z.string().min(1),
+  match_skill_id: z.string().regex(/^mskill_[a-z0-9_]+$/),
+  form_version: CampusTradeVersionSchema,
+  ladder: z.array(CampusTradeLadderRungSchema),
+  questions: z.array(CampusTradeQuestionSchema),
+});
+
 // ─── Errors ──────────────────────────────────────────────────────────────────
 
 /** The api's one error envelope (`AllExceptionsFilter`), with Campus's `code` inside `error`. */

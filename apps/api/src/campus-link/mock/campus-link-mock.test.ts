@@ -7,6 +7,8 @@ import {
   CampusPostingPageSchema,
   CampusReviewResponseSchema,
   CampusTargetingOptionsResponseSchema,
+  CampusTradeCatalogueSchema,
+  CampusTradeFormSchema,
 } from "../campus-link.contract";
 import {
   APPLICATIONS_CHECK_BODY_EXAMPLE,
@@ -14,6 +16,7 @@ import {
   POSTING_EXAMPLE,
   REVIEW_BODY_EXAMPLE,
   TARGETING_OPTIONS_BODY_EXAMPLE,
+  TRADE_FORM_EXAMPLE,
 } from "../campus-link.examples";
 import { createCampusLinkMock, type MockRequest } from "./campus-link-mock";
 
@@ -196,5 +199,19 @@ describe("Campus contract mock", () => {
     expect(next.body).toEqual({ recorded: true });
     expect(extra.status).toBe(400);
     expect(CampusErrorBodySchema.parse(extra.body).error.code).toBe("VALIDATION_FAILED");
+  });
+
+  it("serves the trade catalogue and the example trade, and 404s other trades (#3204 B1)", () => {
+    const handle = createCampusLinkMock({ token: TOKEN });
+    const catalogue = handle(request("GET", "trades/catalogue"));
+    expect(catalogue.status).toBe(200);
+    expect(CampusTradeCatalogueSchema.parse(catalogue.body).trades[0]?.role_kind).toBe(
+      TRADE_FORM_EXAMPLE.role_kind,
+    );
+    const form = handle(request("GET", `trades/${TRADE_FORM_EXAMPLE.role_kind}`));
+    expect(CampusTradeFormSchema.parse(form.body).form_version).toBe(
+      TRADE_FORM_EXAMPLE.form_version,
+    );
+    expect(handle(request("GET", "trades/no_such_trade")).status).toBe(404);
   });
 });
