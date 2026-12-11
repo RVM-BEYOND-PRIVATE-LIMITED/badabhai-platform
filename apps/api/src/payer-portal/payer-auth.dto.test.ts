@@ -85,6 +85,26 @@ describe("payer password set policy (#2497 — server is the authority)", () => 
       expect(PayerPasswordSetSchema.safeParse({ password: bad }).success, bad).toBe(false);
     }
   });
+
+  it("P-24: current_password is OPTIONAL — a body without it parses exactly as before", () => {
+    const parsed = PayerPasswordSetSchema.parse({ password: "Correct19" });
+    expect(parsed).toEqual({ password: "Correct19" });
+  });
+
+  it("P-24: current_password is bounded (1–128) but never policy-checked (it is compared, not chosen)", () => {
+    for (const current of ["a", "onlyletters", "1234", "x".repeat(128)]) {
+      expect(
+        PayerPasswordSetSchema.safeParse({ password: "Correct19", current_password: current }).success,
+        current,
+      ).toBe(true);
+    }
+    for (const current of ["", "x".repeat(129)]) {
+      expect(
+        PayerPasswordSetSchema.safeParse({ password: "Correct19", current_password: current }).success,
+        `length ${current.length}`,
+      ).toBe(false);
+    }
+  });
 });
 
 describe("payer password login body (#2497)", () => {

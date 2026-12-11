@@ -8,7 +8,7 @@ import {
 import { BadaBhaiLogo } from "../../components/ds";
 import { SetPasswordForm } from "./set-password-form";
 import { SetPasswordSignOut } from "./set-password-signout";
-import { SET_PASSWORD_COPY, type SetPasswordMode } from "./messages";
+import { SET_PASSWORD_COPY, setPasswordModeFor } from "./messages";
 
 export const dynamic = "force-dynamic";
 
@@ -21,9 +21,13 @@ export const dynamic = "force-dynamic";
  * out — there is no skip; OTP sign-in remains available to come back to this same step.
  *
  * It is also the SAME screen for a payer who chooses "Change password" / "Set a password" on
- * /account (`?from=account`): one form, one endpoint. `POST /payer/password/set` never asks for
- * the old password and keeps the caller signed in, so after a successful save the form continues
- * to the dashboard.
+ * /account (`?from=account`): one form, one endpoint. `POST /payer/password/set` keeps the caller
+ * signed in, so after a successful save the form continues to the dashboard.
+ *
+ * P-24 (#3178) — changing an EXISTING password asks for the current one. "Forgot password?" on the
+ * sign-in card lands here as `?from=reset` after a code sign-in: the reset step asks for a new
+ * password only (the API allows that for a few minutes after a code, and asks for the current
+ * password after that; the form then shows the field).
  */
 export default async function SetPasswordPage({
   searchParams,
@@ -36,10 +40,7 @@ export default async function SetPasswordPage({
   if (needsCompanyProfile(session)) redirect(COMPANY_PROFILE_ONBOARDING_PATH);
 
   const { from } = await searchParams;
-  // A payer who already has a usable password is here to change it; one arriving from /account
-  // without a password is "setting" it; everyone else is at the compulsory registration step.
-  const mode: SetPasswordMode =
-    session.hasPassword === true ? "change" : from === "account" ? "set" : "create";
+  const mode = setPasswordModeFor(session.hasPassword, from);
   const copy = SET_PASSWORD_COPY[mode];
 
   return (

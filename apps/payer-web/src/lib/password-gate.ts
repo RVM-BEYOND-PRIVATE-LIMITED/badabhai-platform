@@ -19,6 +19,14 @@ import { COMPANY_PROFILE_ONBOARDING_PATH } from "./company-profile-gate";
 /** The set-password route (outside the `(portal)` group — no rail/header, by construction). */
 export const SET_PASSWORD_PATH = "/set-password";
 
+/**
+ * P-24 (#3178) — "Forgot password?": after a sign-in code is accepted, the login card opens the
+ * set-password step with `?from=reset`, which asks for a new password but not the current one. The
+ * API decides whether that is allowed (a session a code opened minutes ago); the page only words it.
+ */
+export const PASSWORD_RESET_FROM = "reset";
+export const PASSWORD_RESET_PATH = `${SET_PASSWORD_PATH}?from=${PASSWORD_RESET_FROM}`;
+
 /** Must this session be held at the set-password step? */
 export function needsPassword(session: Pick<PayerSession, "hasPassword">): boolean {
   return session.hasPassword === false;
