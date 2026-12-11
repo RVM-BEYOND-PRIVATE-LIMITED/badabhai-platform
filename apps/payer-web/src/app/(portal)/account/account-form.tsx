@@ -3,12 +3,12 @@
 import { useState, useTransition } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { e164PhoneSchema } from "@badabhai/validators";
 import { Button, Input, Toast } from "../../../components/ds";
 import { useToast } from "../../../components/ds/toast-provider";
 import { updateAccountAction } from "./actions";
 import { ACCOUNT_SAVE_ERROR, ORG_NAME_ERROR, PHONE_ERROR, SAVED_CONFIRMATION } from "./messages";
 import { PhoneProofPrompt } from "./phone-proof-prompt";
+import { normalizePhoneInput } from "../../login/identifier";
 
 /**
  * Account edit form (PROF-4) — a payer changes their OWN org name + contact phone.
@@ -19,11 +19,12 @@ import { PhoneProofPrompt } from "./phone-proof-prompt";
  * PHONE "CHANGE" FLOW: `GET /payer/me` returns ONLY the masked last-4 — the full number is
  * never sent to the client (invariant #2). So this form CANNOT pre-fill the phone. Instead it
  * SHOWS the current masked value read-only ("Current: •••• 1234" / "Not set") and offers a
- * SEPARATE, blank input for a NEW full number. Blank = no phone change; a non-empty value is
- * validated with `e164PhoneSchema` (parity with the backend) and sent as the new `phone`.
+ * SEPARATE, blank input for a NEW number. Blank = no phone change; a non-empty value is cleaned
+ * with the sign-in door's number cleaner (`normalizePhoneInput`, #3178 P-70: `98765 43210` and
+ * `+91 98765 43210` alike) and sent as the new E.164 `phone`.
  *
  * EMAIL is the login identity — READ-ONLY, so it is NOT here: there is no email input, and the
- * page's "Signed in as" panel shows it (mono) with the "contact support" helper, beside the
+ * page's "Signed in as" panel shows it (mono) with the support-address helper, beside the
  * read-only role/status. The form holds ONLY what can be edited, so Save follows the fields
  * directly (F22 — a read-only block between the fields and Save put it at y=1,046 on an 800px
  * screen).
@@ -83,7 +84,7 @@ export function AccountForm({ orgName, phoneLast4, phoneProof }: AccountFormProp
     // Org is only validated when it changed (an unchanged, valid current value passes through).
     if (orgChanged && !orgNameValid(orgValue)) errs.orgName = ORG_NAME_ERROR;
     // Phone is only validated when a new value was entered (blank = no change, no error).
-    if (phoneChanged && !e164PhoneSchema.safeParse(phoneValue).success) errs.phone = PHONE_ERROR;
+    if (phoneChanged && !normalizePhoneInput(phoneValue)) errs.phone = PHONE_ERROR;
     return errs;
   }
 
@@ -106,7 +107,7 @@ export function AccountForm({ orgName, phoneLast4, phoneProof }: AccountFormProp
     // Build the PATCH body from CHANGED fields only — never payer_id/email/role/status.
     const payload: { orgName?: string; phone?: string } = {};
     if (orgChanged) payload.orgName = orgValue.trim();
-    if (phoneChanged) payload.phone = phoneValue.trim();
+    if (phoneChanged) payload.phone = normalizePhoneInput(phoneValue) ?? phoneValue.trim();
 
     startTransition(async () => {
       const res = await updateAccountAction(payload);
@@ -157,7 +158,7 @@ export function AccountForm({ orgName, phoneLast4, phoneProof }: AccountFormProp
           optional
           type="tel"
           inputMode="tel"
-          placeholder="+91…"
+          placeholder="98765 43210"
           value={phoneValue}
           error={fieldErrors.phone}
           aria-invalid={fieldErrors.phone ? true : undefined}

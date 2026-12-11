@@ -168,6 +168,15 @@ function findAll(node: ReactNode, type: unknown, acc: ReactElement[] = []): Reac
 
 const p = (el: ReactElement): Record<string, unknown> => el.props as Record<string, unknown>;
 
+/** A label's text as it reads on screen: the pieces joined as written (no added spaces). */
+function inlineText(node: ReactNode): string {
+  if (node === null || node === undefined || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(inlineText).join("");
+  const el = node as ReactElement<{ children?: ReactNode }>;
+  return el.props ? inlineText(el.props.children) : "";
+}
+
 function submit(tree: ReactElement) {
   const handler = p(tree).onSubmit as (e: { preventDefault: () => void }) => void;
   handler({ preventDefault: () => {} });
@@ -196,7 +205,21 @@ describe("CompanyProfileForm — fields + prefill", () => {
     const size = findAll(tree, Select).find((el) => p(el).id === "company-profile-size");
     expect(p(size!).value).toBe("51-200");
     const terms = findAll(tree, Checkbox)[0]!;
-    expect(String(p(terms).label)).toContain("terms and privacy policy");
+    expect(inlineText(p(terms).label as ReactNode)).toContain("terms and privacy policy");
+  });
+
+  it("#3178 · the terms box links the terms and the privacy policy, each in a new tab", () => {
+    const tree = render({});
+    const label = p(findAll(tree, Checkbox)[0]!).label as ReactNode;
+    const links = findAll(label, "a");
+    expect(links.map((a) => [inlineText(p(a).children as ReactNode), p(a).href])).toEqual([
+      ["terms", "/site/terms"],
+      ["privacy policy", "/site/privacy"],
+    ]);
+    for (const a of links) {
+      expect(p(a).target).toBe("_blank");
+      expect(String(p(a).rel)).toContain("noopener");
+    }
   });
 
   it("starts the write-only GSTIN/phone/contact/email fields blank in the PROFILE default", () => {
@@ -347,6 +370,28 @@ describe("CompanyProfileForm — edit mode (#3109)", () => {
     await flush();
     expect(updateCompanyProfileAction).toHaveBeenCalledTimes(1);
     expect(updateCompanyProfileAction).toHaveBeenCalledWith({ hq_city: "Mumbai" });
+    expect(saveCompanyProfileAction).not.toHaveBeenCalled();
+  });
+
+  it("#3178 · a phone written the usual way is accepted and sent as E.164 (create and edit)", async () => {
+    for (const typed of ["98765 43210", "09876543210", "+91 98765 43210"]) {
+      saveCompanyProfileAction.mockClear();
+      submit(render({ phone: typed }));
+      await flush();
+      expect(saveCompanyProfileAction).toHaveBeenCalledWith(
+        expect.objectContaining({ phone: "+919876543210" }),
+      );
+
+      updateCompanyProfileAction.mockClear();
+      submit(render({ ...EDIT_VALUES, phone: typed }, { kind: "employer", profile: PROFILE, mode: "edit" }));
+      await flush();
+      expect(updateCompanyProfileAction).toHaveBeenCalledWith({ phone: "+919876543210" });
+    }
+  });
+
+  it("#3178 · a phone that is not a mobile number is still refused before the action runs", async () => {
+    submit(render({ phone: "12345" }));
+    await flush();
     expect(saveCompanyProfileAction).not.toHaveBeenCalled();
   });
 
