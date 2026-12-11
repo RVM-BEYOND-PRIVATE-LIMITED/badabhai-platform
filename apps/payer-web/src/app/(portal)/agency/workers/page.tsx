@@ -8,6 +8,7 @@ import type { AgencyWorker } from "../../../../lib/contracts";
 import { PageHeader } from "../../../../components/page-header";
 import { RetryButton } from "../../../../components/retry-button";
 import { REFERRED_WORKERS_HEADING_ID, WorkerActivityList } from "./worker-activity-list";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +60,8 @@ export default async function AgencyWorkersPage() {
   let workers: AgencyWorker[] | null = null;
   try {
     workers = assertNoAgencyPII(await listAgencyWorkers(), "payer/agency/workers");
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     workers = null;
   }
 

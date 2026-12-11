@@ -13,6 +13,7 @@ import { PageHeader } from "../../../components/page-header";
 import { PortalLink } from "../../../components/portal-link";
 import { RetryButton } from "../../../components/retry-button";
 import { PostingsManager, type TopUpOffer } from "./postings-manager";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -54,11 +55,15 @@ export default async function PostingsPage() {
   try {
     postings = await getPostings();
   } catch (e) {
+    rethrowNavigation(e);
     error = e instanceof Error ? e.message : String(e);
   }
   // #3116 — the company's own logo. A failed/disabled read (the bucket unset answers 503) simply
   // leaves the initials placeholder; it never breaks the list.
-  const logo = await getCompanyLogo().catch(() => null);
+  const logo = await getCompanyLogo().catch((err: unknown) => {
+    rethrowNavigation(err);
+    return null;
+  });
 
   // Outside the try: `redirect()` signals by throwing.
   if (isAgency && postings !== null && postings.length === 0) {

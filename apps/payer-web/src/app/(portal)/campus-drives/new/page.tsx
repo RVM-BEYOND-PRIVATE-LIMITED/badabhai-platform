@@ -8,6 +8,7 @@ import {
   todayInIndia,
 } from "../../../../lib/campus-drive-view";
 import { CampusDriveForm } from "./campus-drive-form";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -29,13 +30,15 @@ export default async function NewCampusDrivePage() {
   let postings: PostingSummary[] = [];
   try {
     postings = await getPostings();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     postings = [];
   }
   let audienceOptions: AudienceOptions | null = null;
   try {
     audienceOptions = await getAudienceOptions();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     audienceOptions = null;
   }
 

@@ -48,6 +48,7 @@ import {
   LoadErrorState,
   RateLimitedState,
 } from "./candidates-states";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -229,7 +230,8 @@ export default async function CandidatesPage({
 async function readOptions(): Promise<CandidateFilters | null> {
   try {
     return await getCandidateFilters();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return null;
   }
 }
@@ -243,6 +245,7 @@ async function readSearch(query: CandidateSearchQuery): Promise<SearchRead> {
   try {
     return { kind: "ok", page: await searchCandidates(candidateSearchBody(query)) };
   } catch (e) {
+    rethrowNavigation(e);
     if (isPayerRateLimited(e)) return { kind: "rate-limited" };
     return cursorRefusal(e, { cursor: query.cursor }) === "cursor"
       ? { kind: "cursor-refused" }
@@ -254,7 +257,8 @@ async function readSearch(query: CandidateSearchQuery): Promise<SearchRead> {
 async function readBalance(): Promise<number | null> {
   try {
     return (await getCredits()).balance;
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return null;
   }
 }
@@ -263,7 +267,8 @@ async function readBalance(): Promise<number | null> {
 async function readUnlocks(): Promise<UnlockHistoryItem[]> {
   try {
     return await getUnlocks();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return [];
   }
 }

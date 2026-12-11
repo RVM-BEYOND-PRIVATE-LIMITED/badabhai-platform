@@ -18,6 +18,7 @@ import { navSections } from "./nav-model";
 import { PortalBreadcrumb } from "./portal-breadcrumb";
 import { PageTitleHeading } from "./page-title-heading";
 import { RailPress } from "./rail-press";
+import { rethrowNavigation } from "../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -84,7 +85,8 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   const balanceAsOf = Date.now();
   try {
     balance = (await getCredits()).balance;
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     balance = null; // fail soft — the shell still renders without the chip
   }
 

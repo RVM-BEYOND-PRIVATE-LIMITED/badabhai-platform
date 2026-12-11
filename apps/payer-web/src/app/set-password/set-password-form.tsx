@@ -23,6 +23,7 @@ import {
   SET_PASSWORD_ERROR,
   type SetPasswordMode,
 } from "./messages";
+import { rethrowNavigation } from "../../lib/navigation-signal";
 
 const PASSWORD_FIELD_ID = "set-password";
 const CONFIRM_FIELD_ID = "set-password-confirm";
@@ -99,7 +100,8 @@ export function SetPasswordForm({ mode, identifier }: SetPasswordFormProps) {
       let res: Awaited<ReturnType<typeof setPasswordAction>>;
       try {
         res = await setPasswordAction({ password: chosen });
-      } catch {
+      } catch (err) {
+        rethrowNavigation(err);
         refuse(SET_PASSWORD_ERROR);
         return;
       }

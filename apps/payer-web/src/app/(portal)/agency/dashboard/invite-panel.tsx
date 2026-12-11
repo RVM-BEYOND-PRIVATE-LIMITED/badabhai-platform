@@ -12,6 +12,7 @@ import {
   whatsAppShareUrl,
 } from "../../../../lib/invite-share";
 import { createInviteAction } from "./invite-actions";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 
 /**
  * Client-side PII screen for the campaign tag (C11), using the SAME `looksLikeActionContextPii`
@@ -125,7 +126,8 @@ export function AgencyInvitePanel() {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
-    } catch {
+    } catch (err) {
+      rethrowNavigation(err);
       // Clipboard may be unavailable (no secure context) — the code is shown to copy by hand.
       setCopied(false);
     }

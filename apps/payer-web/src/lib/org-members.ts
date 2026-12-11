@@ -4,6 +4,7 @@ import { payerFetch } from "./payer-http";
 import { PayerConflictError } from "./payer-errors";
 import { orgRoleWireSchema } from "./contracts";
 import type { OrgRole } from "./auth/org-roles";
+import { rethrowNavigation } from "./navigation-signal";
 
 /**
  * LIVE payer org-member directory (ADR-0027 / B5.5) — wired to the self-serve org API
@@ -88,7 +89,8 @@ export async function inviteOrgMember(input: { email: string }): Promise<OrgMemb
       schema: orgMemberWireSchema,
     });
     return { ok: true, message: "Invite sent." };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { ok: false, error: "Could not send that invite. Check the email and try again." };
   }
 }
@@ -107,7 +109,8 @@ export async function removeOrgMember(input: {
       schema: removeResultWireSchema,
     });
     return { ok: true, message: "Member removed." };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { ok: false, error: "Could not remove that member." };
   }
 }
@@ -169,6 +172,7 @@ export async function acceptOrgInvite(input: {
     });
     return { ok: true, message: "You've joined the team." };
   } catch (err) {
+    rethrowNavigation(err);
     if (isInviteNotAcceptable(err)) {
       return { ok: false, error: INVITE_NOT_ACCEPTABLE_COPY };
     }

@@ -6,6 +6,7 @@ import { getJobPostingChatSessions } from "../../../../../lib/payer-api";
 import { readPostingTradeCatalogue } from "../../../../../lib/posting-trades.server";
 import type { JobPostingChatSessionSummary } from "../../../../../lib/contracts";
 import { JobPostingChat } from "./job-posting-chat";
+import { rethrowNavigation } from "../../../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +39,8 @@ export default async function AiPostingChatPage() {
   let loadFailed = false;
   try {
     sessions = await getJobPostingChatSessions();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     loadFailed = true;
   }
 

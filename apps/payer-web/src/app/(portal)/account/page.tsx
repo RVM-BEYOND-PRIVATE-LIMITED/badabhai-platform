@@ -20,6 +20,7 @@ import { CompanyProfilePanel } from "./company-profile-panel";
 import { CompanyLogoPanel } from "./company-logo-panel";
 import { COMPANY_PROFILE_DESCRIPTION } from "./company-profile-messages";
 import { EMAIL_SUPPORT_HELPER } from "./messages";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -99,10 +100,16 @@ export default async function AccountPage() {
 
   // Self-serve company profile (#3098): `null` on any read failure so the account page still
   // renders; the company panel then offers a neutral retry instead of faking a blank profile.
-  const companyProfile: CompanyProfile | null = await getCompanyProfile().catch(() => null);
+  const companyProfile: CompanyProfile | null = await getCompanyProfile().catch((err: unknown) => {
+    rethrowNavigation(err);
+    return null;
+  });
   // #3116 — the logo is dormant while COMPANY_LOGOS_BUCKET is unset (the API answers 503), so a
   // failed read hides the panel rather than breaking the account page.
-  const companyLogo = await getCompanyLogo().catch(() => null);
+  const companyLogo = await getCompanyLogo().catch((err: unknown) => {
+    rethrowNavigation(err);
+    return null;
+  });
 
   // Agency-only: read the caller's OWN masked KYC status. `null` = not enabled (404) or a
   // transient failure → the KYC card is HIDDEN, never faked. A 403 = recruiter on the
@@ -117,6 +124,7 @@ export default async function AccountPage() {
       try {
         agencyKyc = await getAgencyKyc();
       } catch (e) {
+        rethrowNavigation(e);
         if (isPayerForbiddenError(e) || isPayerStatus(e, 403)) agencyKyc = OWNER_ONLY_KYC;
         else agencyKyc = null;
       }

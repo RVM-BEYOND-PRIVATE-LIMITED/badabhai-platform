@@ -18,6 +18,7 @@ import type {
 import { Badge, Card, StatTile } from "../../../components/ds";
 import { PortalLink } from "../../../components/portal-link";
 import { RetryButton } from "../../../components/retry-button";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 /**
  * AGENCY DASHBOARD (designr8) — the agency-only half of the unified `/dashboard`.
@@ -61,7 +62,8 @@ export async function AgentSections({
 
   try {
     jobs = assertNoAgencyPII(await listAgencyJobs(), "payer/agency/jobs");
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     readError = true;
   }
   try {
@@ -69,7 +71,8 @@ export async function AgentSections({
       await getAgencyReferralsSummary(),
       "payer/agency/referrals/summary",
     );
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     readError = true;
   }
 

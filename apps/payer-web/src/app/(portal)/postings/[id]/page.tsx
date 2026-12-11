@@ -23,6 +23,7 @@ import { FIND_MATCHING_LABEL, matchingWorkersHref } from "../../../../lib/job-ma
 import { readPostingTrades } from "../../../../lib/posting-trades.server";
 import { PUBLISHED_REACH_PARAM, parsePublishedReach } from "../../../../lib/published-reach";
 import { PublishedReachNotice } from "../../../../components/published-reach-notice";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -63,7 +64,8 @@ function statusTone(status: string): "success" | "warning" | "neutral" {
 async function readCandidateCities(): Promise<readonly string[] | null> {
   try {
     return (await getCandidateFilters()).cities;
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return null;
   }
 }
@@ -83,7 +85,10 @@ export default async function PostingDetailPage({
   const detail = await getPostingDetail(id);
   if (!detail) notFound();
   // #3116 — the company's own logo on its job page; a failed read (bucket unset) leaves initials.
-  const logo = await getCompanyLogo().catch(() => null);
+  const logo = await getCompanyLogo().catch((err: unknown) => {
+    rethrowNavigation(err);
+    return null;
+  });
 
   const { summary, card, description } = detail;
   const view = toJobCardView(card);
@@ -138,7 +143,8 @@ export default async function PostingDetailPage({
         const { orders } = await listManagedHiringOrders(id);
         managedOrder = orders[0] ?? null;
       }
-    } catch {
+    } catch (err) {
+      rethrowNavigation(err);
       managedQuote = null;
     }
   }

@@ -17,6 +17,7 @@ import { PageHeader } from "../../../components/page-header";
 import { PortalLink } from "../../../components/portal-link";
 import { RetryButton } from "../../../components/retry-button";
 import { CapacityPanel } from "../capacity/capacity-panel";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +61,7 @@ export default async function PlansPage() {
   try {
     capacity = await getCapacity();
   } catch (e) {
+    rethrowNavigation(e);
     capacityError = e instanceof Error ? e.message : String(e);
   }
 
@@ -69,7 +71,8 @@ export default async function PlansPage() {
   let credits: number | null = null;
   try {
     credits = (await getCredits()).balance;
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     credits = null;
   }
 

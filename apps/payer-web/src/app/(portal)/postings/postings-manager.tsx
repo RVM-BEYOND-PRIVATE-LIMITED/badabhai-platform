@@ -19,6 +19,7 @@ import {
   resumePostingAction,
   topUpQuotaAction,
 } from "./actions";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 /**
  * Client job-management surface (ADR-0019 Phase 1) — UI-1 skin, LIVE lifecycle.
@@ -260,7 +261,8 @@ export function PostingsManager({
       } else {
         patchState(id, { busy: null, error: postingsErrorMessage(res.error) });
       }
-    } catch {
+    } catch (err) {
+      rethrowNavigation(err);
       // A rejected Server Action promise (offline / deploy mid-session) must not
       // strand the row busy-forever with every button disabled.
       patchState(id, { busy: null, error: postingsErrorMessage("server_unreachable") });

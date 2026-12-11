@@ -5,6 +5,7 @@ import { looksLikeActionContextPii } from "@badabhai/validators";
 import { createAgencyInviteBatch } from "../../../../lib/payer-api";
 import { parseInviteMeta } from "../../../../lib/invite-meta";
 import { requireAgent } from "../../../../lib/auth/roles";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 
 /**
  * BATCH invite-mint Server Action (ADR-0022 amendment — batch minting).
@@ -128,7 +129,8 @@ export async function createInviteBatchAction(input: {
     // what came back. ZERO invites is NOT a success: it would render an empty "created" list.
     if (batch.invites.length === 0) return { ok: false, error: NEUTRAL_FAILURE };
     return { ok: true, invites: batch.invites };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     // Any other transient failure is neutralized too (no reason leaked, no partial claim).
     return { ok: false, error: NEUTRAL_FAILURE };
   }

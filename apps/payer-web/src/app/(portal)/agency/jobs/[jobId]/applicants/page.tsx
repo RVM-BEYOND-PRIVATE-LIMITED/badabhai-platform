@@ -16,6 +16,7 @@ import { PageHeader } from "../../../../../../components/page-header";
 import { PortalLink } from "../../../../../../components/portal-link";
 import { RetryButton } from "../../../../../../components/retry-button";
 import { ApplicantActions } from "../../../../postings/[id]/applicants/applicant-actions";
+import { rethrowNavigation } from "../../../../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -67,7 +68,8 @@ export default async function AgencyJobApplicantsPage({
   try {
     feed = await getApplicantFeed(jobId);
     if (!feed) jobNotFound = true;
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     feedError = true;
   }
 
@@ -167,7 +169,8 @@ export default async function AgencyJobApplicantsPage({
 async function readBalance(): Promise<number | null> {
   try {
     return (await getCredits()).balance;
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return null;
   }
 }
@@ -179,7 +182,8 @@ async function readBalance(): Promise<number | null> {
 async function readUnlocks(): Promise<UnlockHistoryItem[]> {
   try {
     return await getUnlocks();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return [];
   }
 }

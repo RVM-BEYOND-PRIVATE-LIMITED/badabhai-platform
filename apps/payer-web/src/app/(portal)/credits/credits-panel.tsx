@@ -20,6 +20,7 @@ import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "../../../lib/support";
 import { createOrderAction, topUpAction, verifyPaymentAction } from "./actions";
 import { loadCheckoutScript, openCheckout } from "./razorpay-checkout";
 import { PaymentWatch, type WatchReason, type WatchedOrder } from "./payment-watch";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 /**
  * The tile's tax words beside its price: "plus GST (₹1,179)" (Play launch PL-K20, P-04: the
@@ -311,7 +312,8 @@ export function CreditsPanel({
           verified.creditsReturned ?? 0,
         );
         router.refresh();
-      } catch {
+      } catch (err) {
+        rethrowNavigation(err);
         // Before the window opened nothing was paid; after, the order is watched like any other.
         if (openedOrderId !== null) watchOrder(pack, openedOrderId, "unconfirmed");
         else setError("Couldn't start checkout. Please retry.");

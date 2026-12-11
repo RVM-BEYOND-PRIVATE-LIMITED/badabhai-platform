@@ -18,6 +18,7 @@ import { RetryButton } from "../../../../../components/retry-button";
 import { PublishedReachNotice } from "../../../../../components/published-reach-notice";
 import { PUBLISHED_REACH_PARAM, parsePublishedReach } from "../../../../../lib/published-reach";
 import { ApplicantActions } from "./applicant-actions";
+import { rethrowNavigation } from "../../../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -81,7 +82,8 @@ export default async function ApplicantsPage({
   try {
     feed = await getApplicantFeed(id);
     if (!feed) notFound = true;
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     feedError = true;
   }
 
@@ -98,7 +100,8 @@ export default async function ApplicantsPage({
     roleTitle = posting?.roleTitle ?? null;
     postingStatus = posting?.status ?? null;
     unlocks = dashboard.unlocks;
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     // Balance unavailable → the feed renders with Unlock enabled; never blank it.
     balance = null;
   }
@@ -107,7 +110,8 @@ export default async function ApplicantsPage({
   let stageOptions = null;
   try {
     stageOptions = await getApplicantStageOptions();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     stageOptions = null;
   }
 

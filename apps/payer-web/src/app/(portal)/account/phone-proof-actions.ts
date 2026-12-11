@@ -15,6 +15,7 @@ import {
   PHONE_PROOF_UNAVAILABLE,
   PHONE_PROOF_WRONG_CODE,
 } from "./messages";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 /**
  * "Confirm your number" Server Actions (#2754 item 3) — the signed-in company proves its phone.
@@ -52,6 +53,7 @@ export async function requestPhoneProofAction(): Promise<RequestPhoneProofResult
     const res = await requestPhoneProof();
     return { ok: true, resendInSeconds: res.resendInSeconds };
   } catch (e) {
+    rethrowNavigation(e);
     const reason = requestFailureReason(e);
     return { ok: false, error: requestFailureCopy(reason), reason };
   }
@@ -70,6 +72,7 @@ export async function verifyPhoneProofAction(input: {
     await verifyPhoneProof({ code: code.data, idempotencyKey: key.data });
     return { ok: true };
   } catch (e) {
+    rethrowNavigation(e);
     const reason = verifyFailureReason(e);
     return { ok: false, error: verifyFailureCopy(reason), reason };
   }

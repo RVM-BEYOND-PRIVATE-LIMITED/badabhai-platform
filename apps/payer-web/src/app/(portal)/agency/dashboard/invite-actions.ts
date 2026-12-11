@@ -5,6 +5,7 @@ import { looksLikeActionContextPii } from "@badabhai/validators";
 import { createAgencyInvite } from "../../../../lib/payer-api";
 import { parseInviteMeta } from "../../../../lib/invite-meta";
 import { requireAgent } from "../../../../lib/auth/roles";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 
 /**
  * Create-invite Server Action (ADR-0022, LIVE).
@@ -89,7 +90,8 @@ export async function createInviteAction(input: {
     // fail-closed (identical 429, no leaked reason). Never a fake success.
     if (!invite.ok) return { ok: false, error: NEUTRAL_FAILURE };
     return { ok: true, code: invite.code, link: invite.link };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     // Any other transient failure is neutralized too (no reason leaked).
     return { ok: false, error: NEUTRAL_FAILURE };
   }
