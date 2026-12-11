@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GSTIN_PATTERN, normalizeGstinInput } from "@badabhai/pricing";
 import {
   e164PhoneSchema,
   looksLikePii,
@@ -1188,8 +1189,28 @@ export const AGENCY_TYPES = [
 ] as const;
 export type AgencyType = (typeof AGENCY_TYPES)[number];
 
-/** GSTIN: 2-digit state code, PAN, entity digit, `Z`, check character (normalised first). */
-export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+/**
+ * GSTIN: 2-digit state code, PAN, entity digit, `Z`, check character (normalised first). The
+ * shared pattern (`@badabhai/pricing`), the same one the API's company record checks.
+ */
+export const GSTIN_RE = GSTIN_PATTERN;
+
+/** The one GSTIN format message (the browser and this contract say the same thing). */
+export const GSTIN_FORMAT_MESSAGE = "Enter a valid 15-character GSTIN, e.g. 22AAAAA0000A1Z5.";
+
+/**
+ * #3178 — GSTIN is OPTIONAL (owner, 9 Dec 2026): a company with no GST registration registers
+ * without one. A given GSTIN is normalised the API's way (upper case, every space removed) and
+ * format-checked; a blank one means "none given", never an invalid one.
+ */
+const gstinValueSchema = z
+  .string()
+  .transform(normalizeGstinInput)
+  .pipe(z.string().regex(GSTIN_RE, GSTIN_FORMAT_MESSAGE));
+const blankTo =
+  <T>(none: T) =>
+  (value: unknown): unknown =>
+    typeof value === "string" && value.trim() === "" ? none : value;
 
 /**
  * The company's OWN contact details (#3109). `GET /payer/company-profile` returns them so the
@@ -1261,12 +1282,8 @@ const companyWebsiteSchema = z
   .regex(/^https?:\/\//, "Website must start with http:// or https://.");
 const companyEmailSchema = z.string().trim().toLowerCase().email().max(254);
 const companyCommonShape = {
-  /** Compulsory, globally unique (409 on duplicate). Normalised to upper case. */
-  gst_number: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(GSTIN_RE, "Enter a valid 15-character GSTIN, e.g. 22AAAAA0000A1Z5."),
+  /** Optional (#3178); when given, globally unique (409 on duplicate). Blank = left out. */
+  gst_number: z.preprocess(blankTo(undefined), gstinValueSchema.optional()).optional(),
   address: z.string().trim().min(1).max(500).nullable().optional(),
   website: companyWebsiteSchema.nullable().optional(),
   /** The COMPANY's phone (distinct from the login phone on `payers`). */
@@ -1322,15 +1339,11 @@ export type CompanyProfileInput = EmployerCompanyProfileInput | AgencyCompanyPro
  * `PATCH /payer/company-profile` (#3109) — the EDIT path. Every field is optional and only the
  * ones sent are written, so changing the HQ city never re-types the GSTIN, phone or contact.
  * `terms_accepted` is deliberately absent: acceptance is the registration gate, not an edit.
+ * `gst_number: null` (or blank) removes the GSTIN on file (#3178: it is optional).
  */
 export const companyProfilePatchInputSchema = z
   .object({
-    gst_number: z
-      .string()
-      .trim()
-      .toUpperCase()
-      .regex(GSTIN_RE, "Enter a valid 15-character GSTIN, e.g. 22AAAAA0000A1Z5.")
-      .optional(),
+    gst_number: z.preprocess(blankTo(null), gstinValueSchema.nullable()).optional(),
     address: z.string().trim().min(1).max(500).nullable().optional(),
     website: companyWebsiteSchema.nullable().optional(),
     phone: e164PhoneSchema.optional(),
