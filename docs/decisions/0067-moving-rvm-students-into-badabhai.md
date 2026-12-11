@@ -157,3 +157,39 @@ The CLI reads Campus's export (bundle format v1, RVMBeyond_jobportal#197): it de
 - **Full fee (owner ruling, 4 Dec 2026):** Campus sends `rvm.jobs_access` for every current
   student, legacy rows included (Campus branch `feat/3125-jobs-access-full-fee`). Until it does, a
   legacy row stays `fee_status_unknown`.
+
+## Amendment, 11 Dec 2026 (owner rulings; Campus profile form)
+
+**Source of truth:** "Campus Profile Form and Transition: Final Draft" (11 Dec 2026), in RVMBeyond_jobportal at `docs/campus-profile-form-plan.md`. Akshit confirmed the consent reversal on 11 Dec 2026.
+
+- **Consent is taken on Campus.**
+  - This replaces the 3 Dec rule "consent … stored on BadaBhai".
+  - The 17 Nov design (§2.4) returns: the import writes the Campus consent as the worker's consent row (`campus_import:<Campus text version>`, purposes include `employer_sharing`), and BadaBhai shows its own consent screen once, at first sign-in.
+  - The Campus consent text names BadaBhai, sharing with employers, AI résumé writing and job notifications.
+- **The import creates the worker again** for a consented student. This replaces the 3 Dec rule "no worker is created by the import". Linking an existing worker and "his own data wins" are unchanged.
+- **New students fill a Campus profile form shaped like the company posting form:** trade → level → skills, from the posting catalogue. The Campus link serves the catalogue (new read routes reusing `PostingTradesService`). Answers carry the catalogue version.
+- **Training is not experience.** An RVM certification's `training_months` no longer counts as skill months. A skill "learned in course" imports with 0 months. This amends the 17 Nov importer rule.
+- **Courses are not linked to matching.** No trade is derived from the admission course; the course table (pack 7.3) is no longer used by the import. The student selects his trade on the form.
+- **Alumnus** = full fee paid **and** course completed **and** certificate achieved. This replaces "students who completed the course". The Student API computes it.
+- **Sync** stays the nightly export bundle (`--since`); no live profile event. A lag of up to about 24h is accepted.
+- **Job notifications** for students are sent by the RVM student app, Group 1 only (exact skill, or a related skill with 36+ months), at most one a week. BadaBhai's own push stays security-only (ADR-0034, unchanged).
+- **A Campus role change replaces only Campus-form skills.** See ADR-0072.
+- **Existing students** move later in a bulk migration (a separate plan, waves two weeks apart). Until then, this amendment applies to new students only.
+
+### How Phase 1 builds it (owner rulings on the build, 11 Dec 2026)
+
+The questions and every option are in `docs/sprint-plans/campus-profile-form-phase1.md` §1.
+
+- **A created student is hidden** on BadaBhai (`student_visibility.visible = false`, §2.2). The
+  Campus link still lists him in Group 1 for a job only RVM students see (Q2).
+- **Where the Campus consent is recorded (Q4):**
+  - on every move, in `student_move_consents`, as a `campus_<Campus text version>` text;
+  - as the `campus_import:` row in `worker_consents` only for a worker the import creates. A
+    linked worker's own latest consent row is never replaced, so his sign-in and his notice
+    version are unchanged.
+- **A line without the new Campus consent** follows the 3 Dec route until Phase 2.
+- **The imported row keeps its five purposes** (Q5). The Campus consent text must name all of them.
+- **A withdrawal on Campus** (`DELETE students/:student_ref`) cancels the imported consent and
+  unlinks him; the worker, his profile and his skills stay (Q3).
+- **No line without a Campus consent creates or links a worker.** The 17 Nov fallback version is
+  not restored.
