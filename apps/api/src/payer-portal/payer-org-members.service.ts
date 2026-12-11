@@ -22,7 +22,11 @@ import {
 } from "../payers/payer-orgs.repository";
 import { isTeamMembership } from "../payers/payer-tenant-scope";
 import type { InviteMemberDto, AcceptInviteDto } from "./payer-org-members.dto";
-import { MEMBER_INVITE_MAILER, type MemberInviteMailer } from "./member-invite.mailer";
+import {
+  MEMBER_INVITE_MAILER,
+  type MemberInviteDeliveryOutcome,
+  type MemberInviteMailer,
+} from "./member-invite.mailer";
 
 /** Days an org invite token stays valid before it must be re-issued. */
 const INVITE_TTL_DAYS = 7;
@@ -86,6 +90,16 @@ export interface OrgMemberView {
 }
 
 /**
+ * The invite response (`POST /payer/org/members`): the member view plus `delivery` (#3178), so
+ * the inviter is told whether the invite email actually went. `sent` = handed to the email
+ * pipeline; `not_sent` = recorded, but no email left (real invite email is switched off). Never
+ * the email, the token or the link. ADDITIVE: older clients ignore it.
+ */
+export interface OrgMemberInviteView extends OrgMemberView {
+  delivery: MemberInviteDeliveryOutcome;
+}
+
+/**
  * Payer org membership management (ADR-0027 / B5.3) — list / invite / remove teammates within
  * the caller's OWN org. The org is ALWAYS the caller's resolved org (`@CurrentOrg`, from the
  * verified session), never a body value (XB-A); writes are gated to `owner` by
@@ -134,13 +148,17 @@ export class PayerOrgMembersService {
    * can never both land. Under the lock it refuses (neutral 409, logged, no event, no mail) when
    * the anchor is already an active member of another org's team. The seat cap is counted under
    * the same lock. The event and the email follow the commit.
+   *
+   * #3178 — the response says whether the email went (`delivery`): only a mailer that reports
+   * `sent` makes it `sent`; anything else reads `not_sent`, so the inviter is never told an email
+   * went when it did not.
    */
   async invite(
     org: ResolvedOrg,
     invitedBy: string,
     dto: InviteMemberDto,
     ctx: RequestContext,
-  ): Promise<OrgMemberView> {
+  ): Promise<OrgMemberInviteView> {
     const emailHash = this.pii.hmac(dto.email);
 
     // Bearer token — the RAW value goes ONLY into the accept-link email (the mailer input);
@@ -210,13 +228,20 @@ export class PayerOrgMembersService {
     // Deliver the accept link (MOCK no-op by default; real ZeptoMail/SMTP only behind the gate).
     // The invite is already recorded + evented, so a real-delivery failure surfaces as a 503 and
     // the owner re-invites (upsert refreshes the token + re-sends) — the audit event still holds.
+    let delivery: MemberInviteDeliveryOutcome;
     try {
-      await this.mailer.send({ email: dto.email, acceptUrl: this.buildAcceptUrl(rawToken) });
+      delivery = await this.mailer.send({
+        email: dto.email,
+        acceptUrl: this.buildAcceptUrl(rawToken),
+      });
     } catch {
       throw new ServiceUnavailableException("Could not send the invite email; please retry");
     }
 
-    return this.toView(member, invitedBy);
+    return {
+      ...this.toView(member, invitedBy),
+      delivery: delivery === "sent" ? "sent" : "not_sent",
+    };
   }
 
   /**

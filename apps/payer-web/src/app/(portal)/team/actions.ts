@@ -22,7 +22,11 @@ const emailSchema = z.string().email().max(254);
 const memberIdSchema = z.string().min(1).max(200);
 const tokenSchema = z.string().min(16).max(200);
 
-export type TeamActionResult = { ok: boolean; message: string };
+/**
+ * `emailNotSent` (#3178, invite only): the invite was saved but no email went out, so the page
+ * shows that as a warning in the panel rather than a success toast.
+ */
+export type TeamActionResult = { ok: boolean; message: string; emailNotSent?: true };
 
 export async function inviteMemberAction(input: { email: string }): Promise<TeamActionResult> {
   await requireOwner(); // server gate — a non-Owner gets a neutral 404 (no-oracle)
@@ -32,7 +36,10 @@ export async function inviteMemberAction(input: { email: string }): Promise<Team
     return { ok: false, message: "Enter a valid email address." };
   }
   const res = await inviteOrgMember({ email: email.data });
-  return res.ok ? { ok: true, message: res.message } : { ok: false, message: res.error };
+  if (!res.ok) return { ok: false, message: res.error };
+  return res.emailNotSent
+    ? { ok: true, message: res.message, emailNotSent: true }
+    : { ok: true, message: res.message };
 }
 
 export async function removeMemberAction(input: { memberId: string }): Promise<TeamActionResult> {

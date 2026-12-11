@@ -53,8 +53,9 @@ vi.mock("../../../components/ds/toast-provider", () => ({
   useToast: () => ({ show: (t: unknown) => toastShow(t), dismiss: () => {} }),
 }));
 const removeMemberAction = vi.fn();
+const inviteMemberAction = vi.fn();
 vi.mock("./actions", () => ({
-  inviteMemberAction: vi.fn(),
+  inviteMemberAction: (i: unknown) => inviteMemberAction(i),
   removeMemberAction: (i: unknown) => removeMemberAction(i),
 }));
 
@@ -494,6 +495,66 @@ describe("TeamManager — Remove asks first (generic DS Dialog), then returns fo
     const tree = TeamManager({ members: [recruiter] }) as ReactElement;
     expect(ofType(tree, ConfirmSpendDialog)).toEqual([]);
     expect(ofType(tree, Dialog)).toHaveLength(1);
+  });
+});
+
+// #3178 — the invite result is honest: a saved invite whose email did not go is NOT a success.
+describe("TeamManager — an invite whose email was not sent (#3178)", () => {
+  const reset = () => {
+    stateQueue = [];
+    refs = [];
+    pendingNow = false;
+    toastShow.mockReset();
+    inviteMemberAction.mockReset();
+  };
+  const submitInvite = async (tree: ReactElement) => {
+    const form = findByClass(tree, "form")[0]!;
+    (form.props as { onSubmit: (e: { preventDefault: () => void }) => void }).onSubmit({
+      preventDefault: () => {},
+    });
+    await new Promise((r) => setTimeout(r, 0));
+  };
+
+  it("an invite the API sent is the one success toast; the panel message is cleared", async () => {
+    reset();
+    inviteMemberAction.mockResolvedValue({ ok: true, message: "Invite sent." });
+    stateQueue = ["hire@acme.example", null, null];
+    await submitInvite(TeamManager({ members: [] }) as ReactElement);
+    expect(inviteMemberAction).toHaveBeenCalledWith({ email: "hire@acme.example" });
+    expect(toastShow).toHaveBeenCalledWith({ tone: "success", message: "Invite sent." });
+    expect(setters[1]).toHaveBeenLastCalledWith(null);
+    expect(setters[0]).toHaveBeenLastCalledWith(""); // the field is cleared after a saved invite
+  });
+
+  it("an invite saved WITHOUT its email shows a warning in the panel — no success toast", async () => {
+    reset();
+    const line = "Invite saved, but no email was sent.";
+    inviteMemberAction.mockResolvedValue({ ok: true, message: line, emailNotSent: true });
+    stateQueue = ["hire@acme.example", null, null];
+    await submitInvite(TeamManager({ members: [] }) as ReactElement);
+    expect(toastShow).not.toHaveBeenCalled();
+    expect(setters[1]).toHaveBeenLastCalledWith({ ok: true, text: line, warning: true });
+  });
+
+  it("the warning renders as a warning band (never the green success band), PII-free", () => {
+    reset();
+    const line = "Invite saved, but no email was sent.";
+    stateQueue = ["", { ok: true, text: line, warning: true }, null];
+    const tree = TeamManager({ members: [] }) as ReactElement;
+    expect(findByClass(tree, "alert--warning")).toHaveLength(1);
+    expect(findByClass(tree, "alert--success")).toHaveLength(0);
+    expect(findByClass(tree, "alert--danger")).toHaveLength(0);
+    const text = gatherText(findByClass(tree, "alert--warning")[0]!);
+    expect(text).toContain(line);
+    expect(text).not.toContain("@");
+  });
+
+  it("a refusal still renders the danger band", () => {
+    reset();
+    stateQueue = ["", { ok: false, text: "Could not send that invite." }, null];
+    const tree = TeamManager({ members: [] }) as ReactElement;
+    expect(findByClass(tree, "alert--danger")).toHaveLength(1);
+    expect(findByClass(tree, "alert--warning")).toHaveLength(0);
   });
 });
 

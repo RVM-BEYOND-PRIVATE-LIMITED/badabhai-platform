@@ -52,8 +52,9 @@ import { STAGING_COMPOSE_PATH, environmentOfFile } from "../common/testing/compo
  *
  * FOUR HAVE GRADUATED, each schema-first: SKILLS_INTERNAL_TOKEN (#858) and, in #2749 part 5b, the
  * three Razorpay values (PAYMENTS_PROVIDER_KEY, PAYMENTS_PROVIDER_SECRET, RAZORPAY_WEBHOOK_SECRET),
- * now `optionalSecret()` and declared `${NAME:-}` on the api — and ONLY the api. The other 10 stay
- * deferred.
+ * now `optionalSecret()` and declared `${NAME:-}` on the api — and ONLY the api. #3178 graduated a
+ * fifth, MEMBER_INVITE_ACCEPT_URL, together with MEMBER_INVITES_ENABLE_REAL (see
+ * WIRED_WITH_COMPANION). The other 9 stay deferred.
  */
 
 /** The `${VAR:-default}` form: a committed default the BOX can still override, both ways. */
@@ -78,11 +79,19 @@ const BOOLEAN_FLAGS = [
 
 /**
  * MEMBER_INVITES_ENABLE_REAL specifically — booleanFromString same as BOOLEAN_FLAGS above, but
- * NOT safe to wire on this box today. See #872 / the file header note / docker-compose.staging
- * .yml's own comment: the Lightsail box already carries a stale `=true` for this name, and
- * wiring it without its MEMBER_INVITE_ACCEPT_URL companion crash-loops every deploy.
+ * NOT safe to wire ALONE. See #872 / the file header note / docker-compose.staging.yml's own
+ * comment: the Lightsail box carried a stale `=true` for this name, and wiring it without its
+ * MEMBER_INVITE_ACCEPT_URL companion crash-looped every deploy.
+ *
+ * #3178 WIRED THE PAIR, in the order this file enforces: MEMBER_INVITE_ACCEPT_URL became
+ * `optionalSecret()` first (GRADUATED_SECRETS below), then both were declared together AND bridged
+ * from the production variables (ci.yml `env:` + `envs:`), so the deploy exports "" for an unset
+ * variable and the box's stale value no longer survives a deploy; armed without the URL,
+ * staging-deploy.sh refuses before a container moves (member-invites-preflight.guard.test.ts).
  */
-const DEFERRED_UNTIL_COMPANION_ENV = ["MEMBER_INVITES_ENABLE_REAL"] as const;
+const WIRED_WITH_COMPANION = [
+  { name: "MEMBER_INVITES_ENABLE_REAL", companion: "MEMBER_INVITE_ACCEPT_URL" },
+] as const;
 
 /** Deliberately NOT wired here — see the file header's "WHAT THIS DELIBERATELY DOES NOT COVER". */
 const DEFERRED_STRING_SECRETS = [
@@ -92,7 +101,8 @@ const DEFERRED_STRING_SECRETS = [
   "WHATSAPP_PHONE_NUMBER_ID",
   "FCM_SERVICE_ACCOUNT_B64",
   "FCM_PROJECT_ID",
-  "MEMBER_INVITE_ACCEPT_URL",
+  // MEMBER_INVITE_ACCEPT_URL GRADUATED in #3178 (`optionalSecret()` first, then the pass-through
+  // beside MEMBER_INVITES_ENABLE_REAL) — see GRADUATED_SECRETS.
   "TEST_LOGIN_TOKEN",
   "PAYER_TEST_LOGIN_TOKEN",
   // SKILLS_INTERNAL_TOKEN GRADUATED FROM THIS LIST on 2026-08-27 (#858) — it is the one entry
@@ -116,6 +126,8 @@ const GRADUATED_SECRETS = [
   "PAYMENTS_PROVIDER_KEY",
   "PAYMENTS_PROVIDER_SECRET",
   "RAZORPAY_WEBHOOK_SECRET",
+  // #3178 — the team-invite accept page's URL, wired beside its switch (WIRED_WITH_COMPANION).
+  "MEMBER_INVITE_ACCEPT_URL",
 ] as const;
 
 /** The three Razorpay secrets: the api's alone, never declared on any other service. */
@@ -164,13 +176,17 @@ describe("docker-compose.staging.yml — the 12 real-provider/feature boolean ga
     expect(api.has("PAYER_TEST_LOGIN_TOKEN")).toBe(false);
   });
 
-  it.each(DEFERRED_UNTIL_COMPANION_ENV)(
-    "%s stays undeclared — the Lightsail box's stray =true crash-loops boot without its companion (#872)",
-    (name) => {
+  it.each(WIRED_WITH_COMPANION)(
+    "$name is declared only TOGETHER with $companion, defaulting OFF (#872, #3178)",
+    ({ name, companion }) => {
+      // The pair, never the flag alone: the flag without its companion crash-looped boot (#872).
+      expect(api.has(name), `${name} must be declared on the api`).toBe(true);
       expect(
-        api.has(name),
-        `${name} must stay undeclared until MEMBER_INVITE_ACCEPT_URL is wired alongside it — see #872`,
-      ).toBe(false);
+        api.has(companion),
+        `${name} is declared without ${companion} — the #872 crash-loop`,
+      ).toBe(true);
+      expect(api.get(name)).toBe(overridableDefault(name, "false"));
+      expect(api.get(companion)).toBe(`\${${companion}:-}`);
     },
   );
 

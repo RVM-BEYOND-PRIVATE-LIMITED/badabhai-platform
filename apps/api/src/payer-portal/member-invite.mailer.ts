@@ -16,9 +16,16 @@ export interface MemberInviteDelivery {
   acceptUrl: string;
 }
 
+/**
+ * #3178 — what a send did, so the inviter is told the truth: `sent` only when the invite email
+ * was handed to the email pipeline; `not_sent` when no email left (the default mock). A mailer
+ * that throws has failed; the caller surfaces that as its own error, never as either value.
+ */
+export type MemberInviteDeliveryOutcome = "sent" | "not_sent";
+
 /** The org-invite mailer seam — the real vs mock transport swap point (ADR-0027 / B5.4). */
 export interface MemberInviteMailer {
-  send(input: MemberInviteDelivery): Promise<void>;
+  send(input: MemberInviteDelivery): Promise<MemberInviteDeliveryOutcome>;
 }
 
 /**
@@ -36,12 +43,14 @@ export class MockMemberInviteMailer implements MemberInviteMailer {
 
   constructor(private readonly pii: PiiCryptoService) {}
 
-  async send(input: MemberInviteDelivery): Promise<void> {
+  async send(input: MemberInviteDelivery): Promise<MemberInviteDeliveryOutcome> {
     const emailHashPrefix = this.pii.hmac(input.email).slice(0, 8);
     // PII-free: hash prefix + status only — NEVER the email, the token, or the accept link.
     this.logger.log(
       `mock org-invite email NOT sent (MEMBER_INVITES_ENABLE_REAL off) email_hash=${emailHashPrefix} status=mock`,
     );
+    // #3178 — said out loud, so the inviter is never told an email went when none did.
+    return "not_sent";
   }
 }
 
@@ -64,7 +73,7 @@ export class MockMemberInviteMailer implements MemberInviteMailer {
 export class RealMemberInviteMailer implements MemberInviteMailer {
   constructor(private readonly email: EmailNotificationService) {}
 
-  async send(input: MemberInviteDelivery): Promise<void> {
+  async send(input: MemberInviteDelivery): Promise<MemberInviteDeliveryOutcome> {
     await this.email.send({
       to: input.email,
       subject: RealMemberInviteMailer.subject(),
@@ -73,6 +82,8 @@ export class RealMemberInviteMailer implements MemberInviteMailer {
       principal: "payer",
       purpose: "team_invite",
     });
+    // Reached only when the pipeline accepted the message (a failure throws above).
+    return "sent";
   }
 
   // --- Rendered email (the ONLY place the accept link may appear) -------------

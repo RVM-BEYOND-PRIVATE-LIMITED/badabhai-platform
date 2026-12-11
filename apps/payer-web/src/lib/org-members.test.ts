@@ -105,6 +105,64 @@ describe("inviteOrgMember — recruiter-only, XB-A body", () => {
   });
 });
 
+// #3178 — "Invite sent" only when the API says the email actually went.
+describe("inviteOrgMember — honest about the invite email (#3178)", () => {
+  it("says 'Invite sent' only when the API reports delivery=sent", async () => {
+    fetchMock.mockResolvedValueOnce(okJson({ ...WIRE_MEMBER, delivery: "sent" }));
+    const { inviteOrgMember, INVITE_COPY } = await import("./org-members");
+    const res = await inviteOrgMember({ email: "hire@acme.example" });
+    expect(res).toEqual({ ok: true, message: INVITE_COPY.sent });
+    expect(INVITE_COPY.sent).toMatch(/^Invite sent\./);
+  });
+
+  it("delivery=not_sent says plainly that no email went and what to do — never 'Invite sent'", async () => {
+    fetchMock.mockResolvedValueOnce(okJson({ ...WIRE_MEMBER, delivery: "not_sent" }));
+    const { inviteOrgMember, INVITE_COPY } = await import("./org-members");
+    const res = await inviteOrgMember({ email: "hire@acme.example" });
+    expect(res).toEqual({ ok: true, message: INVITE_COPY.notSent, emailNotSent: true });
+    expect(INVITE_COPY.notSent).not.toMatch(/invite sent/i);
+    expect(INVITE_COPY.notSent).toMatch(/no email was sent/i);
+    expect(INVITE_COPY.notSent).toMatch(/send the invite again/i);
+  });
+
+  it("an OLDER API (no delivery field) gets a line that claims no send", async () => {
+    fetchMock.mockResolvedValueOnce(okJson(WIRE_MEMBER));
+    const { inviteOrgMember, INVITE_COPY } = await import("./org-members");
+    const res = await inviteOrgMember({ email: "hire@acme.example" });
+    expect(res).toEqual({ ok: true, message: INVITE_COPY.saved });
+    expect(INVITE_COPY.saved).not.toMatch(/sent/i);
+  });
+
+  it("an UNKNOWN delivery value reads as absent and never breaks the invite", async () => {
+    fetchMock.mockResolvedValueOnce(okJson({ ...WIRE_MEMBER, delivery: "queued" }));
+    const { inviteOrgMember, INVITE_COPY } = await import("./org-members");
+    const res = await inviteOrgMember({ email: "hire@acme.example" });
+    expect(res).toEqual({ ok: true, message: INVITE_COPY.saved });
+  });
+
+  it("a 503 (saved, email failed) says to send again; other failures stay neutral", async () => {
+    const { inviteOrgMember, INVITE_COPY } = await import("./org-members");
+    fetchMock.mockResolvedValueOnce(fail(503));
+    expect(await inviteOrgMember({ email: "hire@acme.example" })).toEqual({
+      ok: false,
+      error: INVITE_COPY.emailFailed,
+    });
+    fetchMock.mockResolvedValueOnce(fail(500));
+    expect(await inviteOrgMember({ email: "hire@acme.example" })).toEqual({
+      ok: false,
+      error: INVITE_COPY.failed,
+    });
+  });
+
+  it("no invite line echoes the email, and none names a status code", async () => {
+    const { INVITE_COPY } = await import("./org-members");
+    for (const line of Object.values(INVITE_COPY)) {
+      expect(line).not.toContain("@");
+      expect(line).not.toMatch(/\b[45]\d\d\b/);
+    }
+  });
+});
+
 describe("removeOrgMember — DELETE by opaque id", () => {
   it("DELETEs /payer/org/members/:id with no body", async () => {
     fetchMock.mockResolvedValueOnce(okJson({ member_id: "mem-1", status: "removed" }));

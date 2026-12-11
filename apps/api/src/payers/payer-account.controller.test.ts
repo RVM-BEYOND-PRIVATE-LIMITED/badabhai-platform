@@ -81,6 +81,8 @@ function makeOrgs(
     orgRole: "owner",
   }),
   tenantOf: (payerId: string) => string | null = (payerId) => payerId,
+  // #3178 — the team the payer joined (its anchor), as the resolver decides it; none by default.
+  teamOf: (payerId: string) => string | null = () => null,
 ) {
   return {
     resolveActingOrg: vi.fn(resolve),
@@ -88,9 +90,11 @@ function makeOrgs(
       const tenantKey = tenantOf(payerId);
       return { org: tenantKey === null ? null : await resolve(payerId), tenantKey };
     }),
+    resolveTeamReadOnly: vi.fn(async (payerId: string) => teamOf(payerId)),
   } as unknown as PayerTenantScopeService & {
     resolveActingOrg: ReturnType<typeof vi.fn>;
     resolveSelfView: ReturnType<typeof vi.fn>;
+    resolveTeamReadOnly: ReturnType<typeof vi.fn>;
   };
 }
 
@@ -442,6 +446,116 @@ describe("PayerAccountController — own contact on GET /payer/me (PROF-1)", () 
       expect(me.registration_complete).toBe(false);
       expect(me.profile_missing_fields).toEqual([]);
       expect(profiles.termsAccepted).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("#3178 — an invited member joins the EXISTING company, never registers their own", () => {
+    /** Company records per key: the member's own login has none; the team anchor's is `team`. */
+    function profilesFor(team: "registered" | "unregistered") {
+      const has = {
+        gst_number: true,
+        phone: true,
+        contact_person: true,
+        hq_city: true,
+        hq_state: true,
+        industry: true,
+        company_size: true,
+        agency_type: false,
+      };
+      return {
+        companyRecordFor: vi.fn(async (key: string) =>
+          key === PAYER_B && team === "registered"
+            ? { kind: "employer" as const, has }
+            : { kind: null, has: null },
+        ),
+        isMovedFromCampus: vi.fn(async () => false),
+        termsAccepted: vi.fn(async () => true),
+      } as unknown as ReturnType<typeof makeProfiles>;
+    }
+
+    function meAs(profiles: ReturnType<typeof makeProfiles>, orgs: ReturnType<typeof makeOrgs>) {
+      const repo = {
+        findById: vi.fn(async () => rowFor(PAYER_A)),
+        decryptContact: vi.fn(() => ({
+          id: PAYER_A,
+          role: "employer" as const,
+          status: "active" as const,
+          email: "member@self.example",
+          orgName: "Member",
+          phone: null,
+        })),
+        findOrgName: vi.fn(async () => "Anchor Org"),
+      } as unknown as PayersRepository;
+      return new PayerAccountController(
+        new PayerAccountService(repo, noopEvents(), orgs, profiles),
+      ).me(SELF);
+    }
+
+    it("tenancy off: a member of a REGISTERED company's team reads registered (the company's standing)", async () => {
+      const orgs = makeOrgs(undefined, undefined, () => PAYER_B);
+      const me = await meAs(profilesFor("registered"), orgs);
+      expect(me.registration_complete).toBe(true);
+      expect(me.profile_missing_fields).toEqual([]);
+      expect(orgs.resolveTeamReadOnly).toHaveBeenCalledExactlyOnceWith(PAYER_A);
+    });
+
+    it("the inherited standing carries no company-details reminder (the member cannot edit it)", async () => {
+      const profiles = profilesFor("registered");
+      // The team's company record lacks its GSTIN and its terms: the OWNER is reminded, not this member.
+      (profiles.companyRecordFor as ReturnType<typeof vi.fn>).mockImplementation(async (key) =>
+        key === PAYER_B
+          ? {
+              kind: "employer" as const,
+              has: {
+                gst_number: false,
+                phone: true,
+                contact_person: true,
+                hq_city: true,
+                hq_state: true,
+                industry: true,
+                company_size: true,
+                agency_type: false,
+              },
+            }
+          : { kind: null, has: null },
+      );
+      (profiles.termsAccepted as ReturnType<typeof vi.fn>).mockResolvedValue(false);
+      const me = await meAs(profiles, makeOrgs(undefined, undefined, () => PAYER_B));
+      expect(me.registration_complete).toBe(true);
+      expect(me.profile_missing_fields).toEqual([]);
+      expect(me.gstin_missing).toBe(false);
+    });
+
+    it("a member of an UNREGISTERED company's team is still unregistered", async () => {
+      const me = await meAs(
+        profilesFor("unregistered"),
+        makeOrgs(undefined, undefined, () => PAYER_B),
+      );
+      expect(me.registration_complete).toBe(false);
+    });
+
+    it("a payer in no team keeps their own standing, and a registered one never reads the team", async () => {
+      const none = makeOrgs();
+      expect((await meAs(profilesFor("registered"), none)).registration_complete).toBe(false);
+      const registered = makeOrgs();
+      await meAs(makeProfiles(), registered);
+      expect(registered.resolveTeamReadOnly).not.toHaveBeenCalled();
+    });
+
+    it("a refused tenancy is never rescued by the team read", async () => {
+      const orgs = makeOrgs(
+        undefined,
+        () => null,
+        () => PAYER_B,
+      );
+      expect((await meAs(profilesFor("registered"), orgs)).registration_complete).toBe(false);
+      expect(orgs.resolveTeamReadOnly).not.toHaveBeenCalled();
+    });
+
+    it("a team read error keeps the payer's own standing (no 500, nothing assumed)", async () => {
+      const orgs = makeOrgs();
+      orgs.resolveTeamReadOnly.mockRejectedValueOnce(new Error("pg blip"));
+      expect((await meAs(profilesFor("registered"), orgs)).registration_complete).toBe(false);
     });
   });
 

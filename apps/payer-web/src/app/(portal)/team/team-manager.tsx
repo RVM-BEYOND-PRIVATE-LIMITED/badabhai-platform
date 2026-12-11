@@ -56,7 +56,10 @@ const STATUS_TONE: Record<OrgMemberStatus, "success" | "warning" | "neutral"> = 
 
 export function TeamManager({ members }: { members: OrgMemberView[] | null }) {
   const [email, setEmail] = useState("");
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  // `warning` (#3178): an invite that was saved but whose email did not go — not a success.
+  const [message, setMessage] = useState<{ ok: boolean; text: string; warning?: boolean } | null>(
+    null,
+  );
   // The member a Remove is waiting to be confirmed for — the confirm dialog is open while set.
   const [confirming, setConfirming] = useState<OrgMemberView | null>(null);
   const [pending, startTransition] = useTransition();
@@ -81,9 +84,14 @@ export function TeamManager({ members }: { members: OrgMemberView[] | null }) {
   /**
    * An action's outcome: a success is the portal's one success toast (#2583); a refusal stays in
    * this panel's region, beside the form it is about.
+   *
+   * #3178 — an invite saved WITHOUT its email is not a success: no toast, a warning band in the
+   * panel that stays until the next action, so the owner knows the teammate has no link yet.
    */
-  function report(res: { ok: boolean; message: string }) {
-    if (res.ok) {
+  function report(res: { ok: boolean; message: string; emailNotSent?: true }) {
+    if (res.ok && res.emailNotSent) {
+      setMessage({ ok: true, text: res.message, warning: true });
+    } else if (res.ok) {
       setMessage(null);
       toast.show({ tone: "success", message: res.message });
     } else {
@@ -151,9 +159,17 @@ export function TeamManager({ members }: { members: OrgMemberView[] | null }) {
           </form>
           <div aria-live="polite" className="form-status">
             {message ? (
-              <div className={`alert ${message.ok ? "alert--success" : "alert--danger"}`}>
+              <div
+                className={`alert ${
+                  message.warning
+                    ? "alert--warning"
+                    : message.ok
+                      ? "alert--success"
+                      : "alert--danger"
+                }`}
+              >
                 <Icon
-                  name={message.ok ? "check-circle" : "warning-circle"}
+                  name={message.ok && !message.warning ? "check-circle" : "warning-circle"}
                   className="alert__icon"
                 />
                 <div className="alert__text">
