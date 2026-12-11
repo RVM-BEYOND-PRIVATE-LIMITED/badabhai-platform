@@ -37,7 +37,11 @@ import {
 } from "../../lib/unlock-quotes";
 import { Badge, Button } from "../ds";
 import { PortalLink } from "../portal-link";
-import { MaskedResumeCard, RoutedContactCard } from "./routed-contact-card";
+import {
+  MaskedResumeCard,
+  ResumeNotAvailableCard,
+  RoutedContactCard,
+} from "./routed-contact-card";
 
 /** One card's spend / reveal state this session (layered over the page's unlock history). */
 export interface UnlockRowState {
@@ -221,6 +225,8 @@ export function contactBand({
           <div className="applicant__reveal">
             {row.resume?.kind === "masked" ? (
               <MaskedResumeCard view={row.resume} />
+            ) : row.resume?.kind === "not_available" ? (
+              <ResumeNotAvailableCard retryable={row.resume.retryable} />
             ) : row.resume?.kind === "unavailable" ? (
               <p className="applicant__neutral">{row.resume.message}</p>
             ) : (

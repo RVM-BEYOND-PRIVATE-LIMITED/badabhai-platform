@@ -72,6 +72,7 @@ import '../../features/settings/presentation/cubit/account_delete_cubit.dart';
 import '../../features/settings/presentation/cubit/search_visibility_cubit.dart';
 import '../../features/still_looking/data/still_looking_repository_impl.dart';
 import '../../features/student_move/data/pending_student_move_store.dart';
+import '../../features/swipe/data/pending_job_link_store.dart';
 import '../../features/student_move/data/student_move_repository_impl.dart';
 import '../../features/student_move/domain/student_move_notice_gate.dart';
 import '../../features/student_move/domain/student_move_repository.dart';
@@ -838,6 +839,7 @@ Future<void> initAuthLocator({
   JobFeedViewStore? jobFeedViewStore,
   PendingReferralStore? pendingReferral,
   PendingStudentMoveStore? pendingStudentMove,
+  PendingJobLinkStore? pendingJobLink,
   TradeFormMarkerStore? tradeFormMarkerStore,
   KnownWorkerFactsStore? knownWorkerFactsStore,
   ChatTurnResumeStore? chatTurnResumeStore,
@@ -898,6 +900,16 @@ Future<void> initAuthLocator({
   if (!locator.isRegistered<PendingStudentMoveStore>()) {
     locator.registerSingleton<PendingStudentMoveStore>(
       pendingStudentMove ?? const SharedPrefsPendingStudentMoveStore(),
+    );
+  }
+
+  // #3196 — a `/j/<id>` job link, remembered through sign-in so the home shell
+  // opens the job once. Same lazy-prefs registration as the referral store; the
+  // router and the shell do nothing when it is absent. A test-supplied
+  // [pendingJobLink] wins.
+  if (!locator.isRegistered<PendingJobLinkStore>()) {
+    locator.registerSingleton<PendingJobLinkStore>(
+      pendingJobLink ?? const SharedPrefsPendingJobLinkStore(),
     );
   }
 

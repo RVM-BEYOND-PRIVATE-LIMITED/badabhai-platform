@@ -881,9 +881,22 @@ export type RevealResult = z.infer<typeof revealResultSchema>;
  *    see maskedResumeWireSchema below for the exact wire union). ────────────────── */
 
 /**
- * The masked employer-facing resume (resume-disclosure addendum B-G / XB-E):
- * masked initials like "R***** K.", NO phone, no raw name. `resumeUrl` is a
- * short-TTL signed URL to the masked PDF — never logged client-side.
+ * #3119 item 5 — where a disclosed résumé came from. `campus_own` is the student's
+ * own upload on Campus for a Campus-only job; absent means the usual BadaBhai
+ * masked PDF.
+ */
+export const resumeSourceSchema = z.enum(["campus_own"]);
+export type ResumeSource = z.infer<typeof resumeSourceSchema>;
+
+/**
+ * The employer-facing resume (resume-disclosure addendum B-G / XB-E): masked
+ * initials like "R***** K.", NO phone, no raw name. `resumeUrl` is a short-TTL
+ * signed URL — never logged client-side.
+ *
+ * #3119 item 5 — a Campus-only application returns the student's OWN résumé
+ * (`source: "campus_own"`) instead of a masked PDF. `contentType` then names the
+ * uploaded file (a PDF or a Word type), so it is opened/downloaded, never rendered
+ * as a masked PDF. The link lasts about 10 minutes and is never stored.
  */
 export const maskedResumeSchema = z.object({
   ok: z.literal(true),
@@ -895,14 +908,34 @@ export const maskedResumeSchema = z.object({
    * artifact itself); the card renders a neutral label when absent.
    */
   displayInitials: z.string().optional(),
-  /** Short-TTL signed URL to the MASKED PDF. No phone anywhere in the artifact. */
+  /** Short-TTL signed URL to the résumé. No phone anywhere in the artifact. */
   resumeUrl: z.string().url(),
   expiresAt: z.string(),
+  /** #3119 item 5 — present on a Campus-only application: the student's own file. */
+  source: resumeSourceSchema.optional(),
+  /** #3119 item 5 — the file type Campus named (e.g. `application/pdf`). */
+  contentType: z.string().optional(),
 });
 
 export const maskedResumeNeutralSchema = z.object({ status: z.literal("unavailable") });
 
-export const maskedResumeResultSchema = z.union([maskedResumeSchema, maskedResumeNeutralSchema]);
+/**
+ * #3119 item 5 — a Campus-only application whose student has no résumé link to
+ * give (withdrew, consent lapsed, no file, or never applied). `retryable` is true
+ * only when Campus could not be reached, so the screen can offer "Try again later".
+ */
+export const maskedResumeNotAvailableSchema = z.object({
+  ok: z.literal(false),
+  status: z.literal("resume_not_available"),
+  source: z.literal("campus_own"),
+  retryable: z.boolean(),
+});
+
+export const maskedResumeResultSchema = z.union([
+  maskedResumeSchema,
+  maskedResumeNeutralSchema,
+  maskedResumeNotAvailableSchema,
+]);
 export type MaskedResumeResult = z.infer<typeof maskedResumeResultSchema>;
 
 /**
@@ -910,6 +943,8 @@ export type MaskedResumeResult = z.infer<typeof maskedResumeResultSchema>;
  * only worker_id + job_posting_id, never a payer_id). EXACTLY the backend
  * `DisclosureGrantedResponse` | the byte-identical neutral body (B-C no-oracle): every
  * deny cause (no consent / capped / unknown / no resume) is the SAME `unavailable`.
+ * #3119 item 5 adds two keys to the success (a Campus-only application's
+ * `source`/`content_type`) and a typed `resume_not_available` answer — not a deny.
  * PII-free: an opaque id + a short-TTL signed URL — no name, no phone, no deny reason.
  */
 export const maskedResumeWireSchema = z.union([
@@ -927,8 +962,19 @@ export const maskedResumeWireSchema = z.union([
         message: "resume_url must be https (or localhost in dev)",
       }),
     expires_at: z.string(),
+    /** #3119 item 5 — `campus_own` on a Campus-only application; absent otherwise. */
+    source: z.literal("campus_own").optional(),
+    /** #3119 item 5 — the uploaded file type (PDF or Word). */
+    content_type: z.string().optional(),
   }),
   z.object({ status: z.literal("unavailable") }),
+  // #3119 item 5 — Campus could not give a link (HTTP 200).
+  z.object({
+    ok: z.literal(false),
+    status: z.literal("resume_not_available"),
+    source: z.literal("campus_own"),
+    retryable: z.boolean(),
+  }),
 ]);
 
 /* ── Credit top-up (MOCK ledger) ────────────────────────────────────────────── */

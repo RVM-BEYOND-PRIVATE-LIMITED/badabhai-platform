@@ -66,6 +66,7 @@ import 'features/student_move/data/pending_student_move_store.dart';
 import 'features/student_move/domain/student_move_notice_gate.dart';
 import 'features/student_move/domain/student_move_repository.dart';
 import 'features/student_move/presentation/student_move_consent_screen.dart';
+import 'features/swipe/data/pending_job_link_store.dart';
 import 'features/swipe/domain/job_detail.dart';
 import 'features/swipe/presentation/campus_only_jobs_screen.dart';
 import 'features/swipe/presentation/job_detail_screen.dart';
@@ -304,6 +305,35 @@ PendingReferralStore? _maybeReferralStore() =>
     ? locator<PendingReferralStore>()
     : null;
 
+/// #3196 — the job-link store if deep-link persistence is wired. Null under the
+/// plugin-free widget tests, so the capture is INERT there.
+PendingJobLinkStore? _maybePendingJobLinkStore() =>
+    locator.isRegistered<PendingJobLinkStore>()
+        ? locator<PendingJobLinkStore>()
+        : null;
+
+/// #3196 — the posting id from a `/j/<id>` job link, tolerating BOTH URI shapes
+/// the platform can deliver:
+///  - custom scheme `badabhai://j/<id>`      → host `j`, one path segment
+///  - App Link      `https://<host>/j/<id>`  → segments `['j', <id>]`
+///
+/// Returns null when the URI is not a job link. The UUID shape is checked by
+/// [isWellFormedJobId] where the link is consumed, so a junk `/j/<x>` is
+/// captured-then-dropped rather than mistaken for a real job.
+String? jobIdFromUri(Uri uri) {
+  final List<String> segs = uri.pathSegments
+      .where((String s) => s.isNotEmpty)
+      .toList();
+  if (uri.host == 'j' && segs.length == 1) return segs.first;
+  if (segs.length >= 2 && segs.first == 'j') return segs[1];
+  return null;
+}
+
+/// #3196 — where the job detail for [jobId] lives. The route is NESTED under the
+/// Jobs branch (`detail/:jobId`), so the full path is `/jobs/detail/<id>`. An
+/// absolute path declared on the nested route would pass CI but 404 at runtime.
+String jobDetailLocation(String jobId) => '${Routes.jobDetail}/$jobId';
+
 /// Extracts the referral code from an incoming `/i/<code>` deep link, tolerating
 /// BOTH URI shapes the platform can deliver:
 ///  - custom scheme  `badabhai://i/<code>`          → host `i`, one path segment
@@ -442,6 +472,20 @@ String? _rootRedirect(BuildContext context, GoRouterState state) {
     final PendingReferralStore? store = _maybeReferralStore();
     if (store != null) {
       unawaited(store.capture(code, source: referralSourceFromUri(state.uri)));
+    }
+    return Routes.splash;
+  }
+  // #3196 — a `/j/<id>` job link (Campus sends a student to
+  // `https://payer.badabhai.ai/j/<posting id>`). Signed in past onboarding: go
+  // straight to the job detail. Anyone else: remember the id and run the usual
+  // sign-in/onboarding flow; the home shell opens the job afterwards. A
+  // malformed id opens nothing (no dead deep link) and simply falls to splash.
+  final String? jobId = jobIdFromUri(state.uri);
+  if (jobId != null) {
+    if (isWellFormedJobId(jobId)) {
+      if (_signedInPastOnboarding()) return jobDetailLocation(jobId);
+      final PendingJobLinkStore? store = _maybePendingJobLinkStore();
+      if (store != null) unawaited(store.capture(jobId));
     }
     return Routes.splash;
   }
@@ -1085,19 +1129,45 @@ class _ShellScaffoldState extends State<_ShellScaffold>
   /// other. The monthly check still READS here even when a modal won, because
   /// its "not recently active" banner is not modal and must stay honest.
   Future<void> _runEntryPrompts() async {
+    // #3196 — a worker who came in through a `/j/<id>` job link came for that
+    // job, so its detail opens first and no other modal joins it this entry.
+    final bool jobLink = await _maybeOpenJobLink();
     // #3127 — a worker who came in through the Campus nudge came for its
-    // consent screen, so it goes first and no other modal joins it this entry.
-    final bool studentMove = await _maybeOpenStudentMove();
+    // consent screen, so it goes next and no other modal joins it this entry.
+    final bool studentMove = jobLink ? false : await _maybeOpenStudentMove();
     final bool sharing =
-        studentMove ? false : await _maybePromptEmployerSharing();
+        jobLink || studentMove ? false : await _maybePromptEmployerSharing();
     final bool availability =
-        studentMove || sharing ? false : await _maybePromptAvailability();
+        jobLink || studentMove || sharing ? false : await _maybePromptAvailability();
     await _maybeStillLooking(
-      showCard: !studentMove && !sharing && !availability,
+      showCard: !jobLink && !studentMove && !sharing && !availability,
     );
     // #3126 — the linked-account notice is a non-modal SnackBar, so it never
     // competes with the modals above; it may announce while one is open.
     unawaited(_maybeStudentMoveLinkedNotice());
+  }
+
+  /// #3196 — opens the job a `/j/<id>` link named, once the worker is signed in
+  /// past onboarding (he was signed out, locked or still onboarding when the
+  /// link arrived). The id is forgotten as it opens, so a later entry does not
+  /// reopen the job. Like the prompts below, only while the shell itself is on
+  /// top; otherwise it stays remembered for the next entry. True when it opened.
+  Future<bool> _maybeOpenJobLink() async {
+    final PendingJobLinkStore? store = _maybePendingJobLinkStore();
+    if (store == null) return false;
+    final String? jobId = await store.peek();
+    if (jobId == null || !mounted) return false;
+    if (!isWellFormedJobId(jobId)) {
+      unawaited(store.clear());
+      return false;
+    }
+    if (ModalRoute.isCurrentOf(context) == false) return false;
+    // Consume before navigating: the shell may rebuild, and this link is a
+    // one-shot, not a screen that stays open until answered.
+    await store.clear();
+    if (!mounted) return false;
+    unawaited(GoRouter.of(context).push<void>(jobDetailLocation(jobId)));
+    return true;
   }
 
   /// #3127 — opens the move consent screen for a worker who opened the Campus

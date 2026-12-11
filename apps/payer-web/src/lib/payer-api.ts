@@ -2555,6 +2555,16 @@ export async function revealMaskedResume(input: {
       status: "disclosed",
       resumeUrl: wire.resume_url,
       expiresAt: wire.expires_at,
+      ...(wire.source === undefined ? {} : { source: wire.source }),
+      ...(wire.content_type === undefined ? {} : { contentType: wire.content_type }),
+    });
+  }
+  if ("status" in wire && wire.status === "resume_not_available") {
+    return maskedResumeResultSchema.parse({
+      ok: false,
+      status: "resume_not_available",
+      source: "campus_own",
+      retryable: wire.retryable,
     });
   }
   return maskedResumeResultSchema.parse({ status: "unavailable" });

@@ -62,6 +62,40 @@ describe("unlock-view (no-oracle, XB-C)", () => {
     const v = mapRevealResult({ status: "unavailable" });
     expect(v).toEqual({ kind: "unavailable", message: NEUTRAL_REVEAL_MESSAGE });
   });
+
+  it("#3119 item 5 — a Campus-only success keeps its source and content type", () => {
+    const v = mapRevealResult({
+      ok: true,
+      disclosureId: "22222222-2222-4222-8222-222222222223",
+      status: "disclosed",
+      resumeUrl: "https://campus.test/signed/own.docx",
+      expiresAt: "2026-07-01T00:00:00.000Z",
+      source: "campus_own",
+      contentType:
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+    expect(v).toEqual({
+      kind: "masked",
+      disclosureId: "22222222-2222-4222-8222-222222222223",
+      displayInitials: undefined,
+      resumeUrl: "https://campus.test/signed/own.docx",
+      expiresAt: "2026-07-01T00:00:00.000Z",
+      source: "campus_own",
+      contentType:
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+  });
+
+  it("#3119 item 5 — resume_not_available is its own view with retryable", () => {
+    expect(
+      mapRevealResult({
+        ok: false,
+        status: "resume_not_available",
+        source: "campus_own",
+        retryable: true,
+      }),
+    ).toEqual({ kind: "not_available", retryable: true });
+  });
 });
 
 describe("#2747 — what a credit opens: mapContactLookup", () => {
@@ -177,6 +211,41 @@ describe("mapRevealResult — the LIVE wire shape (no initials field)", () => {
     expect(link).toContain('<span class="sr-only"> (opens in a new tab)</span>');
     // An icon, never a prose arrow glyph.
     expect(link).not.toMatch(/[→↗]/);
+  });
+
+  it("#3119 item 5 — a Campus-only résumé is opened, never described as a masked PDF", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { MaskedResumeCard } = await import("../components/unlock/routed-contact-card");
+    const html = renderToStaticMarkup(
+      MaskedResumeCard({
+        view: {
+          kind: "masked",
+          disclosureId: "aaaa7777-0000-4000-8000-000000000002",
+          resumeUrl: "https://campus.test/signed/own.docx",
+          expiresAt: "2026-07-20T00:00:00.000Z",
+          source: "campus_own",
+          contentType:
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        },
+      }),
+    );
+    expect(html).toContain("Student’s résumé");
+    expect(html).not.toContain("Masked resume.");
+    expect(html).toContain("Open résumé (Word)");
+    expect(html).not.toContain("Open masked resume (PDF)");
+  });
+
+  it("#3119 item 5 — an unavailable Campus résumé says so, and only offers retry when retryable", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { ResumeNotAvailableCard } = await import(
+      "../components/unlock/routed-contact-card"
+    );
+    const retryable = renderToStaticMarkup(ResumeNotAvailableCard({ retryable: true }));
+    expect(retryable).toContain("Résumé not available");
+    expect(retryable).toContain("Try again later");
+    const final = renderToStaticMarkup(ResumeNotAvailableCard({ retryable: false }));
+    expect(final).toContain("Résumé not available");
+    expect(final).not.toContain("Try again later");
   });
 });
 
