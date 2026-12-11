@@ -135,7 +135,7 @@ export class PayerAccountService {
     // Registration completeness is a COMPANY fact, read on the tenant (see
     // `PayerCompanyProfileGuard`): a team member inherits the company's record. A
     // refused tenancy (null key) has no company standing — least privilege reads false.
-    const standing = await this.companyStanding(tenancy.tenantKey, contact.role);
+    const standing = await this.registrationStanding(row.id, tenancy.tenantKey, contact.role);
     // Mask the phone to its last 4 digits (or null when none is set). Digits-only so any
     // formatting in the stored value can't shift it.
     const phoneDigits = contact.phone?.replace(/\D/g, "") ?? "";
@@ -156,6 +156,37 @@ export class PayerAccountService {
       // replaced (409 password_change_required), so it reads as absent here.
       has_password: row.passwordHash !== null && row.passwordRevokedAt === null,
     });
+  }
+
+  /**
+   * #3178 — the standing `GET /payer/me` reports: the tenant's own (below), unless the tenant is
+   * not registered and the payer is a member of a REGISTERED company's team, in which case that
+   * company's standing is theirs (as it already is under tenancy `on`, where the tenant IS that
+   * company). An invited member is therefore never sent to register a company of their own. The
+   * same rule as `PayerCompanyProfileGuard`, through the resolver's one team decision. A refused
+   * tenancy stays unregistered, and a failed team read keeps the tenant's own standing.
+   *
+   * The inherited standing carries NO company-details reminder (`profile_missing_fields` empty,
+   * `gstin_missing` false): the company record belongs to the team's owner, and the member's own
+   * edit would not reach it.
+   */
+  private async registrationStanding(
+    payerId: string,
+    tenantKey: TenantKey | null,
+    kind: Payer["role"],
+  ) {
+    const own = await this.companyStanding(tenantKey, kind);
+    if (own.registration_complete || tenantKey === null) return own;
+    let team: TenantKey | null;
+    try {
+      team = await this.tenancy.resolveTeamReadOnly(payerId);
+    } catch {
+      return own;
+    }
+    if (team === null) return own;
+    const inherited = await this.companyStanding(team, kind);
+    if (!inherited.registration_complete) return own;
+    return { ...inherited, gstin_missing: false, profile_missing_fields: [] };
   }
 
   /**

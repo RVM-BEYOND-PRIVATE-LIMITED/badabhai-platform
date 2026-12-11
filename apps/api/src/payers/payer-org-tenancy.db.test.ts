@@ -164,6 +164,7 @@ describe.skipIf(!RUN)(
       members = new PayerOrgMembersService(orgs, pii, events, payers, config, {
         send: async ({ acceptUrl }: { email: string; acceptUrl: string }) => {
           acceptUrls.push(acceptUrl);
+          return "not_sent" as const;
         },
       });
       postings = new JobPostingsService(
@@ -474,6 +475,7 @@ describe.skipIf(!RUN)("ADR-0053 R65 — the accept rules hold under concurrency 
     const members = new PayerOrgMembersService(orgs, pii, events, payers, config, {
       send: async ({ acceptUrl }: { email: string; acceptUrl: string }) => {
         tokens.push(new URL(acceptUrl).searchParams.get("token") ?? "");
+        return "not_sent" as const;
       },
     });
     return { orgs, members, payers, sql: client.sql };
@@ -2125,6 +2127,7 @@ describe.skipIf(!RUN)(
       members = new PayerOrgMembersService(orgsRepo, pii, events, payers, cfgOn, {
         send: async ({ acceptUrl }: { email: string; acceptUrl: string }) => {
           acceptUrls.push(acceptUrl);
+          return "not_sent" as const;
         },
       });
       on = build(cfgOn, pii, events);

@@ -626,3 +626,50 @@ describe("PayerTenantScopeService.resolveSelfView — GET/PATCH /payer/me (ADR-0
     }
   });
 });
+
+describe("PayerTenantScopeService.resolveTeamReadOnly — the team, for the registration standing (#3178)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("names the team's anchor in EVERY mode — off/shadow included, where resolve keys the actor", async () => {
+    for (const mode of ["off", "shadow", "on"] as const) {
+      await expect(makeService(mode, [[SOLO, TEAM]]).svc.resolveTeamReadOnly(ACTOR)).resolves.toBe(
+        TEAM_ANCHOR,
+      );
+    }
+  });
+
+  it("is null for a payer in no team: only their own org, or no membership at all", async () => {
+    await expect(makeService("off", [[SOLO]]).svc.resolveTeamReadOnly(ACTOR)).resolves.toBeNull();
+    await expect(makeService("off", [[]]).svc.resolveTeamReadOnly(ACTOR)).resolves.toBeNull();
+  });
+
+  it("is null wherever `on` would refuse (two teams, an inactive org, a role mismatch)", async () => {
+    for (const memberships of [
+      [TEAM, m(OTHER_ANCHOR)],
+      [m(TEAM_ANCHOR, { orgStatus: "suspended" })],
+      [m(TEAM_ANCHOR, { anchorRole: "agent" })],
+    ]) {
+      await expect(
+        makeService("off", [memberships]).svc.resolveTeamReadOnly(ACTOR),
+      ).resolves.toBeNull();
+    }
+  });
+
+  it("is read-only: it never heals a solo org and never logs, in any mode", async () => {
+    const log = vi.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
+    const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    for (const mode of ["off", "shadow", "on"] as const) {
+      const { svc, orgs } = makeService(mode, [[]]);
+      await svc.resolveTeamReadOnly(ACTOR);
+      expect(orgs.ensureSoloOrg).not.toHaveBeenCalled();
+    }
+    expect(log).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("a membership read error propagates (the caller decides; nothing is assumed)", async () => {
+    await expect(
+      makeService("off", [new Error("pg blip")]).svc.resolveTeamReadOnly(ACTOR),
+    ).rejects.toThrow("pg blip");
+  });
+});
