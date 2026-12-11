@@ -1,3 +1,5 @@
+import { SUPPORT_EMAIL } from "../../../lib/support";
+
 /**
  * Account-edit copy constants (PROF-4). Kept OUT of the `"use server"` action module so a
  * non-async export is legal, and shared as the SINGLE source of truth — the action, the
@@ -14,14 +16,17 @@ export const ACCOUNT_SAVE_ERROR = "Couldn’t save your changes. Please try agai
 /** Inline client-validation message for the org-name field (2–120 characters). */
 export const ORG_NAME_ERROR = "Organisation name must be 2–120 characters.";
 
-/** Inline client-validation message for the new-phone field (E.164). */
-export const PHONE_ERROR = "Enter a valid phone number, e.g. +919876543210.";
+/**
+ * Inline client-validation message for the new-phone field. A 10-digit mobile in any usual format is
+ * accepted and sent as E.164 (#3178, P-70).
+ */
+export const PHONE_ERROR = "Enter a valid phone number, e.g. 98765 43210.";
 
 /** Confirmation shown in the aria-live region after a successful save. */
 export const SAVED_CONFIRMATION = "Saved.";
 
-/** Helper under the read-only email field. */
-export const EMAIL_SUPPORT_HELPER = "To change your login email, contact support.";
+/** Helper under the read-only email field. Names the support channel (#3178, P-36). */
+export const EMAIL_SUPPORT_HELPER = `To change your login email, write to ${SUPPORT_EMAIL}.`;
 
 /* ---- Confirm-your-number (#2754 item 3). One message per API refusal, never a code/number. ---- */
 
@@ -55,9 +60,8 @@ export const PHONE_PROOF_WRONG_CODE =
 export const PHONE_PROOF_PHONE_CHANGED =
   "The phone number on your account changed. Request a new code for the new number.";
 
-/** `409 phone_linked_to_another_account` — only support can move a proven number. */
-export const PHONE_PROOF_LINKED_ELSEWHERE =
-  "This phone number is linked to another BadaBhai account. Contact support to move it to this account.";
+/** `409 phone_linked_to_another_account` — only support can move a proven number (#3178, P-36). */
+export const PHONE_PROOF_LINKED_ELSEWHERE = `This phone number is linked to another BadaBhai account. Write to ${SUPPORT_EMAIL} to move it to this account.`;
 
 /** `409 in_flight` — this same attempt is still running. */
 export const PHONE_PROOF_IN_FLIGHT =

@@ -103,6 +103,7 @@ ops console's privileged data access.
 | `PAYER_SESSION_SECRET`                       | server | dev fallback            | HMAC key for the mock session cookie                                          |
 | `PAYMENTS_ENABLE_REAL`                       | server | `false`                 | read flag (not a boot check): unset/other ⇒ `false` ⇒ mock top-up; `true` ⇒ Razorpay checkout. Flipping it is a human-gated, staging-first decision (`src/lib/server-config.ts`) |
 | `PAYER_POSTING_FREE_THROUGH_LAUNCH`          | server | `true`                  | free-posting launch flag                                                      |
+| `MARKETING_SITE_URL`                         | server | `https://52-66-102-53.sslip.io` | origin of the public site; the footer's Terms / Privacy / Refunds / Contact links open its pages through `/site/<page>` (#3178). Read at runtime; set `https://badabhai.ai` at the DNS cutover |
 
 No server secret is ever read in a Client Component (`src/lib/server-config.ts` imports
 `server-only`).
