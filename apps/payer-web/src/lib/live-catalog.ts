@@ -3,6 +3,7 @@ import { z } from "zod";
 import { DEFAULT_CATALOG, productSchema, type Product } from "@badabhai/pricing";
 import { payerFetch } from "./payer-http";
 import type { PackPriceLine, TierPrice } from "./pricing-config";
+import { rethrowNavigation } from "./navigation-signal";
 
 /**
  * The LIVE pricing catalog seam (context-drift D-6).
@@ -152,7 +153,8 @@ export async function getLiveCatalog(): Promise<LiveCatalog> {
         })) ?? null,
       live: true,
     };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     // Fetch/parse/auth failure → the documented fallback. No reason is surfaced (the
     // page shows the neutral "cached pricing" note); prices stay enforced server-side.
     return { products: DEFAULT_CATALOG.products, prices: null, live: false };

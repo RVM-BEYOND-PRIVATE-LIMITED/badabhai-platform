@@ -22,6 +22,7 @@ import { CreditsPanel } from "./credits-panel";
 import { BillingDetailsForm } from "./billing-details-form";
 import { InvoicesList } from "./invoices-list";
 import { getBillingDetails, listInvoices, type BillingDetails, type Invoice } from "../../../lib/invoices";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -77,6 +78,7 @@ export default async function CreditsPage() {
     // asks for the company postings list.
     dashboard = await getDashboard({ withPostings: false });
   } catch (e) {
+    rethrowNavigation(e);
     error = e instanceof Error ? e.message : String(e);
   }
 
@@ -85,13 +87,15 @@ export default async function CreditsPage() {
   let billingDetails: BillingDetails | null = null;
   try {
     billingDetails = await getBillingDetails();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     billingDetails = null;
   }
   let invoices: Invoice[] = [];
   try {
     invoices = await listInvoices();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     invoices = [];
   }
 
@@ -100,7 +104,8 @@ export default async function CreditsPage() {
   let topUps: CreditTopUp[] = [];
   try {
     topUps = await getCreditTopUps();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     topUps = [];
   }
 

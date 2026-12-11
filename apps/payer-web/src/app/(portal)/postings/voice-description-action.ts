@@ -2,6 +2,7 @@
 
 import { jobDescriptionDraftInputSchema } from "../../../lib/contracts";
 import { draftJobDescription } from "../../../lib/payer-api";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 /**
  * Draft the job Description from a Hinglish voice transcript (#2720).
@@ -33,7 +34,8 @@ export async function draftDescriptionAction(input: {
   try {
     const draft = await draftJobDescription(parsed.data);
     return { ok: true, description: draft.description, isMock: draft.isMock };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { ok: false, error: "Could not draft the description. Try again." };
   }
 }

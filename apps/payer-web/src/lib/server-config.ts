@@ -44,6 +44,30 @@ export interface PayerServerConfig {
    * there is no referral/payout/KYC code behind it.
    */
   agencySupplyEnabled: boolean;
+  /**
+   * #3178 (P-36) — the public site's origin (apps/marketing-web), where the terms, privacy policy,
+   * refund policy and contact pages live. `MARKETING_SITE_URL`, an http(s) origin; unset or not a
+   * URL → {@link DEFAULT_MARKETING_SITE_URL}, the site's current address. Not a secret: it is the
+   * target of the footer's links (app/site/[page]/route.ts).
+   */
+  marketingSiteUrl: string;
+}
+
+/**
+ * Where the public site is served today (the box's root host, docker-compose.staging.yml
+ * `marketing-web`). After the badabhai.ai DNS cutover, set `MARKETING_SITE_URL=https://badabhai.ai`.
+ */
+export const DEFAULT_MARKETING_SITE_URL = "https://52-66-102-53.sslip.io";
+
+/** An http(s) origin, without a trailing slash; anything else is null. */
+function siteOrigin(raw: string | undefined): string | null {
+  if (!raw?.trim()) return null;
+  try {
+    const url = new URL(raw.trim());
+    return url.protocol === "https:" || url.protocol === "http:" ? url.origin : null;
+  } catch {
+    return null;
+  }
 }
 
 let cached: PayerServerConfig | null = null;
@@ -67,6 +91,7 @@ export function payerServerConfig(): PayerServerConfig {
     apiBaseUrl: process.env.PAYER_API_URL ?? "http://localhost:3001",
     paymentsEnableReal,
     agencySupplyEnabled,
+    marketingSiteUrl: siteOrigin(process.env.MARKETING_SITE_URL) ?? DEFAULT_MARKETING_SITE_URL,
   };
   return cached;
 }

@@ -166,6 +166,7 @@ import { getLiveCatalog } from "./live-catalog";
 // (D-6 — that re-priced the past whenever ops edited a price). The remaining catalog read
 // below CHECKS the quota-topup tier the payer confirmed against live config (#2085 L1).
 import { findQuotaTopUpTier } from "./pricing-config";
+import { rethrowNavigation } from "./navigation-signal";
 
 /**
  * The PAYER DATA SEAM (ADR-0019 Phase 1).
@@ -289,7 +290,8 @@ export async function getPhoneProofStatus(): Promise<{ proven: boolean } | null>
       schema: payerPhoneProofStatusWireSchema,
     });
     return { proven: wire.proven };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return null;
   }
 }
@@ -447,6 +449,7 @@ export async function getDueUnlockOutcomes(
       nextCursor: wire.nextCursor,
     };
   } catch (e) {
+    rethrowNavigation(e);
     if (isPayerStatus(e, 404)) return { status: "off" };
     return { status: "retry" };
   }
@@ -1341,6 +1344,7 @@ export async function buyCapacity({
       resumedPlanIds: wire.resumed_plan_ids,
     };
   } catch (e) {
+    rethrowNavigation(e);
     // A 409 is a DUPLICATE of THIS purchase in flight (no renderable allowance in the body) —
     // NOT a neutral failure. Surface it distinctly so the caller RE-READS the real allowance
     // (never re-posts, never guesses). This must be checked BEFORE the neutral collapse below,
@@ -2690,7 +2694,8 @@ export async function topUpPostingQuota(input: {
   // action would say "retry" and a retry would buy a SECOND top-up. Degrade to null.
   try {
     return { posting: await getPosting(input.postingId), addedViews: tier.additionalViews };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { posting: null, addedViews: tier.additionalViews };
   }
 }
@@ -2770,6 +2775,7 @@ export async function sendJobPostingChatMessage(input: {
     });
     return toJobPostingChatTurn(wire);
   } catch (e) {
+    rethrowNavigation(e);
     return nullOnNeutral404<JobPostingChatTurn>(e);
   }
 }
@@ -2806,6 +2812,7 @@ export async function getJobPostingChatTranscript(
     });
     return toJobPostingChatTranscript(wire);
   } catch (e) {
+    rethrowNavigation(e);
     return nullOnNeutral404<JobPostingChatTranscript>(e);
   }
 }
@@ -2852,6 +2859,7 @@ export async function publishJobPostingChatSession(
       unmappedFields: wire.unmapped_fields ?? [],
     };
   } catch (e) {
+    rethrowNavigation(e);
     return nullOnNeutral404<JobPostingChatPublishResult>(e);
   }
 }

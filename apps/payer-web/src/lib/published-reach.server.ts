@@ -1,6 +1,7 @@
 import "server-only";
 import type { MatchSelectionInput } from "./contracts";
 import { previewReach } from "./payer-api";
+import { rethrowNavigation } from "./navigation-signal";
 
 /**
  * The reach of a posting that JUST published with `selection` — `reach_total` from
@@ -19,7 +20,8 @@ export async function reachAfterPublish(
 ): Promise<number | null> {
   try {
     return (await previewReach(roleKind ? { ...selection, roleKind } : selection)).reach_total;
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return null;
   }
 }

@@ -4,6 +4,7 @@ import type { PostingTradeDetailWire } from "../../../lib/contracts";
 import { getPostingTradeForm } from "../../../lib/payer-api";
 import type { PostingTradesProblem } from "../../../lib/posting-trades";
 import { postingTradesProblemOf } from "../../../lib/posting-trades.server";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 export type LoadPostingTradeFormResult =
   | { ok: true; trade: PostingTradeDetailWire }
@@ -17,6 +18,7 @@ export async function loadPostingTradeFormAction(
     const trade = await getPostingTradeForm(roleKind);
     return { ok: true, trade };
   } catch (e) {
+    rethrowNavigation(e);
     return { ok: false, problem: postingTradesProblemOf(e) };
   }
 }

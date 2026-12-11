@@ -17,6 +17,7 @@ import {
   type PriceChangedResult,
 } from "../../../lib/price-confirmation";
 import type { PostingSummary } from "../../../lib/contracts";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 /**
  * Job-management Server Actions (ADR-0019 Phase 1 — LIVE).
@@ -52,7 +53,8 @@ export async function pausePostingAction(input: {
     if (!posting) return { ok: false, error: "That posting could not be found." };
     revalidatePath("/postings");
     return { ok: true, posting };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     // 409 (not open) and every transport failure collapse to ONE retryable message.
     return { ok: false, error: "Could not pause the posting right now. Please retry." };
   }
@@ -68,7 +70,8 @@ export async function resumePostingAction(input: {
     if (!posting) return { ok: false, error: "That posting could not be found." };
     revalidatePath("/postings");
     return { ok: true, posting };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { ok: false, error: "Could not resume the posting right now. Please retry." };
   }
 }
@@ -144,6 +147,7 @@ export async function topUpQuotaAction(input: {
         : `Applicant slots added (${outcome.addedViews} more applicant views) — refresh to see it.`;
     return { ok: true, posting: outcome.posting, notice };
   } catch (e) {
+    rethrowNavigation(e);
     // #2085 — the price changed since the payer confirmed it. Nothing was bought. Re-render the
     // page so the new price is what the row's button and dialog show; never retried here.
     if (e instanceof PriceMismatchError) {
@@ -181,7 +185,8 @@ export async function closePostingAction(input: {
     if (!posting) return { ok: false, error: "That posting could not be found." };
     revalidatePath("/postings");
     return { ok: true, posting };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { ok: false, error: "Could not close the posting right now. Please retry." };
   }
 }

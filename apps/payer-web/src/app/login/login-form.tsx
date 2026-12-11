@@ -5,16 +5,20 @@ import type { FormEvent } from "react";
 import { Badge, Button, Input, Tabs, Toast, tabId, tabPanelId } from "../../components/ds";
 import { OtpCodeInput } from "../../components/otp-input";
 import { requestCodeAction, signupAction, verifyCodeAction } from "./actions";
+import type { RequestCodeActionResult, VerifyCodeActionResult } from "./actions";
 import { looksLikeLoginEmail } from "./email-shape";
-import { normalizeLoginContact } from "./identifier";
+import { normalizeLoginContact, normalizePhoneInput } from "./identifier";
 import { usePortalNavigation } from "../../components/portal-navigation";
 import {
   INVALID_ORG_NAME,
   INVALID_PHONE,
   LOGIN_CONTACT_ERROR,
   NEUTRAL_VERIFY_ERROR,
+  NO_CONNECTION,
   PHONE_CODE_HELPER,
 } from "./messages";
+import { rethrowNavigation } from "../../lib/navigation-signal";
+import { DEFAULT_SIGNED_IN_PATH, signedInDestination } from "../../lib/return-path";
 import type { PayerRole } from "../../lib/auth";
 import { Icon, type IconName } from "@badabhai/icons";
 import { IDENTIFIER_FIELD_ID, PASSWORD_FIELD_ID, PasswordSignInForm } from "./password-sign-in";
@@ -60,8 +64,12 @@ import { NEW_PASSWORD_HEADING_ID, SetNewPasswordStep } from "./set-new-password"
  *     form (no tabs, like the code step). No session exists until it succeeds.
  * A code that verifies for a temporary-password account (the API's 409) moves the payer to the
  * password form with the email filled in and the instruction shown — still no session.
+ *
+ * #3178: every sign-in that opens a session (code, password, sign-up, the forced change) opens the
+ * page the company asked for (`returnTo`, from `/login?next=…`, P-71) — else the dashboard. A code
+ * failure shows its own line (P-30); a Server Action call that never reached the portal shows the
+ * no-connection line. The sign-up phone takes a 10-digit mobile in any usual format (P-70).
  */
-const E164_RE = /^\+[1-9]\d{7,14}$/;
 const CODE_RE = /^\d{4,8}$/;
 const OTP_LENGTH = 6;
 const TABS_ID = "auth-role";
@@ -131,7 +139,28 @@ const ROLE_COPY: Record<
   },
 };
 
-export function LoginForm() {
+export interface LoginFormProps {
+  /**
+   * The page asked for before sign-in (`/login?next=…`, #3178 P-71). Checked again here: only a
+   * same-site path is opened, else the dashboard.
+   */
+  returnTo?: string;
+}
+
+/**
+ * Run a sign-in Server Action; a call that never reached the portal (no connection) is `null`.
+ * A redirect the action answered with still goes through (lib/navigation-signal.ts).
+ */
+async function reachPortal<T>(call: () => Promise<T>): Promise<T | null> {
+  try {
+    return await call();
+  } catch (err) {
+    rethrowNavigation(err);
+    return null;
+  }
+}
+
+export function LoginForm({ returnTo }: LoginFormProps = {}) {
   // useState call order (kept stable for the node-env render test seeding):
   // role, mode, step, email, orgName, phone, code, emailError, orgError, phoneError,
   // codeError, error, info, cooldown, succeeded, method, identifier, change, arrival,
@@ -231,9 +260,14 @@ export function LoginForm() {
     setArrival(NO_ARRIVAL);
   }
 
-  /** Every sign-in that opens a session lands here: the dashboard, cued, replacing /login. */
+  /**
+   * Every sign-in that opens a session lands here: the page asked for (#3178 P-71), else the
+   * dashboard — cued, replacing /login.
+   */
   function goToDashboard() {
-    navigate("/dashboard", { pendingLabel: "Dashboard", replace: true, refresh: true });
+    const destination = signedInDestination(returnTo);
+    const pendingLabel = destination === DEFAULT_SIGNED_IN_PATH ? "Dashboard" : "your page";
+    navigate(destination, { pendingLabel, replace: true, refresh: true });
   }
 
   /** "Sign in with a password instead" — the typed email becomes the login ID. */
@@ -290,8 +324,9 @@ export function LoginForm() {
     }
     setEmailError(null);
     startTransition(async () => {
-      const res = await requestCodeAction(contact);
-      if (res.ok) startCodeStep(res.resendInSeconds);
+      const res: RequestCodeActionResult | null = await reachPortal(() => requestCodeAction(contact));
+      if (!res) setError(NO_CONNECTION);
+      else if (res.ok) startCodeStep(res.resendInSeconds);
       else setError(res.error);
     });
   }
@@ -308,20 +343,25 @@ export function LoginForm() {
       setEmailError("Enter a valid email address.");
       bad = true;
     } else setEmailError(null);
+    // #3178 (P-70) — `98765 43210`, `09876543210` and `+91 98765 43210` are all sent as E.164.
     const phoneTrimmed = phone.trim();
-    if (phoneTrimmed && !E164_RE.test(phoneTrimmed)) {
+    const phoneE164 = phoneTrimmed ? normalizePhoneInput(phoneTrimmed) : null;
+    if (phoneTrimmed && !phoneE164) {
       setPhoneError(INVALID_PHONE);
       bad = true;
     } else setPhoneError(null);
     if (bad) return;
     startTransition(async () => {
-      const res = await signupAction({
-        role: PAYER_ROLE[role],
-        orgName: orgName.trim(),
-        email: email.trim(),
-        ...(phoneTrimmed ? { phone: phoneTrimmed } : {}),
-      });
-      if (res.ok) startCodeStep(res.resendInSeconds);
+      const res = await reachPortal(() =>
+        signupAction({
+          role: PAYER_ROLE[role],
+          orgName: orgName.trim(),
+          email: email.trim(),
+          ...(phoneE164 ? { phone: phoneE164 } : {}),
+        }),
+      );
+      if (!res) setError(NO_CONNECTION);
+      else if (res.ok) startCodeStep(res.resendInSeconds);
       else setError(res.error);
     });
   }
@@ -368,8 +408,13 @@ export function LoginForm() {
     startTransition(async () => {
       // ROLE-AGNOSTIC: verify is identical for company- and agency-created accounts. An agent
       // account lands on the agency-labelled portal automatically (the server resolves the role).
-      const res = await verifyCodeAction({ ...contact, code: submitted });
-      if (res.ok) {
+      const res: VerifyCodeActionResult | null = await reachPortal(() =>
+        verifyCodeAction({ ...contact, code: submitted }),
+      );
+      if (!res) {
+        // The code was never checked: keep it in the boxes, so Verify sends it again.
+        setError(NO_CONNECTION);
+      } else if (res.ok) {
         // The accepted code stays readable — locked in the boxes, with the check — while the
         // dashboard opens (a box edited during the check shows the code that was accepted).
         setCode(submitted);
@@ -667,8 +712,8 @@ export function LoginForm() {
                 iconLeft="phone"
                 autoComplete="tel"
                 inputMode="tel"
-                placeholder="+919876543210"
-                hint="Optional. Use the full international format, e.g. +919876543210."
+                placeholder="98765 43210"
+                hint="Optional. A 10-digit mobile number."
                 value={phone}
                 error={phoneError ?? undefined}
                 aria-invalid={phoneError ? true : undefined}

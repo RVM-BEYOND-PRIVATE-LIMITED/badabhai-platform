@@ -9,6 +9,7 @@ import {
   withCommon,
   type ErrorCatalogue,
 } from "./api-error-messages";
+import { SUPPORT_EMAIL } from "./support";
 
 export const CREDITS_FALLBACK =
   "We couldn't complete that purchase right now. Please try again.";
@@ -20,8 +21,7 @@ export const CREDITS_MESSAGES: ErrorCatalogue = withCommon(
     purchase_forbidden: "Buying credits isn't available for this account.",
     payment_unconfirmed:
       "We couldn't confirm that payment yet. If money left your account, the credits are added as soon as Razorpay confirms it — don't pay again.",
-    verification_failed:
-      "We couldn't confirm that payment. Please contact support if you were charged.",
+    verification_failed: `We couldn't confirm that payment. If you were charged, write to ${SUPPORT_EMAIL}.`,
     insufficient_credits: "You don't have enough credits for that yet.",
     pack_not_found: "That pack is no longer available.",
     tier_not_found: "That capacity tier is no longer available.",

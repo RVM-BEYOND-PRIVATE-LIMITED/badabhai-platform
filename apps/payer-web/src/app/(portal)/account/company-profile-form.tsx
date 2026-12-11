@@ -3,7 +3,6 @@
 import { useState, useTransition } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { e164PhoneSchema } from "@badabhai/validators";
 import {
   AGENCY_TYPES,
   COMPANY_SIZE_BANDS,
@@ -15,6 +14,8 @@ import {
 } from "../../../lib/contracts";
 import { Button, Checkbox, Input, Select, Toast } from "../../../components/ds";
 import { useToast } from "../../../components/ds/toast-provider";
+import { sitePageHref } from "../../../lib/site-links";
+import { normalizePhoneInput } from "../../login/identifier";
 import { usePortalNavigation } from "../../../components/portal-navigation";
 import { saveCompanyProfileAction, updateCompanyProfileAction } from "./company-profile-actions";
 import {
@@ -76,7 +77,8 @@ interface FormValues {
 type FieldErrors = Partial<Record<keyof FormValues, string>>;
 
 const GSTIN_ERROR = "Enter a valid 15-character GSTIN, e.g. 22AAAAA0000A1Z5.";
-const PHONE_ERROR = "Enter a valid phone number, e.g. +919876543210.";
+// #3178 (P-70): a 10-digit mobile in any usual format is accepted and sent as E.164.
+const PHONE_ERROR = "Enter a valid phone number, e.g. 98765 43210.";
 const CONTACT_ERROR = "Enter the contact person’s name (2–100 characters).";
 const HQ_CITY_ERROR = "Enter the head-office city (2–100 characters).";
 const HQ_STATE_ERROR = "Enter the head-office state (2–100 characters).";
@@ -177,7 +179,7 @@ function invalidHqState(value: string): boolean {
 function validateCreate(values: FormValues, kind: "employer" | "agent"): FieldErrors {
   const errors: FieldErrors = {};
   if (invalidGstin(values.gstNumber)) errors.gstNumber = GSTIN_ERROR;
-  if (!e164PhoneSchema.safeParse(values.phone.trim()).success) errors.phone = PHONE_ERROR;
+  if (!normalizePhoneInput(values.phone)) errors.phone = PHONE_ERROR;
   if (invalidContact(values.contactPerson)) errors.contactPerson = CONTACT_ERROR;
   if (invalidHqCity(values.hqCity)) errors.hqCity = HQ_CITY_ERROR;
   if (invalidHqState(values.hqState)) errors.hqState = HQ_STATE_ERROR;
@@ -217,7 +219,7 @@ function validateEdit(
   if (changed(values.gstNumber, initial.gstNumber) && invalidGstin(values.gstNumber)) {
     errors.gstNumber = GSTIN_ERROR;
   }
-  if (values.phone.trim() && !e164PhoneSchema.safeParse(values.phone.trim()).success) {
+  if (values.phone.trim() && !normalizePhoneInput(values.phone)) {
     errors.phone = PHONE_ERROR;
   }
   if (
@@ -280,7 +282,7 @@ function validateEdit(
 function buildPayload(values: FormValues, kind: "employer" | "agent") {
   const common = {
     gst_number: values.gstNumber.trim().toUpperCase(),
-    phone: values.phone.trim(),
+    phone: normalizePhoneInput(values.phone) ?? values.phone.trim(),
     contact_person: values.contactPerson.trim(),
     hq_city: values.hqCity.trim(),
     hq_state: values.hqState.trim(),
@@ -324,7 +326,7 @@ function buildPatch(
   if (changed(values.gstNumber, initial.gstNumber)) {
     patch.gst_number = values.gstNumber.trim().toUpperCase();
   }
-  if (values.phone.trim()) patch.phone = values.phone.trim();
+  if (values.phone.trim()) patch.phone = normalizePhoneInput(values.phone) ?? values.phone.trim();
   if (changed(values.contactPerson, initial.contactPerson)) {
     patch.contact_person = values.contactPerson.trim();
   }
@@ -484,7 +486,7 @@ export function CompanyProfileForm({
           label="Company phone"
           type="tel"
           inputMode="tel"
-          placeholder="+91…"
+          placeholder="98765 43210"
           optional={editing}
           value={values.phone}
           error={fieldErrors.phone}
@@ -632,7 +634,19 @@ export function CompanyProfileForm({
             name="terms_accepted"
             checked={values.termsAccepted}
             onChange={(e) => setField("termsAccepted", e.target.checked)}
-            label="I accept BadaBhai’s terms and privacy policy."
+            label={
+              <>
+                I accept BadaBhai’s{" "}
+                <a href={sitePageHref("terms")} target="_blank" rel="noopener noreferrer">
+                  terms
+                </a>{" "}
+                and{" "}
+                <a href={sitePageHref("privacy")} target="_blank" rel="noopener noreferrer">
+                  privacy policy
+                </a>
+                .
+              </>
+            }
           />
           {fieldErrors.termsAccepted ? (
             <p className="bb-field__error" role="alert">

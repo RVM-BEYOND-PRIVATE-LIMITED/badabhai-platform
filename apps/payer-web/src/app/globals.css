@@ -5414,6 +5414,22 @@ img.agency-qr__code,
   font-size: var(--text-xs);
   text-align: center;
 }
+/* #3178 (P-36) — terms, privacy, refunds, contact and the support address under the footer line. */
+.chrome-footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1) var(--space-4);
+  margin-top: var(--space-2);
+}
+.chrome-footer__links a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.chrome-footer__links a:hover {
+  color: var(--text-primary);
+}
 
 /* Neutral centered card (404 / unauthenticated states) — DS Card surface tokens. */
 

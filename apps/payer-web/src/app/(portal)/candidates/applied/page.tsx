@@ -54,6 +54,7 @@ import {
   RateLimitedState,
 } from "../candidates-states";
 import { CandidateFilter } from "./candidate-filter";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -290,6 +291,7 @@ async function readInbox({ filter, cursor, stage }: CandidatesQuery): Promise<In
         const inbox = await getCandidateInbox({ ...base, stage });
         return { kind: "ok", inbox, stage, stageRefused: false };
       } catch (e) {
+        rethrowNavigation(e);
         if (!isPayerBadRequest(e)) throw e;
       }
     }
@@ -300,6 +302,7 @@ async function readInbox({ filter, cursor, stage }: CandidatesQuery): Promise<In
       stageRefused: stage !== null,
     };
   } catch (e) {
+    rethrowNavigation(e);
     if (isPayerRateLimited(e)) return { kind: "rate-limited" };
     return inboxRefusal(e, { cursor }) === "cursor" ? { kind: "cursor-refused" } : { kind: "error" };
   }
@@ -311,7 +314,8 @@ async function readPostingOptions(isAgency: boolean): Promise<PostingOption[] | 
     return isAgency
       ? agencyPostingOptions(await listAgencyJobs())
       : companyPostingOptions(await getPostings());
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return null;
   }
 }
@@ -320,7 +324,8 @@ async function readPostingOptions(isAgency: boolean): Promise<PostingOption[] | 
 async function readApplicantStageOptions() {
   try {
     return await getApplicantStageOptions();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return null;
   }
 }
@@ -329,7 +334,8 @@ async function readApplicantStageOptions() {
 async function readBalance(): Promise<number | null> {
   try {
     return (await getCredits()).balance;
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return null;
   }
 }
@@ -338,7 +344,8 @@ async function readBalance(): Promise<number | null> {
 async function readUnlocks(): Promise<UnlockHistoryItem[]> {
   try {
     return await getUnlocks();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return [];
   }
 }

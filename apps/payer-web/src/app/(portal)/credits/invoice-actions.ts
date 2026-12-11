@@ -8,6 +8,7 @@ import {
   putBillingDetails,
   type BillingDetails,
 } from "../../../lib/invoices";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 export type BillingDetailsResult = { ok: true; details: BillingDetails } | { ok: false; error: string };
 
@@ -34,6 +35,7 @@ export async function saveBillingDetailsAction(input: {
   try {
     return { ok: true, details: await putBillingDetails(input) };
   } catch (e) {
+    rethrowNavigation(e);
     return {
       ok: false,
       error: fieldError(e) ?? "Could not save the billing details. Please retry.",
@@ -54,6 +56,7 @@ export async function getInvoiceDownloadAction(
     const link = kind === "invoice" ? await downloadInvoice(id) : await downloadCreditNote(id);
     return { ok: true, url: link.url };
   } catch (e) {
+    rethrowNavigation(e);
     if (isPayerStatus(e, 503)) {
       return { ok: false, preparing: true, error: "Invoice is being prepared, try again shortly" };
     }

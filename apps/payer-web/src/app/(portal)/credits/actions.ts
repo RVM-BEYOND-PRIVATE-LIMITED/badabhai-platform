@@ -12,11 +12,13 @@ import {
   verifyCreditPayment,
 } from "../../../lib/payer-api";
 import { PayerConflictError, PriceMismatchError, isPayerStatus } from "../../../lib/payer-errors";
+import { SUPPORT_EMAIL } from "../../../lib/support";
 import {
   PRICE_UNREADABLE_MESSAGE,
   readExpectedPrice,
   type PriceChangedResult,
 } from "../../../lib/price-confirmation";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 /**
  * The ONE line for a 403 from the API on a purchase (`PurchaseForbiddenError`). Neutral on purpose:
@@ -104,6 +106,7 @@ export async function topUpAction(input: {
     if (!result) return { ok: false, error: "That pack is no longer available." };
     return { ok: true, balance: result.balance, creditsAdded: result.creditsAdded };
   } catch (e) {
+    rethrowNavigation(e);
     // #2085 — the price changed since the payer confirmed it. Nothing was bought; the panel
     // says so and refreshes the price. Never retried here at the new price.
     if (e instanceof PriceMismatchError) {
@@ -120,7 +123,8 @@ export async function topUpAction(input: {
       try {
         const { balance } = await getCredits();
         return { ok: false, pending: true, balance };
-      } catch {
+      } catch (err) {
+        rethrowNavigation(err);
         // The re-read itself blipped — still pending, just with no current figure to show.
         return { ok: false, pending: true };
       }
@@ -207,6 +211,7 @@ export async function createOrderAction(input: {
       packCode: order.pack_code,
     };
   } catch (e) {
+    rethrowNavigation(e);
     // #2085 — the price changed: no provider order exists, so no checkout opens at a price
     // the payer did not see.
     if (e instanceof PriceMismatchError) {
@@ -262,7 +267,7 @@ export async function verifyPaymentAction(input: {
     signature: z.string().min(1).max(256),
   });
   if (!ids.safeParse(input).success) {
-    return { ok: false, error: "We couldn't confirm that payment. Please contact support." };
+    return { ok: false, error: `We couldn't confirm that payment. Please write to ${SUPPORT_EMAIL}.` };
   }
   try {
     const verified = await verifyCreditPayment(input);
@@ -280,6 +285,7 @@ export async function verifyPaymentAction(input: {
       ...(returned > 0 ? { creditsReturned: returned } : {}),
     };
   } catch (e) {
+    rethrowNavigation(e);
     // A 403 refused the CONFIRM call, not the checkout: the payer may have been charged, and the
     // webhook still settles. Same honest line as an unverified payment — never "it failed".
     if (e instanceof PurchaseForbiddenError) return { ok: false, error: PAYMENT_UNCONFIRMED };
@@ -341,7 +347,8 @@ export async function checkCreditOrderAction(input: {
     return balance >= input.balanceBefore + input.credits
       ? { state: "paid", balance, credits: input.credits }
       : { state: "pending" };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { state: "pending" };
   }
 }

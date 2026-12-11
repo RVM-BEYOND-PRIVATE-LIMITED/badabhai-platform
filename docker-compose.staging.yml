@@ -1558,6 +1558,11 @@ services:
       # staging-deploy.sh refuses `1` for this flag. No Razorpay secret is declared here, ever.
       PAYMENTS_ENABLE_REAL: ${PAYMENTS_ENABLE_REAL:-false}
       AGENCY_SUPPLY_ENABLED: ${AGENCY_SUPPLY_ENABLED:-false}
+      # #3178 — the public site (marketing-web) that the portal's Terms / Privacy / Refunds /
+      # Contact links open (apps/payer-web/src/app/site/[page]/route.ts). Read at runtime, so it
+      # can change without a rebuild. Defaults to the site's current address; at the badabhai.ai
+      # DNS cutover export MARKETING_SITE_URL=https://badabhai.ai. Not a secret.
+      MARKETING_SITE_URL: ${MARKETING_SITE_URL:-https://52-66-102-53.sslip.io}
 
   # ---- apps/admin-web — the INTERNAL admin portal, ON THE BOX ----
   #

@@ -5,6 +5,7 @@ import { getInvoiceDownloadAction } from "./invoice-actions";
 import { paiseToInr } from "../../../lib/invoice-format";
 import type { Invoice } from "../../../lib/invoices";
 import { istDay } from "../../../lib/ist-date";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 /**
  * #2749 part 4 — the company's invoices, newest first, with the tax lines and a fresh short-lived
@@ -28,7 +29,8 @@ export function InvoicesList({ invoices }: { invoices: Invoice[] }) {
     let res: Awaited<ReturnType<typeof getInvoiceDownloadAction>>;
     try {
       res = await getInvoiceDownloadAction(kind, id);
-    } catch {
+    } catch (err) {
+      rethrowNavigation(err);
       res = {
         ok: false,
         preparing: false,

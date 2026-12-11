@@ -4,6 +4,7 @@ import { z } from "zod";
 import { payerFetch } from "../../lib/payer-http";
 import { NEW_PASSWORD_ERRORS, passwordPolicyRefusal } from "../login/password-rules";
 import { SET_PASSWORD_ERROR } from "./messages";
+import { rethrowNavigation } from "../../lib/navigation-signal";
 
 /**
  * #3110 — store (or replace) the caller's OWN login password via `POST /payer/password/set`.
@@ -34,7 +35,8 @@ export async function setPasswordAction(input: {
       schema: z.unknown(),
     });
     return { ok: true };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     // No-oracle / privacy: never log the value or the failure's body.
     return { ok: false, error: SET_PASSWORD_ERROR };
   }

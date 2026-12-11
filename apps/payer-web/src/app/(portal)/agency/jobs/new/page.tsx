@@ -5,6 +5,7 @@ import { listMatchSkills, listPostingTrades } from "../../../../../lib/payer-api
 import type { MatchSkillWire, PostingTradeFormWire } from "../../../../../lib/contracts";
 import { PageHeader } from "../../../../../components/page-header";
 import { NewAgencyPosting } from "./new-agency-posting";
+import { rethrowNavigation } from "../../../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,8 @@ export default async function NewAgencyPostingPage() {
   let matchSkills: MatchSkillWire[] = [];
   try {
     matchSkills = await listMatchSkills();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     matchSkills = [];
   }
 
@@ -44,7 +46,8 @@ export default async function NewAgencyPostingPage() {
   let postingTrades: PostingTradeFormWire[] = [];
   try {
     postingTrades = await listPostingTrades();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     postingTrades = [];
   }
 

@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { isWellFormedInviteCode } from "./invite-landing";
 import { payerFetch } from "./payer-http";
+import { rethrowNavigation } from "./navigation-signal";
 
 /**
  * The `/i/<code>` landing's CLICK PING (blocker B4) — SERVER-ONLY, through the ONE API seam.
@@ -34,7 +35,8 @@ export async function pingInviteClick(code: string, timeoutMs = 1200): Promise<v
       schema: z.unknown(),
       signal: controller.signal,
     });
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     // Swallowed by design (timeout, DNS, 5xx — all irrelevant to what the worker sees).
   } finally {
     clearTimeout(timer);

@@ -8,6 +8,7 @@ import { listPostingTradeCatalogue, listPostingTrades } from "./payer-api";
 import { httpStatusOf } from "./payer-errors";
 import { isPayerUnauthorized } from "./payer-http";
 import type { PostingTradesProblem } from "./posting-trades";
+import { rethrowNavigation } from "./navigation-signal";
 
 /**
  * #2645 — the 16-trade catalogue (`GET /payer/posting-trades`) as the company posting pages read
@@ -30,6 +31,7 @@ export async function readPostingTrades(): Promise<PostingTradesRead> {
       ? { trades, problem: null }
       : { trades: [], problem: { kind: "empty" } };
   } catch (e) {
+    rethrowNavigation(e);
     return { trades: [], problem: postingTradesProblemOf(e) };
   }
 }
@@ -47,6 +49,7 @@ export async function readPostingTradeCatalogue(): Promise<PostingTradeCatalogue
       ? { trades, problem: null }
       : { trades: [], problem: { kind: "empty" } };
   } catch (e) {
+    rethrowNavigation(e);
     return { trades: [], problem: postingTradesProblemOf(e) };
   }
 }
