@@ -283,6 +283,9 @@ export const EDUCATION_PRECEDENCE = {
  *                  marker that tells them apart, so they share one value.
  *   ops            an operator-authored row (`worker_skill.source = 'ops'`, a pack answer with
  *                  `source = 'ops'`). #2561's admin corrections report here too.
+ *   campus_import  written by the Campus student import from the student's Campus profile
+ *                  (`worker_skill.source = 'campus_form'`, ADR-0072). Kept apart from `ops` so a
+ *                  Campus skill never reads as an admin's correction.
  *   derived        computed by the platform, not stated by anyone: the match derivation
  *                  (`worker_skill`, `worker_industry_tenure`), the occupation matcher, a default.
  *   none           no value is stored.
@@ -298,6 +301,8 @@ export const FIELD_SOURCES = [
   "resume_import",
   "worker_edit",
   "ops",
+  // #3204 B4 / ADR-0072 — the Campus student import's `campus_form` match skills.
+  "campus_import",
   // #2561 / ADR-0062 — a live ADMIN correction. It sits above every store source above; the
   // admin console already renders this tag (`apps/admin-web` candidate-view).
   "admin_override",

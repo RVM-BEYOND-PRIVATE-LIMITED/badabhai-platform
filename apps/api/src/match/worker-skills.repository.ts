@@ -418,6 +418,16 @@ export class WorkerSkillsRepository {
   }
 
   /**
+   * #3204 B4 (ADR-0072) — the same reconcile on the CALLER's transaction, against his wanted set
+   * as that transaction now holds it (read back, never passed in). The Campus student import
+   * writes his `campus_form` rows and calls this on the same transaction, so his reach and his
+   * skills commit together.
+   */
+  async reconcileReachForWorkerWithin(tx: Tx, workerId: string): Promise<void> {
+    await this.reconcileReachWithin(tx, workerId, await this.listWantedSkillIdsWithin(tx, workerId));
+  }
+
+  /**
    * THE WANTS FLIP — the worker says yes/no to ONE skill, and `job_reach` moves with it.
    *
    * ONE TRANSACTION, and that is the invariant this phase exists to make true: flipping

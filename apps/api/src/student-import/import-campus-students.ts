@@ -15,6 +15,7 @@ import {
 } from "@badabhai/db";
 import type { EventsService } from "../events/events.service";
 import { StudentImportRepository } from "./student-import.repository";
+import { WorkerSkillsRepository } from "../match/worker-skills.repository";
 import { WorkerFieldSourcesRepository } from "../student-move/worker-field-sources";
 import {
   liveMoveConsentsOf,
@@ -402,8 +403,12 @@ interface WriteContext {
 
 /**
  * The import fields in which the worker already holds data of his own, whatever the markers say:
- * his city, any profile row the import did not write (role, experience, skills), a match skill
- * that is not the import's `ops` row, any job or certificate row.
+ * his city, any profile row the import did not write (role, experience, skills), any job or
+ * certificate row.
+ *
+ * MATCH SKILLS ARE NOT A FIELD HERE (ADR-0072). A `worker_skill` row of his own no longer locks
+ * the `skills` field: the lock moved to each row's origin ({@link writeCampusFormSkills}). The
+ * `skills` field below is the profile row's display list of skill names, which keeps the field lock.
  */
 async function fieldsWithOwnData(tx: Database, workerId: string): Promise<Set<ImportFieldKey>> {
   const rows = (await tx.execute(dsql`
@@ -415,10 +420,6 @@ async function fieldsWithOwnData(tx: Database, workerId: string): Promise<Set<Im
           AND coalesce(${workerProfiles.rawProfile} ->> 'import_source', '') <> ${PROFILE_MARK}
       ) AS profile,
       EXISTS (
-        SELECT 1 FROM ${workerSkills}
-        WHERE ${workerSkills.workerId} = ${workers.id} AND ${workerSkills.source} <> 'ops'
-      ) AS skills,
-      EXISTS (
         SELECT 1 FROM ${workerEmployment} WHERE ${workerEmployment.workerId} = ${workers.id}
       ) AS jobs,
       EXISTS (
@@ -429,7 +430,6 @@ async function fieldsWithOwnData(tx: Database, workerId: string): Promise<Set<Im
   `)) as unknown as {
     city: boolean;
     profile: boolean;
-    skills: boolean;
     jobs: boolean;
     certs: boolean;
   }[];
@@ -438,7 +438,6 @@ async function fieldsWithOwnData(tx: Database, workerId: string): Promise<Set<Im
   const own = new Set<ImportFieldKey>();
   if (r.city) own.add("current_city");
   if (r.profile) own.add("role").add("experience").add("skills");
-  if (r.skills) own.add("skills");
   if (r.jobs) own.add("work_history");
   if (r.certs) own.add("certifications");
   return own;
@@ -553,46 +552,8 @@ async function writeProfile(
     written.push(...profileKeys);
   }
 
-  // Match skills: `ops` rows, which a rebuild keeps and the worker's own skill edit clears.
-  if (writes("skills")) {
-    const ids = mapped.skills.map((m) => m.skillId);
-    await tx
-      .delete(workerSkills)
-      .where(
-        and(
-          eq(workerSkills.workerId, workerId),
-          eq(workerSkills.source, "ops"),
-          ids.length > 0
-            ? dsql`${workerSkills.skillId} <> ALL(${dsql.param(ids)}::text[])`
-            : undefined,
-        ),
-      );
-    for (const m of mapped.skills) {
-      await tx
-        .insert(workerSkills)
-        .values({
-          workerId,
-          skillId: m.skillId,
-          industryId: m.industryId,
-          monthsBucketed: m.monthsBucketed,
-          wants: true,
-          source: "ops",
-          updatedAt: ctx.now,
-        })
-        .onConflictDoUpdate({
-          target: [workerSkills.workerId, workerSkills.skillId],
-          set: {
-            industryId: m.industryId,
-            monthsBucketed: m.monthsBucketed,
-            wants: true,
-            source: "ops",
-            updatedAt: ctx.now,
-          },
-          setWhere: dsql`${workerSkills.source} IN ('ops', 'derived_coarse')`,
-        });
-    }
-    written.push("skills");
-  }
+  // Match skills (ADR-0072): the import's own `campus_form` rows, whatever the field markers say.
+  if (await writeCampusFormSkills(tx, ctx, workerId, mapped)) written.push(MATCH_SKILLS_LEDGER_KEY);
 
   if (writes("certifications")) {
     await tx.delete(workerCertificates).where(eq(workerCertificates.workerId, workerId));
@@ -643,8 +604,79 @@ async function writeProfile(
   }
 
   const unique = [...new Set(written)];
-  await ctx.sources.markImported(tx, workerId, unique, ctx.batchId);
+  // The field markers name profile fields only; the match skills follow their rows' origin.
+  const fields = unique.filter((k) => (IMPORT_FIELD_KEYS as readonly string[]).includes(k));
+  await ctx.sources.markImported(tx, workerId, fields, ctx.batchId);
   return unique;
+}
+
+/** The ledger's name for "this run changed his Campus-form match skills" (not a field marker). */
+export const MATCH_SKILLS_LEDGER_KEY = "match_skills";
+
+/**
+ * ADR-0072 (#3204 B4): his Campus match skills, as rows of the import's own origin, `campus_form`.
+ *
+ * THE LOCK IS THE ORIGIN, NOT THE FIELD. The import writes and removes `campus_form` rows only:
+ *   - the prune deletes his `campus_form` rows whose skill left the Campus profile (a Campus role
+ *     change replaces the old trade's skills), and never another origin's row;
+ *   - the upsert takes over a skill's row only while it is `campus_form` or `derived_coarse` (a
+ *     re-derivable row: the next rebuild derives it again if his own profile implies it). A row he
+ *     owns (`interview`: his own answer or his "do you want this work?" toggle) and an admin's
+ *     `ops` correction are left byte-identical, whatever Campus says;
+ *   - his own rows block nothing: a worker with skills of his own still receives his Campus ones,
+ *     and may then hold two trades (BadaBhai is multi-trade).
+ * Rows the 3 Dec import wrote as `ops` stay `ops` (owner ruling Q10: relabelled in Phase 2).
+ *
+ * Runs on the student's transaction and rebuilds his `job_reach` on it, so his reach never
+ * disagrees with his skills. Returns whether any row changed.
+ */
+async function writeCampusFormSkills(
+  tx: Database,
+  ctx: WriteContext,
+  workerId: string,
+  mapped: MappedStudentProfile,
+): Promise<boolean> {
+  const ids = mapped.skills.map((m) => m.skillId);
+  const removed = await tx
+    .delete(workerSkills)
+    .where(
+      and(
+        eq(workerSkills.workerId, workerId),
+        eq(workerSkills.source, "campus_form"),
+        ids.length > 0 ? dsql`${workerSkills.skillId} <> ALL(${dsql.param(ids)}::text[])` : undefined,
+      ),
+    )
+    .returning({ skillId: workerSkills.skillId });
+  let upserted = 0;
+  for (const m of mapped.skills) {
+    const rows = await tx
+      .insert(workerSkills)
+      .values({
+        workerId,
+        skillId: m.skillId,
+        industryId: m.industryId,
+        monthsBucketed: m.monthsBucketed,
+        wants: true,
+        source: "campus_form",
+        updatedAt: ctx.now,
+      })
+      .onConflictDoUpdate({
+        target: [workerSkills.workerId, workerSkills.skillId],
+        set: {
+          industryId: m.industryId,
+          monthsBucketed: m.monthsBucketed,
+          wants: true,
+          source: "campus_form",
+          updatedAt: ctx.now,
+        },
+        setWhere: dsql`${workerSkills.source} IN ('campus_form', 'derived_coarse')`,
+      })
+      .returning({ skillId: workerSkills.skillId });
+    upserted += rows.length;
+  }
+  if (removed.length === 0 && upserted === 0) return false;
+  await new WorkerSkillsRepository(tx).reconcileReachForWorkerWithin(tx, workerId);
+  return true;
 }
 
 /** A step failed for a known reason: the student is a `failed` row with this code. */
@@ -653,6 +685,18 @@ class ImportStepError extends Error {
     super(code);
     this.name = "ImportStepError";
   }
+}
+
+/**
+ * ADR-0072 (#3204 B4): whether `worker_skill` admits the import's own origin (migration 0205).
+ * Before it, every `campus_form` write would fail the CHECK, so `--apply` is refused up front.
+ */
+export async function campusFormSourceAdmitted(db: Database): Promise<boolean> {
+  const rows = (await db.execute(dsql`
+    SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
+    WHERE conname = 'worker_skill_source_chk' AND conrelid = 'public.worker_skill'::regclass
+  `)) as unknown as { def?: unknown }[];
+  return rows.some((r) => typeof r.def === "string" && r.def.includes("'campus_form'"));
 }
 
 async function tablesPresent(db: Database): Promise<boolean> {
@@ -691,6 +735,11 @@ export async function importCampusStudents(
       );
     }
     if (!opts.batchLabel) throw new StudentImportRefused("--apply needs --batch <label>");
+    if (!(await campusFormSourceAdmitted(db))) {
+      throw new StudentImportRefused(
+        "migration 0205 is not applied: worker_skill does not admit the campus_form source yet",
+      );
+    }
   }
 
   // Read once, before any write: a failed read throws here and the run writes nothing.
