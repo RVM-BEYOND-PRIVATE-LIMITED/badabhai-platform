@@ -146,12 +146,6 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000   # http://localhost:8000/health
 ```
 
-### Web ops console (Next.js)
-
-```bash
-pnpm --filter @badabhai/web dev     # http://localhost:3000
-```
-
 ### Worker app (Flutter)
 
 ```bash

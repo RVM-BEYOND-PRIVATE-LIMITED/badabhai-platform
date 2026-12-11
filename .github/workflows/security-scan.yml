@@ -51,7 +51,7 @@ name: Security scan
 #     nothing catches a mistake before `git add` any more. FLIP FIRST — and it is worth more now.
 #   - sast: triage p/default + p/typescript + p/python + p/secrets to zero (fix or a
 #     committed .semgrepignore / inline `# nosem` with justification). Owners:
-#     @prakashkantumutchu (apps/api, apps/web, apps/worker-app, packages/config),
+#     @prakashkantumutchu (apps/api, apps/worker-app, packages/config),
 #     @divyuuu (apps/ai-service, reach/job-postings/unlocks).
 #   - dependency-audit: MET AND FLIPPED (#788, 2026-08-12). 18 high advisories across 7
 #     transitive packages were cleared with `overrides` in pnpm-workspace.yaml (see the

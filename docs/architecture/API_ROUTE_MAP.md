@@ -11,7 +11,6 @@ GitHub/most Markdown viewers).
 ```mermaid
 flowchart TD
     subgraph Frontends
-        WEB["apps/web<br/>(internal ops console)"]
         PAYERWEB["apps/payer-web<br/>(external payer/agency portal)"]
         ADMINWEB["apps/admin-web<br/>(internal admin portal)"]
         WORKERAPP["apps/worker-app<br/>(Flutter, worker mobile)"]
@@ -38,7 +37,6 @@ flowchart TD
     RAZORPAY["Razorpay<br/>(payment webhook, MOCK in alpha)"]
     LANGFUSE["Langfuse<br/>(LLM tracing, key-gated)"]
 
-    WEB -->|sync REST, JSON| API
     PAYERWEB -->|sync REST, JSON| API
     ADMINWEB -->|sync REST, JSON| API
     WORKERAPP -->|sync REST, JSON + OTP/session| API

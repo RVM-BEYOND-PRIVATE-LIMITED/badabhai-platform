@@ -40,7 +40,6 @@ read-derived, not run-verified. The login blocker in §4 is the known hazard.
 | Service | Port |
 |---|---|
 | `apps/api` | 3001 |
-| `apps/web` (ops) | 3000 |
 | **`apps/payer-web`** | **3002** |
 | `apps/admin-web` | 3003 |
 | `ai-service` | 8000 |

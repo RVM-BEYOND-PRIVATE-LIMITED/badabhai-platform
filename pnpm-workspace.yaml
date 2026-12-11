@@ -65,7 +65,6 @@ minimumReleaseAgeExclude:
 
 packages:
   - "apps/api"
-  - "apps/web"
   - "apps/payer-web"
   - "apps/admin-web"
   - "apps/marketing-web"
