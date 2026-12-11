@@ -2002,7 +2002,11 @@ export const serverEnvSchema = z.object({
   // ONLY into the invite email body — never logged/evented (the bearer secret is stored only
   // as a keyed hash). REQUIRED when MEMBER_INVITES_ENABLE_REAL is true (the guard fails closed
   // without it); unused by the mock mailer. Server-only.
-  MEMBER_INVITE_ACCEPT_URL: z.string().url().optional(),
+  // #3178 — `optionalSecret()` (empty = unset) so docker-compose.staging.yml can pass it through
+  // as `${MEMBER_INVITE_ACCEPT_URL:-}` beside MEMBER_INVITES_ENABLE_REAL: an unset production
+  // variable arrives as "", which a bare `.optional()` rejects (#858). A non-empty value must
+  // still be a URL.
+  MEMBER_INVITE_ACCEPT_URL: optionalSecret(z.string().url()),
   // Per-org cap on concurrently NON-removed members (active + invited). A backstop so a
   // single org cannot mint unbounded invites (the spam / email-enumeration surface).
   // Reaching it rejects further invites (409) until a seat frees up. Config-driven, tunable
