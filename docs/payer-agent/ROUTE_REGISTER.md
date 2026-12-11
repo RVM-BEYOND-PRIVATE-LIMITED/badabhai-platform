@@ -53,7 +53,7 @@ mismatch, never a 403 oracle (`lib/auth/roles.ts:37,42`, `lib/auth/org-roles.ts:
 | `/candidates` *(added 2026-10-07, #2121)* | `candidates/page.tsx` | `requirePayer()` first; an agency also needs the agency-portal flag (off → neutral 404) | `GET /payer/reach/applicants` (#2116) — every applicant across the payer's own postings, newest first, `?postingId=` filter, keyset pages; same per-payer hourly reach cap as the per-posting feed. Rail item "Candidates" (Hiring group for a company, Demand for an agency); a posting's own page stays "Applicants" |
 | `/plans` | `plans/page.tsx` | — | pricing catalog (display only) |
 | `/capacity` | `capacity/page.tsx` | — | `GET`/`POST /payer/capacity` |
-| `/team/accept` | `team/accept/page.tsx` | `requirePayer()` only — invitee may be a Recruiter | `POST /payer/org/invites/accept` |
+| `/team/accept` | `app/team/accept/page.tsx` — outside the `(portal)` group since #3178, like `/onboarding` | no page gate: signed out it explains how to sign in or create an account with the invited email and links to `/login?next=` back here; signed in it shows Accept whatever compulsory step the account still has. `acceptInviteAction` gates on `requirePayer()` | `POST /payer/org/invites/accept` |
 
 ## Owner-only (`requireOwner()`)
 

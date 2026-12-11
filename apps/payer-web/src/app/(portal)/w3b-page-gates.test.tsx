@@ -5,8 +5,9 @@ import type { PayerSession } from "../../lib/auth/types";
 import type { Capacity } from "../../lib/contracts";
 
 /**
- * W3-B — the polished screens (/postings, /plans, /account, /team, /team/accept) keep their
- * SERVER invariants through the re-layout (/capacity is now a redirect to /plans — its own test):
+ * W3-B — the polished screens (/postings, /plans, /account, /team) keep their SERVER invariants
+ * through the re-layout (/capacity is now a redirect to /plans — its own test; /team/accept left
+ * the portal in #3178 and is covered beside it, app/team/accept/page.test.tsx):
  *   · `dynamic = "force-dynamic"` on every page;
  *   · the role gate runs FIRST — when it rejects (redirect / neutral 404) no data seam is read;
  *     /team is gated by `requireOwner` (Owner-only), not merely a signed-in payer; /plans is a
@@ -77,15 +78,11 @@ vi.mock("./postings/postings-manager", () => ({ PostingsManager: () => null }));
 vi.mock("./capacity/capacity-panel", () => ({ CapacityPanel: () => null }));
 vi.mock("./account/account-form", () => ({ AccountForm: () => null }));
 vi.mock("./team/team-manager", () => ({ TeamManager: () => null }));
-vi.mock("./team/accept/accept-invite", () => ({ AcceptInvite: () => null }));
 
 const postings = await import("./postings/page");
 const plans = await import("./plans/page");
 const account = await import("./account/page");
 const team = await import("./team/page");
-const accept = await import("./team/accept/page");
-
-const withToken = () => ({ searchParams: Promise.resolve({ token: "tok" }) });
 
 /** Every element whose className carries `cls`, depth-first (the tree is NOT expanded). */
 function byClass(node: ReactNode, cls: string, acc: ReactElement[] = []): ReactElement[] {
@@ -184,12 +181,6 @@ const PAGES = [
   { name: "/plans", mod: plans, wrapper: "plans-page", run: () => plans.default() },
   { name: "/account", mod: account, wrapper: "account-page", run: () => account.default() },
   { name: "/team", mod: team, wrapper: "team-page", run: () => team.default() },
-  {
-    name: "/team/accept",
-    mod: accept,
-    wrapper: "team-accept-page",
-    run: () => accept.default(withToken()),
-  },
 ] as const;
 
 describe("W3-B · every screen stays force-dynamic and namespaced", () => {
@@ -249,13 +240,6 @@ describe("W3-B · the role gate runs before any read", () => {
     requireOwner.mockRejectedValue(new Error("NEXT_NOT_FOUND"));
     await expect(team.default()).rejects.toThrow("NEXT_NOT_FOUND");
     expect(listOrgMembers).not.toHaveBeenCalled();
-  });
-
-  it("/team/accept is NOT owner-gated (any signed-in payer), but it IS payer-gated", async () => {
-    requireOwner.mockRejectedValue(new Error("NEXT_NOT_FOUND"));
-    await expect(accept.default(withToken())).resolves.toBeTruthy();
-    requirePayer.mockRejectedValue(redirect());
-    await expect(accept.default(withToken())).rejects.toThrow("NEXT_REDIRECT");
   });
 });
 
