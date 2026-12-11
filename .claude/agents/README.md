@@ -22,7 +22,7 @@ performance, and maintenance. Ownership does not overlap. Start every task here.
 | **Chief Software Architect** | [`system-architect`](./system-architect.md) | Architecture, contracts (`event-schema`, `ai-contracts`), boundaries, ADRs, tech-debt strategy, performance budgets, security architecture |
 | **Backend Platform Engineer** | [`backend-engineer`](./backend-engineer.md) | `apps/api`, `packages/db`, Redis/BullMQ, shared TS packages, authn/authz, migrations |
 | **AI Systems Engineer** | [`ai-engineer`](./ai-engineer.md) | `apps/ai-service` — privacy gateway, extraction, prompts, AIRouter/LlmAdapter, AI cost/latency/eval |
-| **Frontend Product Engineer** | [`frontend-engineer`](./frontend-engineer.md) | `apps/payer-web`, `apps/web`, `apps/admin-web`, the Design System source of truth |
+| **Frontend Product Engineer** | [`frontend-engineer`](./frontend-engineer.md) | `apps/payer-web`, `apps/admin-web`, the Design System source of truth |
 | **Mobile Product Engineer** | [`mobile-engineer`](./mobile-engineer.md) | `apps/worker-app`, `apps/payer-app` — offline, voice, media, push |
 | **DevOps & Reliability Engineer** | [`devops-engineer`](./devops-engineer.md) | CI/CD, `infra/`, deploy, secrets, monitoring, backups, incident response |
 | **QA & Verification Engineer** | [`qa-engineer`](./qa-engineer.md) | `tests/`, contract + E2E + security validation, clean-environment runs, release verification |

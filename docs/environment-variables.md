@@ -21,9 +21,8 @@ hand:
 - `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_ENVIRONMENT`, `NEXT_PUBLIC_SUPABASE_URL`,
   `NEXT_PUBLIC_SUPABASE_ANON_KEY` are the **entire** public surface today — the anon/publishable
   Supabase key, never the service-role key.
-- `INTERNAL_SERVICE_TOKEN` read by `apps/web` is a **server-only** secret — `.env.example`'s own
-  comment: "read only in Server Components (`apps/web/src/lib/api.ts` via `process.env`) — it is
-  never inlined into the client bundle."
+- `INTERNAL_SERVICE_TOKEN` is a **server-only** secret: never a `NEXT_PUBLIC_*` value, and never
+  inlined into a client bundle.
 - Any new `NEXT_PUBLIC_*` variable is a **shared decision with DevOps** (per the DevOps-engineer
   role's own collaboration protocol) — Frontend owns the bundle, DevOps owns what's allowed to be
   in it.

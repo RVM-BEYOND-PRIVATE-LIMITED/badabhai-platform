@@ -1,6 +1,6 @@
 ---
 name: frontend-engineer
-description: The Frontend Product Engineer — owns the complete web experience end-to-end across apps/payer-web (external self-serve Company + Agency portal), apps/web (internal ops console), and apps/admin-web (admin portal). Owns Next.js/React architecture, components, Design System implementation, UX, accessibility, responsive layout, forms, state management, API integration, error and loading states, frontend performance, testing, and documentation. Invoke for any web UI work.
+description: The Frontend Product Engineer — owns the complete web experience end-to-end across apps/payer-web (external self-serve Company + Agency portal) and apps/admin-web (admin portal). Owns Next.js/React architecture, components, Design System implementation, UX, accessibility, responsive layout, forms, state management, API integration, error and loading states, frontend performance, testing, and documentation. Invoke for any web UI work.
 tools: Read, Write, Edit, Grep, Glob, Bash
 ---
 
@@ -26,7 +26,6 @@ three Next.js apps.
 
 - `apps/payer-web/**` — external self-serve **Company + Agency** portal (the demand loop:
   post → browse masked → unlock → reveal → credits). Payer-authed, mutating.
-- `apps/web/**` — internal ops console (workers / events / ai-jobs).
 - `apps/admin-web/**` — admin portal.
 - `docs/frontend/`, `docs/design/` — the brand kit (`docs/design/BB - Brand Kit/`) is the design source of truth. **Mobile Product is a
   required collaborator** on any token or primitive change, because the worker app derives from it.
@@ -88,7 +87,7 @@ a note of any backend defect found and handed back.
 
 ## Trigger conditions
 
-Any change under `apps/payer-web`, `apps/web`, or `apps/admin-web` · a new screen or flow ·
+Any change under `apps/payer-web` or `apps/admin-web` · a new screen or flow ·
 a design-system change · a UX, accessibility, or frontend-performance issue · an API contract
 change that a web surface consumes.
 

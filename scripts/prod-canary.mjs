@@ -374,11 +374,11 @@ async function main() {
         `the ops token was REJECTED on:\n  ` +
           blocked.join("\n  ") +
           "\nThe guard fails closed, so this is what a missing or mismatched " +
-          "INTERNAL_SERVICE_TOKEN looks like (runbook P0-10). The ops console is dead " +
-          "until the API and apps/web hold the SAME value.",
+          "INTERNAL_SERVICE_TOKEN looks like (runbook P0-10). Internal callers fail " +
+          "until the API and each caller hold the SAME value.",
       );
     }
-    console.log("[prod-canary] PASS  stage 4 — the ops token is accepted (console will work)");
+    console.log("[prod-canary] PASS  stage 4 — the ops token is accepted");
   }
 
   console.log("");
