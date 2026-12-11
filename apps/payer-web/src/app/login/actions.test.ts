@@ -6,10 +6,13 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
  * These lock the security-relevant UI contract of step 1 + step 2:
  *  - the code is NEVER returned to the client (login is real-OTP only — the result
  *    carries no code field at all);
- *  - the send step collapses invalid-email, send-failure, rate-limit/cap, and the
- *    unknown-account path to ONE neutral constant — so the UI is never an enumeration
- *    oracle and never reveals which limit was hit;
- *  - verify keeps its single neutral "invalid or expired code" message for every failure.
+ *  - the send step collapses invalid-email, send-failure and the unknown-account path to ONE
+ *    neutral constant — so the UI is never an enumeration oracle; too many requests and an
+ *    outage get their own lines (#3178, P-30), which the API answers the same way for every
+ *    contact, and the rate-limit line never says which limit was hit;
+ *  - verify keeps its single neutral "invalid or expired code" message for a wrong code, an
+ *    expired code and an unknown contact alike; too many tries, a suspended account and an
+ *    outage get their own lines.
  */
 
 const requestCode = vi.fn();
@@ -30,14 +33,21 @@ const { requestCodeAction, verifyCodeAction, signupAction, passwordSignInAction,
   await import("./actions");
 const {
   ACCOUNT_SUSPENDED,
+  CODE_REQUESTS_RATE_LIMITED,
+  CODE_TOO_MANY_TRIES,
   NEUTRAL_SEND_ERROR,
   NEUTRAL_VERIFY_ERROR,
   NEW_PASSWORD_UNAVAILABLE,
+  NO_CONNECTION,
   PASSWORD_RATE_LIMITED,
   PASSWORD_SIGNIN_ERROR,
   PASSWORD_SIGNIN_UNAVAILABLE,
+  SIGN_IN_SERVICE_DOWN,
   TEMPORARY_PASSWORD_REQUIRED,
 } = await import("./messages");
+
+/** Words that would tell a visitor whether an account exists — no sign-in line may use them. */
+const ACCOUNT_WORDS = /unknown|not found|no account|not registered|already registered|exists|doesn.t exist/i;
 const { NEW_PASSWORD_ERRORS } = await import("./password-rules");
 
 beforeEach(() => {
@@ -85,11 +95,30 @@ describe("requestCodeAction — ONE neutral message for every non-success (no or
     expect(requestCode).not.toHaveBeenCalled();
   });
 
-  it("a seam failure (send error / rate-limit / cap) yields the SAME neutral error", async () => {
-    requestCode.mockResolvedValue({ ok: false, error: "rate_limited: too many requests" });
+  it("a failed send yields the neutral send error", async () => {
+    requestCode.mockResolvedValue({ ok: false, reason: "send_failed" });
     const res = await requestCodeAction({ email: "a@b.co" });
-    // The raw provider reason is discarded for the single neutral constant.
     expect(res).toEqual({ ok: false, error: NEUTRAL_SEND_ERROR });
+  });
+
+  it("#3178 · too many requests and an outage each get their own line", async () => {
+    requestCode.mockResolvedValue({ ok: false, reason: "rate_limited" });
+    expect(await requestCodeAction({ email: "a@b.co" })).toEqual({
+      ok: false,
+      error: CODE_REQUESTS_RATE_LIMITED,
+    });
+    requestCode.mockResolvedValue({ ok: false, reason: "unavailable" });
+    expect(await requestCodeAction({ phone: "98765 43210" })).toEqual({
+      ok: false,
+      error: SIGN_IN_SERVICE_DOWN,
+    });
+  });
+
+  it("#3178 · no code-request line names an account, and the rate-limit line names no limit", () => {
+    for (const line of [NEUTRAL_SEND_ERROR, CODE_REQUESTS_RATE_LIMITED, SIGN_IN_SERVICE_DOWN, NO_CONNECTION]) {
+      expect(line).not.toMatch(ACCOUNT_WORDS);
+    }
+    expect(CODE_REQUESTS_RATE_LIMITED).not.toMatch(/hour|day|\bcap\b|\bper\b|\bip\b|address|\d/i);
   });
 
   it("the neutral send error reveals neither account existence nor which limit was hit", () => {
@@ -139,10 +168,44 @@ describe("signupAction — funnels into the SAME OTP step, no enumeration, no co
     expect(signup).not.toHaveBeenCalled();
   });
 
-  it("a seam failure (create/send/limit) yields the SAME neutral send error", async () => {
-    signup.mockResolvedValue({ ok: false, error: "rate_limited" });
+  it("a create/send failure yields the SAME neutral send error", async () => {
+    signup.mockResolvedValue({ ok: false, reason: "send_failed" });
     const res = await signupAction({ role: "employer", orgName: "Co", email: "a@b.co" });
     expect(res).toEqual({ ok: false, error: NEUTRAL_SEND_ERROR });
+  });
+
+  it("#3178 · too many requests and an outage get the same lines as the sign-in door", async () => {
+    signup.mockResolvedValue({ ok: false, reason: "rate_limited" });
+    expect(await signupAction({ role: "employer", orgName: "Co", email: "a@b.co" })).toEqual({
+      ok: false,
+      error: CODE_REQUESTS_RATE_LIMITED,
+    });
+    signup.mockResolvedValue({ ok: false, reason: "unavailable" });
+    expect(await signupAction({ role: "employer", orgName: "Co", email: "a@b.co" })).toEqual({
+      ok: false,
+      error: SIGN_IN_SERVICE_DOWN,
+    });
+  });
+
+  it("#3178 · a phone written the usual way is accepted and sent as E.164", async () => {
+    signup.mockResolvedValue({ ok: true, resendInSeconds: 30 });
+    for (const typed of ["98765 43210", "09876543210", "+91 98765 43210", "+91-98765-43210"]) {
+      signup.mockClear();
+      const res = await signupAction({ role: "employer", orgName: "Co", email: "a@b.co", phone: typed });
+      expect(res).toEqual({ ok: true, resendInSeconds: 30 });
+      expect(signup).toHaveBeenCalledWith({
+        role: "employer",
+        orgName: "Co",
+        email: "a@b.co",
+        phone: "+919876543210",
+      });
+    }
+  });
+
+  it("#3178 · a blank phone is simply left out", async () => {
+    signup.mockResolvedValue({ ok: true, resendInSeconds: 30 });
+    await signupAction({ role: "employer", orgName: "Co", email: "a@b.co", phone: "   " });
+    expect(signup).toHaveBeenCalledWith({ role: "employer", orgName: "Co", email: "a@b.co" });
   });
 
   it("rejects an unknown role without hitting the seam", async () => {
@@ -160,10 +223,29 @@ describe("verifyCodeAction — single neutral 'invalid or expired code' for ever
     expect(verifyCode).not.toHaveBeenCalled();
   });
 
-  it("a wrong/expired code surfaces the seam's neutral error verbatim (no enumeration)", async () => {
-    verifyCode.mockResolvedValue({ ok: false, error: NEUTRAL_VERIFY_ERROR });
+  it("a wrong/expired code — or an unknown contact — gets the ONE neutral verify error", async () => {
+    verifyCode.mockResolvedValue({ ok: false, reason: "invalid_code" });
     const res = await verifyCodeAction({ email: "a@b.co", code: "123456" });
     expect(res).toEqual({ ok: false, error: NEUTRAL_VERIFY_ERROR });
+  });
+
+  it("#3178 · too many tries, a suspended account and an outage each get their own line", async () => {
+    const cases = [
+      ["too_many_attempts", CODE_TOO_MANY_TRIES],
+      ["suspended", ACCOUNT_SUSPENDED],
+      ["unavailable", SIGN_IN_SERVICE_DOWN],
+    ] as const;
+    for (const [reason, error] of cases) {
+      verifyCode.mockResolvedValue({ ok: false, reason });
+      expect(await verifyCodeAction({ email: "a@b.co", code: "123456" })).toEqual({ ok: false, error });
+    }
+    expect(new Set([NEUTRAL_VERIFY_ERROR, ...cases.map(([, e]) => e)]).size).toBe(4);
+  });
+
+  it("#3178 · no verify line names an account", () => {
+    for (const line of [NEUTRAL_VERIFY_ERROR, CODE_TOO_MANY_TRIES, ACCOUNT_SUSPENDED, SIGN_IN_SERVICE_DOWN]) {
+      expect(line).not.toMatch(ACCOUNT_WORDS);
+    }
   });
 
   it("a correct code succeeds (no token or code echoed back)", async () => {
@@ -190,11 +272,7 @@ describe("#2754 · verifyCodeAction — verify the same phone contact", () => {
 
 describe("#2587 · verifyCodeAction — a temporary-password account (the seam's 409 reason)", () => {
   it("moves the payer to password sign-in with the instruction — no session (isNewPayer absent)", async () => {
-    verifyCode.mockResolvedValue({
-      ok: false,
-      error: NEUTRAL_VERIFY_ERROR,
-      reason: "password_change_required",
-    });
+    verifyCode.mockResolvedValue({ ok: false, reason: "password_change_required" });
     const res = await verifyCodeAction({ email: "a@b.co", code: "123456" });
     expect(res).toEqual({ ok: false, error: TEMPORARY_PASSWORD_REQUIRED, usePassword: true });
   });

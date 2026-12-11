@@ -53,6 +53,7 @@ const {
   PASSWORD_RATE_LIMITED,
   PASSWORD_SIGNIN_ERROR,
   PASSWORD_SIGNIN_UNAVAILABLE,
+  SIGN_IN_SERVICE_DOWN,
   TEMPORARY_PASSWORD_REQUIRED,
 } = await import("./messages");
 const { NEW_PASSWORD_ERRORS } = await import("./password-rules");
@@ -204,10 +205,12 @@ describe("FAIL CLOSED — nothing but a real session answer opens a session", ()
       outcome: "refused",
       error: PASSWORD_SIGNIN_UNAVAILABLE,
     });
+    // #3178 (P-30): an answer that is not a session is the service's fault, not a wrong code —
+    // the same "try again" the password door gives, and still no session.
     fetchMock.mockResolvedValueOnce(json(session("")));
     expect(await verifyCodeAction({ email: LOGIN, code: "123456" })).toEqual({
       ok: false,
-      error: NEUTRAL_VERIFY_ERROR,
+      error: SIGN_IN_SERVICE_DOWN,
     });
     expect(cookieSet).not.toHaveBeenCalled();
   });

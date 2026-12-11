@@ -2,6 +2,8 @@ import "server-only";
 import { z } from "zod";
 import { cookies } from "next/headers";
 import type {
+  CodeRequestFailure,
+  CodeVerifyFailure,
   LoginResult,
   NewPasswordRefusal,
   PasswordLoginResult,
@@ -11,7 +13,9 @@ import type {
 } from "./types";
 import type { LoginCodeContact } from "./types";
 import { payerFetch, isPayerUnauthorized } from "../payer-http";
-import { isPayerStatus, isPayerValidationError } from "../payer-errors";
+import { httpStatusOf, isPayerStatus, isPayerValidationError } from "../payer-errors";
+import { rethrowNavigation } from "../navigation-signal";
+import { PayerSessionUnavailableError } from "./session-unavailable";
 import { payerMeWireSchema } from "../contracts";
 import { API_TOKEN_COOKIE_NAME, sessionCookieOptions } from "./session-cookie";
 import { rawOrgRoleOf, reportUnexpectedOrgRole } from "./org-role-drift";
@@ -29,9 +33,12 @@ import { rawOrgRoleOf, reportUnexpectedOrgRole } from "./org-role-drift";
  * SECURITY:
  *  - The minted payer JWT is stored in an httpOnly server cookie ({@link
  *    API_TOKEN_COOKIE_NAME}); it NEVER reaches the browser bundle.
- *  - `currentSession()` validates the token by calling `GET /payer/me` server-side;
- *    a 401 → null (fail closed). The session carries ONLY the opaque payerId + role
- *    + the payer's own org label — no email/phone (invariant #2 / B-R2).
+ *  - `currentSession()` validates the token by calling `GET /payer/me` server-side; an answer
+ *    that ends the session (401, or 403 / 410 for an inactive or deleted account) → null (fail
+ *    closed, sign in again). A 5xx, a network failure or an unreadable answer THROWS
+ *    {@link PayerSessionUnavailableError} instead (#3178, P-27): the company keeps its session and
+ *    sees the "trouble connecting" screen — no portal, no data. The session carries ONLY the
+ *    opaque payerId + role + the payer's own org label — no email/phone (invariant #2 / B-R2).
  *  - ORG ROLE (#2079): the session's `orgRole` is `GET /payer/me` `orgRole` from THIS read —
  *    the backend's per-request DB answer. The JWT's `org_role` claim is NEVER decoded here:
  *    payer-web cannot verify its signature (it holds no signing key), so reading it would mean
@@ -39,10 +46,10 @@ import { rawOrgRoleOf, reportUnexpectedOrgRole } from "./org-role-drift";
  *    already happens on every `requirePayer()` and is fresher than any claim. A value outside
  *    the mirrored enum reads as least privilege (the wire schema degrades it to null) and is
  *    LOGGED once as a contract drift (org-role-drift.ts) — the one place the raw value exists.
- *  - login failure returns ONE neutral error (no enumeration oracle, XB-H).
+ *  - a code sign-in failure is read from the HTTP status only (#3178, P-30): a wrong code, an
+ *    expired code and an unknown contact stay ONE reason (no enumeration oracle, XB-H); too many
+ *    tries, a barred account and a service outage each get their own.
  */
-
-const NEUTRAL_LOGIN_ERROR = "Invalid or expired code.";
 
 /** POST /payer/login/request response (no-enumeration; the code is emailed, never returned). */
 const requestCodeWireSchema = z.object({
@@ -105,9 +112,10 @@ export const httpPayerAuthProvider: PayerAuthProvider = {
         ok: true,
         resendInSeconds: res.resend_in_seconds,
       };
-    } catch {
-      // Honest service error (NOT an enumeration signal — request never reveals state).
-      return { ok: false, error: "Could not send a login code right now. Please retry." };
+    } catch (err) {
+      rethrowNavigation(err);
+      // Read from the status only — never an enumeration signal (codeRequestFailure).
+      return { ok: false, reason: codeRequestFailure(err) };
     }
   },
 
@@ -133,9 +141,10 @@ export const httpPayerAuthProvider: PayerAuthProvider = {
         ok: true,
         resendInSeconds: res.resend_in_seconds,
       };
-    } catch {
-      // Honest service error (NOT an enumeration signal — signup never reveals account state).
-      return { ok: false, error: "Could not start signup right now. Please retry." };
+    } catch (err) {
+      rethrowNavigation(err);
+      // The same reading as a code request: signup never reveals account state.
+      return { ok: false, reason: codeRequestFailure(err) };
     }
   },
 
@@ -149,14 +158,14 @@ export const httpPayerAuthProvider: PayerAuthProvider = {
         schema: verifyWireSchema,
       });
     } catch (err) {
+      rethrowNavigation(err);
       // #2587 / #2628 — the code was right, but the account holds a TEMPORARY password: no
       // session until the payer sets their own through the password door. Read from the status
       // alone; the API sends no other 409 on this route, and an API without #2628 sends none.
-      if (isPayerStatus(err, 409)) {
-        return { ok: false, error: NEUTRAL_LOGIN_ERROR, reason: "password_change_required" };
-      }
-      // No-oracle: any failure (bad code, unknown email, service error) → one error.
-      return { ok: false, error: NEUTRAL_LOGIN_ERROR };
+      if (isPayerStatus(err, 409)) return { ok: false, reason: "password_change_required" };
+      // #3178 (P-30) — one reason per kind of failure; a wrong code and an unknown contact stay
+      // ONE reason (no oracle).
+      return { ok: false, reason: codeVerifyFailure(err) };
     }
 
     return openSession(res);
@@ -178,6 +187,7 @@ export const httpPayerAuthProvider: PayerAuthProvider = {
         schema: z.unknown(),
       });
     } catch (err) {
+      rethrowNavigation(err);
       return passwordLoginFailure(err, changing);
     }
 
@@ -191,27 +201,32 @@ export const httpPayerAuthProvider: PayerAuthProvider = {
   },
 
   async currentSession(): Promise<PayerSession | null> {
+    let body: unknown;
     try {
       // Read the body raw, then parse it here: the wire schema degrades an unknown `orgRole` to
-      // null, so the raw body is the only place a contract drift is visible. Same failures as
-      // before — a non-2xx throws in the transport, a malformed body throws in the parse.
-      const body = await payerFetch("/payer/me", { schema: z.unknown() });
-      const session = sessionFromMe(payerMeWireSchema.parse(body));
-      reportUnexpectedOrgRole(rawOrgRoleOf(body));
-      return session;
+      // null, so the raw body is the only place a contract drift is visible.
+      body = await payerFetch("/payer/me", { schema: z.unknown() });
     } catch (err) {
-      if (isPayerUnauthorized(err)) return null;
-      // A transient API error should not masquerade as "logged out" silently here;
-      // but the seam contract is null-or-session, so fail closed to /login.
-      return null;
+      rethrowNavigation(err);
+      if (sessionIsOver(err)) return null;
+      // #3178 (P-27) — a 5xx, a timeout or a network failure is not "signed out": the company
+      // keeps its session and sees the "trouble connecting" screen (no data, no portal).
+      throw new PayerSessionUnavailableError();
     }
+    const me = payerMeWireSchema.safeParse(body);
+    // An answer that is not a session read is the same connection problem, never a sign-out.
+    if (!me.success) throw new PayerSessionUnavailableError();
+    const session = sessionFromMe(me.data);
+    reportUnexpectedOrgRole(rawOrgRoleOf(body));
+    return session;
   },
 
   async logout(): Promise<void> {
     // Best-effort backend revoke, then always clear the local cookie.
     try {
       await payerFetch("/payer/logout", { method: "POST", schema: z.unknown() });
-    } catch {
+    } catch (err) {
+      rethrowNavigation(err);
       // ignore — local clear below is authoritative for the browser session.
     }
     const store = await cookies();
@@ -240,6 +255,56 @@ async function openSession(
       orgName: "",
     }),
   };
+}
+
+/**
+ * The API's answers to `GET /payer/me` that END the session (#3178, P-27): 401 (no cookie, or an
+ * expired, revoked or replaced session), 403 (the account is not active) and the reserved 410 (the
+ * account no longer exists). Each is the API's definite word on this session — retrying cannot
+ * change it — so the company is sent to sign in. Anything else (5xx, a network failure) is a
+ * connection problem and never signs anyone out.
+ */
+function sessionIsOver(err: unknown): boolean {
+  return isPayerUnauthorized(err) || isPayerStatus(err, 403) || isPayerStatus(err, 410);
+}
+
+/**
+ * A refused `POST /payer/login/request` or `POST /payer/signup` (#3178, P-30), read from the status
+ * only. Every answer here is the same for a known and an unknown contact (the API runs the same
+ * cooldown, caps and send path either way), so none is an account oracle: 429 → too many code
+ * requests (the resend cooldown, the hourly cap or the per-IP cap); a 5xx other than 502 (the API's
+ * own "the code could not be delivered"), a network failure or an unreadable answer → the service
+ * is down; anything else (502, 400, a sign-up 403) → the neutral "couldn't send a code".
+ */
+function codeRequestFailure(err: unknown): CodeRequestFailure {
+  if (isPayerStatus(err, 429)) return "rate_limited";
+  const status = httpStatusOf(err);
+  if (noAnswer(err) || (status !== null && status >= 500 && status !== 502)) return "unavailable";
+  return "send_failed";
+}
+
+/**
+ * A refused `POST /payer/login/verify` (#3178, P-30), read from the status only. 401 is a wrong or
+ * expired code AND an unknown contact — one reason, so the copy cannot tell them apart; a 400 (a
+ * code or contact outside the DTO) reads the same. 429 → too many tries (the code's attempt cap,
+ * or the per-IP cap); 403 → a proven code for a barred account (the API answers it only after the
+ * code matched); a 5xx, a network failure or an unreadable answer → the service is down.
+ */
+function codeVerifyFailure(err: unknown): CodeVerifyFailure {
+  if (isPayerStatus(err, 429)) return "too_many_attempts";
+  if (isPayerStatus(err, 403)) return "suspended";
+  const status = httpStatusOf(err);
+  if (noAnswer(err) || (status !== null && status >= 500)) return "unavailable";
+  return "invalid_code";
+}
+
+/**
+ * No usable HTTP answer: a network failure or timeout (the error carries no status), or a body
+ * that did not parse. A 401 carries no status here either (payer-http throws its own error for
+ * it), so it is ruled out by name.
+ */
+function noAnswer(err: unknown): boolean {
+  return httpStatusOf(err) === null && !isPayerUnauthorized(err);
 }
 
 /**

@@ -1,12 +1,14 @@
 "use server";
 
 import { z } from "zod";
-import { e164PhoneSchema, emailSchema, otpDigitsSchema } from "@badabhai/validators";
+import { emailSchema, otpDigitsSchema } from "@badabhai/validators";
 import { payerAuth } from "../../lib/auth";
 import type { PayerRole } from "../../lib/auth";
 import type { PasswordLoginResult } from "../../lib/auth/types";
 import {
   ACCOUNT_SUSPENDED,
+  CODE_REQUEST_ERRORS,
+  CODE_VERIFY_ERRORS,
   NEUTRAL_SEND_ERROR,
   NEUTRAL_VERIFY_ERROR,
   NEW_PASSWORD_UNAVAILABLE,
@@ -15,7 +17,7 @@ import {
   PASSWORD_SIGNIN_UNAVAILABLE,
   TEMPORARY_PASSWORD_REQUIRED,
 } from "./messages";
-import { normalizeLoginIdentifier, normalizeLoginContact } from "./identifier";
+import { normalizeLoginIdentifier, normalizeLoginContact, normalizePhoneInput } from "./identifier";
 import type { LoginContact } from "./identifier";
 import { NEW_PASSWORD_ERRORS, newPasswordRefusal } from "./password-rules";
 
@@ -25,9 +27,10 @@ import { NEW_PASSWORD_ERRORS, newPasswordRefusal } from "./password-rules";
  * Runs SERVER-SIDE only. Step 1 requests a code (no-enumeration response) and NEVER
  * returns the code to the client — the payer reads it from their real email. Step 2
  * verifies it and the seam sets an httpOnly session cookie — no secret or token ever
- * reaches the client. Both steps return ONE neutral error for any failure (bad/expired
- * code OR unknown email OR send failure/limit) — no user-enumeration oracle. Nothing is
- * logged.
+ * reaches the client. A failure is read from the API's status (#3178, P-30): a wrong code,
+ * an expired code and an unknown contact are ONE message (no user-enumeration oracle); too many
+ * requests or tries, a barred account and an outage each get their own line, and none of those
+ * depends on whether the account exists. Nothing is logged.
  *
  * Password sign-in (#2587) sits beside it: `passwordSignInAction`, and `setNewPasswordAction` for
  * the forced first change of a temporary password (#2628). Same seam, same session cookie; no
@@ -38,8 +41,6 @@ const codeSchema = otpDigitsSchema({ min: 4, max: 8 });
 const roleSchema = z.enum(["employer", "agent"]);
 // org_name: trimmed 1..200 — matches the backend `PayerSignupSchema` exactly.
 const orgNameSchema = z.string().trim().min(1).max(200);
-// phone: OPTIONAL E.164 — reuse the shared validator (parity with the backend).
-const phoneSchema = e164PhoneSchema;
 // Password sign-in (#2587) — the backend `PayerPasswordLoginSchema` bounds. The identifier is
 // normalized first (identifier.ts); a PRESENTED password is bounded but never trimmed and never
 // policy-checked (no policy oracle on the sign-in door — the API burns the same work either way).
@@ -76,7 +77,7 @@ export async function requestCodeAction(
   // Same neutral copy as a send/limit failure — no enumeration via validation.
   if (!contact) return { ok: false, error: NEUTRAL_SEND_ERROR };
   const res = await payerAuth().requestCode(contact);
-  if (!res.ok) return { ok: false, error: NEUTRAL_SEND_ERROR };
+  if (!res.ok) return { ok: false, error: CODE_REQUEST_ERRORS[res.reason] };
   // The code is NEVER returned to the client — the payer reads it from their email or SMS.
   return { ok: true, resendInSeconds: res.resendInSeconds };
 }
@@ -91,10 +92,14 @@ export type SignupActionResult =
  * mechanism. The `role` is set HERE, at signup; it is the account's stored role thereafter, so
  * LOGIN STAYS ROLE-AGNOSTIC (it never branches on which tab signed in).
  *
- * NO-ENUMERATION (XB-H): ANY validation OR seam failure collapses to the SAME neutral
- * {@link NEUTRAL_SEND_ERROR} used by the send step — signup behaves identically whether the
- * email is new or already registered (never "email already exists"). Nothing is logged. The OTP
- * is emailed and is NEVER returned to the client.
+ * NO-ENUMERATION (XB-H): ANY validation failure, and any seam failure but too many requests or an
+ * outage (the same for every contact), collapses to the SAME neutral {@link NEUTRAL_SEND_ERROR}
+ * used by the send step — signup behaves identically whether the email is new or already
+ * registered (never "email already exists"). Nothing is logged. The OTP is emailed and is NEVER
+ * returned to the client.
+ *
+ * The optional phone is taken the way people write it (`98765 43210`) and sent as E.164 (#3178,
+ * P-70) — the same cleaner the sign-in door uses.
  */
 export async function signupAction(input: {
   role: PayerRole;
@@ -106,10 +111,10 @@ export async function signupAction(input: {
   const orgName = orgNameSchema.safeParse(input.orgName);
   const email = emailSchema.safeParse(input.email);
   // Phone is optional: validate it only when a non-empty value was supplied.
-  const rawPhone = input.phone?.trim();
-  const phone = rawPhone ? phoneSchema.safeParse(rawPhone) : null;
+  const rawPhone = typeof input.phone === "string" ? input.phone.trim() : "";
+  const phone = rawPhone ? normalizePhoneInput(rawPhone) : null;
 
-  if (!role.success || !orgName.success || !email.success || (phone && !phone.success)) {
+  if (!role.success || !orgName.success || !email.success || (rawPhone && !phone)) {
     // Same neutral copy as a create/send failure — no enumeration via validation.
     return { ok: false, error: NEUTRAL_SEND_ERROR };
   }
@@ -118,9 +123,9 @@ export async function signupAction(input: {
     role: role.data,
     orgName: orgName.data,
     email: email.data,
-    ...(phone?.success ? { phone: phone.data } : {}),
+    ...(phone ? { phone } : {}),
   });
-  if (!res.ok) return { ok: false, error: NEUTRAL_SEND_ERROR };
+  if (!res.ok) return { ok: false, error: CODE_REQUEST_ERRORS[res.reason] };
   // The code is NEVER returned to the client — the payer reads it from their real email.
   return { ok: true, resendInSeconds: res.resendInSeconds };
 }
@@ -148,7 +153,7 @@ export async function verifyCodeAction(
     if (res.reason === "password_change_required") {
       return { ok: false, error: TEMPORARY_PASSWORD_REQUIRED, usePassword: true };
     }
-    return { ok: false, error: res.error };
+    return { ok: false, error: CODE_VERIFY_ERRORS[res.reason] };
   }
   return { ok: true, isNewPayer: res.isNewPayer };
 }

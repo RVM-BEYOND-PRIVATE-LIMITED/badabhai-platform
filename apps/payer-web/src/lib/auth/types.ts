@@ -81,17 +81,31 @@ export interface PayerSession {
 }
 
 /**
- * Result of a login attempt. NO-ORACLE on failure (XB-H): a single neutral error.
+ * Why a code sign-in (`POST /payer/login/verify`) opened no session (#3178, P-30). Read from the
+ * HTTP status only — the API's own text is never surfaced.
+ */
+export type CodeVerifyFailure =
+  /** 401 / 400 — a wrong or expired code AND an unknown contact: indistinguishable on purpose. */
+  | "invalid_code"
+  /** 429 — the code's attempt cap (the code is gone: request a new one) or the per-IP cap. */
+  | "too_many_attempts"
+  /** 403 — a PROVEN code for a suspended or archived account (answered only after the code matched). */
+  | "suspended"
+  /** 5xx, a network failure, or an answer that is not a session. */
+  | "unavailable";
+
+/**
+ * Result of a code sign-in. NO-ORACLE on failure (XB-H): an unknown contact reads exactly like a
+ * wrong code (`invalid_code`); the other reasons are the same for every account.
  *
  * `reason: "password_change_required"` (#2587, backend #2628) — the code verified, but the
  * account holds a TEMPORARY password an admin issued, so no session was opened (the API's 409).
  * The caller already proved the mailbox, so this is not an enumeration signal; it is the only
- * way to tell the payer to sign in with that password and set their own. Absent on every
- * other failure, and on every answer from an API without #2628.
+ * way to tell the payer to sign in with that password and set their own.
  */
 export type LoginResult =
   | { ok: true; session: PayerSession; isNewPayer: boolean }
-  | { ok: false; error: string; reason?: "password_change_required" };
+  | { ok: false; reason: CodeVerifyFailure | "password_change_required" };
 
 /**
  * Why a password sign-in opened no session (#2587). Read from the HTTP status only — the API's
@@ -132,6 +146,19 @@ export type PasswordLoginResult =
   | { ok: false; reason: PasswordLoginFailure };
 
 /**
+ * Why a code request (`POST /payer/login/request`, or `POST /payer/signup`) sent no code (#3178,
+ * P-30). Read from the HTTP status only. The API answers each of these the same way for a known and
+ * an unknown contact, so none is an account oracle.
+ */
+export type CodeRequestFailure =
+  /** 429 — the resend cooldown, the per-contact hourly cap or the per-IP cap. */
+  | "rate_limited"
+  /** 502 (the send failed), a 400, or a sign-up refusal: the neutral "couldn't send a code". */
+  | "send_failed"
+  /** Any other 5xx, a network failure, or an answer that did not parse. */
+  | "unavailable";
+
+/**
  * Result of requesting a login code (real OTP flow). NO-ENUMERATION (XB-H): the
  * shape is account-state-independent — a caller cannot tell a new/known/unknown
  * email apart. The code is NEVER returned to the client; the payer reads it from
@@ -139,7 +166,7 @@ export type PasswordLoginResult =
  */
 export type RequestCodeResult =
   | { ok: true; resendInSeconds: number }
-  | { ok: false; error: string };
+  | { ok: false; reason: CodeRequestFailure };
 
 /**
  * The contact a code sign-in carries (#2754): an email, or an E.164 phone. `POST
@@ -190,7 +217,12 @@ export interface PayerAuthProvider {
     password: string;
     newPassword?: string;
   }): Promise<PasswordLoginResult>;
-  /** The current session from the request cookies, or null if unauthenticated. */
+  /**
+   * The current session from the request cookies, or null when the API says there is none (no
+   * cookie, or the session is over). THROWS `PayerSessionUnavailableError` (session-unavailable.ts)
+   * when the session could not be checked — a 5xx, a network failure, an unreadable answer — so a
+   * connection problem is never read as "signed out" (#3178, P-27).
+   */
   currentSession(): Promise<PayerSession | null>;
   /** Clear the session (logout). Best-effort. */
   logout(): Promise<void>;

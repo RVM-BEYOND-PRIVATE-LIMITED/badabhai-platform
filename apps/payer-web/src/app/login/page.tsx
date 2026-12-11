@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
 import { Icon } from "@badabhai/icons";
-import { payerAuth } from "../../lib/auth";
+import { payerAuth, type PayerSession } from "../../lib/auth";
+import { isSessionUnavailableError } from "../../lib/auth/session-unavailable";
 import { compulsoryStepFor } from "../../lib/password-gate";
+import { DEFAULT_SIGNED_IN_PATH, RETURN_PARAM, safeReturnPath } from "../../lib/return-path";
 import { BadaBhaiLogo, ThemeToggle } from "../../components/ds";
 import { NavPendingStatus } from "../../components/nav-pending";
 import { LoginForm } from "./login-form";
@@ -25,12 +27,24 @@ export const dynamic = "force-dynamic";
  * payer/worker data; the form remains the only interactive surface it describes. No invented
  * figures (worker/company counts, credit offers, testimonials) and no text styled as a link that
  * goes nowhere (#2581) — real numbers may return later from a real read.
+ *
+ * #3178 (P-71): `?next=` is the page the company asked for before sign-in (an applicant link, a
+ * team-invite link). Only a same-site path is kept (lib/return-path.ts); the form opens it after
+ * sign-in, and a company that is already signed in goes straight there — ahead of the compulsory
+ * steps, which every portal page applies again in its own layout (so they are never skipped),
+ * while a page outside the portal (the team-invite landing) opens as asked.
  */
-export default async function LoginPage() {
-  const existing = await payerAuth().currentSession();
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+} = {}) {
+  const returnTo = safeReturnPath((await searchParams)?.[RETURN_PARAM]) ?? undefined;
+  const existing = await sessionIfReachable();
   // #3103 / #3110 — a signed-in payer with an unfinished compulsory step never sees the portal
-  // (or this page): company registration first, then a usable password.
-  if (existing) redirect(compulsoryStepFor(existing) ?? "/dashboard");
+  // (or this page): company registration first, then a usable password. A requested page goes
+  // first (#3178): the portal layout re-applies those steps on arrival.
+  if (existing) redirect(returnTo ?? compulsoryStepFor(existing) ?? DEFAULT_SIGNED_IN_PATH);
 
   return (
     <div className="login-wrap login-wrap--auth">
@@ -63,7 +77,7 @@ export default async function LoginPage() {
               <h1 className="login-card__title">Your hiring desk</h1>
             </div>
 
-            <LoginForm />
+            <LoginForm returnTo={returnTo} />
           </main>
 
           <aside className="login-aside" aria-label="Why hire with BadaBhai">
@@ -96,4 +110,17 @@ export default async function LoginPage() {
       </div>
     </div>
   );
+}
+
+/**
+ * The current session, or null — also when it could not be checked (#3178, P-27). Elsewhere that
+ * shows "trouble connecting"; here the sign-in form is still the way forward, so it renders.
+ */
+async function sessionIfReachable(): Promise<PayerSession | null> {
+  try {
+    return await payerAuth().currentSession();
+  } catch (err) {
+    if (isSessionUnavailableError(err)) return null;
+    throw err;
+  }
 }
