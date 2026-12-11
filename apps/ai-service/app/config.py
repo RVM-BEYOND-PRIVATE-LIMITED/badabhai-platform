@@ -619,6 +619,13 @@ class Settings(BaseSettings):
     # an empty token would pass every tokenless request while /health claimed the guard
     # was on AND 401'd correctly-tokened callers (the TD67 review's HIGH).
     ai_internal_token: str | None = Field(default=None, min_length=16)
+    # DV-06: a deployment that must never serve the open posture says so here, and Settings()
+    # then refuses to build without a token (see `_refuse_open_posture_when_token_required`).
+    # The production compose overlay hardcodes it on; local dev and CI keep the open default.
+    ai_require_internal_token: bool = False
+    # DV-06: the interactive API docs (/docs, /redoc, /openapi.json). Off on the production
+    # box, where nothing reads them and they would map every route for whoever reaches the port.
+    ai_api_docs_enabled: bool = True
 
     # Per-profile cost guardrails (INR). Used for alerting only in Phase 1.
     #
@@ -1337,6 +1344,23 @@ class Settings(BaseSettings):
         if isinstance(value, str) and value.strip() == "":
             return None
         return value
+
+    @model_validator(mode="after")
+    def _refuse_open_posture_when_token_required(self) -> Settings:
+        """Refuse to BOOT when the deployment requires the service token and none is set.
+
+        Without this, a missing or empty AI_INTERNAL_TOKEN silently takes the open posture
+        (``_empty_secret_means_unset``): every route answers any caller that reaches the port.
+        Where ``ai_require_internal_token`` is on, that state is a deploy error, and a loud
+        boot failure is the right outcome. Fixed text only: the token is never echoed.
+        """
+        if self.ai_require_internal_token and self.ai_internal_token is None:
+            raise ValueError(
+                "AI_REQUIRE_INTERNAL_TOKEN is on but AI_INTERNAL_TOKEN is unset or empty: "
+                "this service will not start without its service token. Set the "
+                "AI_INTERNAL_TOKEN secret (at least 16 characters) and redeploy."
+            )
+        return self
 
     @model_validator(mode="after")
     def _refuse_local_canonicalization_against_a_shared_api(self) -> Settings:

@@ -35,7 +35,7 @@ from .ai import cost_tracker, prompt_registry
 from .ai.langfuse_tracing import get_tracer
 from .config import get_settings
 from .job_posting_chat import interview_engine as job_posting_engine
-from .llm_input_policy import log_input_posture
+from .llm_input_policy import log_input_posture, log_real_call_posture
 from .logging_config import configure_logging, correlation_id_var, get_logger, request_id_var
 from .routers import (
     companion,
@@ -120,6 +120,8 @@ async def _lifespan(_app: FastAPI):
     # and a redeploy, so it is announced here, once, rather than left to the secret's history.
     # Silent on the default posture.
     log_input_posture(get_settings())
+    # DV-06: the armed real-call task list lives in the box env, outside the repo; say it here.
+    log_real_call_posture(get_settings())
     # Bind each production prompt name to the builder that produces its LOCAL text, so
     # every generation can record WHICH prompt version ran. Done from the lifespan and not
     # at import time for the reason `install_default_prompts` states: it imports the
@@ -149,7 +151,19 @@ async def _lifespan(_app: FastAPI):
     tracer.shutdown()
 
 
-app = FastAPI(title="BadaBhai AI Service", version="0.1.0", lifespan=_lifespan)
+# DV-06: the interactive docs map every route for whoever reaches the port. The production
+# overlay turns them off (AI_API_DOCS_ENABLED=false); `app.openapi()` still builds the schema
+# in-process, so tests and tooling that read it are unaffected.
+_DOCS_ENABLED = get_settings().ai_api_docs_enabled
+
+app = FastAPI(
+    title="BadaBhai AI Service",
+    version="0.1.0",
+    lifespan=_lifespan,
+    docs_url="/docs" if _DOCS_ENABLED else None,
+    redoc_url="/redoc" if _DOCS_ENABLED else None,
+    openapi_url="/openapi.json" if _DOCS_ENABLED else None,
+)
 
 # TD67: paths reachable WITHOUT the service token. Everything else (including /docs
 # and /openapi.json) is gated once AI_INTERNAL_TOKEN is set. NOTE: /health itself
