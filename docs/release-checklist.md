@@ -57,13 +57,16 @@ broken.
 
 ## The deploy sequence (`deploy-lightsail`, in order)
 
-> **Where the deploy body lives (#994).** The ssh step only connects, `git pull`s, and runs
+> **Where the deploy body lives (#994).** The ssh step only connects, checks out the commit
+> the run deploys (PL-K13), and runs
 > [`scripts/deploy/staging-deploy.sh`](../scripts/deploy/staging-deploy.sh). Everything from
 > step 3 down is in that file — edit it there, not in `ci.yml`. It was extracted because the
 > inline version had reached ~97% of GitHub's step-input ceiling, and crossing that ceiling
 > makes the whole workflow unparseable: no CI run is created at all.
 
-1. **SSH to the box** as the deploy user, `cd ~/deployments/badabhai-platform`, `git pull origin main`.
+1. **SSH to the box** as the deploy user, `cd ~/deployments/badabhai-platform`, `git fetch origin main`,
+   then `git checkout --detach <the run's commit>` (PL-K13: never main's tip, so the code matches
+   the `sha-` images pinned in step 3; the script confirms `HEAD` is that commit).
 2. **GHCR login** with the ephemeral job `GITHUB_TOKEN` (dies with the run — never a long-lived
    PAT on the box).
 3. **Pin the immutable image tags**: `API_IMAGE`, `AI_SERVICE_IMAGE`, `PAYER_WEB_IMAGE` and

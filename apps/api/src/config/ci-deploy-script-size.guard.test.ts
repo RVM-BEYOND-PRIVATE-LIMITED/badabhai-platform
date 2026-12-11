@@ -36,6 +36,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = join(__dirname, "..", "..", "..", "..");
 const CI_PATH = join(ROOT, ".github", "workflows", "ci.yml");
 const CI = readFileSync(CI_PATH, "utf8");
+const SCRIPT = readFileSync(join(ROOT, "scripts", "deploy", "staging-deploy.sh"), "utf8");
 
 /**
  * The empirical ceiling sits between 20,342 (known-good) and 21,000 (known-bad). 12,000 is a
@@ -123,14 +124,24 @@ describe("#994 — ci.yml stays clear of the GitHub Actions step-input ceiling",
     }
   });
 
-  it("pulls before running the script, so the box runs THIS commit's version", () => {
-    const pull = CI.indexOf("git pull origin main");
+  it("checks out this run's commit before running the script, so the box runs ITS version", () => {
+    const checkout = CI.indexOf('git checkout --quiet --detach "$GH_SHA"');
     const run = CI.indexOf("bash scripts/deploy/staging-deploy.sh");
-    expect(pull).toBeGreaterThan(-1);
+    expect(checkout).toBeGreaterThan(-1);
     expect(
-      pull,
-      "the deploy must `git pull` BEFORE invoking the script, or the box executes the " +
-        "PREVIOUS commit's deploy logic against this commit's images.",
+      checkout,
+      "the deploy must check out GH_SHA BEFORE invoking the script, or the box executes " +
+        "another commit's deploy logic against this commit's images.",
     ).toBeLessThan(run);
+  });
+
+  it("PL-K13: deploys the commit the run is for, never main's newest", () => {
+    // `git pull origin main` put main's TIP on the box, so a queued deploy or a re-run of an
+    // older run (the rollback) mixed main's newest scripts with this commit's images. On the
+    // detached HEAD the box is now left on, a pull would also move it on to main's tip.
+    expect(CI).not.toMatch(/^\s+git pull\b/m);
+    expect(SCRIPT).not.toMatch(/^\s*git pull\b/m);
+    expect(CI).toContain('git merge-base --is-ancestor "${GH_SHA:?GH_SHA is empty}" FETCH_HEAD');
+    expect(SCRIPT).toContain('if [ "$_box_commit" != "$GH_SHA" ]; then');
   });
 });

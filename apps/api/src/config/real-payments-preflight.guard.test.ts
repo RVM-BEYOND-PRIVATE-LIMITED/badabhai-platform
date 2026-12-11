@@ -120,9 +120,9 @@ describe("real payments — the deploy preflight (#2749 part 5b)", () => {
     }
   });
 
-  it("runs before anything moves (ahead of the GHCR logout trap and the first git pull)", () => {
+  it("runs before anything moves (ahead of the GHCR logout trap and the commit check)", () => {
     expect(start).toBeGreaterThan(0);
-    expect(start).toBeLessThan(SCRIPT.indexOf("git pull origin main"));
+    expect(start).toBeLessThan(SCRIPT.indexOf('_box_commit="$(git rev-parse HEAD)"'));
     for (const command of ["docker image prune", "$COMPOSE pull", "$COMPOSE up"]) {
       expect(SCRIPT.indexOf(command), `${command} runs before the preflight`).toBeGreaterThan(
         start,

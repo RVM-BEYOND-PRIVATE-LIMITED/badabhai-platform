@@ -2899,13 +2899,26 @@ jobs:
           # that on 2026-08-19. Keeping this block tiny is what stops it recurring, and
           # ci-deploy-script-size.guard.test.ts asserts it stays that way.
           #
-          # ORDER IS LOAD-BEARING: `git pull` must precede the script, because the pull is
-          # what puts THIS COMMIT's version of it on the box. Everything else — the GHCR
-          # login and its logout trap, the disk reclaim, the image pulls, the health gates —
-          # is in that file, comments and all.
+          # ORDER IS LOAD-BEARING: the checkout must precede the script, because it is what
+          # puts THIS COMMIT's version of it on the box. Everything else — the GHCR login and
+          # its logout trap, the disk reclaim, the image pulls, the health gates — is in that
+          # file, comments and all.
+          #
+          # PL-K13 — THE BOX CHECKS OUT THE COMMIT THIS RUN DEPLOYS (GH_SHA), NEVER MAIN'S TIP.
+          # It used to `git pull origin main`, so a deploy queued behind a newer merge, or a
+          # re-run of an older run, ran main's newest scripts and compose files against this
+          # commit's `sha-` images. Pinned, the code and the images always come from one
+          # commit, and re-running the deploy job of the last good run IS the rollback
+          # (docs/rollback-guide.md). The commit must be on main. The box is left on a
+          # detached HEAD at the deployed commit; staging-deploy.sh confirms it.
           script: |
             set -e
             cd ~/deployments/badabhai-platform
-            echo "Pulling latest code from main..."
-            git pull origin main
+            echo "Checking out the commit this run deploys: ${GH_SHA}"
+            git fetch --quiet origin main
+            if ! git merge-base --is-ancestor "${GH_SHA:?GH_SHA is empty}" FETCH_HEAD; then
+              echo "::error::${GH_SHA} is not a commit on main. Nothing was deployed."
+              exit 1
+            fi
+            git checkout --quiet --detach "$GH_SHA"
             bash scripts/deploy/staging-deploy.sh
