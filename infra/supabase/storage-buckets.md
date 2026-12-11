@@ -230,7 +230,7 @@ orphans keyed by an opaque uuid, erasable only by the DSAR prefix sweep.
    forwards only the names its `envs:` list enumerates, so **adding a GitHub Actions secret puts
    the value nowhere the container can read it.** It must live in the environment file in the
    deploy directory (`~/deployments/badabhai-platform`), which is where the deploy script `cd`s
-   before invoking compose and which the per-deploy `git pull` leaves alone.
+   before invoking compose and which the per-deploy checkout leaves alone.
 
    Use this **exact** bucket name. It is what `storage-buckets.sql` provisions and, more
    importantly, what `AccountDeletionService` sweeps `feedback-attachments/{workerId}/` against
@@ -304,7 +304,7 @@ while erasure is dormant.
    forwards only the names its `envs:` list enumerates, so **adding a GitHub Actions secret puts
    the value nowhere the container can read it.** It must live in the environment file in the
    deploy directory (`~/deployments/badabhai-platform`), which is where the deploy script `cd`s
-   before invoking compose and which the per-deploy `git pull` leaves alone.
+   before invoking compose and which the per-deploy checkout leaves alone.
 3. **Check credentials before arming:** `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` must already
    be set in that same environment file (they are, if photos/feedback/resume rendering are armed).
    `/health`'s `storage_config.armed_without_credentials` does **not** currently count this bucket

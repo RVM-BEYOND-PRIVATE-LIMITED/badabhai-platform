@@ -7,7 +7,7 @@ R46) — the file was deleted in the 2026-08-05 docs purge (`eb151468`) but is s
 procedure only; it does not cover a bad database migration (see **Migrations** below).
 
 > **Where the deploy body lives (#994).** `deploy-lightsail`'s ssh step now only connects,
-> `git pull`s, and runs [`scripts/deploy/staging-deploy.sh`](../scripts/deploy/staging-deploy.sh) —
+> checks out the commit the run deploys (PL-K13), and runs [`scripts/deploy/staging-deploy.sh`](../scripts/deploy/staging-deploy.sh) —
 > the image pins, disk reclaim, pulls, and health gates this guide refers to are all in that
 > file, comments and all. It was extracted because the inline version had reached ~97% of
 > GitHub's ~21 KB step-input ceiling, and crossing that ceiling makes the whole workflow
@@ -31,7 +31,31 @@ equivalents — all four built from the same commit's first 7 sha characters. A 
 sequence the deploy job runs.**
 Nothing is reverted in git; the box just points at older, already-built images.
 
-## Procedure
+## Fast path: re-run the last good deploy (PL-K13)
+
+Since PL-K13 the box checks out the exact commit a run deploys (`GH_SHA`, detached) instead of
+`git pull origin main`, so a run's code, compose files and `sha-` images always come from one
+commit. Re-running an older run's deploy job therefore puts that whole release back:
+
+1. **Find the last good commit.** On the box, `tail ~/deployments/badabhai-deploys.log` lists
+   every deploy that finished, newest last. Read it rather than taking the line before the last:
+   after an earlier rollback that line can be the bad release, and a deploy that stopped half
+   way (an image missing) is not logged even though it changed some containers. Or the `CI`
+   runs on `main` in the Actions tab.
+2. **Open that commit's `CI` run on `main` → Re-run jobs → re-run `Deploy to AWS Lightsail`
+   only.** It waits for the `production` approval like every deploy.
+3. The box checks out that commit, pulls its `sha-` images (likely still local, see **Disk**)
+   and runs the same health-gated sequence. Check the four `/health` endpoints as in step 6
+   below.
+4. **To roll forward**, re-run the newest run's deploy job the same way, or merge the fix.
+
+Limits: GitHub re-runs a job only within 30 days of the run. A run from before PL-K13 still
+`git pull`s main's tip; the newer `staging-deploy.sh` it then finds refuses (the box is not on
+that run's commit), so nothing is deployed and the containers are untouched, but the box's files
+are left at main's tip. Use the manual procedure below for those. A migration is not rolled back
+(see **Migrations**).
+
+## Manual procedure
 
 1. **SSH to the box** as the deploy user (same host/user the `deploy-lightsail` job's
    `LIGHTSAIL_HOST`/`LIGHTSAIL_USER` secrets point at).

@@ -27,8 +27,9 @@
 # .github/workflows/ci.yml is what now catches this.
 #
 # CONTRACT WITH ci.yml:
-#   * The box has ALREADY `cd`-ed into the deploy directory and run `git pull`, so this
-#     file is the version from the commit being deployed.
+#   * The box has ALREADY `cd`-ed into the deploy directory and checked out the commit
+#     being deployed (GH_SHA, detached; PL-K13), so this file is that commit's version.
+#     The script confirms it below and never pulls.
 #   * Secrets arrive as environment variables via the ssh action's `envs:` list.
 #   * The four values that are runner-side GitHub context — and so cannot be read on the
 #     box — are bridged as GH_SHA, GH_ACTOR, GH_REPOSITORY and GHCR_TOKEN. They are
@@ -520,8 +521,16 @@ fi
 trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
 echo "Starting deployment..."
 cd ~/deployments/badabhai-platform
-echo "Pulling latest code from main..."
-git pull origin main
+# PL-K13: ci.yml has already checked out the commit this run deploys (GH_SHA), detached.
+# There is no `git pull` here: on a detached HEAD it would move the box on to main's newest
+# commit, and the compose files would no longer match the images pinned below. This only
+# confirms the box is where ci.yml put it.
+_box_commit="$(git rev-parse HEAD)"
+if [ "$_box_commit" != "$GH_SHA" ]; then
+  echo "::error::The box is on commit ${_box_commit}, not ${GH_SHA}, the commit this run deploys. Nothing was deployed."
+  exit 1
+fi
+echo "Deploying commit ${GH_SHA}."
 echo "Logging into GHCR..."
 # CD-1: ephemeral job token (dies with the run) instead of a long-lived
 # PAT stored as a repo secret next to a PUBLIC repo. The package is
@@ -1040,4 +1049,8 @@ if [ -n "$MISSING_IMAGES" ]; then
   exit 1
 fi
 
+# PL-K13: one line per finished deploy, newest last. The line before the last names the
+# commit to roll back to (docs/rollback-guide.md). A failed write never fails a deploy that
+# has already finished.
+echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) ${GH_SHA}" >> ~/deployments/badabhai-deploys.log || true
 echo "Deployment finished successfully!"
