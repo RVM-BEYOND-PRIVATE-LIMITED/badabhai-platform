@@ -1125,6 +1125,13 @@ class HttpPayerApiClient implements PayerApiClient {
     // non-2xx here is genuinely transport/server failure and must NOT decode to
     // the neutral-deny copy (mirrors the listDisclosures guard below).
     if (!res.isSuccess) throw PayerApiException(res.statusCode);
+    // #3119 item 5 — Campus has no résumé link to give. `retryable` is true
+    // only when Campus could not be reached.
+    if (res.body['status'] == 'resume_not_available') {
+      return DisclosureResult.notAvailable(
+        retryable: res.body['retryable'] == true,
+      );
+    }
     // Disclosed only when a signed resume_url is present; else neutral deny.
     final String? url = res.body['resume_url'] as String?;
     if (url == null || url.isEmpty) {
@@ -1134,6 +1141,9 @@ class HttpPayerApiClient implements PayerApiClient {
       disclosureId: res.body['disclosure_id'] as String? ?? '',
       resumeUrl: url,
       expiresAt: res.body['expires_at'] as String?,
+      // #3119 item 5 — `campus_own` marks the student's own Campus upload.
+      source: res.body['source'] as String?,
+      contentType: res.body['content_type'] as String?,
     );
   }
 

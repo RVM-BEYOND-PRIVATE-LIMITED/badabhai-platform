@@ -4,7 +4,7 @@
  * primitives; faceless + no-oracle by construction (ADR-0010 F-4 / XB-C). Import these from
  * this barrel — never the component internals.
  */
-export { RoutedContactCard, MaskedResumeCard } from "./routed-contact-card";
+export { RoutedContactCard, MaskedResumeCard, ResumeNotAvailableCard } from "./routed-contact-card";
 export { ConfirmSpendDialog } from "./confirm-spend-dialog";
 export type { ConfirmSpendDialogProps } from "./confirm-spend-dialog";
 export {

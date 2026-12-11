@@ -1005,29 +1005,78 @@ class RevealResult extends Equatable {
 /// Result of `POST /payer/resume-disclosures`. Success carries a signed
 /// [resumeUrl] to a MASKED résumé PDF (PII redacted server-side). The neutral
 /// DENY is a typed variant.
+///
+/// #3119 item 5 — on a Campus-only job the success is the student's OWN résumé
+/// instead: [source] is `campus_own` and [contentType] names the uploaded file
+/// (a PDF or a Word type). It is opened or downloaded, never rendered as a
+/// masked PDF. When Campus has no link to give, the answer is
+/// [DisclosureResult.notAvailable] with a [retryable] flag.
 class DisclosureResult extends Equatable {
   const DisclosureResult.disclosed({
     required this.disclosureId,
     required this.resumeUrl,
     this.expiresAt,
-  }) : available = true;
+    this.source,
+    this.contentType,
+  })  : available = true,
+        notAvailable = false,
+        retryable = false;
 
   const DisclosureResult.unavailable()
       : available = false,
+        notAvailable = false,
+        retryable = false,
         disclosureId = null,
         resumeUrl = null,
-        expiresAt = null;
+        expiresAt = null,
+        source = null,
+        contentType = null;
+
+  /// #3119 item 5 — the student applied on Campus but there is no résumé link
+  /// to give. [retryable] is true only when Campus could not be reached.
+  const DisclosureResult.notAvailable({required this.retryable})
+      : available = false,
+        notAvailable = true,
+        disclosureId = null,
+        resumeUrl = null,
+        expiresAt = null,
+        source = 'campus_own',
+        contentType = null;
 
   final bool available;
   final String? disclosureId;
   final String? resumeUrl;
   final String? expiresAt;
 
+  /// #3119 item 5 — `campus_own` when this is the student's own Campus file.
+  final String? source;
+
+  /// #3119 item 5 — the uploaded file type Campus named (PDF or Word).
+  final String? contentType;
+
+  /// #3119 item 5 — Campus gave no link; see [DisclosureResult.notAvailable].
+  final bool notAvailable;
+
+  /// #3119 item 5 — Campus could not be reached (only meaningful with
+  /// [notAvailable]).
+  final bool retryable;
+
   bool get disclosed => available;
 
+  /// #3119 item 5 — the student's own Campus upload, not a masked BadaBhai PDF.
+  bool get isCampusOwn => source == 'campus_own';
+
   @override
-  List<Object?> get props =>
-      <Object?>[available, disclosureId, resumeUrl, expiresAt];
+  List<Object?> get props => <Object?>[
+        available,
+        disclosureId,
+        resumeUrl,
+        expiresAt,
+        source,
+        contentType,
+        notAvailable,
+        retryable,
+      ];
 }
 
 /// One row of `GET /payer/resume-disclosures` — the caller's OWN masked-resume

@@ -72,6 +72,7 @@ import '../../features/settings/presentation/cubit/account_delete_cubit.dart';
 import '../../features/settings/presentation/cubit/search_visibility_cubit.dart';
 import '../../features/still_looking/data/still_looking_repository_impl.dart';
 import '../../features/student_move/data/pending_student_move_store.dart';
+import '../../features/swipe/data/pending_job_link_store.dart';
 import '../../features/student_move/data/student_move_repository_impl.dart';
 import '../../features/student_move/domain/student_move_notice_gate.dart';
 import '../../features/student_move/domain/student_move_repository.dart';
@@ -838,6 +839,7 @@ Future<void> initAuthLocator({
   JobFeedViewStore? jobFeedViewStore,
   PendingReferralStore? pendingReferral,
   PendingStudentMoveStore? pendingStudentMove,
+  PendingJobLinkStore? pendingJobLink,
   TradeFormMarkerStore? tradeFormMarkerStore,
   KnownWorkerFactsStore? knownWorkerFactsStore,
   ChatTurnResumeStore? chatTurnResumeStore,
@@ -899,6 +901,17 @@ Future<void> initAuthLocator({
     locator.registerSingleton<PendingStudentMoveStore>(
       pendingStudentMove ?? const SharedPrefsPendingStudentMoveStore(),
     );
+  }
+
+  // #3196 — a `/j/<id>` job link, remembered through sign-in so the home shell
+  // opens the job once. Registered ONLY when the caller supplies it (`main.dart`
+  // passes the real prefs-backed store; tests pass an in-memory one or nothing,
+  // and the router/shell then do nothing). Unlike the referral store it is not
+  // defaulted here: a shell entry awaits this read, and plain prefs never answer
+  // under `flutter test`, which would stall every shell the suite pumps.
+  if (pendingJobLink != null &&
+      !locator.isRegistered<PendingJobLinkStore>()) {
+    locator.registerSingleton<PendingJobLinkStore>(pendingJobLink);
   }
 
   // Trade-form marker completion (which marker pages the server already

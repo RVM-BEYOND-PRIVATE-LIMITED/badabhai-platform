@@ -68,9 +68,15 @@ class RevealCubit extends Cubit<RevealState> {
         jobPostingId: jobPostingId,
       );
       emit(state.copyWith(
-        disclosure:
-            result.disclosed ? DisclosureStatus.ready : DisclosureStatus.unavailable,
+        disclosure: result.disclosed
+            ? DisclosureStatus.ready
+            : result.notAvailable
+                ? DisclosureStatus.notAvailable
+                : DisclosureStatus.unavailable,
         resumeUrl: result.resumeUrl,
+        resumeSource: result.source,
+        resumeContentType: result.contentType,
+        resumeRetryable: result.retryable,
       ));
       return result;
     } on PayerApiException catch (e) {
@@ -106,7 +112,16 @@ class RevealCubit extends Cubit<RevealState> {
 
 enum RevealStatus { initial, loading, ready, unavailable, error }
 
-enum DisclosureStatus { idle, loading, ready, unavailable, error, limited }
+enum DisclosureStatus {
+  idle,
+  loading,
+  ready,
+  unavailable,
+  error,
+  limited,
+  /// #3119 item 5 — Campus has no résumé link to give (`resume_not_available`).
+  notAvailable,
+}
 
 enum DisclosureHistoryStatus { idle, loading, ready, error }
 
@@ -118,6 +133,9 @@ class RevealState extends Equatable {
     this.expiresAt,
     this.disclosure = DisclosureStatus.idle,
     this.resumeUrl,
+    this.resumeSource,
+    this.resumeContentType,
+    this.resumeRetryable = false,
     this.historyStatus = DisclosureHistoryStatus.idle,
     this.disclosures = const <PayerDisclosure>[],
     this.contact,
@@ -130,6 +148,19 @@ class RevealState extends Equatable {
   final String? expiresAt;
   final DisclosureStatus disclosure;
   final String? resumeUrl;
+
+  /// #3119 item 5 — `campus_own` when the disclosed file is the student's own
+  /// Campus upload (a Campus-only job), not a masked BadaBhai PDF.
+  final String? resumeSource;
+
+  /// #3119 item 5 — the uploaded file type Campus named (PDF or Word).
+  final String? resumeContentType;
+
+  /// #3119 item 5 — Campus could not be reached; "Try again later" is offered.
+  final bool resumeRetryable;
+
+  /// #3119 item 5 — the student's own Campus upload, not a masked PDF.
+  bool get isCampusOwn => resumeSource == 'campus_own';
 
   /// The caller's own disclosure history (`GET /payer/resume-disclosures`).
   final DisclosureHistoryStatus historyStatus;
@@ -154,6 +185,9 @@ class RevealState extends Equatable {
     String? expiresAt,
     DisclosureStatus? disclosure,
     String? resumeUrl,
+    String? resumeSource,
+    String? resumeContentType,
+    bool? resumeRetryable,
     DisclosureHistoryStatus? historyStatus,
     List<PayerDisclosure>? disclosures,
     ContactReadResult? contact,
@@ -166,6 +200,9 @@ class RevealState extends Equatable {
       expiresAt: expiresAt ?? this.expiresAt,
       disclosure: disclosure ?? this.disclosure,
       resumeUrl: resumeUrl ?? this.resumeUrl,
+      resumeSource: resumeSource ?? this.resumeSource,
+      resumeContentType: resumeContentType ?? this.resumeContentType,
+      resumeRetryable: resumeRetryable ?? this.resumeRetryable,
       historyStatus: historyStatus ?? this.historyStatus,
       disclosures: disclosures ?? this.disclosures,
       contact: contact ?? this.contact,
@@ -181,6 +218,9 @@ class RevealState extends Equatable {
         expiresAt,
         disclosure,
         resumeUrl,
+        resumeSource,
+        resumeContentType,
+        resumeRetryable,
         historyStatus,
         disclosures,
         contact,
