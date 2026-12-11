@@ -143,8 +143,8 @@ B1 and B5 depend on nothing else in this list.
      - An id that is not a match skill, or whose trade is switched off, goes to the unmapped report
        and is never guessed.
 - **The bundle fields this reads (proposal for Campus, Q8).** All are additive to v1 and v2. A line
-  without them is read exactly as today. The authoritative description, with the months rule (the
-  trade's own skill takes the longest "job" band), is in `docs/api/student-import-cli.md`, "Skills
+  without them is read exactly as today. The authoritative description, with the months rule for the
+  trade's own skill, is in `docs/api/student-import-cli.md`, "Skills
   and months".
 
   ```text

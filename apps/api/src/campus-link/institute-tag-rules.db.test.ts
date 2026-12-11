@@ -939,6 +939,8 @@ describe.skipIf(!RUN)("#3125 the student move — consent first, linked not skip
     for (const [skill, label] of [
       [SKILL_3D, "3D CAD Designer"],
       [SKILL_2D, "2D CAD Draughtsman"],
+      // #3204 B4: the changed record's CAM Programmer is written as a Campus-form row (ADR-0072).
+      ["mskill_cam_programmer", "CAM Programmer"],
     ] as const) {
       await sql`
         INSERT INTO skill (skill_id, label_en, domain_id, source, status, kind, industry_id)
@@ -1064,9 +1066,10 @@ describe.skipIf(!RUN)("#3125 the student move — consent first, linked not skip
     expect(row).toEqual({ status: "active", current_city: "Pune" });
     const skills = await sql<{ skill_id: string; source: string }[]>`
       SELECT skill_id, source FROM worker_skill WHERE worker_id = ${w}::uuid ORDER BY skill_id`;
+    // ADR-0072 (#3204 B4): the import's own origin, never the admin's `ops`.
     expect(skills.map((r) => [r.skill_id, r.source])).toEqual([
-      [SKILL_3D, "ops"],
-      [SKILL_2D, "ops"],
+      [SKILL_3D, "campus_form"],
+      [SKILL_2D, "campus_form"],
     ]);
     expect(await count("worker_certificate", w)).toBe(2);
     expect(await count("worker_employment", w)).toBe(1);
@@ -1141,6 +1144,16 @@ describe.skipIf(!RUN)("#3125 the student move — consent first, linked not skip
     const updated = await run(changed, `test change ${T}`);
     expect(outcome(updated, ID.fresh)).toMatchObject({ action: "updated" });
     expect(outcome(updated, ID.fresh).fieldsWritten).not.toContain("skills");
+    // ADR-0072 (#3204 B4): his edited `skills` field still locks the profile's skill names, but
+    // no longer his Campus match skills: the Campus role change replaces his Campus-form rows.
+    const matchSkills = await client.sql<{ skill_id: string; source: string }[]>`
+      SELECT skill_id, source FROM worker_skill WHERE worker_id = ${w}::uuid ORDER BY skill_id`;
+    // His old 2D row (AutoCAD) is gone; SolidWorks (still in his experience) and the new CAM role
+    // are his Campus-form rows now.
+    expect(matchSkills.map((r) => [r.skill_id, r.source])).toEqual([
+      [SKILL_3D, "campus_form"],
+      ["mskill_cam_programmer", "campus_form"],
+    ]);
     const city = async () =>
       (
         await client.sql<

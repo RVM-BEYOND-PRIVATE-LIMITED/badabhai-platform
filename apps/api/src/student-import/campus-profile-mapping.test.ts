@@ -393,6 +393,25 @@ describe("a line with the Campus profile form (#3204 B3)", () => {
     ]);
   });
 
+  it("the trade's own skill picked as learned in course stays 0, whatever else he did on a job", () => {
+    const out = mapCampusStudentProfile(
+      {
+        form: {
+          role_kind: "cnc_grinding",
+          skills: [
+            { skill_id: "mskill_cnc_grinding_operator", learned: "course", band: null },
+            { skill_id: "mskill_vmc_operator", learned: "job", band: "5_10y" },
+          ],
+        },
+      },
+      LIVE,
+    );
+    expect(out.skills.map((s) => [s.skillId, s.months])).toEqual([
+      ["mskill_cnc_grinding_operator", 0],
+      ["mskill_vmc_operator", 84],
+    ]);
+  });
+
   it("uses ADR-0069's band months", () => {
     expect(CAMPUS_FORM_BAND_MONTHS).toEqual({
       under_1y: 0,

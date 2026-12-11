@@ -38,7 +38,8 @@ import {
  * from the form ONLY, never from the free-text fields below ({@link formSkills}):
  *   - the picked trade's own match skill, and each picked skill's `mskill_*` id;
  *   - "learned in course" is 0 months; "used on a job" is its band (ADR-0069's band table,
- *     {@link CAMPUS_FORM_BAND_MONTHS}); the trade's own skill takes the longest "job" band, or 0;
+ *     {@link CAMPUS_FORM_BAND_MONTHS}); the trade's own skill, when not picked on its own, takes
+ *     the longest "job" band, or 0;
  *   - a trade that is not a posting trade, or a skill that is not a match skill, is reported, and a
  *     trade or skill whose posting switch is off is held, as every Campus value is. Never guessed.
  *
@@ -282,7 +283,8 @@ type Reporter = (
  *   - Each picked skill: a match skill id whose trade companies may post now. Not a match skill:
  *     `form_skill` / `no_certain_skill`; switched off: `trade_switched_off`.
  *   - Months: "course" 0 (D3); "job" its band ({@link CAMPUS_FORM_BAND_MONTHS}), 0 with no band.
- *     The trade's own skill takes the longest "job" band among the picked skills, or 0.
+ *     The trade's own skill takes his own answer for it when he picked it; otherwise the longest
+ *     "job" band among the picked skills, or 0.
  *
  * The catalogue version is not checked: an answer stays valid on its own version (ADR-0067
  * amendment of 11 Dec 2026); only the closed vocabulary and the release switch decide.
@@ -305,7 +307,9 @@ export function formSkills(
     report("form_trade", roleKind, "not_in_table");
   } else if (!campusSkillReleased(trade.matchSkillId, ctx.postingEnabled)) {
     report("form_trade", roleKind, "trade_switched_off");
-  } else {
+  } else if (!picked.some((s) => s.skillId === trade.matchSkillId)) {
+    // Not picked on its own: the trade he works in takes his longest job band. Picked, his own
+    // answer for it (the loop below) decides, so "learned in course" stays 0 (D3).
     out.push({ skillId: trade.matchSkillId, months: longestJob });
   }
 
