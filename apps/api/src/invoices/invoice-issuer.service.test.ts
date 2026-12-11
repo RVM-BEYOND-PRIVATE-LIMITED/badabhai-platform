@@ -59,7 +59,13 @@ const seller = (over: Partial<SellerTaxConfigRow> = {}): SellerTaxConfigRow =>
 const TAKEN_AT = new Date("2026-11-18T07:00:00.000Z");
 
 function make(
-  opts: { seller?: SellerTaxConfigRow | null; billingState?: string | null; key?: string } = {},
+  opts: {
+    seller?: SellerTaxConfigRow | null;
+    billingState?: string | null;
+    key?: string;
+    /** #3178 — billing details saved WITHOUT a GSTIN (an unregistered company): state only. */
+    noBuyerGstin?: boolean;
+  } = {},
 ) {
   const sp = { savepoint: true };
   const tx = {
@@ -74,9 +80,9 @@ function make(
         : {
             payerId: WALLET,
             stateCode: opts.billingState,
-            gstinEnc: "v1.cipher-gstin",
-            legalNameEnc: "v1.cipher-name",
-            addressEnc: "v1.cipher-address",
+            gstinEnc: opts.noBuyerGstin ? null : "v1.cipher-gstin",
+            legalNameEnc: opts.noBuyerGstin ? null : "v1.cipher-name",
+            addressEnc: opts.noBuyerGstin ? null : "v1.cipher-address",
           },
     ),
     nextNumber: vi.fn(async () => ({ serial: 7, financialYear: "2026-27", issuedAt: TAKEN_AT })),
@@ -154,6 +160,21 @@ describe("InvoiceIssuer — one invoice per captured order, in a savepoint", () 
       CTX,
     );
     expect(odd.repo.insertInvoice.mock.calls[0]![1]).toMatchObject({ cgstPaise: 9100, sgstPaise: 9000 });
+  });
+
+  it("#3178 — a company WITHOUT a GSTIN (state saved, no GSTIN) still gets its invoice, with no buyer GSTIN", async () => {
+    const t = make({ billingState: "27", noBuyerGstin: true });
+    const id = await t.issuer.issueForSettledOrderWithinTx(t.tx as never, order(), CTX);
+    expect(id).toBe("inv-1");
+    expect(t.repo.insertInvoice.mock.calls[0]![1]).toMatchObject({
+      buyerStateCode: "27",
+      supplyType: "inter",
+      buyerGstinEnc: null,
+      buyerLegalNameEnc: null,
+      buyerAddressEnc: null,
+      totalPaise: 117_900,
+    });
+    expect(emitted(t.events)[0]).toMatchObject({ event_name: "invoice.issued" });
   });
 
   it("no saved billing details: the place of supply is the seller's state (IGST Act s12(2)(b)), no buyer snapshot", async () => {

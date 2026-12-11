@@ -70,11 +70,24 @@ describe("self-serve company profile DTO (job-portal parity)", () => {
     ).toThrow();
   });
 
-  it("GSTIN is compulsory and format-checked", () => {
+  it("#3178 — GSTIN is OPTIONAL: absent, null or blank registers without one", () => {
     const { gst_number: _g, ...noGst } = EMPLOYER;
-    expect(() => EmployerCompanyProfileSchema.parse(noGst)).toThrow();
+    const absent = EmployerCompanyProfileSchema.parse(noGst);
+    expect(absent.gst_number).toBeUndefined();
+    expect("gst_number" in absent).toBe(false);
+    expect(EmployerCompanyProfileSchema.parse({ ...EMPLOYER, gst_number: null }).gst_number).toBeNull();
+    expect(EmployerCompanyProfileSchema.parse({ ...EMPLOYER, gst_number: "   " }).gst_number).toBeNull();
+    const { gst_number: _a, ...agencyNoGst } = AGENCY;
+    expect(AgencyCompanyProfileSchema.parse(agencyNoGst).gst_number).toBeUndefined();
+    expect(PayerCompanyProfileBodySchema.parse(noGst)).not.toHaveProperty("gst_number");
+  });
+
+  it("a GSTIN that IS given is still format-checked", () => {
     expect(() =>
       EmployerCompanyProfileSchema.parse({ ...EMPLOYER, gst_number: "not-a-gstin" }),
+    ).toThrow();
+    expect(() =>
+      EmployerCompanyProfileSchema.parse({ ...EMPLOYER, gst_number: "27AAPFU0939F1Z" }),
     ).toThrow();
   });
 
@@ -137,6 +150,14 @@ describe("PATCH /payer/company-profile — the partial edit body", () => {
     expect(PayerCompanyProfilePatchSchema.parse({ gst_number: "27aapfu0939f1zv" })).toEqual({
       gst_number: "27AAPFU0939F1ZV",
     });
+  });
+
+  it("#3178 — null or blank removes the GSTIN (it is optional); absent leaves it alone", () => {
+    expect(PayerCompanyProfilePatchSchema.parse({ gst_number: null })).toEqual({ gst_number: null });
+    expect(PayerCompanyProfilePatchSchema.parse({ gst_number: "" })).toEqual({ gst_number: null });
+    expect(PayerCompanyProfilePatchSchema.parse({ hq_city: "Pune" })).not.toHaveProperty(
+      "gst_number",
+    );
   });
 
   it("still rejects verification_status (admin-owned)", () => {

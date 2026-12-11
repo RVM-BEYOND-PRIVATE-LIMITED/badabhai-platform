@@ -28,6 +28,8 @@ const { saveCompanyProfileAction, updateCompanyProfileAction } = await import(
 const { COMPANY_PROFILE_DUPLICATE_GSTIN, COMPANY_PROFILE_SAVE_ERROR } = await import(
   "./company-profile-messages"
 );
+const { GSTIN_FORMAT_MESSAGE } = await import("../../../lib/contracts");
+const { PayerValidationError } = await import("../../../lib/payer-errors");
 
 const EMPLOYER_INPUT = {
   gst_number: "22aaaaa0000a1z5",
@@ -103,11 +105,25 @@ describe("saveCompanyProfileAction — identity + shape", () => {
     expect(submitCompanyProfile).not.toHaveBeenCalled();
   });
 
-  it("refuses an invalid GSTIN without calling the seam", async () => {
+  it("refuses an invalid GSTIN without calling the seam, naming the GSTIN field", async () => {
     const res = await saveCompanyProfileAction({ ...EMPLOYER_INPUT, gst_number: "NOPE" });
-    expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.error).toMatch(/GSTIN/i);
+    expect(res).toEqual({
+      ok: false,
+      duplicateGstin: false,
+      error: GSTIN_FORMAT_MESSAGE,
+      field: "gst_number",
+    });
     expect(submitCompanyProfile).not.toHaveBeenCalled();
+  });
+
+  it("#3178 — GSTIN is OPTIONAL: no GSTIN (absent or blank) registers without one", async () => {
+    const { gst_number: _g, ...noGst } = EMPLOYER_INPUT;
+    expect(await saveCompanyProfileAction(noGst)).toEqual({ ok: true, profile: PROFILE });
+    expect(submitCompanyProfile).toHaveBeenLastCalledWith(noGst);
+
+    await saveCompanyProfileAction({ ...EMPLOYER_INPUT, gst_number: "  " });
+    const body = submitCompanyProfile.mock.calls.at(-1)![0] as Record<string, unknown>;
+    expect(body.gst_number).toBeUndefined();
   });
 
   it("requires the terms gate", async () => {
@@ -134,6 +150,20 @@ describe("saveCompanyProfileAction — failure mapping", () => {
       ok: false,
       duplicateGstin: true,
       error: COMPANY_PROFILE_DUPLICATE_GSTIN,
+    });
+  });
+
+  it("#3178 — the API's 400 on the GSTIN comes back under the GSTIN field", async () => {
+    submitCompanyProfile.mockRejectedValueOnce(
+      new PayerValidationError("/payer/company-profile", [
+        { path: "gst_number", message: "Not a valid GSTIN" },
+      ]),
+    );
+    expect(await saveCompanyProfileAction(EMPLOYER_INPUT)).toEqual({
+      ok: false,
+      duplicateGstin: false,
+      error: GSTIN_FORMAT_MESSAGE,
+      field: "gst_number",
     });
   });
 
@@ -172,6 +202,13 @@ describe("updateCompanyProfileAction — partial edit (#3109)", () => {
     const res = await updateCompanyProfileAction({ gst_number: "NOPE" });
     expect(res.ok).toBe(false);
     expect(updateCompanyProfile).not.toHaveBeenCalled();
+  });
+
+  it("#3178 — null or blank removes the GSTIN (it is optional)", async () => {
+    await updateCompanyProfileAction({ gst_number: null });
+    expect(updateCompanyProfile).toHaveBeenLastCalledWith({ gst_number: null });
+    await updateCompanyProfileAction({ gst_number: "" });
+    expect(updateCompanyProfile).toHaveBeenLastCalledWith({ gst_number: null });
   });
 
   it("refuses an empty body (nothing to change)", async () => {
