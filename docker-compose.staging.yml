@@ -1163,6 +1163,11 @@ services:
       # this bearer. Unset keeps today's behaviour exactly; setting it arms the gate on both
       # sides (the api sends the header, the ai-service checks it).
       AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:-}
+      # DV-06: this box never serves the open posture. Hardcoded, not a `${VAR:-}` default, so
+      # no env value can relax it: without AI_INTERNAL_TOKEN the ai-service refuses to start
+      # (a failed deploy) rather than answering every caller. The interactive docs stay off.
+      AI_REQUIRE_INTERNAL_TOKEN: "true"
+      AI_API_DOCS_ENABLED: "false"
 
       # ---- V8 VOICE STORAGE — the change the previous revision of this block deferred.
       #
@@ -1439,17 +1444,13 @@ services:
       # AI_ENABLE_REAL_CALLS could not actually be thrown without a code change.
       AI_REAL_CALLS_KILL_SWITCH: ${AI_REAL_CALLS_KILL_SWITCH:-false}
 
-      # ---- TD67 service token. Inherited VALUELESS (compose pass-through form)
-      # from the base file for BOTH this service and the api, which is what makes
-      # the flip a pure env action on the box: export AI_INTERNAL_TOKEN (>= 16
-      # chars) there, re-run the deploy, and both containers pick it up together.
-      # It is deliberately NOT threaded through the CI deploy's env/envs
-      # passthrough: an UNSET GitHub secret expands to an EMPTY STRING, and empty
-      # is FATAL on both sides (Zod .min(16) / pydantic min_length=16 both reject
-      # ""), so a not-yet-created secret would crash-loop the api too. Add it to
-      # ci.yml in the SAME change that creates the secret, or arm it from the box.
-      # Half-flipping it (one side only) 401s every api→ai call and silently
-      # degrades the API to mock — TD81's own failure class, re-created.
+      # ---- TD67 service token. Bridged by the CI deploy from the `production`
+      # environment secret AI_INTERNAL_TOKEN (set 2026-12-11, DV-06) to BOTH this
+      # service and the api, so both containers pick it up together on every deploy.
+      # Empty means unset on both sides (#858), and the ai-service then refuses to
+      # start (AI_REQUIRE_INTERNAL_TOKEN above). Rotating it: set the secret, re-run
+      # the deploy. Half-flipping it (one side only) 401s every api→ai call and
+      # silently degrades the API to mock — TD81's own failure class.
 
   # ---- GAP-XC-06 (#920): apps/payer-web — the external payer/agency portal, ON THE BOX ----
   #
