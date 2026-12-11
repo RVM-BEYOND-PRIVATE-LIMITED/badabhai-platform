@@ -19,7 +19,6 @@ import 'package:badabhai_worker_app/features/resume/presentation/cubit/resume_cu
 import 'package:badabhai_worker_app/features/resume/presentation/resume_preview_screen.dart';
 import 'package:badabhai_worker_app/features/swipe/data/pending_job_link_store.dart';
 import 'package:badabhai_worker_app/features/swipe/presentation/job_detail_screen.dart';
-import 'package:badabhai_worker_app/core/theme/app_theme.dart';
 import 'package:badabhai_worker_app/router.dart';
 
 import 'core/auth/fakes.dart';
