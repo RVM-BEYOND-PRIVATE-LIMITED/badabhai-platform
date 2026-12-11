@@ -59,6 +59,14 @@ export type PayerLoginVerifyDto = z.infer<typeof PayerLoginVerifySchema>;
  */
 export const PayerPasswordSetSchema = z.object({
   password: PasswordPolicySchema,
+  /**
+   * P-24 (#3178) — the payer's CURRENT password. ADDITIVE and optional on the wire. Needed to
+   * replace a password the account already has, except in a session opened by a one-time code a
+   * few minutes ago (forgot password); ignored when the account has none yet (#3110's first set).
+   * Bounded like the sign-in door's password (never an unbounded KDF input) and never
+   * policy-checked: it is compared, not chosen.
+   */
+  current_password: z.string().min(1).max(128).optional(),
 });
 export type PayerPasswordSetDto = z.infer<typeof PayerPasswordSetSchema>;
 
