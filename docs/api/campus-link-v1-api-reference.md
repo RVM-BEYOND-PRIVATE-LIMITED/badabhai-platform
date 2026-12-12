@@ -85,7 +85,7 @@ Every error uses the api's envelope: `{ statusCode, error: { code, message? }, r
 | `GET waivers`                       | The waivers in force, with the opens each paid for      | #2750      |
 | `GET trades/catalogue`              | The trade picker for the Campus profile form (#3204)    | **new**    |
 | `GET trades/:role_kind`             | One trade's levels and skills for the Campus form       | **new**    |
-| `GET job-postings/:id/group-1-students` | Group 1 students for one job, `student_ref`s only | B5, planned |
+| `GET job-postings/:id/group-1-students` | Group 1 students for one job, `student_ref`s only | **new**    |
 
 The two waiver routes (#2750 item 5) answer a neutral 404 until BadaBhai's credit rules are
 switched on (`CREDIT_RULES_ROLLOUT` pilot or on); see `PUT waivers` below. `PUT applications-check`
@@ -835,8 +835,8 @@ characters).
 
 ### GET job-postings/:id/group-1-students
 
-**Planned (B5). Not live yet.** Owner ruling of 11 Dec 2026
-(`docs/sprint-plans/campus-profile-form-phase1.md`, Q1 and Q2).
+**New (#3204 B5).** Owner rulings of 11 Dec 2026 (Q1, Q2) and 12 Dec 2026 (which consent counts),
+in `docs/sprint-plans/campus-profile-form-phase1.md`.
 
 The students the RVM student app may notify about one job (D7): **Group 1** only, meaning a student
 who holds one of the job's own skills, or a related skill with at least 36 months on it. The same
@@ -848,7 +848,7 @@ Query: `cursor`, `limit` (1–1000, default 500). Read-only: no `Idempotency-Key
 ```json
 {
   "job_posting_id": "b2c4e6f8-1a3b-4c5d-8e7f-90a1b2c3d4e5",
-  "computed_at": "2026-12-15T09:30:00.000+05:30",
+  "computed_at": "2026-12-15T04:00:00.000Z",
   "student_refs": ["0f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a"],
   "next_cursor": null
 }
@@ -857,12 +857,20 @@ Query: `cursor`, `limit` (1–1000, default 500). Read-only: no `Idempotency-Key
 - **`student_ref`s only.** No name, phone, skill, months or count leaves BadaBhai on this route. The
   push text is the student app's, and it names no company and no pay.
 - **Who is listed.** A student with an active RVM link (his `student_ref`), whose BadaBhai account is
-  not suspended or being deleted, whose consent is live, and who is in Group 1 for this job, from
-  his skills as BadaBhai holds them when the call is made.
+  not suspended or being deleted, who holds a live **BadaBhai** consent (his latest consent on
+  BadaBhai exists and is not withdrawn: a student created from his Campus consent has one, and so
+  does one who accepted in the worker app; a student linked only through a Campus application or
+  grant does not), and who is in Group 1 for this job, from his skills as BadaBhai holds them when
+  the call is made. Only skills he said he wants count, and only those in the job's reach set (a
+  related skill the company unticked does not).
+- **Hidden students.** A student BadaBhai has hidden from companies is listed for a job BadaBhai
+  workers do not see (`rvm_students`, or a `both` job BadaBhai holds back from its workers while an
+  admin decides), and left out of one they do (`both`).
 - **Which jobs answer.** A job whose audience includes RVM students, that is open and not hidden,
   and that the placement team has approved. A job for BadaBhai workers only is a `404`, so the route
   cannot be used to probe other jobs. A job that is not open: `409 POSTING_NOT_OPEN`. A job not
-  approved: `409 POSTING_NOT_APPROVED`.
+  approved: `409 POSTING_NOT_APPROVED`. A bad id, a `limit` outside 1–1000 or a `cursor` that is not
+  well-formed: `400 VALIDATION_FAILED`.
 - **What Campus still applies.** The job's branch and course targeting, the weekly limit of one push
   per student and the push text are the student app's (R2). BadaBhai filters on skills only.
 - **When to call it.** After the placement team approves a new job (the `GET job-postings` feed shows

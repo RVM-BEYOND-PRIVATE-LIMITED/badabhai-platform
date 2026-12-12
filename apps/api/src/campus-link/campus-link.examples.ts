@@ -11,6 +11,7 @@ import type {
   CampusDriveRequestErasureSchema,
   CampusDriveRequestPageSchema,
   CampusDriveRequestSchema,
+  CampusGroup1PageSchema,
   CampusPostForCompanyBodySchema,
   CampusPostForCompanyResponseSchema,
   CampusPostingPageSchema,
@@ -338,4 +339,15 @@ export const TRADE_FORM_EXAMPLE: z.input<typeof CampusTradeFormSchema> = {
       ],
     },
   ],
+};
+
+/**
+ * #3204 B5 — one page of Group 1 students for the example posting: `student_ref`s only, the last
+ * page (`next_cursor` null). Computed on the call, stored nowhere.
+ */
+export const GROUP_1_PAGE_EXAMPLE: z.input<typeof CampusGroup1PageSchema> = {
+  job_posting_id: POSTING_EXAMPLE.id,
+  computed_at: "2026-12-15T04:00:00.000Z",
+  student_refs: ["0f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a", "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"],
+  next_cursor: null,
 };

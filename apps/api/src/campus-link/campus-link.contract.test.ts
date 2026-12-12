@@ -31,6 +31,7 @@ import {
   CampusTargetingOptionsResponseSchema,
   CampusTradeCatalogueSchema,
   CampusTradeFormSchema,
+  CampusGroup1PageSchema,
   CampusUnlinkResponseSchema,
   CampusWaiverBodySchema,
   CampusWaiverPageSchema,
@@ -97,6 +98,7 @@ const PAIRS: ReadonlyArray<[string, z.ZodType, unknown]> = [
   ],
   ["trade catalogue", CampusTradeCatalogueSchema, examples.TRADE_CATALOGUE_EXAMPLE],
   ["trade form", CampusTradeFormSchema, examples.TRADE_FORM_EXAMPLE],
+  ["group 1 page", CampusGroup1PageSchema, examples.GROUP_1_PAGE_EXAMPLE],
 ];
 
 describe("Campus contract v1 — every published example parses against its schema", () => {

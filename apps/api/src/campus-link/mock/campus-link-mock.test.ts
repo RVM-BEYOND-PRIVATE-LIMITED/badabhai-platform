@@ -4,6 +4,7 @@ import {
   CampusApplicationSchema,
   CampusApplicationsCheckResponseSchema,
   CampusErrorBodySchema,
+  CampusGroup1PageSchema,
   CampusPostingPageSchema,
   CampusReviewResponseSchema,
   CampusTargetingOptionsResponseSchema,
@@ -13,6 +14,7 @@ import {
 import {
   APPLICATIONS_CHECK_BODY_EXAMPLE,
   APPLY_BODY_EXAMPLE,
+  GROUP_1_PAGE_EXAMPLE,
   POSTING_EXAMPLE,
   REVIEW_BODY_EXAMPLE,
   TARGETING_OPTIONS_BODY_EXAMPLE,
@@ -213,5 +215,22 @@ describe("Campus contract mock", () => {
       TRADE_FORM_EXAMPLE.form_version,
     );
     expect(handle(request("GET", "trades/no_such_trade")).status).toBe(404);
+  });
+
+  it("serves the example Group 1 page for the example posting, and 404s others (#3204 B5)", () => {
+    const handle = createCampusLinkMock({ token: TOKEN });
+    const page = handle(request("GET", `job-postings/${POSTING_EXAMPLE.id}/group-1-students`));
+    expect(page.status).toBe(200);
+    expect(CampusGroup1PageSchema.parse(page.body).student_refs).toEqual(
+      GROUP_1_PAGE_EXAMPLE.student_refs,
+    );
+    const other = handle(
+      request("GET", "job-postings/9d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6/group-1-students"),
+    );
+    expect(other.status).toBe(404);
+    const bad = handle(
+      request("GET", `job-postings/${POSTING_EXAMPLE.id}/group-1-students?limit=1001`),
+    );
+    expect(bad.status).toBe(400);
   });
 });
