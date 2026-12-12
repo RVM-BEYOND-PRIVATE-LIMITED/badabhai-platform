@@ -11,6 +11,7 @@ import {
   QuotaTopUpNoPlanError,
 } from "../../../lib/payer-api";
 import { PriceMismatchError, PurchaseOptionChangedError } from "../../../lib/payer-errors";
+import { requireEmployer } from "../../../lib/auth/roles";
 import {
   PRICE_UNREADABLE_MESSAGE,
   readExpectedPrice,
@@ -45,6 +46,7 @@ function parseId(postingId: string): { ok: true } | { ok: false; error: string }
 export async function pausePostingAction(input: {
   postingId: string;
 }): Promise<PostingActionResult> {
+  await requireEmployer();
   const valid = parseId(input.postingId);
   if (!valid.ok) return valid;
   try {
@@ -61,6 +63,7 @@ export async function pausePostingAction(input: {
 export async function resumePostingAction(input: {
   postingId: string;
 }): Promise<PostingActionResult> {
+  await requireEmployer();
   const valid = parseId(input.postingId);
   if (!valid.ok) return valid;
   try {
@@ -116,6 +119,7 @@ export async function topUpQuotaAction(input: {
   /** One key per confirmed purchase, reused by its retries (#2085). */
   idempotencyKey?: string;
 }): Promise<TopUpQuotaActionResult> {
+  await requireEmployer();
   const valid = parseId(input.postingId);
   if (!valid.ok) return valid;
   // A missing or malformed tier is refused like a changed one: never sent, never guessed.
@@ -174,6 +178,7 @@ export async function topUpQuotaAction(input: {
 export async function closePostingAction(input: {
   postingId: string;
 }): Promise<PostingActionResult> {
+  await requireEmployer();
   const valid = parseId(input.postingId);
   if (!valid.ok) return valid;
   try {

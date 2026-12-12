@@ -17,21 +17,13 @@ import { EventsService } from "../events/events.service";
 import { StorageService } from "../storage/storage.service";
 import { WorkersRepository } from "../workers/workers.repository";
 import {
+  PORTFOLIO_CONTENT_TYPE_EXTENSIONS,
   portfolioKeyBelongsTo,
   type MyPortfolioResponse,
   type PortfolioUploadUrlDto,
   type SetMyPortfolioDto,
 } from "./worker-portfolio.dto";
 import { WorkerPortfolioRepository } from "./worker-portfolio.repository";
-
-/** Declared content type → the extension the server picks. Never client-supplied. */
-const EXTENSION_BY_CONTENT_TYPE: Readonly<Record<string, string>> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  "video/mp4": "mp4",
-  "video/quicktime": "mov",
-};
 
 /** The signed-URL TTL for portfolio media reads. */
 const PORTFOLIO_SIGNED_URL_TTL_SECONDS = 900;
@@ -74,7 +66,7 @@ export class WorkerPortfolioService {
   ): Promise<{ upload_url: string; storage_key: string; expires_in: number }> {
     const bucket = this.config.WORKER_PORTFOLIO_BUCKET;
     if (!bucket) throw new ServiceUnavailableException("portfolio uploads not enabled");
-    const extension = EXTENSION_BY_CONTENT_TYPE[dto.content_type.toLowerCase()];
+    const extension = PORTFOLIO_CONTENT_TYPE_EXTENSIONS[dto.content_type.toLowerCase()];
     if (!extension || !this.contentTypeMatchesKind(dto, extension)) {
       throw new BadRequestException("unsupported content type for this kind");
     }

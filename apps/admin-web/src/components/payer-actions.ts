@@ -10,6 +10,7 @@ import {
 } from "../lib/admin-action-vocabulary";
 import type { AdminActionOutcome } from "../lib/admin-action-result";
 import type { ConfirmReason } from "../lib/confirm-tiers";
+import { requireCapability } from "../lib/auth";
 
 /**
  * Company/Agency (payer) governed actions — shared by both surfaces, exactly like
@@ -44,6 +45,7 @@ export async function suspendPayerAction(
   payerId: string,
   reason?: ConfirmReason,
 ): Promise<AdminActionOutcome> {
+  await requireCapability("suspend_payer");
   const body = reasonBody(reason);
   if ("invalid" in body) {
     return { ok: false, error: "Explain the reason in at least 15 characters." };
@@ -70,6 +72,7 @@ export async function reinstatePayerAction(
   payerId: string,
   reason?: ConfirmReason,
 ): Promise<AdminActionOutcome> {
+  await requireCapability("suspend_payer");
   const body = reasonBody(reason);
   if ("invalid" in body) {
     return { ok: false, error: "Explain the reason in at least 15 characters." };
@@ -173,6 +176,7 @@ export async function grantCreditsAction(
   payerId: string,
   input: GrantCreditsInput,
 ): Promise<AdminActionOutcome> {
+  await requireCapability("grant_credits");
   const parsed = grantCreditsInputSchema.safeParse(input);
   if (!parsed.success) {
     return {
