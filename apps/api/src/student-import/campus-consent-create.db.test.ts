@@ -662,12 +662,14 @@ describe.skipIf(!RUN)("#3204 B2 — a withdrawn consent is never acted on again"
     oldApp: `b2s-old-${T}`,
     suspended: `b2s-sus-${T}`,
     ownRevoked: `b2s-own-${T}`,
+    pinReset: `b2s-pin-${T}`,
   };
   const PHONE = {
     student: phone10(),
     oldApp: phone10(),
     suspended: phone10(),
     ownRevoked: phone10(),
+    pinReset: phone10(),
   };
   const REF = randomUUID();
   const created: string[] = [];
@@ -846,6 +848,28 @@ describe.skipIf(!RUN)("#3204 B2 — a withdrawn consent is never acted on again"
       WHERE worker_id = ${w}::uuid ORDER BY accepted_at DESC LIMIT 1`;
     expect(latest!.revoked).toBe(true);
     expect(latest!.consent_version.startsWith("campus_import:")).toBe(true);
+    expect(await liveImportedRows(w)).toBe(0);
+  }, 60_000);
+
+  it("a PIN reset gives a pending student a session: his own revocation is never restored over", async () => {
+    const first = await run([line("pinReset")], "review pin created");
+    const w = outcome(first, ID.pinReset).workerId!;
+    created.push(w);
+    // Forgot-PIN on a pending account: a PIN is written and a session minted, the row stays
+    // pending; he then answers under 18 (or withdraws), revoking the imported row in place.
+    await client.sql`
+      INSERT INTO worker_credentials (worker_id, pin_hash) VALUES (${w}::uuid, 'test-pin-hash')`;
+    await client.sql`
+      UPDATE worker_consents SET revoked_at = now()
+      WHERE worker_id = ${w}::uuid AND starts_with(consent_version, 'campus_import:')`;
+    const { given, runAt } = await justAfterRevocation(w);
+    const report = await run(
+      [line("pinReset", { city: "Pune", consent: consentAt(given) })],
+      "review pin reconsent",
+      runAt.toISOString(),
+      runAt,
+    );
+    expect(report.consentsRestored).toBe(0);
     expect(await liveImportedRows(w)).toBe(0);
   }, 60_000);
 

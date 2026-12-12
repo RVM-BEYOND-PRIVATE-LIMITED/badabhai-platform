@@ -1342,7 +1342,7 @@ async function emitImportedConsentAccepted(
  * has a live consent again (company search under his visibility; the Group 1 list once he also has
  * an active link).
  *
- * Only for a worker who has NEVER SIGNED IN (still `pending`), and only when his LATEST consent row
+ * Only for a worker who has NEVER SIGNED IN (still `pending`, no PIN, no trusted device), and only when his LATEST consent row
  * (held FOR UPDATE; on a tie a row of his own, then a live row, sorts first, so a tie blocks) is a
  * REVOKED imported row, revoked before he gave the new consent. A worker who came to BadaBhai
  * himself has no imported row (Q4). Returns whether a row was written.
@@ -1358,10 +1358,19 @@ async function restoreImportedConsent(
   // Both need a signed-in session, and the first sign-in activates a pending worker, so only a
   // worker still `pending` (held FOR SHARE: a sign-in now waits for this write) can have been
   // revoked by Campus alone. One who signed in agrees on BadaBhai's own consent screen instead.
+  //
+  // Not every session activates him: a PIN reset mints one for a pending worker (security
+  // re-review). It writes his PIN first, so "never used" is the predicate Campus's DELETE already
+  // trusts before deleting an account (`deleteLinkCreatedPendingWorker`): pending, no PIN, no
+  // trusted device. Any session (OTP sign-in activates; PIN reset writes a PIN) breaks one of them.
   const standing = (await tx.execute(dsql`
-    SELECT status FROM workers WHERE id = ${workerId}::uuid FOR SHARE
-  `)) as unknown as { status?: unknown }[];
-  if (standing[0]?.status !== "pending") return false;
+    SELECT w.status,
+           EXISTS (SELECT 1 FROM worker_credentials c WHERE c.worker_id = w.id) AS has_pin,
+           EXISTS (SELECT 1 FROM worker_devices d WHERE d.worker_id = w.id) AS has_device
+    FROM workers w WHERE w.id = ${workerId}::uuid FOR SHARE OF w
+  `)) as unknown as { status?: unknown; has_pin?: unknown; has_device?: unknown }[];
+  const w = standing[0];
+  if (w?.status !== "pending" || w.has_pin !== false || w.has_device !== false) return false;
   const rows = (await tx.execute(dsql`
     SELECT consent_version, revoked_at FROM worker_consents
     WHERE worker_id = ${workerId}::uuid
