@@ -75,6 +75,12 @@ export function group1Refs(
 
 const CURSOR_TAG = "g1";
 
+/**
+ * The fewest students one batch reads, whatever the `limit`: a small page must not turn one call
+ * into many small statements (only `limit` refs are answered either way).
+ */
+export const MIN_GROUP1_BATCH = 500;
+
 /** An opaque cursor: the last ref of the page. */
 export function encodeGroup1Cursor(studentRef: string): string {
   return Buffer.from(JSON.stringify([CURSOR_TAG, studentRef])).toString("base64url");
@@ -127,10 +133,10 @@ export class CampusGroup1Service {
 
     const computedAt = new Date();
     const { tierFloorMonths } = await this.config.get();
-    // Candidates in batches of `limit + 1` students: nearly every candidate already reaches the
+    // Candidates in batches of at least `limit + 1` students: nearly every candidate already reaches the
     // job, so one batch fills the page almost always; the loop only runs on while related students
     // under the floor thin a batch out. Each read is bounded; nothing is read past the page.
-    const batch = query.limit + 1;
+    const batch = Math.max(query.limit + 1, MIN_GROUP1_BATCH);
     const refs: string[] = [];
     let after = afterRef;
     for (;;) {

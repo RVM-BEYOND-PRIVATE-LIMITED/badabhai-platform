@@ -15,6 +15,7 @@ import {
   encodeGroup1Cursor,
   group1Refs,
   isGroup1,
+  MIN_GROUP1_BATCH,
 } from "./campus-group-1.service";
 
 /** #3204 B5 — Group 1 is the rank key's tier with its 36-month floor, and nothing leaves but refs. */
@@ -158,7 +159,7 @@ describe("CampusGroup1Service.list", () => {
         reachSkillIds: POSTING.reachSkillIds,
         afterRef: null,
         includeHidden: true,
-        maxStudents: 501,
+        maxStudents: MIN_GROUP1_BATCH + 1,
       },
     ]);
     const both = service({ ...open, reachesBadaBhai: true });
@@ -168,7 +169,7 @@ describe("CampusGroup1Service.list", () => {
         reachSkillIds: POSTING.reachSkillIds,
         afterRef: null,
         includeHidden: false,
-        maxStudents: 501,
+        maxStudents: MIN_GROUP1_BATCH + 1,
       },
     ]);
   });
@@ -189,29 +190,37 @@ describe("CampusGroup1Service.list", () => {
         reachSkillIds: POSTING.reachSkillIds,
         afterRef: refOf(2),
         includeHidden: true,
-        maxStudents: 3,
+        maxStudents: MIN_GROUP1_BATCH,
       },
     ]);
     expect(next).toMatchObject({ student_refs: [refOf(3)], next_cursor: null });
   });
 
   it("reads another bounded batch only while students below the floor thin the page out", async () => {
-    // Students 1-3 are related at 30 months (no), 4-5 exact (yes): a page of 2 needs two batches.
+    // A whole first batch of students related at 30 months (no), then two exact (yes): a page of
+    // 2 needs a second batch.
+    const thin = Array.from({ length: MIN_GROUP1_BATCH }, (_, i) => i + 1);
+    const [a, b] = [MIN_GROUP1_BATCH + 1, MIN_GROUP1_BATCH + 2];
     const rows = [
-      ...[1, 2, 3].flatMap((n) => rowsOf(n, [row(RELATED, 30)])),
-      ...[4, 5].flatMap((n) => rowsOf(n, [row(TURNER, 0)])),
+      ...thin.flatMap((n) => rowsOf(n, [row(RELATED, 30)])),
+      ...[a, b].flatMap((n) => rowsOf(n, [row(TURNER, 0)])),
     ];
     const { svc, calls } = service(open, rows);
     const page = await svc.list(POSTING_ID, { limit: 2 });
-    expect(page.student_refs).toEqual([refOf(4), refOf(5)]);
+    expect(page.student_refs).toEqual([refOf(a), refOf(b)]);
     expect(page.next_cursor).toBeNull();
     expect(calls).toEqual([
-      { reachSkillIds: POSTING.reachSkillIds, afterRef: null, includeHidden: true, maxStudents: 3 },
       {
         reachSkillIds: POSTING.reachSkillIds,
-        afterRef: refOf(3),
+        afterRef: null,
         includeHidden: true,
-        maxStudents: 3,
+        maxStudents: MIN_GROUP1_BATCH,
+      },
+      {
+        reachSkillIds: POSTING.reachSkillIds,
+        afterRef: refOf(MIN_GROUP1_BATCH),
+        includeHidden: true,
+        maxStudents: MIN_GROUP1_BATCH,
       },
     ]);
   });

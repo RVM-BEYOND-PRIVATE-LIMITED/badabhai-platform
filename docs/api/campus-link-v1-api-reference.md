@@ -870,7 +870,7 @@ Query: `cursor`, `limit` (1–1000, default 500). Read-only: no `Idempotency-Key
   and that the placement team has approved. A job for BadaBhai workers only is a `404`, so the route
   cannot be used to probe other jobs. A job that is not open: `409 POSTING_NOT_OPEN`. A job not
   approved: `409 POSTING_NOT_APPROVED`. A bad id, a `limit` outside 1–1000 or a `cursor` that is not
-  one this route returned: `400 VALIDATION_FAILED`.
+  well-formed: `400 VALIDATION_FAILED`.
 - **What Campus still applies.** The job's branch and course targeting, the weekly limit of one push
   per student and the push text are the student app's (R2). BadaBhai filters on skills only.
 - **When to call it.** After the placement team approves a new job (the `GET job-postings` feed shows

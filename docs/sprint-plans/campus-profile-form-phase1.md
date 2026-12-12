@@ -307,7 +307,7 @@ B1 and B5 depend on nothing else in this list.
   - a student with a withdrawn link or no consent is not listed;
   - a BadaBhai-only job → 404;
   - the response carries `student_ref`s only (a schema test with `.strict()`);
-  - one statement per batch of `limit + 1` students, never per student (no N+1); a further batch
+  - one statement per batch of at least `limit + 1` students (500 at the fewest), never per student (no N+1); a further batch
     only while students below the floor thin the page out.
 
 ## 5. Gates for every PR
