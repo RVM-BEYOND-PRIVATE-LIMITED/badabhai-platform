@@ -15,13 +15,19 @@ import {
   workerSkills,
   readPostingEnabledKinds,
   type Database,
+  type WorkerConsent,
 } from "@badabhai/db";
 import type { PayloadInputOf } from "@badabhai/event-schema";
 import type { EventsService } from "../events/events.service";
 import { StudentImportRepository } from "./student-import.repository";
+import { InstituteLinkRepository } from "../campus-link/institute-link.repository";
 import { StudentRefSchema } from "../campus-link/campus-link.contract";
 import { WorkerSkillsRepository } from "../match/worker-skills.repository";
-import { recordImportedConsent } from "../student-move/imported-consent";
+import {
+  IMPORTED_CONSENT_PREFIX,
+  isImportedConsent,
+  recordImportedConsent,
+} from "../student-move/imported-consent";
 import { WorkersRepository } from "../workers/workers.repository";
 import {
   CAMPUS_MOVE_CONSENT_PREFIX,
@@ -152,6 +158,8 @@ export interface StudentOutcome {
   readonly refLinked?: boolean;
   /** This line's `student_ref` differs from his link's, or is malformed: nothing was changed. */
   readonly refMismatch?: boolean;
+  /** #3204 — he consented on Campus again after a withdrawal: his imported consent row is back. */
+  readonly consentRestored?: boolean;
 }
 
 export interface ImportReport {
@@ -203,6 +211,11 @@ export interface ImportReport {
   readonly refsMismatched: number;
   /** Whether this run could create a student without a `student_ref` (the CLI switch). */
   readonly createWithoutRef: boolean;
+  /**
+   * Students the import created who consented on Campus again after a withdrawal: a new
+   * `campus_import:` consent row was written for each (see `restoreImportedConsent`).
+   */
+  readonly consentsRestored: number;
   readonly problemsByKind: Record<string, number>;
   /** The values the owner rules on: each unmapped value and how many students carry it. */
   readonly unmapped: readonly {
@@ -933,7 +946,11 @@ export async function importCampusStudents(
   const candidateMoveEnabled = opts.candidateMoveEnabled === true;
   // #3204 B2 — his consent on Campus: believed only up to the export's own time, and not acted on
   // again once he withdrew on BadaBhai after giving it.
-  const exportedAt = validDate(bundle.manifest.generated_at);
+  // Capped at the run's own time: a consent stamped in the future is never believed, so no row the
+  // import writes is dated after rows the worker writes later (security review of the re-consent fix).
+  const generatedAt = validDate(bundle.manifest.generated_at);
+  const exportedAt =
+    generatedAt === null ? null : new Date(Math.min(generatedAt.getTime(), now.getTime()));
   const moveWithdrawn = consentPresent
     ? await moveWithdrawnAtOf(db, [...workerIds, ...[...subjects.values()].map((s) => s.workerId)])
     : new Map<string, Date>();
@@ -1106,6 +1123,7 @@ export async function importCampusStudents(
           refs_mismatched: outcomes.filter((o) => o.refMismatch === true).length,
           // Which runs could create a student without a ref, for the record (security review).
           create_without_ref: opts.createWithoutRef === true,
+          consents_restored: outcomes.filter((o) => o.consentRestored === true).length,
           externals: {
             lines: externals.lines,
             ...externals.totals,
@@ -1135,6 +1153,7 @@ export async function importCampusStudents(
     refsLinked: outcomes.filter((o) => o.refLinked === true).length,
     refsMismatched: outcomes.filter((o) => o.refMismatch === true).length,
     createWithoutRef: opts.createWithoutRef === true,
+    consentsRestored: outcomes.filter((o) => o.consentRestored === true).length,
     problemsByKind,
     unmapped: [...unmapped.values()]
       .map((u) => ({ field: u.field, value: u.value, reason: u.reason, students: u.students.size }))
@@ -1275,16 +1294,120 @@ async function createStudent(
   const plan = await planFields(tx, ctx, workerId);
   const fields = await writeProfile(tx, ctx, workerId, line, mapped, plan);
 
-  await recordImportedConsent(tx, workerId, {
+  const imported = await recordImportedConsent(tx, workerId, {
     campusConsentVersion: consent.textVersion,
     campusConsentedAt: consent.givenAt,
   });
+  await emitImportedConsentAccepted(tx, ctx, workerId, imported);
   await recordCampusMoveConsent(tx, workerId, consent);
   await tx
     .insert(studentVisibility)
     .values({ workerId, visible: false, batchId: ctx.batchId })
     .onConflictDoNothing();
   return { workerId, fields };
+}
+
+/**
+ * The record of a consent row the import wrote (`consent.accepted`, system actor), as every consent
+ * row has one. The admin candidate index re-reads the worker on it, so his employer-sharing state is
+ * current there too.
+ */
+async function emitImportedConsentAccepted(
+  tx: Database,
+  ctx: WriteContext,
+  workerId: string,
+  row: WorkerConsent,
+): Promise<void> {
+  await ctx.events.emit({
+    event_name: "consent.accepted",
+    actor: { actor_type: "system", actor_id: null },
+    subject: { subject_type: "consent", subject_id: row.id },
+    payload: {
+      worker_id: workerId,
+      consent_id: row.id,
+      consent_version: row.consentVersion,
+      purposes: [...(row.purposes as string[])],
+      accepted_at: row.acceptedAt.toISOString(),
+    },
+    idempotencyKey: `consent.accepted:${row.id}`,
+    correlationId: ctx.correlationId,
+    tx,
+  });
+}
+
+/**
+ * #3204 — HE CONSENTED ON CAMPUS AGAIN. A student the import created has his Campus consent as his
+ * consent row (`campus_import:`); a Campus withdrawal revokes it. When a later export carries a
+ * consent he gave AFTER that withdrawal (and the move acts on it), the row is written again, so he
+ * has a live consent again (company search under his visibility; the Group 1 list once he also has
+ * an active link).
+ *
+ * Only for a worker who has NEVER SIGNED IN (still `pending`, no PIN, no trusted device), and only when his LATEST consent row
+ * (held FOR UPDATE; on a tie a row of his own, then a live row, sorts first, so a tie blocks) is a
+ * REVOKED imported row, revoked before he gave the new consent. A worker who came to BadaBhai
+ * himself has no imported row (Q4). Returns whether a row was written.
+ */
+async function restoreImportedConsent(
+  tx: Database,
+  ctx: WriteContext,
+  workerId: string,
+  consent: CampusConsent,
+): Promise<boolean> {
+  // NEVER SIGNED IN (security review of this fix, B1). A revoked `campus_import:` row does not say
+  // who revoked it: BadaBhai's own withdrawal and its under-18 answer revoke the same row in place.
+  // Both need a signed-in session, and the first sign-in activates a pending worker, so only a
+  // worker still `pending` (held FOR SHARE: a sign-in now waits for this write) can have been
+  // revoked by Campus alone. One who signed in agrees on BadaBhai's own consent screen instead.
+  //
+  // Not every session activates him: a PIN reset mints one for a pending worker (security
+  // re-review). It writes his PIN first, so "never used" is the predicate Campus's DELETE already
+  // trusts before deleting an account (`deleteLinkCreatedPendingWorker`): pending, no PIN, no
+  // trusted device. Any session (OTP sign-in activates; PIN reset writes a PIN) breaks one of them.
+  const standing = (await tx.execute(dsql`
+    SELECT w.status,
+           EXISTS (SELECT 1 FROM worker_credentials c WHERE c.worker_id = w.id) AS has_pin,
+           EXISTS (SELECT 1 FROM worker_devices d WHERE d.worker_id = w.id) AS has_device
+    FROM workers w WHERE w.id = ${workerId}::uuid FOR SHARE OF w
+  `)) as unknown as { status?: unknown; has_pin?: unknown; has_device?: unknown }[];
+  const w = standing[0];
+  if (w?.status !== "pending" || w.has_pin !== false || w.has_device !== false) return false;
+  const rows = (await tx.execute(dsql`
+    SELECT consent_version, revoked_at FROM worker_consents
+    WHERE worker_id = ${workerId}::uuid
+    ORDER BY accepted_at DESC,
+             starts_with(consent_version, ${IMPORTED_CONSENT_PREFIX}) ASC,
+             (revoked_at IS NULL) DESC
+    LIMIT 1
+    FOR UPDATE
+  `)) as unknown as { consent_version?: unknown; revoked_at?: unknown }[];
+  const latest = rows[0];
+  if (!latest || latest.revoked_at == null) return false;
+  if (
+    !isImportedConsent(typeof latest.consent_version === "string" ? latest.consent_version : null)
+  ) {
+    return false;
+  }
+  const revokedAt = new Date(latest.revoked_at as string | Date);
+  if (Number.isNaN(revokedAt.getTime()) || consent.givenAt.getTime() <= revokedAt.getTime()) {
+    return false;
+  }
+  const row = await recordImportedConsent(tx, workerId, {
+    campusConsentVersion: consent.textVersion,
+    campusConsentedAt: consent.givenAt,
+  });
+  await emitImportedConsentAccepted(tx, ctx, workerId, row);
+  return true;
+}
+
+/** Takes Campus's per-reference lock for his link's ref, when he has a link (any status). */
+async function lockLinkedRef(tx: Database, ctx: WriteContext, workerId: string): Promise<void> {
+  const rows = (await tx.execute(dsql`
+    SELECT student_ref FROM worker_institute_links WHERE worker_id = ${workerId}::uuid
+  `)) as unknown as { student_ref?: unknown }[];
+  const ref = rows[0]?.student_ref;
+  if (typeof ref === "string") {
+    await new InstituteLinkRepository(ctx.db).lockStudentRef(tx, "rvm", ref);
+  }
 }
 
 /** A ref already linked to a worker (any status) is not his: the line fails, writing nothing. */
@@ -1448,6 +1571,7 @@ async function applyOne(
       let workerId: string;
       let fields: string[];
       let refResult: "linked" | "mismatch" | "none" = "none";
+      let consentRestored = false;
       if (decision.kind === "create") {
         if (!campusConsent) throw new ImportStepError("consent_withdrawn");
         ({ workerId, fields } = await createStudent(
@@ -1460,6 +1584,10 @@ async function applyOne(
       } else {
         workerId = decision.workerId;
         // Never onto a worker who is suspended or leaving (security review of #3204 B2, 4).
+        // The same per-reference lock as Campus's DELETE (`unlinkStudent`), taken FIRST as it does
+        // (then the worker row), so the two never deadlock: a withdrawal arriving now waits for this
+        // write, or this write sees it (re-consent fix, security review N2).
+        await lockLinkedRef(tx, ctx, workerId);
         await assertWorkerStanding(tx, workerId);
         // A move on his Campus consent records it first (Q4), and only while it is still live
         // against every withdrawal of his, re-read here under lock (security review, 1 and 2).
@@ -1468,6 +1596,7 @@ async function applyOne(
           campusConsentLive(campusConsent, await moveWithdrawnAtWithin(tx, workerId))
         ) {
           await recordCampusMoveConsent(tx, workerId, campusConsent);
+          consentRestored = await restoreImportedConsent(tx, ctx, workerId, campusConsent);
         }
         if (!(await consentStillLive(tx, workerId, consentPathFor(candidateType)))) {
           throw new ImportStepError("consent_withdrawn");
@@ -1508,6 +1637,7 @@ async function applyOne(
         fieldsWritten: fields,
         ...(refResult === "linked" ? { refLinked: true } : {}),
         ...(refResult === "mismatch" ? { refMismatch: true } : {}),
+        ...(consentRestored ? { consentRestored: true } : {}),
       };
       await ledgerRow(tx, ctx.batchId, o);
       return o;

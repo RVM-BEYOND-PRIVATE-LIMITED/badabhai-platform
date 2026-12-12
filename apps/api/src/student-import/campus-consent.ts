@@ -256,7 +256,8 @@ function withdrawalCut(asOf: Date | undefined): string | null {
  * revokes the consent carried over from Campus (`campus_import:` rows in `worker_consents`), as
  * Campus's DELETE call does (`InstituteLinkRepository.revokeImportedConsents`): a student created
  * without a `student_ref` cannot be reached by that call. Only rows accepted at or before the
- * marked time (all live rows for an unreadable marker); a newer consent of his own stands. Returns
+ * marked time (all live rows for an unreadable marker), stamped at that time; a newer consent of
+ * his own stands. Returns
  * the revoked row ids, for the caller's one `consent.revoked`.
  */
 export async function revokeImportedCampusConsents(
@@ -267,7 +268,13 @@ export async function revokeImportedCampusConsents(
   const cut = withdrawalCut(asOf);
   const rows = await tx
     .update(workerConsents)
-    .set({ revokedAt: dsql`now()` })
+    // The marked time (capped at now, never before the row's own consent), as for the move rows:
+    // a consent he gave again after his withdrawal is then newer than it, even in the same export.
+    .set({
+      revokedAt: cut
+        ? dsql`greatest(least(${cut}::timestamptz, now()), ${workerConsents.acceptedAt})`
+        : dsql`now()`,
+    })
     .where(
       and(
         eq(workerConsents.workerId, workerId),
