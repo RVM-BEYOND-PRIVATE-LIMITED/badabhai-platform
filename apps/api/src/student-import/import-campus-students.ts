@@ -150,7 +150,7 @@ export interface StudentOutcome {
   readonly fieldsWritten: readonly string[];
   /** #3204 (Campus Q1) — this write linked a `student_ref` to a student created without one. */
   readonly refLinked?: boolean;
-  /** This line's valid `student_ref` differs from his link's: nothing was changed. */
+  /** This line's `student_ref` differs from his link's, or is malformed: nothing was changed. */
   readonly refMismatch?: boolean;
 }
 
@@ -197,10 +197,12 @@ export interface ImportReport {
    */
   readonly refsLinked: number;
   /**
-   * Linked students whose export carried a DIFFERENT valid `student_ref` than their link: left as
+   * Linked students whose export carried a DIFFERENT or malformed `student_ref` than their link: left as
    * they are (the link is never moved by the import) and counted here for the placement team.
    */
   readonly refsMismatched: number;
+  /** Whether this run could create a student without a `student_ref` (the CLI switch). */
+  readonly createWithoutRef: boolean;
   readonly problemsByKind: Record<string, number>;
   /** The values the owner rules on: each unmapped value and how many students carry it. */
   readonly unmapped: readonly {
@@ -1102,6 +1104,8 @@ export async function importCampusStudents(
           campus_withdrawals: campusWithdrawals,
           refs_linked: outcomes.filter((o) => o.refLinked === true).length,
           refs_mismatched: outcomes.filter((o) => o.refMismatch === true).length,
+          // Which runs could create a student without a ref, for the record (security review).
+          create_without_ref: opts.createWithoutRef === true,
           externals: {
             lines: externals.lines,
             ...externals.totals,
@@ -1130,6 +1134,7 @@ export async function importCampusStudents(
     campusWithdrawals,
     refsLinked: outcomes.filter((o) => o.refLinked === true).length,
     refsMismatched: outcomes.filter((o) => o.refMismatch === true).length,
+    createWithoutRef: opts.createWithoutRef === true,
     problemsByKind,
     unmapped: [...unmapped.values()]
       .map((u) => ({ field: u.field, value: u.value, reason: u.reason, students: u.students.size }))
@@ -1364,8 +1369,8 @@ async function linkRefLater(
   const ref = StudentRefSchema.safeParse(raw);
   const linkedRef = typeof rows[0]?.linked_ref === "string" ? rows[0].linked_ref : null;
   if (linkedRef !== null) {
-    // Linked already: never moved here. A different valid ref is counted, nothing else.
-    return ref.success && ref.data !== linkedRef ? "mismatch" : "none";
+    // Linked already: never moved here. A different or malformed ref is counted, nothing else.
+    return !ref.success || ref.data !== linkedRef ? "mismatch" : "none";
   }
   // Only a student the import created; a worker who came himself is never linked (or failed).
   if (rows[0]?.created !== true) return "none";

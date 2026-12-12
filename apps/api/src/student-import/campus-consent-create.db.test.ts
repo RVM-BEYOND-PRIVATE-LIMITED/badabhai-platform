@@ -537,7 +537,7 @@ describe.skipIf(!RUN)("#3204 B2 — the import creates a student on his Campus c
     expect(again.refsLinked).toBe(0);
   }, 60_000);
 
-  it("Campus Q1: once linked, a different ref is counted and changes nothing; a malformed one fails nothing", async () => {
+  it("Campus Q1: once linked, a different or malformed ref is counted, changes nothing and fails nothing", async () => {
     const other = randomUUID();
     const changed = await run(
       students({ noRef: { student_ref: other, city: "Nashik" } }),
@@ -550,7 +550,7 @@ describe.skipIf(!RUN)("#3204 B2 — the import creates a student on his Campus c
       students({ noRef: { student_ref: "not-a-uuid", city: "Thane" } }),
       "noref ref malformed",
     );
-    expect(outcome(malformed, ID.noRef).action).toBe("updated");
+    expect(outcome(malformed, ID.noRef)).toMatchObject({ action: "updated", refMismatch: true });
     expect(await linkOf(PHONE.noRef)).toEqual([{ student_ref: REF.noRef, status: "active" }]);
   }, 60_000);
 
