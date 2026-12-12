@@ -1312,7 +1312,7 @@ describe.skipIf(!RUN)("#3127 outside Campus candidates — their own consent, be
     });
     expect(off.externals).toEqual({
       lines: 3,
-      totals: { linked: 0, updated: 0, unchanged: 0, held: 3, failed: 0 },
+      totals: { created: 0, linked: 0, updated: 0, unchanged: 0, held: 3, failed: 0 },
       heldByReason: { candidate_move_off: 2, student_type_conflict: 1 },
     });
     expect(await profiles(W.ext)).toBe(0);
@@ -1329,7 +1329,7 @@ describe.skipIf(!RUN)("#3127 outside Campus candidates — their own consent, be
     expect(outcome(on, ID.rvmCandText)).toMatchObject({ action: "held", reason: "awaiting_consent" });
     expect(on.externals).toEqual({
       lines: 3,
-      totals: { linked: 1, updated: 0, unchanged: 0, held: 2, failed: 0 },
+      totals: { created: 0, linked: 1, updated: 0, unchanged: 0, held: 2, failed: 0 },
       heldByReason: { awaiting_consent: 1, student_type_conflict: 1 },
     });
     // His Campus profile arrived, marked campus_import; nothing re-labels him as an RVM student.

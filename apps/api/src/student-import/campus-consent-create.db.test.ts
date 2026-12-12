@@ -1,0 +1,469 @@
+import { randomInt, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createDbClient, type DbClient } from "@badabhai/db";
+import { TRADE_CATALOGUE } from "@badabhai/taxonomy";
+import { PiiCryptoService } from "../common/pii-crypto.service";
+import type { RequestContext } from "../common/request-context";
+import { consentAcceptedFrom } from "../consent/consent-flag";
+import { EventsRepository } from "../events/events.repository";
+import { EventsService } from "../events/events.service";
+import { InstituteLinkRepository } from "../campus-link/institute-link.repository";
+import { InstituteLinkService } from "../campus-link/institute-link.service";
+import type { RvmStudentApiClient } from "../campus-link/rvm-student-api.client";
+import { IMPORTED_CONSENT_PURPOSES } from "../student-move/imported-consent";
+import {
+  CURRENT_STUDENT_MOVE_CONSENT_VERSION,
+  StudentMoveConsentRepository,
+} from "../student-move/student-move-consent";
+import { WorkersRepository } from "../workers/workers.repository";
+import { CAMPUS_CONSENT_PURPOSE, CAMPUS_CONSENT_V2_TEXT_VERSIONS } from "./campus-consent";
+import { readCampusStudentBundle } from "./campus-student-bundle";
+import { importCampusStudents, rollbackStudentImport } from "./import-campus-students";
+import {
+  PAID_CURRENT_RVM,
+  syntheticStudent,
+  TEST_PASSPHRASE,
+  writeSyntheticBundle,
+} from "./student-bundle.test-support";
+
+/**
+ * #3204 B2 (ADR-0067 amendment of 11 Dec 2026; owner rulings Q2–Q5, Q11), against Postgres:
+ *
+ *   - a NEW student who consented on Campus becomes a pending, hidden worker with his institute
+ *     link, his Campus profile and Campus-form skills, the imported `campus_import:` consent with
+ *     the five purposes, and a `campus_form_consent_*` move consent; no `worker.created`;
+ *   - an EXISTING worker is linked on his Campus consent, and his own consent row stays his latest;
+ *   - no `student_ref`: nothing is created;
+ *   - a Campus withdrawal cancels only the consent (the worker, profile and skills stay), with one
+ *     `consent.revoked`; a later run does not act on the consent he withdrew;
+ *   - `--rollback` still removes a created worker who never signed in.
+ *
+ *   RUN_DB_TESTS=1 pnpm --filter @badabhai/api run test campus-consent-create.db
+ */
+
+const RUN = process.env.RUN_DB_TESTS === "1";
+const DATABASE_URL =
+  process.env.E2E_DATABASE_URL ??
+  process.env.DATABASE_URL ??
+  "postgresql://badabhai:badabhai@localhost:5432/badabhai";
+
+function assertLocalDatabase(url: string): void {
+  const host = new URL(url).hostname;
+  if (!["localhost", "127.0.0.1", "::1", "[::1]"].includes(host)) {
+    throw new Error(`campus-consent-create.db refuses to write to a non-local host (${host})`);
+  }
+}
+
+const phone10 = () => `9${String(randomInt(0, 1_000_000_000)).padStart(9, "0")}`;
+const INDUSTRY = "ind_industrial_manufacturing";
+const TURNER = "mskill_cnc_turner";
+const ALL = new Set(TRADE_CATALOGUE.map((e) => e.roleKind));
+const V2 = CAMPUS_CONSENT_V2_TEXT_VERSIONS[0];
+/** Before the synthetic bundle's export time (17 Nov 2026), as a real Campus consent is. */
+const GIVEN_AT = "2026-11-10T10:00:00.000Z";
+const CTX: RequestContext = { correlationId: randomUUID(), requestId: "campus-consent-create-db" };
+
+describe.skipIf(!RUN)("#3204 B2 — the import creates a student on his Campus consent", () => {
+  let client!: DbClient;
+  let pii!: PiiCryptoService;
+  let events!: EventsService;
+  let links!: InstituteLinkService;
+  const T = randomUUID().slice(0, 8);
+  const ID = { fresh: `b2-fresh-${T}`, existing: `b2-existing-${T}`, noRef: `b2-noref-${T}` };
+  const PHONE = { fresh: phone10(), existing: phone10(), noRef: phone10() };
+  const REF = { fresh: randomUUID(), existing: randomUUID() };
+  const created: string[] = [];
+  const batches: string[] = [];
+  let existingWorker = "";
+  let freshWorker = "";
+  let firstBatch = "";
+
+  const campusConsent = (given = GIVEN_AT) => ({
+    basis: "campus_consent",
+    campus_records: [
+      { purpose: CAMPUS_CONSENT_PURPOSE, text_version: V2, source: "campus", given_at: given },
+    ],
+  });
+  const form = {
+    role_kind: "cnc_turner",
+    skills: [{ skill_id: TURNER, learned: "job", band: "1_3y" }],
+  };
+  const students = (over: Partial<Record<keyof typeof ID, Record<string, unknown>>> = {}) => [
+    syntheticStudent(ID.fresh, PHONE.fresh, {
+      rvm: PAID_CURRENT_RVM,
+      student_ref: REF.fresh,
+      consent: campusConsent(),
+      form,
+      ...over.fresh,
+    }),
+    syntheticStudent(ID.existing, PHONE.existing, {
+      rvm: PAID_CURRENT_RVM,
+      student_ref: REF.existing,
+      consent: campusConsent(),
+      form,
+      ...over.existing,
+    }),
+    syntheticStudent(ID.noRef, PHONE.noRef, {
+      rvm: PAID_CURRENT_RVM,
+      student_ref: null,
+      consent: campusConsent(),
+      form,
+      ...over.noRef,
+    }),
+  ];
+  async function run(lines: Record<string, unknown>[], label: string) {
+    const bundle = await readCampusStudentBundle(
+      await writeSyntheticBundle({ students: lines }),
+      TEST_PASSPHRASE,
+    );
+    const report = await importCampusStudents(client.db, pii, bundle, {
+      apply: true,
+      batchLabel: `${label} ${T}`,
+      since: false,
+      postingEnabled: ALL,
+    });
+    batches.push(report.batchId!);
+    return report;
+  }
+  const outcome = (r: Awaited<ReturnType<typeof run>>, id: string) =>
+    r.students.find((s) => s.sourceId === id)!;
+  const workerOnPhone = async (phone: string) =>
+    (
+      await client.sql<{ id: string; status: string }[]>`
+        SELECT id, status FROM workers WHERE phone_hash = ${pii.hashPhone(`+91${phone}`)}`
+    )[0];
+
+  beforeAll(async () => {
+    assertLocalDatabase(DATABASE_URL);
+    client = createDbClient(DATABASE_URL, { max: 2 });
+    pii = new PiiCryptoService({
+      PII_HASH_PEPPER: `campus-consent-create-pepper-${T}`,
+      PII_ENCRYPTION_KEY: Buffer.alloc(32, 5).toString("base64"),
+      PIN_PEPPER: "campus-consent-create-pin",
+    } as never);
+    events = new EventsService(new EventsRepository(client.db), { NODE_ENV: "test" } as never);
+    links = new InstituteLinkService(
+      new InstituteLinkRepository(client.db),
+      new WorkersRepository(client.db),
+      {} as unknown as RvmStudentApiClient,
+      pii,
+      events,
+      { RVM_CONSENT_RECHECK_SECONDS: 300 } as never,
+    );
+    const { sql } = client;
+    await sql`
+      INSERT INTO skill (skill_id, label_en, domain_id, source, status, kind, industry_id)
+      VALUES (${TURNER}, 'CNC Turner', 'cnc-machining', 'rvm', 'active', 'match_skill', ${INDUSTRY})
+      ON CONFLICT (skill_id) DO NOTHING`;
+    // A BadaBhai worker long before, with his own consent to BadaBhai's notice.
+    const e164 = `+91${PHONE.existing}`;
+    const [w] = await sql<{ id: string }[]>`
+      INSERT INTO workers (phone_e164, phone_hash, status)
+      VALUES (${pii.encrypt(e164)}, ${pii.hashPhone(e164)}, 'active') RETURNING id`;
+    existingWorker = w!.id;
+    created.push(existingWorker);
+    await sql`
+      INSERT INTO worker_consents (worker_id, consent_version, purposes, accepted_at)
+      VALUES (${existingWorker}::uuid, 'v1', ${JSON.stringify(["profiling", "resume_generation"])}::jsonb, now())`;
+  }, 60_000);
+
+  afterAll(async () => {
+    if (!client) return;
+    try {
+      const { sql } = client;
+      for (const id of created) await sql`DELETE FROM workers WHERE id = ${id}::uuid`;
+      for (const b of batches) {
+        await sql`DELETE FROM student_import_rows WHERE batch_id = ${b}::uuid`;
+        await sql`DELETE FROM student_import_subjects WHERE first_batch_id = ${b}::uuid OR last_batch_id = ${b}::uuid`;
+        await sql`DELETE FROM student_import_batches WHERE id = ${b}::uuid`;
+      }
+    } finally {
+      await client.sql.end({ timeout: 5 });
+    }
+  });
+
+  it("a new student with a Campus consent is created: pending, linked by ref, hidden", async () => {
+    const report = await run(students(), "b2 first");
+    firstBatch = report.batchId!;
+    const o = outcome(report, ID.fresh);
+    expect(o.action).toBe("created");
+    freshWorker = o.workerId!;
+    created.push(freshWorker);
+    const { sql } = client;
+    expect(await workerOnPhone(PHONE.fresh)).toEqual({ id: freshWorker, status: "pending" });
+    const [row] = await sql<{ action: string; worker_created: boolean }[]>`
+      SELECT action, worker_created FROM student_import_rows
+      WHERE batch_id = ${firstBatch}::uuid AND source_id = ${ID.fresh}`;
+    expect(row).toEqual({ action: "created", worker_created: true });
+    const [link] = await sql<{ student_ref: string; status: string }[]>`
+      SELECT student_ref, status FROM worker_institute_links WHERE worker_id = ${freshWorker}::uuid`;
+    expect(link).toEqual({ student_ref: REF.fresh, status: "active" });
+    const [origin] = await sql<{ kind: string; ref: string }[]>`
+      SELECT kind, ref FROM worker_origins WHERE worker_id = ${freshWorker}::uuid`;
+    expect(origin).toEqual({ kind: "institute", ref: "rvm" });
+    const [vis] = await sql<{ visible: boolean }[]>`
+      SELECT visible FROM student_visibility WHERE worker_id = ${freshWorker}::uuid`;
+    expect(vis).toEqual({ visible: false });
+    const skills = await sql<{ skill_id: string; source: string; months_bucketed: number }[]>`
+      SELECT skill_id, source, months_bucketed FROM worker_skill WHERE worker_id = ${freshWorker}::uuid`;
+    expect(skills).toEqual([{ skill_id: TURNER, source: "campus_form", months_bucketed: 24 }]);
+    // No welcome, no grant: he has not signed in.
+    const [made] = await sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM events
+      WHERE event_name = 'worker.created' AND subject_id = ${freshWorker}`;
+    expect(made!.n).toBe(0);
+  }, 60_000);
+
+  it("his Campus consent is the imported row (five purposes) and a Campus move consent", async () => {
+    const { sql } = client;
+    const consents = await sql<
+      { consent_version: string; purposes: string[]; accepted_at: Date; revoked_at: Date | null }[]
+    >`SELECT consent_version, purposes, accepted_at, revoked_at FROM worker_consents
+      WHERE worker_id = ${freshWorker}::uuid`;
+    expect(consents).toHaveLength(1);
+    expect(consents[0]!.consent_version).toBe(`campus_import:${V2}`);
+    expect([...consents[0]!.purposes].sort()).toEqual([...IMPORTED_CONSENT_PURPOSES].sort());
+    expect(new Date(consents[0]!.accepted_at).toISOString()).toBe(GIVEN_AT);
+    // First sign-in still shows BadaBhai's own consent screen once.
+    expect(
+      consentAcceptedFrom({
+        revokedAt: consents[0]!.revoked_at,
+        consentVersion: consents[0]!.consent_version,
+      }),
+    ).toBe(false);
+    const moves = await sql<{ text_version: string; withdrawn_at: Date | null }[]>`
+      SELECT text_version, withdrawn_at FROM student_move_consents WHERE worker_id = ${freshWorker}::uuid`;
+    expect(moves).toEqual([{ text_version: `campus_form_consent_${V2}`, withdrawn_at: null }]);
+  });
+
+  it("an existing worker is linked on his Campus consent; his own consent stays his latest", async () => {
+    const { sql } = client;
+    const [last] = await sql<{ action: string; reason: string | null; worker_id: string }[]>`
+      SELECT action, reason, worker_id FROM student_import_rows
+      WHERE batch_id = ${firstBatch}::uuid AND source_id = ${ID.existing}`;
+    expect(last).toEqual({ action: "updated", reason: "linked", worker_id: existingWorker });
+    const consents = await sql<{ consent_version: string }[]>`
+      SELECT consent_version FROM worker_consents WHERE worker_id = ${existingWorker}::uuid`;
+    expect(consents.map((c) => c.consent_version)).toEqual(["v1"]);
+    // Never hidden, never re-labelled: no visibility, origin or institute link row.
+    for (const table of ["student_visibility", "worker_origins", "worker_institute_links"]) {
+      const [n] = await sql<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM ${sql(table)} WHERE worker_id = ${existingWorker}::uuid`;
+      expect(n!.n, table).toBe(0);
+    }
+    const moves = await sql<{ text_version: string }[]>`
+      SELECT text_version FROM student_move_consents WHERE worker_id = ${existingWorker}::uuid`;
+    expect(moves.map((m) => m.text_version)).toEqual([`campus_form_consent_${V2}`]);
+  });
+
+  it("no student_ref: held, and no worker is created on his phone", async () => {
+    const { sql } = client;
+    const [row] = await sql<{ action: string; reason: string }[]>`
+      SELECT action, reason FROM student_import_rows
+      WHERE batch_id = ${firstBatch}::uuid AND source_id = ${ID.noRef}`;
+    expect(row).toEqual({ action: "held", reason: "student_ref_missing" });
+    expect(await workerOnPhone(PHONE.noRef)).toBeUndefined();
+  });
+
+  it("the same bundle again changes nothing", async () => {
+    const again = await run(students(), "b2 again");
+    expect(outcome(again, ID.fresh).action).toBe("unchanged");
+    expect(outcome(again, ID.existing).action).toBe("unchanged");
+  }, 60_000);
+
+  it("a Campus withdrawal cancels only the consent: the worker, profile and skills stay", async () => {
+    await links.unlinkStudent(REF.fresh, "campus_request", CTX);
+    const { sql } = client;
+    expect(await workerOnPhone(PHONE.fresh)).toEqual({ id: freshWorker, status: "pending" });
+    const [consent] = await sql<{ revoked_at: Date | null }[]>`
+      SELECT revoked_at FROM worker_consents WHERE worker_id = ${freshWorker}::uuid`;
+    expect(consent!.revoked_at).not.toBeNull();
+    const [move] = await sql<{ withdrawn_at: Date | null }[]>`
+      SELECT withdrawn_at FROM student_move_consents WHERE worker_id = ${freshWorker}::uuid`;
+    expect(move!.withdrawn_at).not.toBeNull();
+    const [skills] = await sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM worker_skill WHERE worker_id = ${freshWorker}::uuid`;
+    expect(skills!.n).toBe(1);
+    const revoked = await sql<{ actor_type: string }[]>`
+      SELECT actor_type FROM events
+      WHERE event_name = 'consent.revoked' AND subject_id = ${freshWorker}`;
+    expect(revoked.map((e) => e.actor_type)).toEqual(["system"]);
+  }, 60_000);
+
+  it("a later run does not act on the consent he withdrew", async () => {
+    const changed = students({ fresh: { city: "Nashik" } });
+    const report = await run(changed, "b2 after withdrawal");
+    expect(outcome(report, ID.fresh)).toMatchObject({ action: "held", reason: "awaiting_consent" });
+  }, 60_000);
+
+  it("--rollback of the first run removes the worker it created, who never signed in", async () => {
+    const report = await rollbackStudentImport(client.db, firstBatch, events);
+    expect(report.removed).toBe(1);
+    expect(await workerOnPhone(PHONE.fresh)).toBeUndefined();
+    expect(report.notReverted).toContain(existingWorker);
+  }, 60_000);
+});
+
+/**
+ * The security review of #3204 B2: no withdrawn consent is ever acted on again, from either side,
+ * and nothing is written onto a worker who is suspended.
+ */
+describe.skipIf(!RUN)("#3204 B2 — a withdrawn consent is never acted on again", () => {
+  let client!: DbClient;
+  let pii!: PiiCryptoService;
+  let links!: InstituteLinkService;
+  let moves!: StudentMoveConsentRepository;
+  const T = randomUUID().slice(0, 8);
+  const ID = { student: `b2s-st-${T}`, oldApp: `b2s-old-${T}`, suspended: `b2s-sus-${T}` };
+  const PHONE = { student: phone10(), oldApp: phone10(), suspended: phone10() };
+  const REF = randomUUID();
+  const created: string[] = [];
+  const batches: string[] = [];
+  let student = "";
+
+  const consentAt = (given: string) => ({
+    basis: "campus_consent",
+    campus_records: [{ purpose: CAMPUS_CONSENT_PURPOSE, text_version: V2, given_at: given }],
+  });
+  const line = (id: keyof typeof ID, over: Record<string, unknown> = {}) =>
+    syntheticStudent(ID[id], PHONE[id], {
+      rvm: PAID_CURRENT_RVM,
+      student_ref: id === "student" ? REF : randomUUID(),
+      consent: consentAt(GIVEN_AT),
+      form: { role_kind: "cnc_turner", skills: [{ skill_id: TURNER, learned: "course" }] },
+      ...over,
+    });
+  async function run(lines: Record<string, unknown>[], label: string, generatedAt?: string) {
+    const bundle = await readCampusStudentBundle(
+      await writeSyntheticBundle({ students: lines, ...(generatedAt ? { generatedAt } : {}) }),
+      TEST_PASSPHRASE,
+    );
+    const report = await importCampusStudents(client.db, pii, bundle, {
+      apply: true,
+      batchLabel: `${label} ${T}`,
+      since: false,
+      postingEnabled: ALL,
+    });
+    batches.push(report.batchId!);
+    return report;
+  }
+  const outcome = (r: Awaited<ReturnType<typeof run>>, id: string) =>
+    r.students.find((s) => s.sourceId === id)!;
+  const liveCampusRows = async (workerId: string) =>
+    (
+      await client.sql<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM student_move_consents
+        WHERE worker_id = ${workerId}::uuid AND withdrawn_at IS NULL
+          AND starts_with(text_version, 'campus_form_consent_')`
+    )[0]!.n;
+  async function worker(phone: string, status: string): Promise<string> {
+    const e164 = `+91${phone}`;
+    const [w] = await client.sql<{ id: string }[]>`
+      INSERT INTO workers (phone_e164, phone_hash, status)
+      VALUES (${pii.encrypt(e164)}, ${pii.hashPhone(e164)}, ${status}) RETURNING id`;
+    created.push(w!.id);
+    return w!.id;
+  }
+
+  beforeAll(async () => {
+    assertLocalDatabase(DATABASE_URL);
+    client = createDbClient(DATABASE_URL, { max: 2 });
+    pii = new PiiCryptoService({
+      PII_HASH_PEPPER: `campus-consent-review-pepper-${T}`,
+      PII_ENCRYPTION_KEY: Buffer.alloc(32, 6).toString("base64"),
+      PIN_PEPPER: "campus-consent-review-pin",
+    } as never);
+    const events = new EventsService(new EventsRepository(client.db), {
+      NODE_ENV: "test",
+    } as never);
+    links = new InstituteLinkService(
+      new InstituteLinkRepository(client.db),
+      new WorkersRepository(client.db),
+      {} as unknown as RvmStudentApiClient,
+      pii,
+      events,
+      { RVM_CONSENT_RECHECK_SECONDS: 300 } as never,
+    );
+    moves = new StudentMoveConsentRepository(client.db);
+    await client.sql`
+      INSERT INTO skill (skill_id, label_en, domain_id, source, status, kind, industry_id)
+      VALUES (${TURNER}, 'CNC Turner', 'cnc-machining', 'rvm', 'active', 'match_skill', ${INDUSTRY})
+      ON CONFLICT (skill_id) DO NOTHING`;
+  }, 60_000);
+
+  afterAll(async () => {
+    if (!client) return;
+    try {
+      const { sql } = client;
+      for (const id of created) await sql`DELETE FROM workers WHERE id = ${id}::uuid`;
+      for (const b of batches) {
+        await sql`DELETE FROM student_import_rows WHERE batch_id = ${b}::uuid`;
+        await sql`DELETE FROM student_import_subjects WHERE first_batch_id = ${b}::uuid OR last_batch_id = ${b}::uuid`;
+        await sql`DELETE FROM student_import_batches WHERE id = ${b}::uuid`;
+      }
+    } finally {
+      await client.sql.end({ timeout: 5 });
+    }
+  });
+
+  it("withdrawn on Campus, then agreed in the app: he moves on the app consent, never on the old Campus one", async () => {
+    const first = await run([line("student")], "review created");
+    student = outcome(first, ID.student).workerId!;
+    created.push(student);
+    await links.unlinkStudent(REF, "campus_request", CTX);
+    await moves.record({
+      workerId: student,
+      textVersion: CURRENT_STUDENT_MOVE_CONSENT_VERSION,
+      ipHash: null,
+      userAgent: null,
+    });
+    const again = await run([line("student", { city: "Nashik" })], "review app consent");
+    expect(outcome(again, ID.student).action).toBe("updated");
+    // The withdrawn Campus consent was not recorded again.
+    expect(await liveCampusRows(student)).toBe(0);
+  }, 60_000);
+
+  it("a new consent on Campus moves him again, and a second Campus withdrawal still reaches it", async () => {
+    const later = new Date(Date.now() + 60_000).toISOString();
+    const exported = new Date(Date.now() + 120_000).toISOString();
+    await run(
+      [line("student", { city: "Pune", consent: consentAt(later) })],
+      "review re-consent",
+      exported,
+    );
+    expect(await liveCampusRows(student)).toBe(1);
+    // The link ended at the first withdrawal; Campus's second withdrawal must still land.
+    await links.unlinkStudent(REF, "campus_request", CTX);
+    expect(await liveCampusRows(student)).toBe(0);
+  }, 60_000);
+
+  it("a 3 Dec student who withdrew in the app is not moved on an older Campus consent", async () => {
+    const w = await worker(PHONE.oldApp, "active");
+    await moves.record({
+      workerId: w,
+      textVersion: CURRENT_STUDENT_MOVE_CONSENT_VERSION,
+      ipHash: null,
+      userAgent: null,
+    });
+    await moves.withdraw(w);
+    const report = await run([line("oldApp")], "review old app withdrawal");
+    expect(outcome(report, ID.oldApp)).toMatchObject({
+      action: "held",
+      reason: "awaiting_consent",
+    });
+    expect(await liveCampusRows(w)).toBe(0);
+  }, 60_000);
+
+  it("nothing is written onto a suspended worker, Campus consent or not", async () => {
+    const w = await worker(PHONE.suspended, "suspended");
+    const report = await run([line("suspended")], "review suspended");
+    expect(outcome(report, ID.suspended)).toMatchObject({
+      action: "failed",
+      reason: "worker_unavailable",
+    });
+    expect(await liveCampusRows(w)).toBe(0);
+    const [skills] = await client.sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM worker_skill WHERE worker_id = ${w}::uuid`;
+    expect(skills!.n).toBe(0);
+  }, 60_000);
+});

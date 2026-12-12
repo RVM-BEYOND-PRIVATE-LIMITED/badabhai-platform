@@ -515,6 +515,12 @@ reference BadaBhai never linked, or one already unlinked, answers the same and c
 Contacts companies opened before the unlink stay with them. A later consent links him again on his
 next application.
 
+**A student the import created on his Campus consent (#3204 B2).** The same call ends the consent
+BadaBhai took from Campus: his imported consent is revoked and his Campus move consent is
+withdrawn, so no later export acts on it. His BadaBhai row, profile and skills stay (owner ruling of
+11 Dec 2026), and a consent he has since given on BadaBhai himself is untouched. Stop exporting him
+as well; a consent he gives again on Campus later moves him again on the next export.
+
 ### GET drive-requests
 
 The placement team's queue (#2746). PULL, NOT PUSH: Campus reads the requests here and posts each

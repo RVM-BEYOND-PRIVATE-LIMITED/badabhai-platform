@@ -73,6 +73,32 @@ Students who agree later are linked by the next run: re-run the same or a newer 
   | `completed_at` | ISO 8601 or null | when the student completed the form |
   | `profile_version` | whole number or null | Campus's profile version (D11) |
 
+### Consent on Campus: new students (#3204 B2, ADR-0067 amendment of 11 Dec 2026)
+
+A line that carries the new Campus consent moves on it. A line without it follows the rules above (his own consent in the worker app) until Phase 2.
+
+- **Which record counts** (BadaBhai's proposal for Campus's export, owner ruling Q8). An entry of `consent.campus_records[]` with:
+  - `purpose`: `badabhai_profile_share`;
+  - `text_version`: `badabhai_v2` (the Campus text naming BadaBhai, sharing with employers, AI résumé writing and job notifications; a later text is a new version, added on BadaBhai after its wording is checked);
+  - `given_at`: ISO 8601, no later than the export's `generated_at`.
+
+  Older Campus consents never count. Nothing is guessed: no such record, no Campus consent.
+- **A new student** (no BadaBhai account on his phone) is **created**. Ledger action `created`, `worker_created` true, report `totals.created`. He gets:
+  - a `pending` worker; no `worker.created` event, welcome or grant (his first sign-in activates it and shows BadaBhai's own consent screen once);
+  - origin `institute`/`rvm`, and his institute link by `student_ref` (`course` and `branch` are the link's display facts; no trade comes from the course);
+  - his Campus profile and Campus-form skills, as a link gets them;
+  - his Campus consent as his consent row: `campus_import:badabhai_v2`, `accepted_at` = `given_at`, the five imported purposes (owner ruling Q5: Campus's text must name all of them);
+  - a move consent `campus_form_consent_badabhai_v2` in `student_move_consents` (owner ruling Q4);
+  - visibility OFF (owner ruling Q2): hidden from BadaBhai companies until an admin turns him on.
+- **His `student_ref` is required** to create him: it is how a Campus withdrawal and the Group 1 list find him. Without one he is held `student_ref_missing`.
+- **An existing worker** on his phone is **linked** on his Campus consent, by the same rules as above. Only the move consent is recorded; his own consent row stays his latest, and no origin, institute link or visibility row is written.
+- **Withdrawal on Campus** (`DELETE students/:student_ref`, owner ruling Q3): his imported `campus_import:` consent is revoked (one `consent.revoked`, system actor) and his Campus move consent is withdrawn. His worker, profile and skills stay. A later export that still carries a consent given before the withdrawal is held `awaiting_consent`; a newer consent moves him again.
+- **A withdrawal always wins over an older consent.** A Campus consent is acted on only if it was given after his latest withdrawal on BadaBhai, whether he withdrew in the worker app or Campus withdrew him; the write re-reads that under lock. A second Campus withdrawal reaches a consent he gave again after the first.
+- **No write onto a worker who is suspended or scheduled for deletion**: the line fails `worker_unavailable`.
+- **A manifest without a real `generated_at`**: no Campus consent on it is believed (those lines follow the 3 Dec route).
+- **Known limit (to be ruled):** an existing worker linked on his Campus consent has no institute link, so `DELETE students/:student_ref` cannot reach him yet; Campus stops exporting him, and the next run moves nothing.
+- **`--rollback <batch>`** removes the workers that run created who have never signed in, as before.
+
 ### Outside candidates (#3127)
 
 A line Campus marks `candidate_student_type: "external"` (with no `rvm` record) is a Campus candidate who is not an RVM student. He moves by the same rules: he signs in on BadaBhai on his own phone, agrees, and is linked; his own data is never overwritten. Two differences:
@@ -145,6 +171,7 @@ STUDENT_MOVE_ENABLED=true node apps/api/dist/workers/import-campus-students.cli.
 | `student_type_conflict`                | marked external (#3127), yet the line carries an RVM record                       | Campus resolves which he is                                         |
 | `candidate_move_off`                   | an outside candidate (#3127), and `CAMPUS_CANDIDATE_MOVE_ENABLED` is not on       | moves once the switch is on and he has agreed                       |
 | `awaiting_sign_up`                     | he qualifies, but no BadaBhai account is on his phone yet                         | he signs in on BadaBhai and agrees; the next run links him          |
+| `student_ref_missing`                  | he consented on Campus (#3204 B2), but the line carries no usable `student_ref`   | Campus sends his `student_ref`; the next run creates him            |
 | `awaiting_consent`                     | his BadaBhai account has not agreed to the move (to his path's text), or withdrew | he agrees in the app; the next run links him                        |
 | `phone_changed`                        | his phone changed on Campus since he was moved                                    | a login never moves without the person; resolve by hand             |
 

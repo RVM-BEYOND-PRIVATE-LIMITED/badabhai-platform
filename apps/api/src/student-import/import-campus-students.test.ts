@@ -363,3 +363,73 @@ describe("parseImportCampusStudentsArgs", () => {
     ).toMatchObject({ productionWrite: true });
   });
 });
+
+describe("decideStudent — consent on Campus (#3204 B2, ADR-0067 amendment of 11 Dec 2026)", () => {
+  const REF = "0f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a";
+  const campus: StudentState = { ...empty, campusConsent: true };
+
+  it("no BadaBhai account, consent on Campus and a student_ref: CREATED", () => {
+    expect(decideStudent(line({ student_ref: REF }), campus)).toEqual({
+      kind: "create",
+      studentRef: REF,
+    });
+  });
+
+  it("no student_ref: held, nothing created (a withdrawal could not find him)", () => {
+    expect(decideStudent(line({ student_ref: null }), campus)).toEqual({
+      kind: "held",
+      reason: "student_ref_missing",
+      workerId: null,
+    });
+    expect(decideStudent(line({ student_ref: "not-a-uuid" }), campus)).toMatchObject({
+      reason: "student_ref_missing",
+    });
+  });
+
+  it("no Campus consent: the 3 Dec route, unchanged (held until he signs up and agrees)", () => {
+    expect(decideStudent(line({ student_ref: REF }), empty)).toMatchObject({
+      kind: "held",
+      reason: "awaiting_sign_up",
+    });
+  });
+
+  it("an existing worker on his phone: LINKED on his Campus consent, never created again", () => {
+    const state: StudentState = { ...campus, workerOnPhone: { id: "w-1" } };
+    expect(decideStudent(line({ student_ref: REF }), state)).toEqual({
+      kind: "link",
+      workerId: "w-1",
+    });
+  });
+
+  it("moved before: a changed record is an update on his Campus consent", () => {
+    const state: StudentState = {
+      ...campus,
+      subject: { workerId: "w-1", contentHash: "old" },
+      workerOnPhone: { id: "w-1" },
+    };
+    expect(decideStudent(line({ student_ref: REF }), state)).toEqual({
+      kind: "update",
+      workerId: "w-1",
+    });
+  });
+
+  it("the phone, age and eligibility holds still come first", () => {
+    expect(decideStudent(line({ adult: false, student_ref: REF }), campus)).toMatchObject({
+      reason: "under_18",
+    });
+    expect(
+      decideStudent(
+        line({ rvm: { ...PAID_CURRENT_RVM, jobs_access: false }, student_ref: REF }),
+        campus,
+      ),
+    ).toMatchObject({ reason: "no_jobs_access" });
+  });
+
+  it("an outside candidate never moves on an RVM student's Campus consent", () => {
+    const external = line({ candidate_student_type: "external", rvm: null, student_ref: REF });
+    expect(decideStudent(external, campus, { candidateMoveEnabled: true })).toMatchObject({
+      kind: "held",
+      reason: "awaiting_sign_up",
+    });
+  });
+});
