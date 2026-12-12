@@ -522,6 +522,72 @@ describe.skipIf(!RUN)("#3204 B2 — the import creates a student on his Campus c
     expect(n!.n).toBe(1);
   }, 60_000);
 
+  it("withdrawn and consented again, both in one export: his imported consent row is back", async () => {
+    const { sql } = client;
+    const worker = (await workerOnPhone(PHONE.noRef2))!;
+    const report = await run(
+      students({
+        noRef2: {
+          city: "Pune",
+          consent: {
+            basis: "campus_consent",
+            campus_records: [
+              {
+                purpose: CAMPUS_CONSENT_PURPOSE,
+                text_version: V2,
+                source: "campus",
+                given_at: GIVEN_AT,
+                withdrawn_at: "2026-11-12T10:00:00.000Z",
+              },
+              {
+                purpose: CAMPUS_CONSENT_PURPOSE,
+                text_version: V2,
+                source: "campus",
+                given_at: "2026-11-14T10:00:00.000Z",
+              },
+            ],
+          },
+        },
+      }),
+      "noref reconsent",
+    );
+    expect(outcome(report, ID.noRef2)).toMatchObject({ action: "updated", consentRestored: true });
+    expect(report.consentsRestored).toBe(1);
+    const [counts] = await sql<{ imported: number; moves: number }[]>`
+      SELECT (SELECT count(*)::int FROM worker_consents
+               WHERE worker_id = ${worker.id}::uuid AND revoked_at IS NULL
+                 AND starts_with(consent_version, 'campus_import:')) AS imported,
+             (SELECT count(*)::int FROM student_move_consents
+               WHERE worker_id = ${worker.id}::uuid AND withdrawn_at IS NULL) AS moves`;
+    expect(counts).toEqual({ imported: 1, moves: 1 });
+    // The same export again restores nothing more.
+    const again = await run(
+      students({
+        noRef2: {
+          city: "Pune",
+          consent: {
+            basis: "campus_consent",
+            campus_records: [
+              {
+                purpose: CAMPUS_CONSENT_PURPOSE,
+                text_version: V2,
+                given_at: GIVEN_AT,
+                withdrawn_at: "2026-11-12T10:00:00.000Z",
+              },
+              {
+                purpose: CAMPUS_CONSENT_PURPOSE,
+                text_version: V2,
+                given_at: "2026-11-14T10:00:00.000Z",
+              },
+            ],
+          },
+        },
+      }),
+      "noref reconsent again",
+    );
+    expect(again.consentsRestored).toBe(0);
+  }, 60_000);
+
   it("Campus Q1: a later export carrying his ref links the student created without one", async () => {
     const report = await run(students({ noRef: { student_ref: REF.noRef } }), "noref link");
     expect(outcome(report, ID.noRef)).toMatchObject({ action: "updated", refLinked: true });
@@ -591,8 +657,18 @@ describe.skipIf(!RUN)("#3204 B2 — a withdrawn consent is never acted on again"
   let links!: InstituteLinkService;
   let moves!: StudentMoveConsentRepository;
   const T = randomUUID().slice(0, 8);
-  const ID = { student: `b2s-st-${T}`, oldApp: `b2s-old-${T}`, suspended: `b2s-sus-${T}` };
-  const PHONE = { student: phone10(), oldApp: phone10(), suspended: phone10() };
+  const ID = {
+    student: `b2s-st-${T}`,
+    oldApp: `b2s-old-${T}`,
+    suspended: `b2s-sus-${T}`,
+    ownRevoked: `b2s-own-${T}`,
+  };
+  const PHONE = {
+    student: phone10(),
+    oldApp: phone10(),
+    suspended: phone10(),
+    ownRevoked: phone10(),
+  };
   const REF = randomUUID();
   const created: string[] = [];
   const batches: string[] = [];
@@ -633,6 +709,13 @@ describe.skipIf(!RUN)("#3204 B2 — a withdrawn consent is never acted on again"
         SELECT count(*)::int AS n FROM student_move_consents
         WHERE worker_id = ${workerId}::uuid AND withdrawn_at IS NULL
           AND starts_with(text_version, 'campus_form_consent_')`
+    )[0]!.n;
+  const liveImportedRows = async (workerId: string) =>
+    (
+      await client.sql<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM worker_consents
+        WHERE worker_id = ${workerId}::uuid AND revoked_at IS NULL
+          AND starts_with(consent_version, 'campus_import:')`
     )[0]!.n;
   async function worker(phone: string, status: string): Promise<string> {
     const e164 = `+91${phone}`;
@@ -710,9 +793,41 @@ describe.skipIf(!RUN)("#3204 B2 — a withdrawn consent is never acted on again"
       exported,
     );
     expect(await liveCampusRows(student)).toBe(1);
+    // His imported consent row is back, with its own consent.accepted (#3204 re-consent gap).
+    expect(await liveImportedRows(student)).toBe(1);
+    const accepted = await client.sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM events e
+      JOIN worker_consents wc ON wc.id = e.subject_id
+      WHERE e.event_name = 'consent.accepted' AND wc.worker_id = ${student}::uuid
+        AND wc.revoked_at IS NULL`;
+    expect(accepted[0]!.n).toBe(1);
     // The link ended at the first withdrawal; Campus's second withdrawal must still land.
     await links.unlinkStudent(REF, "campus_request", CTX);
     expect(await liveCampusRows(student)).toBe(0);
+    expect(await liveImportedRows(student)).toBe(0);
+  }, 60_000);
+
+  it("a newer Campus consent never restores the imported row over a withdrawal he gave on BadaBhai", async () => {
+    const first = await run([line("ownRevoked")], "review own created");
+    const w = outcome(first, ID.ownRevoked).workerId!;
+    created.push(w);
+    // He signed in, accepted BadaBhai's own notice, then withdrew it there (or answered under 18).
+    await client.sql`
+      INSERT INTO worker_consents (worker_id, consent_version, purposes, accepted_at, revoked_at)
+      VALUES (${w}::uuid, 'v1', ${JSON.stringify(["profiling"])}::jsonb, now(), now())`;
+    const later = new Date(Date.now() + 60_000).toISOString();
+    const exported = new Date(Date.now() + 120_000).toISOString();
+    const report = await run(
+      [line("ownRevoked", { city: "Pune", consent: consentAt(later) })],
+      "review own reconsent",
+      exported,
+    );
+    expect(outcome(report, ID.ownRevoked).consentRestored).toBeUndefined();
+    expect(report.consentsRestored).toBe(0);
+    const [latest] = await client.sql<{ consent_version: string; revoked: boolean }[]>`
+      SELECT consent_version, revoked_at IS NOT NULL AS revoked FROM worker_consents
+      WHERE worker_id = ${w}::uuid ORDER BY accepted_at DESC LIMIT 1`;
+    expect(latest).toEqual({ consent_version: "v1", revoked: true });
   }, 60_000);
 
   it("a 3 Dec student who withdrew in the app is not moved on an older Campus consent", async () => {
