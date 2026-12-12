@@ -96,7 +96,14 @@ A line that carries the new Campus consent moves on it. A line without it follow
 - **A withdrawal always wins over an older consent.** A Campus consent is acted on only if it was given after his latest withdrawal on BadaBhai, whether he withdrew in the worker app or Campus withdrew him; the write re-reads that under lock. A second Campus withdrawal reaches a consent he gave again after the first.
 - **No write onto a worker who is suspended or scheduled for deletion**: the line fails `worker_unavailable`.
 - **A manifest without a real `generated_at`**: no Campus consent on it is believed (those lines follow the 3 Dec route).
-- **Known limit (to be ruled):** an existing worker linked on his Campus consent has no institute link, so `DELETE students/:student_ref` cannot reach him yet; Campus stops exporting him, and the next run moves nothing.
+- **Withdrawal marked in the export** (R90, owner ruling 12 Dec 2026). An existing worker linked on his Campus consent has no institute link, so `DELETE students/:student_ref` cannot reach him. Campus therefore keeps exporting a student who withdrew, with `withdrawn_at` (ISO 8601) on the withdrawn `badabhai_profile_share` record:
+  - a marked record never counts, and no consent given at or before his newest marked withdrawal counts (one he gave again after it does);
+  - a marker that is not a real time withdraws every Campus consent on the line (fail closed); an empty or null marker is no withdrawal;
+  - the run stamps the Campus move consent of the worker that Campus id moved into (the ledger's subject) withdrawn, at the marked time, capped at now; rows he gave after it stay. This happens whatever the line decides, before it is applied. His own BadaBhai consent is untouched;
+  - report `campusWithdrawals`: `marked` (lines with a marker whose student already moved) and `closed` (Campus consent rows stamped; 0 in a dry run). The batch's `counts.campus_withdrawals` records the same;
+  - for a created student, Campus's `DELETE` call is still what revokes his imported consent and ends his link.
+
+  Until Campus ships the marker, Campus stops exporting a student who withdrew, and the next run moves nothing.
 - **`--rollback <batch>`** removes the workers that run created who have never signed in, as before.
 
 ### Outside candidates (#3127)

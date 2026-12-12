@@ -6,7 +6,9 @@ import {
   campusConsentLive,
   campusConsentOf,
   campusMoveConsentVersion,
+  campusWithdrawalOf,
   isCampusMoveConsentVersion,
+  UNREADABLE_CAMPUS_WITHDRAWAL,
 } from "./campus-consent";
 import { parseStudentLines } from "./campus-student-bundle";
 import {
@@ -53,6 +55,65 @@ describe("campusConsentOf", () => {
       expect(campusConsentOf(studentWith([r]), EXPORTED), JSON.stringify(r)).toBeNull();
     }
     expect(campusConsentOf(studentWith([]), EXPORTED)).toBeNull();
+  });
+});
+
+/** #3204 R90 (owner ruling 12 Dec 2026) — Campus's withdrawal marker on a consent record. */
+describe("Campus's withdrawal marker", () => {
+  const given = (at: string, withdrawn?: unknown) => ({
+    purpose: CAMPUS_CONSENT_PURPOSE,
+    text_version: V2,
+    given_at: at,
+    ...(withdrawn === undefined ? {} : { withdrawn_at: withdrawn }),
+  });
+
+  it("a marked record never counts", () => {
+    const s = studentWith([given("2026-12-01T10:00:00Z", "2026-12-02T10:00:00Z")]);
+    expect(campusConsentOf(s, EXPORTED)).toBeNull();
+    expect(campusWithdrawalOf(s)).toEqual(new Date("2026-12-02T10:00:00Z"));
+  });
+
+  it("no consent given at or before his newest withdrawal counts, even on another record", () => {
+    const s = studentWith([
+      given("2026-12-01T10:00:00Z"),
+      given("2026-11-01T10:00:00Z", "2026-12-03T10:00:00Z"),
+    ]);
+    expect(campusConsentOf(s, EXPORTED)).toBeNull();
+  });
+
+  it("a consent he gave again after the withdrawal counts", () => {
+    const s = studentWith([
+      given("2026-12-01T10:00:00Z", "2026-12-02T10:00:00Z"),
+      given("2026-12-04T10:00:00Z"),
+    ]);
+    expect(campusConsentOf(s, EXPORTED)).toEqual({
+      textVersion: V2,
+      givenAt: new Date("2026-12-04T10:00:00Z"),
+    });
+  });
+
+  it("an unreadable marker withdraws every consent (fail closed)", () => {
+    const s = studentWith([given("2026-12-01T10:00:00Z", "soon"), given("2026-12-10T10:00:00Z")]);
+    expect(campusWithdrawalOf(s)).toBe(UNREADABLE_CAMPUS_WITHDRAWAL);
+    expect(campusConsentOf(s, EXPORTED)).toBeNull();
+  });
+
+  it("an empty or null marker, or a marker on another purpose, is no withdrawal", () => {
+    for (const withdrawn of [null, "", "  "]) {
+      const s = studentWith([given("2026-12-01T10:00:00Z", withdrawn)]);
+      expect(campusWithdrawalOf(s), String(withdrawn)).toBeNull();
+      expect(campusConsentOf(s, EXPORTED)).not.toBeNull();
+    }
+    const other = studentWith([
+      given("2026-12-01T10:00:00Z"),
+      {
+        purpose: "rvm_jobs_access",
+        given_at: "2026-11-01T10:00:00Z",
+        withdrawn_at: "2026-12-05T10:00:00Z",
+      },
+    ]);
+    expect(campusWithdrawalOf(other)).toBeNull();
+    expect(campusConsentOf(other, EXPORTED)).not.toBeNull();
   });
 });
 

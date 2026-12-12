@@ -51,17 +51,49 @@ export interface CampusConsent {
 }
 
 /**
+ * The time standing in for a withdrawal whose `withdrawn_at` cannot be read: later than every
+ * consent, so an unreadable marker withdraws them all (fail closed). Never stored as it is: the
+ * stamp is capped at the write's own time ({@link withdrawCampusMoveConsents}).
+ */
+export const UNREADABLE_CAMPUS_WITHDRAWAL = new Date(8.64e15);
+
+/**
+ * #3204 R90 (owner ruling 12 Dec 2026, option a) — the newest time he WITHDREW a Campus consent
+ * of purpose {@link CAMPUS_CONSENT_PURPOSE} (any text version), as Campus marks it on the record
+ * (`withdrawn_at`), or null when no record is marked. A marker that is not a real time reads as
+ * {@link UNREADABLE_CAMPUS_WITHDRAWAL}. A marker later than the export is still believed: a
+ * withdrawal is never doubted.
+ */
+export function campusWithdrawalOf(student: CampusStudentLine): Date | null {
+  let latest: Date | null = null;
+  for (const r of student.consent?.campus_records ?? []) {
+    if (r.purpose !== CAMPUS_CONSENT_PURPOSE) continue;
+    const raw = typeof r.withdrawn_at === "string" ? r.withdrawn_at.trim() : "";
+    if (raw === "") continue;
+    const parsed = new Date(raw);
+    const at = Number.isNaN(parsed.getTime()) ? UNREADABLE_CAMPUS_WITHDRAWAL : parsed;
+    if (!latest || at.getTime() > latest.getTime()) latest = at;
+  }
+  return latest;
+}
+
+/**
  * The newest qualifying Campus consent on the line, or null. `notAfter` is the export's own time:
- * a consent stamped later than the export that carries it is not believed.
+ * a consent stamped later than the export that carries it is not believed. A withdrawn record
+ * never counts, and no consent given at or before his newest Campus withdrawal
+ * ({@link campusWithdrawalOf}) counts either: only one he gave again after it.
  */
 export function campusConsentOf(student: CampusStudentLine, notAfter: Date): CampusConsent | null {
+  const withdrawnAt = campusWithdrawalOf(student);
   let best: CampusConsent | null = null;
   for (const r of student.consent?.campus_records ?? []) {
     if (r.purpose !== CAMPUS_CONSENT_PURPOSE) continue;
+    if (typeof r.withdrawn_at === "string" && r.withdrawn_at.trim() !== "") continue;
     const version = typeof r.text_version === "string" ? r.text_version.trim() : "";
     if (!(CAMPUS_CONSENT_V2_TEXT_VERSIONS as readonly string[]).includes(version)) continue;
     const at = typeof r.given_at === "string" ? new Date(r.given_at) : null;
     if (!at || Number.isNaN(at.getTime()) || at.getTime() > notAfter.getTime()) continue;
+    if (withdrawnAt && at.getTime() <= withdrawnAt.getTime()) continue;
     if (!best || at.getTime() > best.givenAt.getTime())
       best = { textVersion: version, givenAt: at };
   }
@@ -176,16 +208,30 @@ export async function recordCampusMoveConsent(
   });
 }
 
-/** Q3 — a Campus withdrawal stamps his live Campus consent rows withdrawn. Returns how many. */
-export async function withdrawCampusMoveConsents(tx: Database, workerId: string): Promise<number> {
+/**
+ * Q3 — a Campus withdrawal stamps his live Campus consent rows withdrawn. Returns how many.
+ *
+ * `asOf` (#3204 R90): a withdrawal Campus marked in its export, at that time. Only rows he gave
+ * at or before it are stamped (a consent given after it is a new one), and the stamp is that
+ * time, capped at now and never before the row's own consent. Without it: every live row, now.
+ */
+export async function withdrawCampusMoveConsents(
+  tx: Database,
+  workerId: string,
+  asOf?: Date,
+): Promise<number> {
+  // Capped here too, so the unreadable marker's far-future stand-in never reaches SQL.
+  const cut = asOf ? new Date(Math.min(asOf.getTime(), Date.now())).toISOString() : null;
+  const at = cut ? dsql`least(${cut}::timestamptz, now())` : dsql`now()`;
   const rows = await tx
     .update(studentMoveConsents)
-    .set({ withdrawnAt: dsql`greatest(now(), ${studentMoveConsents.acceptedAt})` })
+    .set({ withdrawnAt: dsql`greatest(${at}, ${studentMoveConsents.acceptedAt})` })
     .where(
       and(
         eq(studentMoveConsents.workerId, workerId),
         isNull(studentMoveConsents.withdrawnAt),
         isCampusFormConsent(),
+        cut ? dsql`${studentMoveConsents.acceptedAt} <= ${cut}::timestamptz` : undefined,
       ),
     )
     .returning({ id: studentMoveConsents.id });

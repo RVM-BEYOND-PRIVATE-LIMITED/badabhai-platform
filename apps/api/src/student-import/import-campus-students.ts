@@ -26,9 +26,11 @@ import {
   CAMPUS_MOVE_CONSENT_PREFIX,
   campusConsentLive,
   campusConsentOf,
+  campusWithdrawalOf,
   moveWithdrawnAtOf,
   moveWithdrawnAtWithin,
   recordCampusMoveConsent,
+  withdrawCampusMoveConsents,
   type CampusConsent,
 } from "./campus-consent";
 import { WorkerFieldSourcesRepository } from "../student-move/worker-field-sources";
@@ -170,6 +172,12 @@ export interface ImportReport {
     readonly heldByReason: Record<string, number>;
   };
   readonly failedByReason: Record<string, number>;
+  /**
+   * #3204 R90 — lines whose Campus consent Campus marked withdrawn (`withdrawn_at`) and whose
+   * student already moved (`marked`), and the Campus consent rows the run stamped withdrawn on
+   * those workers (`closed`; always 0 in a dry run).
+   */
+  readonly campusWithdrawals: { readonly marked: number; readonly closed: number };
   readonly problemsByKind: Record<string, number>;
   /** The values the owner rules on: each unmapped value and how many students carry it. */
   readonly unmapped: readonly {
@@ -891,6 +899,7 @@ export async function importCampusStudents(
     ? { db, crypto, sources, batchId, now, mapping, exportedAt }
     : null;
 
+  const campusWithdrawals = { marked: 0, closed: 0 };
   for (const line of lines) {
     const s = line.student;
     const hash = phoneHashes.get(s.source_id);
@@ -944,6 +953,21 @@ export async function importCampusStudents(
       }
     }
 
+    // #3204 R90 (owner ruling 12 Dec 2026) — a withdrawal Campus marked on his consent closes the
+    // Campus consent of the worker this Campus id moved into, whatever the line decides, and
+    // before it is applied. His own BadaBhai consent is not touched; Campus's DELETE call still
+    // ends a created student's imported consent and link.
+    const campusWithdrawnAt = campusWithdrawalOf(s);
+    if (campusWithdrawnAt && subject) {
+      campusWithdrawals.marked += 1;
+      if (ctx) {
+        const workerId = subject.workerId;
+        campusWithdrawals.closed += await ctx.db.transaction((tx) =>
+          withdrawCampusMoveConsents(tx as unknown as Database, workerId, campusWithdrawnAt),
+        );
+      }
+    }
+
     if (!ctx) {
       outcomes.push(plannedOutcome(s.source_id, type, decision));
       continue;
@@ -992,6 +1016,7 @@ export async function importCampusStudents(
           ...totals,
           held_by_reason: heldByReason,
           failed_by_reason: failedByReason,
+          campus_withdrawals: campusWithdrawals,
           externals: {
             lines: externals.lines,
             ...externals.totals,
@@ -1017,6 +1042,7 @@ export async function importCampusStudents(
     heldByReason,
     externals,
     failedByReason,
+    campusWithdrawals,
     problemsByKind,
     unmapped: [...unmapped.values()]
       .map((u) => ({ field: u.field, value: u.value, reason: u.reason, students: u.students.size }))

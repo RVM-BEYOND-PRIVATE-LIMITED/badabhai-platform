@@ -218,6 +218,9 @@ export const CampusStudentLineSchema = z.looseObject({
             text_version: MaybeString,
             source: MaybeString,
             given_at: MaybeString,
+            // #3204 R90 — when he withdrew this consent on Campus (BadaBhai's proposal, owner
+            // ruling 12 Dec 2026). Present and not empty: the record is withdrawn.
+            withdrawn_at: MaybeString,
           }),
         )
         .nullish(),
