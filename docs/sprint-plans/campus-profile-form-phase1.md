@@ -25,6 +25,7 @@
 | Q11 | (a) level and skills start unconfirmed; the profile row is `confirmed`. |
 | Q12 | (a) versions on the Campus routes only, no `priceTier`; the payer routes are unchanged. |
 | R90 | (12 Dec, after B2's security review) (a) no BadaBhai mapping table: Campus marks a withdrawn consent record `withdrawn_at` in its export, and the import closes the Campus consent of the worker that Campus id moved into. BadaBhai side built ahead of Campus. |
+| B5 consent | (12 Dec) a live consent for the Group 1 list is a live **BadaBhai** consent: his latest `worker_consents` row exists and is not revoked (`hasActiveConsent`). A student linked only through a Campus application or grant, with no BadaBhai consent, is not listed. |
 - **Code read at:** `origin/main` `aeb918195` (two commits after the plan's `22429cdd`; neither
   touches a cited file).
 
@@ -283,12 +284,13 @@ B1 and B5 depend on nothing else in this list.
      - an active RVM institute link;
      - not suspended;
      - not scheduled for deletion;
-     - a live consent.
+     - a live BadaBhai consent: the latest `worker_consents` row exists and is not revoked (ruling of
+       12 Dec, table above).
   2. In TypeScript, the engine's own functions decide Group 1:
      - `matchTier` (exact = holds a posted skill);
      - `skillMonthsFor`;
-     - `effectiveTier` with `tierFloorMonths` from the code config (the `match_config` row is inert,
-       TD128).
+     - `effectiveTier` with `tierFloorMonths` from `MatchConfigService`, the same source the applicant
+       list ranks by (it serves the code config while the `match_config` row is inert, TD128).
   3. The list is ordered by `student_ref` and paged.
 - **Visibility (Q2 (c)):** hidden students are included for an `rvm_students` job. For a `both` job
   a hidden student is left out, as he is from every BadaBhai match (the ruling names Campus-only
@@ -305,7 +307,8 @@ B1 and B5 depend on nothing else in this list.
   - a student with a withdrawn link or no consent is not listed;
   - a BadaBhai-only job → 404;
   - the response carries `student_ref`s only (a schema test with `.strict()`);
-  - one statement per page (no N+1).
+  - one statement per batch of `limit + 1` students, never per student (no N+1); a further batch
+    only while students below the floor thin the page out.
 
 ## 5. Gates for every PR
 

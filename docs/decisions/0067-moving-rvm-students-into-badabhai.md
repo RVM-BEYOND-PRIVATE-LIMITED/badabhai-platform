@@ -183,7 +183,8 @@ The questions and every option are in `docs/sprint-plans/campus-profile-form-pha
 - **A created student is hidden** on BadaBhai (`student_visibility.visible = false`, §2.2). The
   Campus link still lists him in Group 1 for a job only RVM students see (Q2).
 - **Where the Campus consent is recorded (Q4):**
-  - on every move, in `student_move_consents`, as a `campus_<Campus text version>` text;
+  - on every move, in `student_move_consents`, as a `campus_form_consent_<Campus text version>`
+    text (not `campus_`: the outside candidate's text is `campus_candidate_v1`);
   - as the `campus_import:` row in `worker_consents` only for a worker the import creates. A
     linked worker's own latest consent row is never replaced, so his sign-in and his notice
     version are unchanged.

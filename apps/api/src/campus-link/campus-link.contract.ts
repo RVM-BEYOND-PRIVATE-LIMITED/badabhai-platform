@@ -966,6 +966,31 @@ export const CampusTradeFormSchema = z.object({
   questions: z.array(CampusTradeQuestionSchema),
 });
 
+// ─── GET job-postings/:id/group-1-students ───────────────────────────────────
+
+/**
+ * #3204 B5 (owner rulings Q1, Q2 of 11 Dec 2026) — the students the RVM student app may notify
+ * about one job: Group 1 only, as `student_ref`s. The posting id in the path.
+ */
+export const CampusJobPostingIdSchema = Id;
+
+/** A page of up to 1000 refs (default 500): a whole branch's list in a call or two. */
+export const CampusGroup1QuerySchema = z.strictObject({
+  cursor: Cursor.optional(),
+  limit: z.coerce.number().int().min(1).max(1000).default(500),
+});
+
+/**
+ * `student_ref`s ONLY: no name, phone, skill, months or count leaves BadaBhai on this route.
+ * `computed_at` is when the list was computed (it is stored nowhere); ordered by `student_ref`.
+ */
+export const CampusGroup1PageSchema = z.object({
+  job_posting_id: Id,
+  computed_at: IsoDateTime,
+  student_refs: z.array(StudentRefSchema),
+  next_cursor: Cursor.nullable(),
+});
+
 // ─── Errors ──────────────────────────────────────────────────────────────────
 
 /** The api's one error envelope (`AllExceptionsFilter`), with Campus's `code` inside `error`. */
