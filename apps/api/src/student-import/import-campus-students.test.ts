@@ -375,14 +375,32 @@ describe("decideStudent — consent on Campus (#3204 B2, ADR-0067 amendment of 1
     });
   });
 
-  it("no student_ref: held, nothing created (a withdrawal could not find him)", () => {
-    expect(decideStudent(line({ student_ref: null }), campus)).toEqual({
+  it("no student_ref yet, switch on: CREATED on his Campus id, the ref linked later (Campus Q1)", () => {
+    for (const ref of [null, undefined, "", "  "]) {
+      expect(
+        decideStudent(line({ student_ref: ref }), campus, { createWithoutRef: true }),
+        String(ref),
+      ).toEqual({ kind: "create", studentRef: null });
+    }
+  });
+
+  it("no student_ref yet, switch off (the default): held student_ref_missing, as before", () => {
+    for (const opts of [{}, { createWithoutRef: false }]) {
+      expect(decideStudent(line({ student_ref: null }), campus, opts)).toEqual({
+        kind: "held",
+        reason: "student_ref_missing",
+        workerId: null,
+      });
+    }
+  });
+
+  it("a student_ref that is sent but not a valid ref: held, nothing created (fail closed)", () => {
+    expect(
+      decideStudent(line({ student_ref: "not-a-uuid" }), campus, { createWithoutRef: true }),
+    ).toEqual({
       kind: "held",
-      reason: "student_ref_missing",
+      reason: "student_ref_invalid",
       workerId: null,
-    });
-    expect(decideStudent(line({ student_ref: "not-a-uuid" }), campus)).toMatchObject({
-      reason: "student_ref_missing",
     });
   });
 

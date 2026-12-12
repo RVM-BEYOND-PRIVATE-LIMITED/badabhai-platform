@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, sql as dsql, type SQL } from "drizzle-orm";
-import { studentMoveConsents, type Database } from "@badabhai/db";
+import { studentMoveConsents, workerConsents, type Database } from "@badabhai/db";
 import type { CampusStudentLine } from "./campus-student-bundle";
+import { IMPORTED_CONSENT_PREFIX } from "../student-move/imported-consent";
 import { STUDENT_MOVE_CONSENT_VERSIONS } from "../student-move/student-move-consent";
 
 /**
@@ -241,6 +242,45 @@ export async function recordCampusMoveConsent(
 }
 
 /**
+ * The time a marked withdrawal cuts at, as ISO text: capped at now, so the unreadable marker's
+ * far-future stand-in never reaches SQL. Null for no marker or an unreadable one: every live row.
+ */
+function withdrawalCut(asOf: Date | undefined): string | null {
+  return asOf && !isUnreadableWithdrawal(asOf)
+    ? new Date(Math.min(asOf.getTime(), Date.now())).toISOString()
+    : null;
+}
+
+/**
+ * #3204 (owner ruling 12 Dec 2026, Campus Q1 option b) — a withdrawal Campus marked in its export
+ * revokes the consent carried over from Campus (`campus_import:` rows in `worker_consents`), as
+ * Campus's DELETE call does (`InstituteLinkRepository.revokeImportedConsents`): a student created
+ * without a `student_ref` cannot be reached by that call. Only rows accepted at or before the
+ * marked time (all live rows for an unreadable marker); a newer consent of his own stands. Returns
+ * the revoked row ids, for the caller's one `consent.revoked`.
+ */
+export async function revokeImportedCampusConsents(
+  tx: Database,
+  workerId: string,
+  asOf?: Date,
+): Promise<string[]> {
+  const cut = withdrawalCut(asOf);
+  const rows = await tx
+    .update(workerConsents)
+    .set({ revokedAt: dsql`now()` })
+    .where(
+      and(
+        eq(workerConsents.workerId, workerId),
+        isNull(workerConsents.revokedAt),
+        dsql`starts_with(${workerConsents.consentVersion}, ${IMPORTED_CONSENT_PREFIX})`,
+        cut ? dsql`${workerConsents.acceptedAt} <= ${cut}::timestamptz` : undefined,
+      ),
+    )
+    .returning({ id: workerConsents.id });
+  return rows.map((r) => r.id);
+}
+
+/**
  * Q3 — a Campus withdrawal stamps his live Campus consent rows withdrawn. Returns how many.
  *
  * `asOf` (#3204 R90): a withdrawal Campus marked in its export, at that time. Only rows he gave
@@ -253,11 +293,7 @@ export async function withdrawCampusMoveConsents(
   workerId: string,
   asOf?: Date,
 ): Promise<number> {
-  // Capped here too, so the unreadable marker's far-future stand-in never reaches SQL.
-  const cut =
-    asOf && !isUnreadableWithdrawal(asOf)
-      ? new Date(Math.min(asOf.getTime(), Date.now())).toISOString()
-      : null;
+  const cut = withdrawalCut(asOf);
   const at = cut ? dsql`least(${cut}::timestamptz, now())` : dsql`now()`;
   const rows = await tx
     .update(studentMoveConsents)

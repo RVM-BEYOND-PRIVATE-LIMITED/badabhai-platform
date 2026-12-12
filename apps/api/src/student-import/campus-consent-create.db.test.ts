@@ -33,7 +33,10 @@ import {
  *     link, his Campus profile and Campus-form skills, the imported `campus_import:` consent with
  *     the five purposes, and a `campus_form_consent_*` move consent; no `worker.created`;
  *   - an EXISTING worker is linked on his Campus consent, and his own consent row stays his latest;
- *   - no `student_ref`: nothing is created;
+ *   - no `student_ref` yet: created on his Campus id without an institute link; the ref is linked
+ *     when a later export carries it, never onto a ref someone else holds (Campus Q1, option b);
+ *   - a withdrawal Campus marks in its export fully cancels the Campus consent of a student created
+ *     without a ref (the imported row revoked, one `consent.revoked`); his account stays;
  *   - a Campus withdrawal cancels only the consent (the worker, profile and skills stay), with one
  *     `consent.revoked`; a later run does not act on the consent he withdrew;
  *   - `--rollback` still removes a created worker who never signed in.
@@ -69,9 +72,14 @@ describe.skipIf(!RUN)("#3204 B2 — the import creates a student on his Campus c
   let events!: EventsService;
   let links!: InstituteLinkService;
   const T = randomUUID().slice(0, 8);
-  const ID = { fresh: `b2-fresh-${T}`, existing: `b2-existing-${T}`, noRef: `b2-noref-${T}` };
-  const PHONE = { fresh: phone10(), existing: phone10(), noRef: phone10() };
-  const REF = { fresh: randomUUID(), existing: randomUUID() };
+  const ID = {
+    fresh: `b2-fresh-${T}`,
+    existing: `b2-existing-${T}`,
+    noRef: `b2-noref-${T}`,
+    noRef2: `b2-noref2-${T}`,
+  };
+  const PHONE = { fresh: phone10(), existing: phone10(), noRef: phone10(), noRef2: phone10() };
+  const REF = { fresh: randomUUID(), existing: randomUUID(), noRef: randomUUID() };
   const created: string[] = [];
   const batches: string[] = [];
   let existingWorker = "";
@@ -110,6 +118,13 @@ describe.skipIf(!RUN)("#3204 B2 — the import creates a student on his Campus c
       form,
       ...over.noRef,
     }),
+    syntheticStudent(ID.noRef2, PHONE.noRef2, {
+      rvm: PAID_CURRENT_RVM,
+      student_ref: null,
+      consent: campusConsent(),
+      form,
+      ...over.noRef2,
+    }),
   ];
   async function run(lines: Record<string, unknown>[], label: string) {
     const bundle = await readCampusStudentBundle(
@@ -118,9 +133,11 @@ describe.skipIf(!RUN)("#3204 B2 — the import creates a student on his Campus c
     );
     const report = await importCampusStudents(client.db, pii, bundle, {
       apply: true,
+      events: new EventsService(new EventsRepository(client.db), { NODE_ENV: "test" } as never),
       batchLabel: `${label} ${T}`,
       since: false,
       postingEnabled: ALL,
+      createWithoutRef: true,
     });
     batches.push(report.batchId!);
     return report;
@@ -256,13 +273,26 @@ describe.skipIf(!RUN)("#3204 B2 — the import creates a student on his Campus c
     expect(moves.map((m) => m.text_version)).toEqual([`campus_form_consent_${V2}`]);
   });
 
-  it("no student_ref: held, and no worker is created on his phone", async () => {
+  it("no student_ref yet: created on his Campus id, hidden, with his Campus consent, no link", async () => {
     const { sql } = client;
-    const [row] = await sql<{ action: string; reason: string }[]>`
-      SELECT action, reason FROM student_import_rows
+    const [row] = await sql<{ action: string; worker_id: string }[]>`
+      SELECT action, worker_id FROM student_import_rows
       WHERE batch_id = ${firstBatch}::uuid AND source_id = ${ID.noRef}`;
-    expect(row).toEqual({ action: "held", reason: "student_ref_missing" });
-    expect(await workerOnPhone(PHONE.noRef)).toBeUndefined();
+    expect(row!.action).toBe("created");
+    const worker = await workerOnPhone(PHONE.noRef);
+    expect(worker).toEqual({ id: row!.worker_id, status: "pending" });
+    const [counts] = await sql<
+      { links: number; imported: number; moves: number; hidden: number }[]
+    >`
+      SELECT (SELECT count(*)::int FROM worker_institute_links WHERE worker_id = ${worker!.id}::uuid) AS links,
+             (SELECT count(*)::int FROM worker_consents
+               WHERE worker_id = ${worker!.id}::uuid AND revoked_at IS NULL
+                 AND starts_with(consent_version, 'campus_import:')) AS imported,
+             (SELECT count(*)::int FROM student_move_consents
+               WHERE worker_id = ${worker!.id}::uuid AND withdrawn_at IS NULL) AS moves,
+             (SELECT count(*)::int FROM student_visibility
+               WHERE worker_id = ${worker!.id}::uuid AND NOT visible) AS hidden`;
+    expect(counts).toEqual({ links: 0, imported: 1, moves: 1, hidden: 1 });
   });
 
   it("the same bundle again changes nothing", async () => {
@@ -316,7 +346,7 @@ describe.skipIf(!RUN)("#3204 B2 — the import creates a student on his Campus c
       },
     });
     const report = await run(marked, "r90 marker");
-    expect(report.campusWithdrawals).toEqual({ marked: 1, closed: 1 });
+    expect(report.campusWithdrawals).toEqual({ marked: 1, closed: 1, revoked: 0 });
     // No other consent to move on: held, and nothing more is written onto him.
     expect(outcome(report, ID.existing)).toMatchObject({
       action: "held",
@@ -331,7 +361,7 @@ describe.skipIf(!RUN)("#3204 B2 — the import creates a student on his Campus c
     expect(consents).toEqual([{ consent_version: "v1", revoked_at: null }]);
     // The same marker again closes nothing more.
     const again = await run(marked, "r90 marker again");
-    expect(again.campusWithdrawals).toEqual({ marked: 1, closed: 0 });
+    expect(again.campusWithdrawals).toEqual({ marked: 1, closed: 0, revoked: 0 });
   }, 60_000);
 
   const withdrawnRecord = (withdrawn: string) => ({
@@ -358,8 +388,13 @@ describe.skipIf(!RUN)("#3204 B2 — the import creates a student on his Campus c
       },
     });
     const report = await run(regiven, "r90 regiven");
-    expect(report.campusWithdrawals).toEqual({ marked: 1, closed: 0 });
+    expect(report.campusWithdrawals).toEqual({ marked: 1, closed: 0, revoked: 0 });
     expect(outcome(report, ID.existing).action).toBe("updated");
+    // His line carries a ref, but he came to BadaBhai himself: never linked (it would hide him).
+    expect(outcome(report, ID.existing).refLinked).toBeUndefined();
+    const [links] = await sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM worker_institute_links WHERE worker_id = ${existingWorker}::uuid`;
+    expect(links!.n).toBe(0);
     const live = await sql<{ accepted_at: string | Date }[]>`
       SELECT accepted_at FROM student_move_consents
       WHERE worker_id = ${existingWorker}::uuid AND withdrawn_at IS NULL`;
@@ -387,7 +422,7 @@ describe.skipIf(!RUN)("#3204 B2 — the import creates a student on his Campus c
       },
     });
     const report = await run(unreadable, "r90 unreadable");
-    expect(report.campusWithdrawals).toEqual({ marked: 1, closed: 1 });
+    expect(report.campusWithdrawals).toEqual({ marked: 1, closed: 1, revoked: 0 });
     expect(outcome(report, ID.existing)).toMatchObject({
       action: "held",
       reason: "awaiting_consent",
@@ -400,10 +435,132 @@ describe.skipIf(!RUN)("#3204 B2 — the import creates a student on his Campus c
     expect(new Date(rows[1]!.withdrawn_at!).getTime()).toBeGreaterThanOrEqual(before - 5_000);
   }, 60_000);
 
+  const linkOf = async (phone: string) =>
+    client.sql<{ student_ref: string; status: string }[]>`
+      SELECT l.student_ref, l.status FROM worker_institute_links l
+      JOIN workers w ON w.id = l.worker_id
+      WHERE w.phone_hash = ${pii.hashPhone(`+91${phone}`)}`;
+
+  it("Campus Q1: with the switch off, a student without a ref is held student_ref_missing", async () => {
+    const bundle = await readCampusStudentBundle(
+      await writeSyntheticBundle({
+        students: [
+          syntheticStudent(`b2-off-${T}`, phone10(), {
+            rvm: PAID_CURRENT_RVM,
+            student_ref: null,
+            consent: campusConsent(),
+            form,
+          }),
+        ],
+      }),
+      TEST_PASSPHRASE,
+    );
+    const report = await importCampusStudents(client.db, pii, bundle, {
+      apply: false,
+      batchLabel: null,
+      since: false,
+      postingEnabled: ALL,
+    });
+    expect(report.students[0]).toMatchObject({ action: "held", reason: "student_ref_missing" });
+  }, 60_000);
+
+  it("Campus Q1: a later ref already someone else's fails the line, and links nothing", async () => {
+    const report = await run(
+      students({ noRef2: { student_ref: REF.fresh, city: "Pune" } }),
+      "noref conflict",
+    );
+    expect(outcome(report, ID.noRef2)).toMatchObject({
+      action: "failed",
+      reason: "student_ref_linked_elsewhere",
+    });
+    expect(await linkOf(PHONE.noRef2)).toEqual([]);
+  }, 60_000);
+
+  it("Campus Q1: the export marker fully cancels the Campus consent of a student created without a ref", async () => {
+    const { sql } = client;
+    const worker = (await workerOnPhone(PHONE.noRef2))!;
+    const marked = students({
+      noRef2: {
+        city: "Pune",
+        consent: {
+          basis: "campus_consent",
+          campus_records: [
+            {
+              purpose: CAMPUS_CONSENT_PURPOSE,
+              text_version: V2,
+              source: "campus",
+              given_at: GIVEN_AT,
+              withdrawn_at: "2026-11-12T10:00:00.000Z",
+            },
+          ],
+        },
+      },
+    });
+    const report = await run(marked, "noref marker");
+    expect(report.campusWithdrawals).toEqual({ marked: 1, closed: 1, revoked: 1 });
+    expect(outcome(report, ID.noRef2)).toMatchObject({
+      action: "held",
+      reason: "awaiting_consent",
+    });
+    expect(await workerOnPhone(PHONE.noRef2)).toEqual({ id: worker.id, status: "pending" });
+    const [counts] = await sql<{ imported: number; moves: number }[]>`
+      SELECT (SELECT count(*)::int FROM worker_consents
+               WHERE worker_id = ${worker.id}::uuid AND revoked_at IS NULL) AS imported,
+             (SELECT count(*)::int FROM student_move_consents
+               WHERE worker_id = ${worker.id}::uuid AND withdrawn_at IS NULL) AS moves`;
+    expect(counts).toEqual({ imported: 0, moves: 0 });
+    const revoked = await sql<{ actor_type: string }[]>`
+      SELECT actor_type FROM events
+      WHERE event_name = 'consent.revoked' AND subject_id = ${worker.id}`;
+    expect(revoked.map((e) => e.actor_type)).toEqual(["system"]);
+    // The same marker again revokes nothing more and writes no second event.
+    const again = await run(marked, "noref marker again");
+    expect(again.campusWithdrawals).toEqual({ marked: 1, closed: 0, revoked: 0 });
+    const [n] = await sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM events
+      WHERE event_name = 'consent.revoked' AND subject_id = ${worker.id}`;
+    expect(n!.n).toBe(1);
+  }, 60_000);
+
+  it("Campus Q1: a later export carrying his ref links the student created without one", async () => {
+    const report = await run(students({ noRef: { student_ref: REF.noRef } }), "noref link");
+    expect(outcome(report, ID.noRef)).toMatchObject({ action: "updated", refLinked: true });
+    expect(report.refsLinked).toBe(1);
+    expect(await linkOf(PHONE.noRef)).toEqual([{ student_ref: REF.noRef, status: "active" }]);
+    const worker = (await workerOnPhone(PHONE.noRef))!;
+    const linked = await client.sql<{ payload: { worker_created: boolean } }[]>`
+      SELECT payload FROM events
+      WHERE event_name = 'worker.institute_linked' AND subject_id = ${worker.id}`;
+    expect(linked.map((e) => e.payload.worker_created)).toEqual([false]);
+    // Linked once: the same line again links nothing more.
+    const again = await run(students({ noRef: { student_ref: REF.noRef } }), "noref link again");
+    expect(again.refsLinked).toBe(0);
+  }, 60_000);
+
+  it("Campus Q1: once linked, a different ref is counted and changes nothing; a malformed one fails nothing", async () => {
+    const other = randomUUID();
+    const changed = await run(
+      students({ noRef: { student_ref: other, city: "Nashik" } }),
+      "noref ref changed",
+    );
+    expect(outcome(changed, ID.noRef)).toMatchObject({ action: "updated", refMismatch: true });
+    expect(changed.refsMismatched).toBe(1);
+    expect(await linkOf(PHONE.noRef)).toEqual([{ student_ref: REF.noRef, status: "active" }]);
+    const malformed = await run(
+      students({ noRef: { student_ref: "not-a-uuid", city: "Thane" } }),
+      "noref ref malformed",
+    );
+    expect(outcome(malformed, ID.noRef).action).toBe("updated");
+    expect(await linkOf(PHONE.noRef)).toEqual([{ student_ref: REF.noRef, status: "active" }]);
+  }, 60_000);
+
   it("--rollback of the first run removes the worker it created, who never signed in", async () => {
     const report = await rollbackStudentImport(client.db, firstBatch, events);
-    expect(report.removed).toBe(1);
+    // fresh and the two students created without a ref: none of them ever signed in.
+    expect(report.removed).toBe(3);
     expect(await workerOnPhone(PHONE.fresh)).toBeUndefined();
+    expect(await workerOnPhone(PHONE.noRef)).toBeUndefined();
+    expect(await workerOnPhone(PHONE.noRef2)).toBeUndefined();
     expect(report.notReverted).toContain(existingWorker);
   }, 60_000);
 });
@@ -444,6 +601,7 @@ describe.skipIf(!RUN)("#3204 B2 — a withdrawn consent is never acted on again"
     );
     const report = await importCampusStudents(client.db, pii, bundle, {
       apply: true,
+      events: new EventsService(new EventsRepository(client.db), { NODE_ENV: "test" } as never),
       batchLabel: `${label} ${T}`,
       since: false,
       postingEnabled: ALL,

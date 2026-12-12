@@ -86,12 +86,15 @@ A line that carries the new Campus consent moves on it. A line without it follow
   Older Campus consents never count. Nothing is guessed: no such record, no Campus consent.
 - **A new student** (no BadaBhai account on his phone) is **created**. Ledger action `created`, `worker_created` true, report `totals.created`. He gets:
   - a `pending` worker; no `worker.created` event, welcome or grant (his first sign-in activates it and shows BadaBhai's own consent screen once);
-  - origin `institute`/`rvm`, and his institute link by `student_ref` (`course` and `branch` are the link's display facts; no trade comes from the course);
+  - origin `institute`/`rvm`, and his institute link by `student_ref` when the line carries one (`course` and `branch` are the link's display facts; no trade comes from the course);
   - his Campus profile and Campus-form skills, as a link gets them;
   - his Campus consent as his consent row: `campus_import:badabhai_v2`, `accepted_at` = `given_at`, the five imported purposes (owner ruling Q5: Campus's text must name all of them);
   - a move consent `campus_form_consent_badabhai_v2` in `student_move_consents` (owner ruling Q4);
   - visibility OFF (owner ruling Q2): hidden from BadaBhai companies until an admin turns him on.
-- **His `student_ref` is required** to create him: it is how a Campus withdrawal and the Group 1 list find him. Without one he is held `student_ref_missing`.
+- **No `student_ref` yet** (owner ruling 12 Dec 2026, Campus Q1 option b; **behind `CAMPUS_CREATE_WITHOUT_REF_ENABLED`** in the CLI's shell, default off: off, he is held `student_ref_missing` as before). Turn it on only once Campus's `withdrawn_at` marker is live in production, and with the API's `STUDENT_MOVE_ENABLED` on. A student Campus holds no ref for (he registered on Campus directly) is created on his Campus id (`source_id`, the ledger's subject, which never changes) **without an institute link**. Until he has one, the Group 1 list cannot carry him and `DELETE students/:student_ref` cannot reach him; a withdrawal reaches him through the export marker below.
+  - **Linked later:** when a later export line for that `source_id` carries a valid `student_ref`, the run writes his institute link (report `refsLinked`, the outcome's `refLinked`, the batch's `counts.refs_linked`). Only onto a student the import created (origin `institute`/`rvm`) who has no link row at all: never onto a worker who came to BadaBhai himself (a link would hide him from company search), and never re-opening a withdrawn link. A ref already linked to someone else fails the line `student_ref_linked_elsewhere`, writing nothing; a malformed ref fails that line `student_ref_invalid` (only for a student it would link). The link writes `worker.institute_linked` (`worker_created: false`), as every link does.
+  - **A different ref later:** a linked student whose export carries a different valid ref keeps his link unchanged; the line is counted in `refsMismatched` (outcome `refMismatch`, `counts.refs_mismatched`) for the placement team.
+  - A `student_ref` that is sent but is not a valid ref is held `student_ref_invalid` (never dropped).
 - **An existing worker** on his phone is **linked** on his Campus consent, by the same rules as above. Only the move consent is recorded; his own consent row stays his latest, and no origin, institute link or visibility row is written.
 - **Withdrawal on Campus** (`DELETE students/:student_ref`, owner ruling Q3): his imported `campus_import:` consent is revoked (one `consent.revoked`, system actor) and his Campus move consent is withdrawn. His worker, profile and skills stay. A later export that still carries a consent given before the withdrawal is held `awaiting_consent`; a newer consent moves him again.
 - **A withdrawal always wins over an older consent.** A Campus consent is acted on only if it was given after his latest withdrawal on BadaBhai, whether he withdrew in the worker app or Campus withdrew him; the write re-reads that under lock. A second Campus withdrawal reaches a consent he gave again after the first.
@@ -101,8 +104,10 @@ A line that carries the new Campus consent moves on it. A line without it follow
   - a marked record never counts, and no consent given at or before his newest marked withdrawal counts (one he gave again after it does);
   - a marker that is not text in that strict form (a date alone, a time without an offset, a number), or is earlier than its own record's `given_at`, or sits on a record whose `given_at` cannot be read, withdraws every Campus consent on the line, and the run stamps all his live Campus rows at now (fail closed); an empty or null marker is no withdrawal;
   - the run stamps the Campus move consent of the worker that Campus id moved into (the ledger's subject) withdrawn, at the marked time, capped at now; rows he gave after it stay. This happens whatever the line decides, before it is applied. His own BadaBhai consent is untouched;
-  - report `campusWithdrawals`: `marked` (lines with a marker whose student already moved) and `closed` (Campus consent rows stamped; 0 in a dry run). The batch's `counts.campus_withdrawals` records the same;
-  - for a created student, Campus's `DELETE` call is still what revokes his imported consent and ends his link.
+  - the same transaction revokes the consent carried over from Campus (`campus_import:` rows accepted at or before the marked time; all of them for an unreadable marker), with one `consent.revoked` (system actor, keyed like the DELETE call's, so the two paths record it once). This is the only way to reach a student created without a ref (Campus Q1, 12 Dec 2026). His account, profile and skills stay;
+  - report `campusWithdrawals`: `marked` (lines with a marker whose student already moved), `closed` (Campus move consent rows stamped) and `revoked` (imported consent rows revoked); 0 in a dry run but `marked`. The batch's `counts.campus_withdrawals` records the same;
+  - Campus's `DELETE` call is still what ends the institute link of a student who has one.
+  - `--apply` needs the events service (the CLI provides it).
 
   Until Campus ships the marker, Campus stops exporting a student who withdrew, and the next run moves nothing.
 - **`--rollback <batch>`** removes the workers that run created who have never signed in, as before.
@@ -179,10 +184,10 @@ STUDENT_MOVE_ENABLED=true node apps/api/dist/workers/import-campus-students.cli.
 | `student_type_conflict`                | marked external (#3127), yet the line carries an RVM record                       | Campus resolves which he is                                         |
 | `candidate_move_off`                   | an outside candidate (#3127), and `CAMPUS_CANDIDATE_MOVE_ENABLED` is not on       | moves once the switch is on and he has agreed                       |
 | `awaiting_sign_up`                     | he qualifies, but no BadaBhai account is on his phone yet                         | he signs in on BadaBhai and agrees; the next run links him          |
-| `student_ref_missing`                  | he consented on Campus (#3204 B2), but the line carries no usable `student_ref`   | Campus sends his `student_ref`; the next run creates him            |
+| `student_ref_invalid`                  | he consented on Campus (#3204 B2), but the `student_ref` sent is not a valid ref  | Campus sends a valid ref, or none; the next run creates him         |
 | `awaiting_consent`                     | his BadaBhai account has not agreed to the move (to his path's text), or withdrew | he agrees in the app; the next run links him                        |
 | `phone_changed`                        | his phone changed on Campus since he was moved                                    | a login never moves without the person; resolve by hand             |
 
-A `failed` row with `consent_withdrawn` means he withdrew between the run's read and his write: nothing was written.
+A `failed` row with `consent_withdrawn` means he withdrew between the run's read and his write: nothing was written. Other failure codes from the Campus consent path: `student_ref_linked_elsewhere` (the ref is another worker's), `student_ref_invalid` (a malformed ref on a student who would be linked), `worker_unavailable` (suspended or being deleted), and `campus_withdrawal_failed` (a marked withdrawal could not be recorded: nothing of that line was applied; the run goes on).
 
 A line Campus's schema refuses (including a `jobs_access` that is not true, false or null) is reported with its line number and Campus id, and is never imported.

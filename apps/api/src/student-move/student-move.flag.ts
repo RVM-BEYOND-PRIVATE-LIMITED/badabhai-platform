@@ -44,6 +44,18 @@ export function campusCandidateMoveEnabledFromEnv(env: NodeJS.ProcessEnv): boole
   return v === "true" || v === "1";
 }
 
+/**
+ * `CAMPUS_CREATE_WITHOUT_REF_ENABLED` (#3204, Campus Q1 option b) — the import CLI's switch, read
+ * from its environment only (no API route depends on it). On: a consented RVM student without a
+ * `student_ref` is created on his Campus id and linked when a ref arrives. Off (unset): he is held
+ * `student_ref_missing`. Turn it on only once Campus's `withdrawn_at` marker is live in production,
+ * and with the API's `STUDENT_MOVE_ENABLED` on (it hides him from companies while he has no link).
+ */
+export function campusCreateWithoutRefEnabledFromEnv(env: NodeJS.ProcessEnv): boolean {
+  const v = env.CAMPUS_CREATE_WITHOUT_REF_ENABLED;
+  return v === "true" || v === "1";
+}
+
 /** The one config key the student résumé import reads (#3125 item 4). */
 export type StudentResumeImportConfig = Partial<
   Pick<ServerConfig, "STUDENT_RESUME_IMPORT_ENABLED">
