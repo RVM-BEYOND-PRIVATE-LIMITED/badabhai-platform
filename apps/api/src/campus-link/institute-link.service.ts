@@ -189,7 +189,12 @@ export class InstituteLinkService {
         await this.repo.withdrawAndErase(tx, link.workerId, now);
         // No company finds or opens him by a grant either (a deleted row took them with it).
         await this.repo.revokeGrantsOfWorker(tx, link.workerId, now);
-        await this.cancelCampusConsent(tx, link.workerId, now, ctx);
+        // Only an EXPLICIT withdrawal ends the consent he gave on the Campus profile form (review
+        // item 6, owner ruling and Campus agreement of 12 Dec 2026): a re-read refusal can mean an
+        // account that is only inactive, and a re-link later would not restore a cancelled consent.
+        if (reason === "campus_request") {
+          await this.cancelCampusConsent(tx, link.workerId, now, ctx);
+        }
       }
       await this.emitUnlinked(tx, link.workerId, reason, workerDeleted, now, ctx);
       if (workerDeleted) await this.emitAccountDeleted(tx, link.workerId, ctx);
@@ -197,8 +202,9 @@ export class InstituteLinkService {
   }
 
   /**
-   * #3204 B2, owner ruling Q3 — his RVM consent is gone, so the consent the student import took
-   * from Campus ends with it, and nothing else: his worker, profile and skills stay. The imported
+   * #3204 B2, owner ruling Q3 — Campus says his RVM consent is gone (`campus_request` only, never
+   * a re-read refusal: review item 6), so the consent the student import took from Campus ends
+   * with it, and nothing else: his worker, profile and skills stay. The imported
    * `campus_import:` rows are revoked (a newer consent he gave on BadaBhai himself stands) and his
    * Campus move consent is stamped withdrawn, so no later import acts on it. One
    * `consent.revoked`, system actor, when an imported row was live: the consent's own record.

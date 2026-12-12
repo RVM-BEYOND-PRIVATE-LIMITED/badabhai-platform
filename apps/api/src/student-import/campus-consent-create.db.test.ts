@@ -554,6 +554,22 @@ describe.skipIf(!RUN)("#3204 B2 — the import creates a student on his Campus c
     expect(await linkOf(PHONE.noRef)).toEqual([{ student_ref: REF.noRef, status: "active" }]);
   }, 60_000);
 
+  it("review item 6: an RVM re-read refusal ends his link but never his Campus consent", async () => {
+    const { sql } = client;
+    const worker = (await workerOnPhone(PHONE.noRef))!;
+    await links.unlinkStudent(REF.noRef, "consent_not_confirmed", CTX);
+    expect(await linkOf(PHONE.noRef)).toEqual([{ student_ref: REF.noRef, status: "withdrawn" }]);
+    const [live] = await sql<{ imported: number; moves: number; revokedEvents: number }[]>`
+      SELECT (SELECT count(*)::int FROM worker_consents
+               WHERE worker_id = ${worker.id}::uuid AND revoked_at IS NULL
+                 AND starts_with(consent_version, 'campus_import:')) AS imported,
+             (SELECT count(*)::int FROM student_move_consents
+               WHERE worker_id = ${worker.id}::uuid AND withdrawn_at IS NULL) AS moves,
+             (SELECT count(*)::int FROM events
+               WHERE event_name = 'consent.revoked' AND subject_id = ${worker.id}) AS "revokedEvents"`;
+    expect(live).toEqual({ imported: 1, moves: 1, revokedEvents: 0 });
+  }, 60_000);
+
   it("--rollback of the first run removes the worker it created, who never signed in", async () => {
     const report = await rollbackStudentImport(client.db, firstBatch, events);
     // fresh and the two students created without a ref: none of them ever signed in.

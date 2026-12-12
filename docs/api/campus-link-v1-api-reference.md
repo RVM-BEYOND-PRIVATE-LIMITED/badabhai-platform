@@ -510,7 +510,11 @@ empty page). Answers `{ "waivers": [ ... ], "next_cursor": null }`. Campus keeps
 Unlinks: no new opens, copied fields erased, the BadaBhai row deleted when he has no BadaBhai
 account of his own. Answers `{ "student_ref", "state": "unlinked" }`.
 
-Call it when the student withdraws his RVM consent or asks RVM to delete him. Idempotent: a
+Call it when the student withdraws his RVM consent or asks RVM to delete him: an EXPLICIT signal
+only (agreed with Campus, 12 Dec 2026). A 404 from RVM's Student API on Campus's nightly re-check
+is not one (it can mean an account that is only inactive): BadaBhai re-reads his consent before
+every open itself, and on RVM's refusal ends the link and erases the copied facts, never deleting
+the row and never ending his Campus profile-form consent. Idempotent: a
 reference BadaBhai never linked, or one already unlinked, answers the same and changes nothing.
 Contacts companies opened before the unlink stay with them. A later consent links him again on his
 next application.
