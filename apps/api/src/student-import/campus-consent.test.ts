@@ -16,6 +16,7 @@ import {
   STUDENT_MOVE_CONSENT_VERSIONS,
 } from "../student-move/student-move-consent";
 import { syntheticStudent } from "./student-bundle.test-support";
+import { IMPORTED_CONSENT_PREFIX } from "../student-move/imported-consent";
 
 /** #3204 B2 — which Campus consent the import acts on, and how it is stored. */
 
@@ -168,5 +169,13 @@ describe("campusConsentLive", () => {
     expect(campusConsentLive(consent, new Date("2026-12-01T00:00:00Z"))).toBe(true);
     expect(campusConsentLive(consent, new Date("2026-12-06T00:00:00Z"))).toBe(false);
     expect(campusConsentLive(null, undefined)).toBe(false);
+  });
+});
+
+describe("the imported consent version", () => {
+  it("fits consent.accepted's consent_version (at most 32 characters) for every accepted text", () => {
+    for (const v of CAMPUS_CONSENT_V2_TEXT_VERSIONS) {
+      expect(`${IMPORTED_CONSENT_PREFIX}${v}`.length, v).toBeLessThanOrEqual(32);
+    }
   });
 });

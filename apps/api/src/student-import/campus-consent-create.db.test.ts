@@ -686,7 +686,12 @@ describe.skipIf(!RUN)("#3204 B2 — a withdrawn consent is never acted on again"
       form: { role_kind: "cnc_turner", skills: [{ skill_id: TURNER, learned: "course" }] },
       ...over,
     });
-  async function run(lines: Record<string, unknown>[], label: string, generatedAt?: string) {
+  async function run(
+    lines: Record<string, unknown>[],
+    label: string,
+    generatedAt?: string,
+    now?: Date,
+  ) {
     const bundle = await readCampusStudentBundle(
       await writeSyntheticBundle({ students: lines, ...(generatedAt ? { generatedAt } : {}) }),
       TEST_PASSPHRASE,
@@ -697,6 +702,7 @@ describe.skipIf(!RUN)("#3204 B2 — a withdrawn consent is never acted on again"
       batchLabel: `${label} ${T}`,
       since: false,
       postingEnabled: ALL,
+      ...(now ? { now } : {}),
     });
     batches.push(report.batchId!);
     return report;
@@ -717,6 +723,13 @@ describe.skipIf(!RUN)("#3204 B2 — a withdrawn consent is never acted on again"
         WHERE worker_id = ${workerId}::uuid AND revoked_at IS NULL
           AND starts_with(consent_version, 'campus_import:')`
     )[0]!.n;
+  /** A Campus consent time 1 s after his last recorded revocation, and a run 1 s after that. */
+  async function justAfterRevocation(workerId: string): Promise<{ given: string; runAt: Date }> {
+    const [r] = await client.sql<{ at: string | Date }[]>`
+      SELECT max(revoked_at) AS at FROM worker_consents WHERE worker_id = ${workerId}::uuid`;
+    const givenMs = new Date(r!.at).getTime() + 1000;
+    return { given: new Date(givenMs).toISOString(), runAt: new Date(givenMs + 1000) };
+  }
   async function worker(phone: string, status: string): Promise<string> {
     const e164 = `+91${phone}`;
     const [w] = await client.sql<{ id: string }[]>`
@@ -785,12 +798,14 @@ describe.skipIf(!RUN)("#3204 B2 — a withdrawn consent is never acted on again"
   }, 60_000);
 
   it("a new consent on Campus moves him again, and a second Campus withdrawal still reaches it", async () => {
-    const later = new Date(Date.now() + 60_000).toISOString();
-    const exported = new Date(Date.now() + 120_000).toISOString();
+    // Given just after his recorded withdrawal, and never later than the run (a future consent
+    // is not believed): both times are taken from the database's own record.
+    const { given, runAt } = await justAfterRevocation(student);
     await run(
-      [line("student", { city: "Pune", consent: consentAt(later) })],
+      [line("student", { city: "Pune", consent: consentAt(given) })],
       "review re-consent",
-      exported,
+      runAt.toISOString(),
+      runAt,
     );
     expect(await liveCampusRows(student)).toBe(1);
     // His imported consent row is back, with its own consent.accepted (#3204 re-consent gap).
@@ -807,27 +822,31 @@ describe.skipIf(!RUN)("#3204 B2 — a withdrawn consent is never acted on again"
     expect(await liveImportedRows(student)).toBe(0);
   }, 60_000);
 
-  it("a newer Campus consent never restores the imported row over a withdrawal he gave on BadaBhai", async () => {
+  it("once he has signed in, a newer Campus consent never restores the imported row (his own withdrawal or under-18 answer revokes the same row)", async () => {
     const first = await run([line("ownRevoked")], "review own created");
     const w = outcome(first, ID.ownRevoked).workerId!;
     created.push(w);
-    // He signed in, accepted BadaBhai's own notice, then withdrew it there (or answered under 18).
+    // He signed in (activated), then withdrew on BadaBhai or answered under 18: either revokes the
+    // imported row IN PLACE, exactly as a Campus withdrawal would (security review, B1).
+    await client.sql`UPDATE workers SET status = 'active' WHERE id = ${w}::uuid`;
     await client.sql`
-      INSERT INTO worker_consents (worker_id, consent_version, purposes, accepted_at, revoked_at)
-      VALUES (${w}::uuid, 'v1', ${JSON.stringify(["profiling"])}::jsonb, now(), now())`;
-    const later = new Date(Date.now() + 60_000).toISOString();
-    const exported = new Date(Date.now() + 120_000).toISOString();
+      UPDATE worker_consents SET revoked_at = now()
+      WHERE worker_id = ${w}::uuid AND starts_with(consent_version, 'campus_import:')`;
+    const { given, runAt } = await justAfterRevocation(w);
     const report = await run(
-      [line("ownRevoked", { city: "Pune", consent: consentAt(later) })],
+      [line("ownRevoked", { city: "Pune", consent: consentAt(given) })],
       "review own reconsent",
-      exported,
+      runAt.toISOString(),
+      runAt,
     );
     expect(outcome(report, ID.ownRevoked).consentRestored).toBeUndefined();
     expect(report.consentsRestored).toBe(0);
     const [latest] = await client.sql<{ consent_version: string; revoked: boolean }[]>`
       SELECT consent_version, revoked_at IS NOT NULL AS revoked FROM worker_consents
       WHERE worker_id = ${w}::uuid ORDER BY accepted_at DESC LIMIT 1`;
-    expect(latest).toEqual({ consent_version: "v1", revoked: true });
+    expect(latest!.revoked).toBe(true);
+    expect(latest!.consent_version.startsWith("campus_import:")).toBe(true);
+    expect(await liveImportedRows(w)).toBe(0);
   }, 60_000);
 
   it("a 3 Dec student who withdrew in the app is not moved on an older Campus consent", async () => {
