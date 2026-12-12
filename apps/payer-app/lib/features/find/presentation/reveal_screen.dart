@@ -16,6 +16,7 @@ import '../../../core/widgets/bb_button.dart';
 import '../../../core/widgets/bb_card.dart';
 import '../../../core/widgets/bb_copy_button.dart';
 import '../../../core/widgets/bb_icon_button.dart';
+import '../../../core/security/secure_screen.dart';
 import '../../../core/widgets/bb_stamp_celebration.dart';
 import '../../../core/widgets/bb_skeleton.dart';
 import '../../../core/widgets/bb_toast.dart';
@@ -97,16 +98,17 @@ class RevealScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (args.isReal) {
-      return BlocProvider<RevealCubit>(
-        create: (_) => locator<RevealCubit>()..load(args.unlockId!),
-        child: _RealReveal(args: args, onBack: onBack),
-      );
-    }
-    return _MockReveal(
-      candidate: args.candidate!,
-      justUnlocked: args.justUnlocked,
-      onBack: onBack,
+    return SecureScreen(
+      child: args.isReal
+          ? BlocProvider<RevealCubit>(
+              create: (_) => locator<RevealCubit>()..load(args.unlockId!),
+              child: _RealReveal(args: args, onBack: onBack),
+            )
+          : _MockReveal(
+              candidate: args.candidate!,
+              justUnlocked: args.justUnlocked,
+              onBack: onBack,
+            ),
     );
   }
 }

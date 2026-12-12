@@ -44,20 +44,28 @@ void main() {
 
     test('strips anything non-digit defensively', () {
       expect(toE164('98765 43210'), '+919876543210');
-      // NOTE it strips but does NOT cap — a pasted country code would double up.
-      // That is unreachable through the UI (the field is digits-only, max 10) and
-      // capping here would silently truncate a caller's number instead of
-      // failing loudly, so composition stays dumb and the field stays the gate.
-      expect(toE164('+91 98765-43210'), '+91919876543210');
+      // W-10: a pasted country trunk is shed, not double-counted. Pasting
+      // `+91 98765 43210` must compose the number the worker meant.
+      expect(toE164('+91 98765-43210'), '+919876543210');
+      expect(toE164('098765 43210'), '+919876543210');
     });
 
-    test('completeness is exactly 10 digits', () {
+    test('completeness is exactly 10 digits starting 6-9', () {
       expect(isCompleteNationalNumber('987654321'), isFalse);
       expect(isCompleteNationalNumber('9876543210'), isTrue);
-      // Deliberately does NOT police the leading digit or operator range — the
-      // server is the authority, and a client guess would lock out a worker
-      // whose number series the app has never heard of.
-      expect(isCompleteNationalNumber('0000000000'), isTrue);
+      // W-10: a landline-style or truncated paste is refused, so no OTP is
+      // wasted on a number that can never receive it.
+      expect(isCompleteNationalNumber('0000000000'), isFalse);
+      expect(isCompleteNationalNumber('1234567890'), isFalse);
+      expect(isCompleteNationalNumber('6123456789'), isTrue);
+      expect(isCompleteNationalNumber('9198765432'), isTrue);
+    });
+
+    test('toNationalDigits sheds a pasted 91/0 prefix before capping', () {
+      expect(toNationalDigits('+91 98765 43210'), '9876543210');
+      expect(toNationalDigits('098765 43210'), '9876543210');
+      expect(toNationalDigits('9876543210'), '9876543210');
+      expect(toNationalDigits('98765432109999'), '9876543210');
     });
   });
 
@@ -92,16 +100,29 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: PhoneLoginScreen()));
 
       // Letters, punctuation, a pasted country code and overflow digits.
-      await tester.enterText(find.byType(TextField), '+91 98a7b6-5432 10999');
+      await tester.enterText(find.byType(TextField), '+91 98765 43210');
       await tester.pump();
 
       final TextField field = tester.widget<TextField>(find.byType(TextField));
       expect(
         field.controller!.text,
-        '9198765432',
-        reason: 'digitsOnly then capped at 10 — no code, spaces or letters',
+        '9876543210',
+        reason: 'W-10: the pasted 91 prefix is shed, not kept as the first '
+            'two digits (which sent the OTP to a stranger)',
       );
       expect(field.controller!.text.length, kNationalNumberDigits);
+    });
+
+    testWidgets('a pasted landline series cannot enable the CTA', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(const MaterialApp(home: PhoneLoginScreen()));
+
+      await tester.enterText(find.byType(TextField), '1234567890');
+      await tester.pump();
+      await tester.tap(find.text('Send OTP'));
+      await tester.pump();
+      verifyNever(() => manager.requestOtp(any()));
     });
 
     testWidgets('the CTA is disabled until 10 digits', (

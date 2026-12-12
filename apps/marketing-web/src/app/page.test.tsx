@@ -52,12 +52,13 @@ describe("HomePage", () => {
     expect(hrefs).toContain("/workers");
   });
 
-  it("employer CTAs + header/footer route to the live Company and Admin portals", () => {
+  it("employer CTA + header/footer route to the live Company portal only", () => {
     const html = renderToStaticMarkup(<HomePage />);
     expect(html).toContain(PORTALS.payerUrl);
-    expect(html).toContain(PORTALS.adminLoginUrl);
     expect(html).toContain("Company login");
-    expect(html).toContain("Admin login");
+    // BBF-SEC-012 — the staff/admin portal is never advertised publicly.
+    expect(html).not.toContain("Admin login");
+    expect(html).not.toContain("admin.52-66-102-53.sslip.io");
   });
 
   it("footer states the consent invariant and carries real support channels", () => {

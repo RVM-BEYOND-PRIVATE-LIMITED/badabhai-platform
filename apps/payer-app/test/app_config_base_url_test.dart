@@ -2,27 +2,26 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:payer_app/core/config/app_config.dart';
 
-/// With no `API_BASE_URL` override, the app falls back to the shared default
-/// backend — a live `https` origin (never localhost) — so a plain build reaches
-/// a real API in both debug and release. An explicit override still wins, and in
-/// release it must be a well-formed https origin or the resolver fails LOUDLY at
-/// startup (a plaintext/malformed value would fail every request or put the
-/// bearer token on the wire in the clear).
+/// With no `API_BASE_URL` override, a DEBUG build falls back to the shared
+/// default backend — a live `https` origin (never localhost) — so a plain build
+/// reaches a real API. A RELEASE build must supply the production address and
+/// must never enable mocks (P-10); a missing address fails LOUDLY at startup
+/// instead of shipping a store app pointed at the staging box.
 const String _kDefault = 'https://52-66-102-53.sslip.io';
 
 void main() {
   group('resolvePayerApiBaseUrl — default backend (no override)', () {
-    test('empty in release falls back to the https default, never localhost',
+    test('empty in release is refused (a store build needs the prod address)',
         () {
-      final String url =
-          resolvePayerApiBaseUrl(configuredUrl: '', isRelease: true);
-      expect(url, _kDefault);
-      expect(Uri.parse(url).scheme, 'https');
-      // Whitespace-only is still "no override" → the default.
-      expect(
-        resolvePayerApiBaseUrl(configuredUrl: '   ', isRelease: true),
-        _kDefault,
-      );
+      for (final String empty in <String>['', '   ']) {
+        expect(
+          () => resolvePayerApiBaseUrl(configuredUrl: empty, isRelease: true),
+          throwsA(isA<StateError>()
+              .having((StateError e) => e.message, 'message',
+                  contains('API_BASE_URL'))),
+          reason: '[$empty] must be refused in release',
+        );
+      }
     });
 
     test('empty in debug also uses the default so no flag / adb reverse needed',
@@ -30,6 +29,36 @@ void main() {
       expect(
         resolvePayerApiBaseUrl(configuredUrl: '', isRelease: false),
         _kDefault,
+      );
+    });
+  });
+
+  group('resolvePayerApiBaseUrl — release refuses mock/test mode', () {
+    test('USE_MOCKS in release fails closed', () {
+      expect(
+        () => assertReleaseConfigurationSafe(
+            isRelease: true, useMocks: true),
+        throwsA(isA<StateError>()),
+      );
+      expect(
+        () => resolvePayerApiBaseUrl(
+            configuredUrl: 'https://api.badabhai.in',
+            isRelease: true,
+            useMocks: true),
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test('mocks in debug are allowed; real release config is allowed', () {
+      expect(
+        () => assertReleaseConfigurationSafe(
+            isRelease: false, useMocks: true),
+        returnsNormally,
+      );
+      expect(
+        () => assertReleaseConfigurationSafe(
+            isRelease: true, useMocks: false),
+        returnsNormally,
       );
     });
   });

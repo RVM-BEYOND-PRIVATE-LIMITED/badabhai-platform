@@ -29,6 +29,20 @@ object PushTokenBridge {
                             fetchToken(result)
                         }
                     }
+                    // W-72: an offline logout could not revoke the token
+                    // server-side. Deleting the local FCM registration stops
+                    // delivery immediately; a later login mints a fresh token.
+                    "deleteToken" -> {
+                        FirebaseMessaging.getInstance().deleteToken()
+                            .addOnCompleteListener { task ->
+                                if (task.isSuccessful) {
+                                    latestToken = null
+                                    result.success(true)
+                                } else {
+                                    result.success(false)
+                                }
+                            }
+                    }
                     else -> result.notImplemented()
                 }
             }

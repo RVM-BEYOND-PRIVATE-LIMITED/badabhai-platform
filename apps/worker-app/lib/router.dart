@@ -28,6 +28,7 @@ import 'features/auth/presentation/phone_login_screen.dart';
 import 'features/auth/presentation/otp_verify_screen.dart';
 import 'features/auth/presentation/enter_pin_screen.dart';
 import 'features/auth/presentation/set_pin_screen.dart';
+import 'core/security/secure_screen.dart';
 import 'features/auth/presentation/forgot_pin_screen.dart';
 import 'features/auth/presentation/devices_screen.dart';
 import 'features/suspended/presentation/suspended_account_screen.dart';
@@ -344,11 +345,14 @@ String jobDetailLocation(String jobId) => '${Routes.jobDetail}/$jobId';
 /// ignores anything that does not match, so a junk `/i/<x>` is captured-then-
 /// dropped rather than mistaken for a real screen.
 String? referralCodeFromUri(Uri uri) {
+  // BBF-SEC-009: only a VERIFIED https App Link may carry referral attribution.
+  // Any installed app can register the `badabhai://` custom scheme, so a code
+  // arriving on it is never trusted (the link still opens the app, but the code
+  // is dropped — see [_rootRedirect]).
+  if (uri.scheme == 'badabhai') return null;
   final List<String> segs = uri.pathSegments
       .where((String s) => s.isNotEmpty)
       .toList();
-  // Custom scheme: the host carries the `i`, leaving the code as the sole segment.
-  if (uri.host == 'i' && segs.length == 1) return segs.first;
   // Path form (App Link / an in-app go('/i/<code>')): `i` is the first segment.
   if (segs.length >= 2 && segs.first == 'i') return segs[1];
   return null;
@@ -366,7 +370,9 @@ String? referralSourceFromUri(Uri uri) {
     case 'https':
       return ReferralSource.appLink;
     case 'badabhai':
-      return ReferralSource.customScheme;
+      // BBF-SEC-009: a code on the unverified custom scheme is never captured,
+      // so this leg is not used for attribution. Kept explicit for clarity.
+      return null;
     default:
       return null;
   }
@@ -473,6 +479,11 @@ String? _rootRedirect(BuildContext context, GoRouterState state) {
     if (store != null) {
       unawaited(store.capture(code, source: referralSourceFromUri(state.uri)));
     }
+    return Routes.splash;
+  }
+  // BBF-SEC-009: the UNVERIFIED custom scheme still opens the app, but it must
+  // never carry referral attribution. Bounce to splash without capturing.
+  if (state.uri.scheme == 'badabhai' && state.uri.host == 'i') {
     return Routes.splash;
   }
   // #3196 — a `/j/<id>` job link (Campus sends a student to
@@ -701,7 +712,7 @@ GoRouter _buildRouter() {
       ),
       GoRoute(
         path: Routes.forgotPin,
-        builder: (_, __) => const ForgotPinScreen(),
+        builder: (_, __) => const SecureScreen(child: ForgotPinScreen()),
       ),
       GoRoute(
         path: Routes.consent,

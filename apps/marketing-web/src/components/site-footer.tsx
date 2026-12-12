@@ -24,7 +24,6 @@ export function SiteFooter() {
         </nav>
         <nav className="mkt-footer__links" aria-label="Portals">
           <a href={PORTALS.payerUrl}>Company login</a>
-          <a href={PORTALS.adminLoginUrl}>Admin login</a>
         </nav>
         <address className="mkt-footer__contact">
           {SITE.legalName} · {SITE.registeredAddress.join(" ")} ·{" "}

@@ -74,6 +74,18 @@ class SmsUserConsentManager(
                         val consent =
                             extras.parcelable(SmsRetriever.EXTRA_CONSENT_INTENT, Intent::class.java)
                                 ?: return
+                        // BBF-SEC-017: only start the consent activity if it
+                        // resolves to Google Play services. The broadcast is
+                        // permission-guarded, but this stops a crafted intent
+                        // from launching any other component.
+                        val resolved = consent.resolveActivity(activity.packageManager)
+                        if (resolved == null ||
+                            resolved.packageName != PLAY_SERVICES_PACKAGE
+                        ) {
+                            Log.w(TAG, "consent intent did not resolve to Play services — ignoring")
+                            stop()
+                            return
+                        }
                         try {
                             activity.startActivityForResult(consent, REQ_CONSENT)
                         } catch (_: Exception) {
@@ -135,6 +147,7 @@ class SmsUserConsentManager(
         /** Distinct from MainActivity's notification-permission request (2001). */
         const val REQ_CONSENT = 2002
         const val TAG = "BbSmsOtp"
+        const val PLAY_SERVICES_PACKAGE = "com.google.android.gms"
     }
 }
 

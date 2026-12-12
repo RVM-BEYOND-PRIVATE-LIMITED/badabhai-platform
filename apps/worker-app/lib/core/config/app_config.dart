@@ -90,13 +90,31 @@ const String _kDefaultBaseUrl = 'https://52-66-102-53.sslip.io';
 /// [configuredUrl] and [isRelease] are injectable ONLY so the release rules can
 /// be unit-tested (a test always runs in debug, and `API_BASE_URL` is fixed at
 /// compile time). Production callers pass neither.
-String resolveApiBaseUrl({String? configuredUrl, bool? isRelease}) {
+String resolveApiBaseUrl({
+  String? configuredUrl,
+  bool? isRelease,
+  bool? useMocks,
+}) {
   final String configured = (configuredUrl ?? _kApiBaseUrl).trim();
   final bool release = isRelease ?? kReleaseMode;
 
-  // No override → the shared default backend (https, never localhost), so a
-  // plain build reaches a live API in both debug and release.
-  if (configured.isEmpty) return _kDefaultBaseUrl;
+  // A store build must never carry the mock/test affordances (W-03). Guard here
+  // too so a caller that reaches the resolver first still fails closed.
+  assertReleaseConfigurationSafe(isRelease: release, useMocks: useMocks);
+
+  // No override: in DEBUG fall back to the shared default backend (https, never
+  // localhost) so a plain build reaches a live API. In RELEASE the production
+  // address is mandatory — silently using the staging default is exactly the
+  // blocker W-03 describes.
+  if (configured.isEmpty) {
+    if (release) {
+      throw StateError(
+        'API_BASE_URL is required in a release build so the store app talks to '
+        'the production API, not the staging default ($_kDefaultBaseUrl).',
+      );
+    }
+    return _kDefaultBaseUrl;
+  }
 
   // An explicit override in a release build must be a well-formed https origin.
   if (release) {
@@ -115,6 +133,25 @@ String resolveApiBaseUrl({String? configuredUrl, bool? isRelease}) {
     }
   }
   return configured;
+}
+
+/// Refuse a RELEASE build that would ship the mock/test affordances (W-03).
+///
+/// `USE_MOCKS=true` makes every call return canned data and any OTP/PIN work,
+/// which must never reach the Play Store. Callers that skip
+/// [resolveApiBaseUrl] in mock mode (the DI locator does) still invoke this at
+/// startup so the misbuild fails loudly instead of shipping.
+///
+/// [isRelease] and [useMocks] are injectable only for unit tests.
+void assertReleaseConfigurationSafe({bool? isRelease, bool? useMocks}) {
+  final bool release = isRelease ?? kReleaseMode;
+  final bool mocks = useMocks ?? kUseMocks;
+  if (release && mocks) {
+    throw StateError(
+      'USE_MOCKS must not be enabled in a release build: a store build must '
+      'talk to the real API and must never accept any OTP or PIN.',
+    );
+  }
 }
 
 /// The single place that picks the API client.

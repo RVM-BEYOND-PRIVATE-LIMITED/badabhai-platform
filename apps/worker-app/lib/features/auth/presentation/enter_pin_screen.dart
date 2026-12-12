@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/auth/biometric_service.dart';
 import '../../../core/di/locator.dart';
+import '../../../core/security/secure_screen.dart';
 import '../../../core/theme/bb_palette.dart';
 import '../../../core/theme/onboarding_theme.dart';
 import '../../../core/util/push_once.dart';
@@ -44,9 +45,11 @@ class EnterPinScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider<EnterPinCubit>(
-      create: (_) => locator<EnterPinCubit>(),
-      child: const _EnterPinView(),
+    return SecureScreen(
+      child: BlocProvider<EnterPinCubit>(
+        create: (_) => locator<EnterPinCubit>(),
+        child: const _EnterPinView(),
+      ),
     );
   }
 }

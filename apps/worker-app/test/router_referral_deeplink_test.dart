@@ -4,10 +4,12 @@ import 'package:badabhai_worker_app/router.dart';
 
 void main() {
   group('referralCodeFromUri — both deep-link shapes', () {
-    test('custom scheme badabhai://i/<code> (host carries the "i")', () {
+    test('BBF-SEC-009: the unverified custom scheme carries NO attribution', () {
+      // Any installed app can register badabhai://, so a code arriving on it is
+      // dropped. Only a verified https App Link may be attributed.
       expect(
         referralCodeFromUri(Uri.parse('badabhai://i/abcdef012345')),
-        'abcdef012345',
+        isNull,
       );
     });
 
@@ -64,11 +66,11 @@ void main() {
         );
       });
 
-      test('custom scheme with query params (the legacy fallback)', () {
+      test('custom scheme with query params is still dropped (BBF-SEC-009)', () {
         expect(
           referralCodeFromUri(
               Uri.parse('badabhai://i/abcdef012345?utm_source=sms')),
-          'abcdef012345',
+          isNull,
         );
       });
     });

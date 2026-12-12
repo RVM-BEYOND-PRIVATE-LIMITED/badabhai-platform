@@ -212,6 +212,9 @@ class AppSessionCubit extends Cubit<AppSession?> {
     }
     await _tokenStore?.clear();
     emit(null);
+    // P-81: detach the crash-report user id so a later crash is not attributed
+    // to the payer who just signed out, and the next payer is not linked to it.
+    CrashReporter.clearUser();
     // #369 — drop app-wide singleton state that outlives the session (the shared
     // credit balance). Last, so a throwing listener can never strand a live
     // session: the bearer is already wiped and the state already cleared.
