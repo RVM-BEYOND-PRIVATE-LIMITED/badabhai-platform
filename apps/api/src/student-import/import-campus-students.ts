@@ -4,6 +4,9 @@ import {
   studentImportBatches,
   studentImportRows,
   studentImportSubjects,
+  studentVisibility,
+  workerInstituteLinks,
+  workerOrigins,
   workerCertificates,
   workerEmployment,
   workerEmploymentRole,
@@ -15,7 +18,19 @@ import {
 } from "@badabhai/db";
 import type { EventsService } from "../events/events.service";
 import { StudentImportRepository } from "./student-import.repository";
+import { StudentRefSchema } from "../campus-link/campus-link.contract";
 import { WorkerSkillsRepository } from "../match/worker-skills.repository";
+import { recordImportedConsent } from "../student-move/imported-consent";
+import { WorkersRepository } from "../workers/workers.repository";
+import {
+  CAMPUS_MOVE_CONSENT_PREFIX,
+  campusConsentLive,
+  campusConsentOf,
+  moveWithdrawnAtOf,
+  moveWithdrawnAtWithin,
+  recordCampusMoveConsent,
+  type CampusConsent,
+} from "./campus-consent";
 import { WorkerFieldSourcesRepository } from "../student-move/worker-field-sources";
 import {
   liveMoveConsentsOf,
@@ -45,10 +60,15 @@ import {
  * transaction with his ledger row. A failure rolls back that student only and is a `failed`
  * ledger row with a reason code; the run goes on.
  *
- * CONSENT FIRST, LINKED NOT SKIPPED (#3125, ADR-0067 amendment of 3 Dec 2026). The import creates
- * no worker. A student moves only once he has signed in to BadaBhai on his own phone and agreed
- * to the move in the worker app (`student_move_consents`). His Campus record is then LINKED to that
- * worker, whether he signed up for the move or was a BadaBhai worker long before.
+ * CONSENT FIRST, LINKED NOT SKIPPED (#3125, ADR-0067 amendment of 3 Dec 2026). A student moves
+ * once he has signed in to BadaBhai on his own phone and agreed to the move in the worker app
+ * (`student_move_consents`). His Campus record is then LINKED to that worker, whether he signed up
+ * for the move or was a BadaBhai worker long before.
+ *
+ * CONSENT ON CAMPUS (#3204 B2, ADR-0067 amendment of 11 Dec 2026). A line that carries the new
+ * Campus consent (`campus-consent.ts`) moves on it: an existing worker on his phone is LINKED by the
+ * same rules, and a student with no BadaBhai account is CREATED as a pending, hidden worker
+ * (`createStudent`). A line without it follows the 3 Dec route until Phase 2.
  *
  * WHAT IS HELD (a `held` ledger row, nothing else written):
  *   - his phone is not a usable mobile of his own (`phone_missing`, `phone_not_mobile`,
@@ -57,8 +77,9 @@ import {
  *   - Campus says he is under 18 (`under_18`);
  *   - he is not shown to qualify ({@link eligibilityHoldFor}): a current student without the
  *     Student API's jobs access, or a value the bundle does not carry — never a guess;
- *   - no BadaBhai account on his phone yet (`awaiting_sign_up`), or an account that has not agreed
- *     to the move, or has withdrawn (`awaiting_consent`);
+ *   - no BadaBhai account on his phone yet and no Campus consent (`awaiting_sign_up`), or an
+ *     account that has not agreed to the move, or has withdrawn (`awaiting_consent`);
+ *   - a Campus consent but no `student_ref` to create him by (`student_ref_missing`, #3204 B2);
  *   - his phone belongs to another moved student (`phone_shared`), or his phone changed on Campus
  *     since he was moved (`phone_changed`): a login never moves without the person.
  *
@@ -111,7 +132,7 @@ export interface ImportCrypto {
  * What the run did to one student. `linked` is his first write onto the worker he already is
  * (ledger action `updated`, reason `linked`: the 0182 ledger's closed action list is unchanged).
  */
-export type StudentAction = "linked" | "updated" | "unchanged" | "held" | "failed";
+export type StudentAction = "created" | "linked" | "updated" | "unchanged" | "held" | "failed";
 
 export interface StudentOutcome {
   readonly sourceId: string;
@@ -285,6 +306,11 @@ export interface StudentState {
    * text of this line's path (#3127: an RVM student's or an outside candidate's).
    */
   readonly consented: boolean;
+  /**
+   * #3204 B2 — the line carries a Campus consent the import may act on (`campusConsentOf`), and
+   * he has not withdrawn on BadaBhai since he gave it (`campusConsentLive`). RVM lines only.
+   */
+  readonly campusConsent?: boolean;
 }
 
 /** What the run was told, beyond the line and BadaBhai's state. */
@@ -298,6 +324,7 @@ export const WAITING_FOR_STUDENT = ["awaiting_sign_up", "awaiting_consent"] as c
 
 export type StudentDecision =
   | { readonly kind: "held"; readonly reason: string; readonly workerId: string | null }
+  | { readonly kind: "create"; readonly studentRef: string }
   | { readonly kind: "link"; readonly workerId: string }
   | { readonly kind: "update"; readonly workerId: string }
   | { readonly kind: "unchanged"; readonly workerId: string };
@@ -317,6 +344,9 @@ export function decideStudent(
       workerId: state.subject?.workerId ?? null,
     };
   }
+  // #3204 B2: his consent on Campus (an RVM line's) counts as much as his move consent on BadaBhai.
+  const consented =
+    state.consented || (state.campusConsent === true && candidateTypeOf(line.student) === "rvm");
   if (state.subject) {
     if (state.workerOnPhone === null) {
       return { kind: "held", reason: "phone_changed", workerId: state.subject.workerId };
@@ -325,7 +355,7 @@ export function decideStudent(
       return { kind: "held", reason: "phone_shared", workerId: state.subject.workerId };
     }
     // Withdrawn since he moved: nothing more moves (what moved is his BadaBhai data now).
-    if (!state.consented) {
+    if (!consented) {
       return { kind: "held", reason: "awaiting_consent", workerId: state.subject.workerId };
     }
     if (state.subject.contentHash === line.contentHash) {
@@ -338,10 +368,18 @@ export function decideStudent(
       return { kind: "held", reason: "phone_shared", workerId: null };
     }
     // No worker id on the ledger before he agrees: the run records no link he has not made.
-    if (!state.consented) return { kind: "held", reason: "awaiting_consent", workerId: null };
+    if (!consented) return { kind: "held", reason: "awaiting_consent", workerId: null };
     return { kind: "link", workerId: state.workerOnPhone.id };
   }
-  // He can only agree in the worker app, signed in on his own phone: no account, no consent.
+  // #3204 B2 (ADR-0067 amendment of 11 Dec 2026): a NEW student who consented on Campus becomes a
+  // worker. His `student_ref` is required: it is how a Campus withdrawal and the Group 1 list find
+  // him, so without it nothing is created (fail closed).
+  if (consented && state.campusConsent === true) {
+    const ref = StudentRefSchema.safeParse(line.student.student_ref ?? "");
+    if (!ref.success) return { kind: "held", reason: "student_ref_missing", workerId: null };
+    return { kind: "create", studentRef: ref.data };
+  }
+  // He has not consented on Campus, and can agree on BadaBhai only once he has an account.
   return { kind: "held", reason: "awaiting_sign_up", workerId: null };
 }
 
@@ -399,6 +437,18 @@ interface WriteContext {
   readonly batchId: string;
   readonly now: Date;
   readonly mapping: CampusMappingContext;
+  /**
+   * #3204 B2 — the export's own time: no Campus consent stamped later is believed. Null when the
+   * manifest's time is not a real time: then no Campus consent is believed at all (fail closed).
+   */
+  readonly exportedAt: Date | null;
+}
+
+/** A real instant from an ISO string, or null. */
+function validDate(value: string | null | undefined): Date | null {
+  if (typeof value !== "string") return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
 /**
@@ -643,7 +693,9 @@ async function writeCampusFormSkills(
       and(
         eq(workerSkills.workerId, workerId),
         eq(workerSkills.source, "campus_form"),
-        ids.length > 0 ? dsql`${workerSkills.skillId} <> ALL(${dsql.param(ids)}::text[])` : undefined,
+        ids.length > 0
+          ? dsql`${workerSkills.skillId} <> ALL(${dsql.param(ids)}::text[])`
+          : undefined,
       ),
     )
     .returning({ skillId: workerSkills.skillId });
@@ -819,6 +871,12 @@ export async function importCampusStudents(
       }
     : { rvm_student: new Map(), campus_candidate: new Map() };
   const candidateMoveEnabled = opts.candidateMoveEnabled === true;
+  // #3204 B2 — his consent on Campus: believed only up to the export's own time, and not acted on
+  // again once he withdrew on BadaBhai after giving it.
+  const exportedAt = validDate(bundle.manifest.generated_at);
+  const moveWithdrawn = consentPresent
+    ? await moveWithdrawnAtOf(db, [...workerIds, ...[...subjects.values()].map((s) => s.workerId)])
+    : new Map<string, Date>();
 
   const outcomes: StudentOutcome[] = [];
   const unmapped = new Map<
@@ -829,20 +887,31 @@ export async function importCampusStudents(
     string,
     { field: "job_role" | "course"; value: string; students: Set<string> }
   >();
-  const ctx: WriteContext | null = batchId ? { db, crypto, sources, batchId, now, mapping } : null;
+  const ctx: WriteContext | null = batchId
+    ? { db, crypto, sources, batchId, now, mapping, exportedAt }
+    : null;
 
   for (const line of lines) {
     const s = line.student;
     const hash = phoneHashes.get(s.source_id);
     const onPhone = hash ? byHash.get(hash) : undefined;
     const type = candidateTypeOf(s);
+    const subject = subjects.get(s.source_id) ?? null;
+    const knownWorker = subject?.workerId ?? onPhone;
     const decision = decideStudent(
       line,
       {
-        subject: subjects.get(s.source_id) ?? null,
+        subject,
         workerOnPhone: onPhone ? { id: onPhone } : null,
         workerOnPhoneHasSubject: onPhone ? workersWithSubject.has(onPhone) : false,
         consented: onPhone ? consents[consentPathFor(type)].has(onPhone) : false,
+        // The table must be there to record it (an --apply without it is refused up front).
+        campusConsent:
+          consentPresent &&
+          campusConsentLive(
+            exportedAt ? campusConsentOf(s, exportedAt) : null,
+            knownWorker ? moveWithdrawn.get(knownWorker) : undefined,
+          ),
       },
       { candidateMoveEnabled },
     );
@@ -883,6 +952,7 @@ export async function importCampusStudents(
   }
 
   const totals = {
+    created: 0,
     linked: 0,
     updated: 0,
     unchanged: 0,
@@ -894,7 +964,7 @@ export async function importCampusStudents(
   const failedByReason: Record<string, number> = {};
   const externals = {
     lines: 0,
-    totals: { linked: 0, updated: 0, unchanged: 0, held: 0, failed: 0 },
+    totals: { created: 0, linked: 0, updated: 0, unchanged: 0, held: 0, failed: 0 },
     heldByReason: {} as Record<string, number>,
   };
   for (const o of outcomes) {
@@ -914,7 +984,10 @@ export async function importCampusStudents(
     await db
       .update(studentImportBatches)
       .set({
-        status: totals.failed > 0 && totals.linked + totals.updated === 0 ? "failed" : "applied",
+        status:
+          totals.failed > 0 && totals.created + totals.linked + totals.updated === 0
+            ? "failed"
+            : "applied",
         counts: {
           ...totals,
           held_by_reason: heldByReason,
@@ -979,6 +1052,8 @@ function plannedOutcome(
   switch (d.kind) {
     case "held":
       return { ...base, action: "held", reason: d.reason, workerId: d.workerId };
+    case "create":
+      return { ...base, action: "created", reason: null, workerId: null };
     case "link":
       return { ...base, action: "linked", reason: null, workerId: d.workerId };
     case "update":
@@ -990,7 +1065,8 @@ function plannedOutcome(
 
 /**
  * One ledger row. A link is recorded as action `updated`, reason `linked` (the 0182 action list is
- * closed); the import never creates a worker now, so `worker_created` is always false.
+ * closed). A worker this run created (#3204 B2) is action `created` with `worker_created` true:
+ * the row `--rollback` reads to remove him while he has never signed in.
  */
 async function ledgerRow(executor: Database, batchId: string, o: StudentOutcome): Promise<void> {
   const linked = o.action === "linked";
@@ -1000,7 +1076,7 @@ async function ledgerRow(executor: Database, batchId: string, o: StudentOutcome)
     workerId: o.workerId,
     action: linked ? "updated" : o.action,
     reason: linked ? "linked" : o.reason,
-    workerCreated: false,
+    workerCreated: o.action === "created",
     fieldsWritten: [...o.fieldsWritten],
   });
 }
@@ -1008,7 +1084,8 @@ async function ledgerRow(executor: Database, batchId: string, o: StudentOutcome)
 /**
  * His consent to this path's text (#3127), read again on his own transaction and held FOR SHARE:
  * a withdrawal since the run read it stops the write, and one arriving now waits for this
- * transaction to end.
+ * transaction to end. For an RVM student, a live Campus consent (#3204 B2,
+ * `campus_form_consent_*`) counts as well: it is the consent the 11 Dec route moves him on.
  */
 export async function consentStillLive(
   tx: Database,
@@ -1016,14 +1093,121 @@ export async function consentStillLive(
   path: MoveConsentPath,
 ): Promise<boolean> {
   const versions = [...MOVE_CONSENT_VERSIONS_BY_PATH[path]];
+  const campus = path === "rvm_student" ? CAMPUS_MOVE_CONSENT_PREFIX : null;
   const rows = (await tx.execute(dsql`
     SELECT 1 AS live FROM student_move_consents
     WHERE worker_id = ${workerId}::uuid AND withdrawn_at IS NULL
-      AND text_version = ANY(${dsql.param(versions)}::text[])
+      AND (text_version = ANY(${dsql.param(versions)}::text[])
+           OR (${campus}::text IS NOT NULL AND starts_with(text_version, ${campus}::text)))
     LIMIT 1
     FOR SHARE
   `)) as unknown as { live?: unknown }[];
   return rows.length > 0;
+}
+
+/**
+ * #3204 B2 — a NEW student who consented on Campus becomes a worker (ADR-0067 amendment of 11 Dec
+ * 2026; the 17 Nov design returns, with the owner's build rulings Q2–Q5 and Q11):
+ *   - a `pending` worker on his phone: no `worker.created`, no welcome, no grant; his first OTP
+ *     sign-in activates the row and shows BadaBhai's own consent screen once;
+ *   - origin `institute`/`rvm`, and his institute link by `student_ref` (course and branch are the
+ *     link's display facts only: no trade comes from the course);
+ *   - his Campus profile through the same field writer as a link (all fields are his to fill),
+ *     with his match skills as `campus_form` rows (ADR-0072) and his reach rebuilt;
+ *   - his Campus consent: the `campus_import:<text version>` row in `worker_consents` with the
+ *     five imported purposes (Q5), and the `campus_form_consent_*` move consent (Q4);
+ *   - visibility OFF (Q2): hidden from BadaBhai companies until an admin turns him on.
+ * Returns his id and the fields written. Fails the line, writing nothing, when the phone or the
+ * `student_ref` turns out to be someone else's since the run read them.
+ */
+async function createStudent(
+  tx: Database,
+  ctx: WriteContext,
+  line: ParsedStudentLine,
+  studentRef: string,
+  consent: CampusConsent,
+): Promise<{ workerId: string; fields: string[] }> {
+  const s = line.student;
+  const [refTaken] = await tx
+    .select({ workerId: workerInstituteLinks.workerId })
+    .from(workerInstituteLinks)
+    .where(
+      and(
+        eq(workerInstituteLinks.instituteCode, "rvm"),
+        eq(workerInstituteLinks.studentRef, studentRef),
+      ),
+    )
+    .limit(1);
+  if (refTaken) throw new ImportStepError("student_ref_linked_elsewhere");
+
+  const phoneE164 = `+91${s.phone.value!}`;
+  const name = clean(s.name, 120);
+  // The one race-safe worker insert. A row someone else created on this phone since the run read
+  // it is not his to take: the line fails. No city yet: the field writer fills it and marks it.
+  const { worker, created } = await new WorkersRepository(ctx.db).createOrGetByPhoneHash(
+    {
+      phoneE164: ctx.crypto.encrypt(phoneE164),
+      phoneHash: ctx.crypto.hashPhone(phoneE164),
+      fullName: name ? ctx.crypto.encrypt(name) : null,
+      status: "pending",
+    },
+    tx,
+  );
+  if (!created) throw new ImportStepError("phone_race");
+  const workerId = worker.id;
+
+  await tx
+    .insert(workerOrigins)
+    .values({ workerId, kind: "institute", ref: "rvm" })
+    .onConflictDoNothing();
+  const studentStatus =
+    s.rvm?.status === "current"
+      ? "current_student"
+      : s.rvm?.status === "alumnus"
+        ? "alumnus"
+        : null;
+  await tx.insert(workerInstituteLinks).values({
+    workerId,
+    instituteCode: "rvm",
+    studentRef,
+    status: "active",
+    studentStatus,
+    course: clean(s.rvm?.course, 200),
+    branch: clean(s.rvm?.branch?.name, 200),
+    linkedAt: ctx.now,
+    syncedAt: ctx.now,
+  });
+
+  const mapped = mapCampusStudentProfile(s, ctx.mapping);
+  const plan = await planFields(tx, ctx, workerId);
+  const fields = await writeProfile(tx, ctx, workerId, line, mapped, plan);
+
+  await recordImportedConsent(tx, workerId, {
+    campusConsentVersion: consent.textVersion,
+    campusConsentedAt: consent.givenAt,
+  });
+  await recordCampusMoveConsent(tx, workerId, consent);
+  await tx
+    .insert(studentVisibility)
+    .values({ workerId, visible: false, batchId: ctx.batchId })
+    .onConflictDoNothing();
+  return { workerId, fields };
+}
+
+/**
+ * A linked or updated worker must be one who can take a write: not suspended, not scheduled for
+ * deletion. His row is held FOR SHARE, so a suspension or a deletion request waits for this
+ * transaction. Otherwise the line fails with a code and nothing is written.
+ */
+async function assertWorkerStanding(tx: Database, workerId: string): Promise<void> {
+  const rows = (await tx.execute(dsql`
+    SELECT status, deletion_scheduled_at FROM workers WHERE id = ${workerId}::uuid FOR SHARE
+  `)) as unknown as { status?: unknown; deletion_scheduled_at?: unknown }[];
+  const w = rows[0];
+  if (!w) throw new ImportStepError("worker_missing");
+  if (w.status === "suspended" || w.deletion_scheduled_at != null) {
+    throw new ImportStepError("worker_unavailable");
+  }
 }
 
 async function applyOne(
@@ -1038,16 +1222,44 @@ async function applyOne(
     await ledgerRow(ctx.db, ctx.batchId, o);
     return o;
   }
+  // #3204 B2: his consent on Campus, read again from the line (an RVM line's only).
+  const campusConsent =
+    candidateType === "rvm" && ctx.exportedAt
+      ? campusConsentOf(line.student, ctx.exportedAt)
+      : null;
   try {
     return await ctx.db.transaction(async (txRaw) => {
       const tx = txRaw as unknown as Database;
-      const workerId = decision.workerId;
-      if (!(await consentStillLive(tx, workerId, consentPathFor(candidateType)))) {
-        throw new ImportStepError("consent_withdrawn");
+      let workerId: string;
+      let fields: string[];
+      if (decision.kind === "create") {
+        if (!campusConsent) throw new ImportStepError("consent_withdrawn");
+        ({ workerId, fields } = await createStudent(
+          tx,
+          ctx,
+          line,
+          decision.studentRef,
+          campusConsent,
+        ));
+      } else {
+        workerId = decision.workerId;
+        // Never onto a worker who is suspended or leaving (security review of #3204 B2, 4).
+        await assertWorkerStanding(tx, workerId);
+        // A move on his Campus consent records it first (Q4), and only while it is still live
+        // against every withdrawal of his, re-read here under lock (security review, 1 and 2).
+        if (
+          campusConsent &&
+          campusConsentLive(campusConsent, await moveWithdrawnAtWithin(tx, workerId))
+        ) {
+          await recordCampusMoveConsent(tx, workerId, campusConsent);
+        }
+        if (!(await consentStillLive(tx, workerId, consentPathFor(candidateType)))) {
+          throw new ImportStepError("consent_withdrawn");
+        }
+        const mapped = mapCampusStudentProfile(line.student, ctx.mapping);
+        const plan = await planFields(tx, ctx, workerId);
+        fields = await writeProfile(tx, ctx, workerId, line, mapped, plan);
       }
-      const mapped = mapCampusStudentProfile(line.student, ctx.mapping);
-      const plan = await planFields(tx, ctx, workerId);
-      const fields = await writeProfile(tx, ctx, workerId, line, mapped, plan);
       await tx
         .insert(studentImportSubjects)
         .values({
@@ -1069,7 +1281,8 @@ async function applyOne(
       const o: StudentOutcome = {
         sourceId,
         candidateType,
-        action: decision.kind === "link" ? "linked" : "updated",
+        action:
+          decision.kind === "create" ? "created" : decision.kind === "link" ? "linked" : "updated",
         reason: null,
         workerId,
         fieldsWritten: fields,
@@ -1113,8 +1326,8 @@ export interface RollbackReport {
  * Undoes one run as far as is safe: every worker THAT RUN CREATED who has still never signed in
  * (`pending`) is deleted (his profile, consent, markers, subject and visibility go with him).
  * A worker who signed in since is a person using BadaBhai and is kept; an updated or linked
- * student's changes are reported, not reverted. Since #3125 the import creates no worker, so only
- * a run from before it can remove one. Idempotent.
+ * student's changes are reported, not reverted. Between #3125 and #3204 B2 the import created no
+ * worker; since B2 it creates one for a student who consented on Campus. Idempotent.
  */
 export async function rollbackStudentImport(
   db: Database,

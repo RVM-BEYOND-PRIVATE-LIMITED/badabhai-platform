@@ -374,6 +374,27 @@ export class InstituteLinkRepository {
       .where(eq(workerInstituteLinks.workerId, workerId));
   }
 
+  /**
+   * #3204 B2, owner ruling Q3 — a Campus withdrawal cancels the consent the student import wrote
+   * from Campus: every unrevoked `campus_import:` row of his is stamped, append-only, as a worker's
+   * own withdrawal stamps his row. A newer consent he gave on BadaBhai himself is untouched, so a
+   * student who has since accepted BadaBhai's own notice keeps it. Returns the stamped row ids.
+   */
+  async revokeImportedConsents(tx: Database, workerId: string, now: Date): Promise<string[]> {
+    const rows = await tx
+      .update(workerConsents)
+      .set({ revokedAt: now })
+      .where(
+        and(
+          eq(workerConsents.workerId, workerId),
+          isNull(workerConsents.revokedAt),
+          sql`starts_with(${workerConsents.consentVersion}, 'campus_import:')`,
+        ),
+      )
+      .returning({ id: workerConsents.id });
+    return rows.map((r) => r.id);
+  }
+
   /** The two worker facts that decide whether a link may stand: suspended, or being deleted. */
   async workerStanding(
     tx: Database,

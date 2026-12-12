@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import {
+  CAMPUS_CONSENT_PURPOSE,
+  CAMPUS_CONSENT_V2_TEXT_VERSIONS,
+  CAMPUS_MOVE_CONSENT_PREFIX,
+  campusConsentLive,
+  campusConsentOf,
+  campusMoveConsentVersion,
+  isCampusMoveConsentVersion,
+} from "./campus-consent";
+import { parseStudentLines } from "./campus-student-bundle";
+import {
+  CAMPUS_CANDIDATE_CONSENT_VERSIONS,
+  STUDENT_MOVE_CONSENT_VERSIONS,
+} from "../student-move/student-move-consent";
+import { syntheticStudent } from "./student-bundle.test-support";
+
+/** #3204 B2 — which Campus consent the import acts on, and how it is stored. */
+
+const EXPORTED = new Date("2026-12-20T00:00:00.000Z");
+const V2 = CAMPUS_CONSENT_V2_TEXT_VERSIONS[0];
+
+function studentWith(records: Record<string, unknown>[]) {
+  const parsed = parseStudentLines(
+    JSON.stringify(
+      syntheticStudent("cand-1", "9876500001", { consent: { campus_records: records } }),
+    ),
+  );
+  return parsed.students[0]!.student;
+}
+
+describe("campusConsentOf", () => {
+  it("takes the newest record of the new text, with its time", () => {
+    const s = studentWith([
+      { purpose: CAMPUS_CONSENT_PURPOSE, text_version: V2, given_at: "2026-12-01T10:00:00Z" },
+      { purpose: CAMPUS_CONSENT_PURPOSE, text_version: V2, given_at: "2026-12-05T10:00:00Z" },
+    ]);
+    expect(campusConsentOf(s, EXPORTED)).toEqual({
+      textVersion: V2,
+      givenAt: new Date("2026-12-05T10:00:00Z"),
+    });
+  });
+
+  it("never counts an older text, another purpose, a bad time or a time after the export", () => {
+    const at = "2026-12-01T10:00:00Z";
+    for (const r of [
+      { purpose: CAMPUS_CONSENT_PURPOSE, text_version: "v1", given_at: at },
+      { purpose: "rvm_jobs_access", text_version: V2, given_at: at },
+      { purpose: CAMPUS_CONSENT_PURPOSE, text_version: V2, given_at: "yesterday" },
+      { purpose: CAMPUS_CONSENT_PURPOSE, text_version: V2, given_at: null },
+      { purpose: CAMPUS_CONSENT_PURPOSE, text_version: V2, given_at: "2026-12-21T00:00:00Z" },
+    ]) {
+      expect(campusConsentOf(studentWith([r]), EXPORTED), JSON.stringify(r)).toBeNull();
+    }
+    expect(campusConsentOf(studentWith([]), EXPORTED)).toBeNull();
+  });
+});
+
+describe("the stored text", () => {
+  it("is campus_form_consent_<version>, within the table's check", () => {
+    expect(campusMoveConsentVersion(V2)).toBe(`${CAMPUS_MOVE_CONSENT_PREFIX}${V2}`);
+    expect(campusMoveConsentVersion("Bada-Bhai.V2")).toMatch(/^[a-z0-9_]{1,64}$/);
+    expect(campusMoveConsentVersion("x".repeat(100))).toHaveLength(64);
+  });
+
+  it("is never one of the worker app's own texts (the outside candidate's included)", () => {
+    for (const v of [...STUDENT_MOVE_CONSENT_VERSIONS, ...CAMPUS_CANDIDATE_CONSENT_VERSIONS]) {
+      expect(isCampusMoveConsentVersion(v), v).toBe(false);
+    }
+    expect(isCampusMoveConsentVersion(campusMoveConsentVersion(V2))).toBe(true);
+  });
+});
+
+describe("campusConsentLive", () => {
+  const consent = { textVersion: V2, givenAt: new Date("2026-12-05T10:00:00Z") };
+  it("a consent given after his last withdrawal on BadaBhai is live; one given before is not", () => {
+    expect(campusConsentLive(consent, undefined)).toBe(true);
+    expect(campusConsentLive(consent, new Date("2026-12-01T00:00:00Z"))).toBe(true);
+    expect(campusConsentLive(consent, new Date("2026-12-06T00:00:00Z"))).toBe(false);
+    expect(campusConsentLive(null, undefined)).toBe(false);
+  });
+});

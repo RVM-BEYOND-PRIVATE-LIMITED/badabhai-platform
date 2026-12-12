@@ -16,6 +16,8 @@ import {
   type InstituteLinkRow,
 } from "./institute-link.repository";
 import { RvmStudentApiClient, type RvmStudentRead } from "./rvm-student-api.client";
+import { withdrawCampusMoveConsents } from "../student-import/campus-consent";
+import { studentMoveConsentsPresent } from "../student-move/student-move-consent";
 
 const RVM: InstituteCode = "rvm";
 
@@ -167,7 +169,16 @@ export class InstituteLinkService {
       // The same per-reference lock as linking, so an unlink and a link never interleave.
       await this.repo.lockStudentRef(tx, RVM, ref);
       const link = await this.repo.findByRefForUpdate(tx, RVM, ref);
-      if (!link || link.status === "withdrawn") return;
+      if (!link) return;
+      if (link.status === "withdrawn") {
+        // #3204 B2 (security review, 3b): he may have consented on Campus again since the link
+        // ended, and the import moves him on that consent. Campus's withdrawal still reaches it.
+        // Idempotent: nothing live, nothing stamped, no event.
+        if (reason === "campus_request") {
+          await this.cancelCampusConsent(tx, link.workerId, new Date(), ctx);
+        }
+        return;
+      }
       if (signalAt !== undefined && link.syncedAt !== null && link.syncedAt > signalAt) return;
 
       const now = new Date();
@@ -178,9 +189,39 @@ export class InstituteLinkService {
         await this.repo.withdrawAndErase(tx, link.workerId, now);
         // No company finds or opens him by a grant either (a deleted row took them with it).
         await this.repo.revokeGrantsOfWorker(tx, link.workerId, now);
+        await this.cancelCampusConsent(tx, link.workerId, now, ctx);
       }
       await this.emitUnlinked(tx, link.workerId, reason, workerDeleted, now, ctx);
       if (workerDeleted) await this.emitAccountDeleted(tx, link.workerId, ctx);
+    });
+  }
+
+  /**
+   * #3204 B2, owner ruling Q3 — his RVM consent is gone, so the consent the student import took
+   * from Campus ends with it, and nothing else: his worker, profile and skills stay. The imported
+   * `campus_import:` rows are revoked (a newer consent he gave on BadaBhai himself stands) and his
+   * Campus move consent is stamped withdrawn, so no later import acts on it. One
+   * `consent.revoked`, system actor, when an imported row was live: the consent's own record.
+   */
+  private async cancelCampusConsent(
+    tx: Database,
+    workerId: string,
+    now: Date,
+    ctx: RequestContext,
+  ): Promise<void> {
+    const revoked = await this.repo.revokeImportedConsents(tx, workerId, now);
+    if (await studentMoveConsentsPresent(tx)) await withdrawCampusMoveConsents(tx, workerId);
+    if (revoked.length === 0) return;
+    await this.events.emit({
+      event_name: "consent.revoked",
+      actor: { actor_type: "system", actor_id: null },
+      subject: { subject_type: "consent", subject_id: workerId },
+      payload: { worker_id: workerId, sessions_revoked: 0 },
+      // Its own key: a later withdrawal of his own consent is a different event.
+      idempotencyKey: `consent.revoked:campus_import:${revoked[0]}`,
+      correlationId: ctx.correlationId,
+      requestId: ctx.requestId,
+      tx,
     });
   }
 
