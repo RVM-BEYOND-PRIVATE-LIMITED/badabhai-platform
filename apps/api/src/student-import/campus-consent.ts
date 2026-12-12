@@ -51,17 +51,81 @@ export interface CampusConsent {
 }
 
 /**
+ * The time standing in for a withdrawal whose `withdrawn_at` cannot be read: later than every
+ * consent, so an unreadable marker withdraws them all (fail closed). Never stored as it is: the
+ * stamp is capped at the write's own time ({@link withdrawCampusMoveConsents}).
+ */
+export const UNREADABLE_CAMPUS_WITHDRAWAL = new Date(8.64e15);
+
+/** Whether a time is the unreadable marker's stand-in (by value: a copy is the same). */
+function isUnreadableWithdrawal(at: Date): boolean {
+  return at.getTime() === UNREADABLE_CAMPUS_WITHDRAWAL.getTime();
+}
+
+/**
+ * The only accepted form of a Campus consent time (`given_at`, `withdrawn_at`): ISO 8601 with a
+ * date, a time and an explicit offset (`Z` or `±hh:mm`). Not `Date`'s own parsing, which reads
+ * "0" or "12/31/1999" as times and a time without an offset in the host's zone, so the same line
+ * would read differently on the box and on a laptop (security review of R90, B1 and its re-review).
+ */
+const STRICT_ISO_INSTANT =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
+
+/** A Campus consent time in {@link STRICT_ISO_INSTANT}'s form, or null. */
+function strictInstant(value: unknown): Date | null {
+  if (typeof value !== "string") return null;
+  const raw = value.trim();
+  if (!STRICT_ISO_INSTANT.test(raw)) return null;
+  const at = new Date(raw);
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+
+/** Whether a record carries a withdrawal marker: any value but absent, null or blank text. */
+function isMarked(value: unknown): boolean {
+  if (value === undefined || value === null) return false;
+  return typeof value !== "string" || value.trim() !== "";
+}
+
+/**
+ * #3204 R90 (owner ruling 12 Dec 2026, option a) — the newest time he WITHDREW a Campus consent
+ * of purpose {@link CAMPUS_CONSENT_PURPOSE} (any text version), as Campus marks it on the record
+ * (`withdrawn_at`), or null when no record is marked. A marker later than the export is still
+ * believed: a withdrawal is never doubted. It reads as {@link UNREADABLE_CAMPUS_WITHDRAWAL}
+ * (every consent withdrawn) when it is not text in {@link STRICT_ISO_INSTANT}'s form, or is
+ * earlier than its own record's `given_at`, or that `given_at` cannot be read: a withdrawal
+ * whose time is doubtful must not leave the consent it withdrew live.
+ */
+export function campusWithdrawalOf(student: CampusStudentLine): Date | null {
+  let latest: Date | null = null;
+  for (const r of student.consent?.campus_records ?? []) {
+    if (r.purpose !== CAMPUS_CONSENT_PURPOSE || !isMarked(r.withdrawn_at)) continue;
+    const parsed = strictInstant(r.withdrawn_at);
+    const given = strictInstant(r.given_at);
+    if (!parsed || !given || parsed.getTime() < given.getTime()) {
+      return UNREADABLE_CAMPUS_WITHDRAWAL;
+    }
+    if (!latest || parsed.getTime() > latest.getTime()) latest = parsed;
+  }
+  return latest;
+}
+
+/**
  * The newest qualifying Campus consent on the line, or null. `notAfter` is the export's own time:
- * a consent stamped later than the export that carries it is not believed.
+ * a consent stamped later than the export that carries it is not believed. A withdrawn record
+ * never counts, and no consent given at or before his newest Campus withdrawal
+ * ({@link campusWithdrawalOf}) counts either: only one he gave again after it.
  */
 export function campusConsentOf(student: CampusStudentLine, notAfter: Date): CampusConsent | null {
+  const withdrawnAt = campusWithdrawalOf(student);
   let best: CampusConsent | null = null;
   for (const r of student.consent?.campus_records ?? []) {
     if (r.purpose !== CAMPUS_CONSENT_PURPOSE) continue;
+    if (isMarked(r.withdrawn_at)) continue;
     const version = typeof r.text_version === "string" ? r.text_version.trim() : "";
     if (!(CAMPUS_CONSENT_V2_TEXT_VERSIONS as readonly string[]).includes(version)) continue;
-    const at = typeof r.given_at === "string" ? new Date(r.given_at) : null;
-    if (!at || Number.isNaN(at.getTime()) || at.getTime() > notAfter.getTime()) continue;
+    const at = strictInstant(r.given_at);
+    if (!at || at.getTime() > notAfter.getTime()) continue;
+    if (withdrawnAt && at.getTime() <= withdrawnAt.getTime()) continue;
     if (!best || at.getTime() > best.givenAt.getTime())
       best = { textVersion: version, givenAt: at };
   }
@@ -176,16 +240,34 @@ export async function recordCampusMoveConsent(
   });
 }
 
-/** Q3 — a Campus withdrawal stamps his live Campus consent rows withdrawn. Returns how many. */
-export async function withdrawCampusMoveConsents(tx: Database, workerId: string): Promise<number> {
+/**
+ * Q3 — a Campus withdrawal stamps his live Campus consent rows withdrawn. Returns how many.
+ *
+ * `asOf` (#3204 R90): a withdrawal Campus marked in its export, at that time. Only rows he gave
+ * at or before it are stamped (a consent given after it is a new one), and the stamp is that
+ * time, capped at now and never before the row's own consent. Without it, or with
+ * {@link UNREADABLE_CAMPUS_WITHDRAWAL}: every live row, now.
+ */
+export async function withdrawCampusMoveConsents(
+  tx: Database,
+  workerId: string,
+  asOf?: Date,
+): Promise<number> {
+  // Capped here too, so the unreadable marker's far-future stand-in never reaches SQL.
+  const cut =
+    asOf && !isUnreadableWithdrawal(asOf)
+      ? new Date(Math.min(asOf.getTime(), Date.now())).toISOString()
+      : null;
+  const at = cut ? dsql`least(${cut}::timestamptz, now())` : dsql`now()`;
   const rows = await tx
     .update(studentMoveConsents)
-    .set({ withdrawnAt: dsql`greatest(now(), ${studentMoveConsents.acceptedAt})` })
+    .set({ withdrawnAt: dsql`greatest(${at}, ${studentMoveConsents.acceptedAt})` })
     .where(
       and(
         eq(studentMoveConsents.workerId, workerId),
         isNull(studentMoveConsents.withdrawnAt),
         isCampusFormConsent(),
+        cut ? dsql`${studentMoveConsents.acceptedAt} <= ${cut}::timestamptz` : undefined,
       ),
     )
     .returning({ id: studentMoveConsents.id });

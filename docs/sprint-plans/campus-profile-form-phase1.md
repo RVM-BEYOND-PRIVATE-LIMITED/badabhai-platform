@@ -24,6 +24,7 @@
 | Q10 | (a) the owner runs a read-only count; relabel in Phase 2. |
 | Q11 | (a) level and skills start unconfirmed; the profile row is `confirmed`. |
 | Q12 | (a) versions on the Campus routes only, no `priceTier`; the payer routes are unchanged. |
+| R90 | (12 Dec, after B2's security review) (a) no BadaBhai mapping table: Campus marks a withdrawn consent record `withdrawn_at` in its export, and the import closes the Campus consent of the worker that Campus id moved into. BadaBhai side built ahead of Campus. |
 - **Code read at:** `origin/main` `aeb918195` (two commits after the plan's `22429cdd`; neither
   touches a cited file).
 

@@ -296,6 +296,110 @@ describe.skipIf(!RUN)("#3204 B2 — the import creates a student on his Campus c
     expect(outcome(report, ID.fresh)).toMatchObject({ action: "held", reason: "awaiting_consent" });
   }, 60_000);
 
+  it("R90: Campus's withdrawal marker reaches the LINKED worker; his own BadaBhai consent stays", async () => {
+    const { sql } = client;
+    const marked = students({
+      existing: {
+        city: "Pune",
+        consent: {
+          basis: "campus_consent",
+          campus_records: [
+            {
+              purpose: CAMPUS_CONSENT_PURPOSE,
+              text_version: V2,
+              source: "campus",
+              given_at: GIVEN_AT,
+              withdrawn_at: "2026-11-12T10:00:00.000Z",
+            },
+          ],
+        },
+      },
+    });
+    const report = await run(marked, "r90 marker");
+    expect(report.campusWithdrawals).toEqual({ marked: 1, closed: 1 });
+    // No other consent to move on: held, and nothing more is written onto him.
+    expect(outcome(report, ID.existing)).toMatchObject({
+      action: "held",
+      reason: "awaiting_consent",
+    });
+    const moves = await sql<{ withdrawn_at: string | Date | null }[]>`
+      SELECT withdrawn_at FROM student_move_consents WHERE worker_id = ${existingWorker}::uuid`;
+    expect(moves).toHaveLength(1);
+    expect(new Date(moves[0]!.withdrawn_at!).toISOString()).toBe("2026-11-12T10:00:00.000Z");
+    const consents = await sql<{ consent_version: string; revoked_at: Date | null }[]>`
+      SELECT consent_version, revoked_at FROM worker_consents WHERE worker_id = ${existingWorker}::uuid`;
+    expect(consents).toEqual([{ consent_version: "v1", revoked_at: null }]);
+    // The same marker again closes nothing more.
+    const again = await run(marked, "r90 marker again");
+    expect(again.campusWithdrawals).toEqual({ marked: 1, closed: 0 });
+  }, 60_000);
+
+  const withdrawnRecord = (withdrawn: string) => ({
+    purpose: CAMPUS_CONSENT_PURPOSE,
+    text_version: V2,
+    source: "campus",
+    given_at: GIVEN_AT,
+    withdrawn_at: withdrawn,
+  });
+  const REGIVEN_AT = "2026-11-14T10:00:00.000Z";
+
+  it("R90: a consent he gave again after the marker survives it and moves him", async () => {
+    const { sql } = client;
+    const regiven = students({
+      existing: {
+        city: "Pune",
+        consent: {
+          basis: "campus_consent",
+          campus_records: [
+            withdrawnRecord("2026-11-12T10:00:00.000Z"),
+            { purpose: CAMPUS_CONSENT_PURPOSE, text_version: V2, given_at: REGIVEN_AT },
+          ],
+        },
+      },
+    });
+    const report = await run(regiven, "r90 regiven");
+    expect(report.campusWithdrawals).toEqual({ marked: 1, closed: 0 });
+    expect(outcome(report, ID.existing).action).toBe("updated");
+    const live = await sql<{ accepted_at: string | Date }[]>`
+      SELECT accepted_at FROM student_move_consents
+      WHERE worker_id = ${existingWorker}::uuid AND withdrawn_at IS NULL`;
+    expect(live.map((r) => new Date(r.accepted_at).toISOString())).toEqual([REGIVEN_AT]);
+  }, 60_000);
+
+  it("R90: an unreadable marker withdraws every live Campus row, at now", async () => {
+    const { sql } = client;
+    const before = Date.now();
+    const unreadable = students({
+      existing: {
+        city: "Pune",
+        consent: {
+          basis: "campus_consent",
+          campus_records: [
+            withdrawnRecord("2026-11-12T10:00:00.000Z"),
+            {
+              purpose: CAMPUS_CONSENT_PURPOSE,
+              text_version: V2,
+              given_at: REGIVEN_AT,
+              withdrawn_at: "0",
+            },
+          ],
+        },
+      },
+    });
+    const report = await run(unreadable, "r90 unreadable");
+    expect(report.campusWithdrawals).toEqual({ marked: 1, closed: 1 });
+    expect(outcome(report, ID.existing)).toMatchObject({
+      action: "held",
+      reason: "awaiting_consent",
+    });
+    const rows = await sql<{ withdrawn_at: string | Date | null }[]>`
+      SELECT withdrawn_at FROM student_move_consents
+      WHERE worker_id = ${existingWorker}::uuid ORDER BY accepted_at`;
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.withdrawn_at !== null)).toBe(true);
+    expect(new Date(rows[1]!.withdrawn_at!).getTime()).toBeGreaterThanOrEqual(before - 5_000);
+  }, 60_000);
+
   it("--rollback of the first run removes the worker it created, who never signed in", async () => {
     const report = await rollbackStudentImport(client.db, firstBatch, events);
     expect(report.removed).toBe(1);
