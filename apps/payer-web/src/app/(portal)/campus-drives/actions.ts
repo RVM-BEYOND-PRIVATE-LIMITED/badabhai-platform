@@ -10,6 +10,7 @@ import {
   cancelCampusDriveRequest,
   createCampusDriveRequest,
 } from "../../../lib/payer-api";
+import { requireEmployer } from "../../../lib/auth/roles";
 import {
   isPayerForbiddenError,
   isPayerStatus,
@@ -48,6 +49,7 @@ export async function createCampusDriveAction(input: {
   contactPhone: string;
   idempotencyKey: string;
 }): Promise<CreateCampusDriveResult> {
+  await requireEmployer();
   const parsed = campusDriveCreateInputSchema.safeParse({
     jobPostingId: input.jobPostingId,
     branchIds: input.branchIds,
@@ -92,6 +94,7 @@ export type CancelCampusDriveResult =
   | { ok: false; reason: string };
 
 export async function cancelCampusDriveAction(id: string): Promise<CancelCampusDriveResult> {
+  await requireEmployer();
   if (!z.string().uuid().safeParse(id).success) {
     return { ok: false, reason: "not_found" };
   }

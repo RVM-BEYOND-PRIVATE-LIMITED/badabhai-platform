@@ -43,6 +43,22 @@ const linkUrlSchema = z
 const UUID_SHAPE = /^[0-9a-f-]{36}$/;
 const ALLOWED_EXTENSIONS = new Set(["jpg", "jpeg", "png", "webp", "mp4", "mov"]);
 
+/**
+ * The ONLY portfolio content types the mint signs for (BBF-PRIV-008), mapped to
+ * the extension the storage key carries. The service uses this same map, so the
+ * DTO and the mint can never drift.
+ */
+export const PORTFOLIO_CONTENT_TYPE_EXTENSIONS: Readonly<Record<string, string>> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "video/mp4": "mp4",
+  "video/quicktime": "mov",
+};
+const ALLOWED_PORTFOLIO_CONTENT_TYPES = new Set(
+  Object.keys(PORTFOLIO_CONTENT_TYPE_EXTENSIONS),
+);
+
 export function portfolioKeyBelongsTo(workerId: string, key: string): boolean {
   const prefix = `${WORKER_PORTFOLIO_PREFIX}/${workerId}/`;
   if (!key.startsWith(prefix)) return false;
@@ -92,7 +108,17 @@ export type PortfolioItemDto = SetMyPortfolioDto["items"][number];
 export const PortfolioUploadUrlSchema = z
   .object({
     kind: z.enum(["photo", "video"]),
-    content_type: z.string().trim().min(1).max(120),
+    // FAIL CLOSED at the DTO (BBF-PRIV-008): only the content types the mint can
+    // actually sign for. The service re-checks the type→extension map, but an
+    // unknown type must never even reach the storage layer.
+    content_type: z
+      .string()
+      .trim()
+      .min(1)
+      .max(120)
+      .refine((value) => ALLOWED_PORTFOLIO_CONTENT_TYPES.has(value.toLowerCase()), {
+        message: "unsupported content type",
+      }),
   })
   .strict();
 export type PortfolioUploadUrlDto = z.infer<typeof PortfolioUploadUrlSchema>;
