@@ -2,27 +2,60 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:badabhai_worker_app/core/config/app_config.dart';
 
-/// With no `API_BASE_URL` override, the app falls back to the shared default
-/// backend — a live `https` origin (never localhost) — so a plain build reaches
-/// a real API in both debug and release. An explicit override still wins, and in
-/// release it must be a well-formed https origin or the resolver fails LOUDLY at
-/// startup (a plaintext/malformed value would fail every request or put the
-/// session token on the wire in the clear).
+/// With no `API_BASE_URL` override, a DEBUG build falls back to the shared
+/// default backend — a live `https` origin (never localhost) — so a plain build
+/// reaches a real API. A RELEASE build must supply the production address and
+/// must never enable mocks (W-03); a missing address fails LOUDLY at startup
+/// instead of shipping a store app pointed at the staging box.
 ///
-/// `isRelease` is injected because a unit test always runs in debug and
-/// `API_BASE_URL` is fixed at compile time.
+/// `isRelease`/`useMocks` are injected because a unit test always runs in debug
+/// and the dart-defines are fixed at compile time.
 const String _kDefault = 'https://52-66-102-53.sslip.io';
 
 void main() {
   group('default backend (no override)', () {
-    test('empty in release falls back to the https default, never localhost', () {
-      final String url = resolveApiBaseUrl(configuredUrl: '', isRelease: true);
-      expect(url, _kDefault);
-      expect(Uri.parse(url).scheme, 'https');
+    test('empty in release is refused (a store build needs the prod address)',
+        () {
+      expect(
+        () => resolveApiBaseUrl(configuredUrl: '', isRelease: true),
+        throwsA(isA<StateError>()
+            .having((StateError e) => e.message, 'message',
+                contains('API_BASE_URL'))),
+      );
     });
 
-    test('empty in debug also uses the default so no flag is needed', () {
+    test('empty in debug uses the default so no flag is needed', () {
       expect(resolveApiBaseUrl(configuredUrl: '', isRelease: false), _kDefault);
+    });
+  });
+
+  group('release refuses mock/test mode', () {
+    test('USE_MOCKS in release fails closed', () {
+      expect(
+        () => assertReleaseConfigurationSafe(
+            isRelease: true, useMocks: true),
+        throwsA(isA<StateError>()),
+      );
+      expect(
+        () => resolveApiBaseUrl(
+            configuredUrl: 'https://api.example.com',
+            isRelease: true,
+            useMocks: true),
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test('mocks in debug are allowed; real release config is allowed', () {
+      expect(
+        () => assertReleaseConfigurationSafe(
+            isRelease: false, useMocks: true),
+        returnsNormally,
+      );
+      expect(
+        () => assertReleaseConfigurationSafe(
+            isRelease: true, useMocks: false),
+        returnsNormally,
+      );
     });
   });
 

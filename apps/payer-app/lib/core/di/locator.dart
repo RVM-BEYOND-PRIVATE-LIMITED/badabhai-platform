@@ -57,6 +57,10 @@ void setupLocator({
 }) {
   if (locator.isRegistered<AppSessionCubit>()) return;
 
+  // P-10: a release build must never ship the mock/test affordances. Checked
+  // here (not only inside the resolver) because MOCK mode skips the resolver.
+  assertReleaseConfigurationSafe();
+
   // A test that injects a mock [apiClient] wants the WHOLE data+auth+account
   // seam mocked (no real HTTP under `flutter test`), regardless of the
   // compile-time [kUseMocks] default. This keeps every widget/integration test

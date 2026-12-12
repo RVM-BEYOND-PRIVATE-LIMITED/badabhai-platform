@@ -7,7 +7,7 @@ import { CREDIT_RULES, PORTALS, PRICING, SITE, priceWithGst } from "../site-conf
  *
  *   - Workers: internal /workers info page (no worker web app exists).
  *   - Employers: live Company portal (NEXT_PUBLIC_PAYER_URL, fallback payer sslip.io).
- *   - Admin login lives in the footer only (PORTALS.adminLoginUrl), not as a hero CTA.
+ *   - The staff/admin portal is NOT advertised on the public site (BBF-SEC-012).
  *
  * Env-driven so the badabhai.ai DNS cutover is config-only (rebuild required —
  * NEXT_PUBLIC_* bakes at `next build` time, same as payer-web).

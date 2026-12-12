@@ -15,6 +15,7 @@ class PayerMe extends Equatable {
     required this.orgName,
     required this.email,
     required this.phoneLast4,
+    this.orgRole,
     this.postingOrgName,
     this.registrationComplete = true,
     this.gstinMissing = false,
@@ -28,6 +29,15 @@ class PayerMe extends Equatable {
   final String orgName;
   final String email;
   final String phoneLast4;
+
+  /// #2079 — the caller's CURRENT org role (`owner` | `recruiter`), read by the
+  /// server from `payer_members` on every call. `null` = no active membership, or
+  /// an older API. FAIL-CLOSED: only an explicit `owner` grants Owner powers; treat
+  /// `null`/anything else as a recruiter (BBF-AUTHZ-011).
+  final String? orgRole;
+
+  /// True only for an explicit `owner` membership.
+  bool get isOwner => orgRole == 'owner';
 
   /// #3105 — has the caller's COMPANY (tenant) completed registration? `false`
   /// holds the payer at the compulsory onboarding screen (no tab bar, no skip).
@@ -59,6 +69,8 @@ class PayerMe extends Equatable {
         orgName: json['orgName'] as String? ?? '',
         email: json['email'] as String? ?? '',
         phoneLast4: json['phoneLast4'] as String? ?? '',
+        // #2079 — addititive; absent on an older API reads as "recruiter".
+        orgRole: json['orgRole'] as String?,
         // ADDITIVE: absent on an older API, and null when tenancy refuses.
         postingOrgName: json['postingOrgName'] as String?,
         // #3105 — absent on an older API → true (never force onboarding).
@@ -80,6 +92,7 @@ class PayerMe extends Equatable {
         orgName,
         email,
         phoneLast4,
+        orgRole,
         postingOrgName,
         registrationComplete,
         gstinMissing,

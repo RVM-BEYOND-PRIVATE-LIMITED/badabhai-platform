@@ -15,6 +15,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.view.WindowManager
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -47,6 +48,27 @@ class MainActivity : FlutterFragmentActivity() {
         // and receives `tokenUpdated` on rotation. No PII crosses this channel
         // (the FCM token is opaque to the server's logical identity).
         PushTokenBridge.init(flutterEngine.dartExecutor.binaryMessenger)
+
+        // Screen security (BBF-SEC-007): Dart wraps OTP/PIN screens in
+        // SecureScreen, which toggles FLAG_SECURE here so the one-time secrets
+        // cannot be captured in screenshots, screen recordings or the
+        // recent-apps thumbnail.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SCREEN_SECURITY_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method != "setSecure") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val secure = call.arguments as? Boolean ?: false
+                runOnUiThread {
+                    if (secure) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                }
+                result.success(null)
+            }
 
         // OTP SMS auto-read (Play Services User Consent). Channel name MUST match
         // SmsOtpAutofill.channelName on the Dart side.
@@ -413,6 +435,7 @@ class MainActivity : FlutterFragmentActivity() {
         private const val NOTIF_PERMISSION_REQUEST = 2001
         private const val SMS_OTP_CHANNEL = "badabhai/sms_otp"
         private const val DOWNLOADS_CHANNEL = "badabhai.workerapp/downloads"
+        private const val SCREEN_SECURITY_CHANNEL = "badabhai/screen_security"
 
         /** Notification channel for download receipts — NOT the FCM channel. */
         private const val DOWNLOADS_NOTIFICATION_CHANNEL_ID = "bb_downloads_channel"

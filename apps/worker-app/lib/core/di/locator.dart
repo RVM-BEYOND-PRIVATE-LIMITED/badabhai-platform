@@ -227,6 +227,10 @@ void setupLocator({ApiClient? apiClient, SecureKeyValueStore? secureStore}) {
   );
   if (locator.isRegistered<SessionRepository>()) return;
 
+  // W-03: a release build must never ship the mock/test affordances. Checked
+  // here (not only inside the resolver) because MOCK mode skips the resolver.
+  assertReleaseConfigurationSafe();
+
   // --- Cross-cutting singletons ---------------------------------------------
   // Session first: the ApiClient's rolling-refresh callback closes over it.
   locator.registerLazySingleton<SessionRepository>(() => SessionRepository());

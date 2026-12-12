@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/biometric_service.dart';
 import '../../../core/di/locator.dart';
+import '../../../core/security/secure_screen.dart';
 import '../../../core/theme/bb_palette.dart';
 import '../../../core/theme/onboarding_theme.dart';
 import '../../../core/widgets/bb_alert_dialog.dart';
@@ -51,9 +52,11 @@ class SetPinScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider<SetPinCubit>(
-      create: (_) => locator<SetPinCubit>(),
-      child: _SetPinView(isReset: isReset),
+    return SecureScreen(
+      child: BlocProvider<SetPinCubit>(
+        create: (_) => locator<SetPinCubit>(),
+        child: _SetPinView(isReset: isReset),
+      ),
     );
   }
 }

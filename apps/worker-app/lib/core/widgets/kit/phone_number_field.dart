@@ -93,10 +93,10 @@ class PhoneNumberField extends StatelessWidget {
                           color: p.textPrimary,
                         ),
                         inputFormatters: <TextInputFormatter>[
-                          FilteringTextInputFormatter.digitsOnly,
-                          LengthLimitingTextInputFormatter(
-                            kNationalNumberDigits,
-                          ),
+                          // W-10: shed a pasted `91`/`0` prefix BEFORE the
+                          // 10-digit cap, so `+91 98765 43210` lands on
+                          // `9876543210`, not `9198765432`.
+                          const _NationalPhoneDigitsFormatter(),
                         ],
                         decoration: InputDecoration(
                           // A real 10-digit example, not a wall of X's — it reads
@@ -124,6 +124,26 @@ class PhoneNumberField extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Keeps the field to at most [kNationalNumberDigits] national digits, and
+/// normalises pasted chrome first (W-10). Digits-only + prefix stripping + cap
+/// in one pass so a paste cannot lose its leading digits to a naive truncation.
+class _NationalPhoneDigitsFormatter extends TextInputFormatter {
+  const _NationalPhoneDigitsFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final String digits = toNationalDigits(newValue.text);
+    if (digits == newValue.text) return newValue;
+    return TextEditingValue(
+      text: digits,
+      selection: TextSelection.collapsed(offset: digits.length),
     );
   }
 }

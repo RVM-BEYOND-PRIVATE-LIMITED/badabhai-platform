@@ -1,4 +1,4 @@
-# `/.well-known/assetlinks.json` — RELEASE IS BLOCKED UNTIL THE FINGERPRINT IS FILLED IN
+# `/.well-known/assetlinks.json` — verified App Link statement
 
 ## What this file does
 
@@ -12,33 +12,20 @@ That is half of the post-Firebase attribution chain (Firebase Dynamic Links shut
 2025-08-25). The other half is Play Install Referrer, which covers the *not installed* case
 via the `/i/[code]` landing page's Play Store link.
 
-## THE BLOCKER
+## Current value
 
-`sha256_cert_fingerprints` currently contains an obviously invalid placeholder:
+`sha256_cert_fingerprints` holds the **Play App Signing** SHA-256 fingerprint, and
+`package_name` matches the worker app's `com.badabhai.workerapp`. The release gate
+(`pnpm --filter payer-web verify:assetlinks`) passes against this value.
 
-```
-REPLACE_WITH_PLAY_APP_SIGNING_SHA256_FINGERPRINT_RELEASE_IS_BLOCKED_UNTIL_THIS_IS_SET
-```
-
-**This is an OWNER-supplied value and was deliberately NOT invented.** A plausible-looking
-but wrong fingerprint is worse than an obviously broken one: Android would simply fail
-verification and silently fall back to the browser, and nobody would notice until the
-referral numbers came in low.
-
-Until it is replaced:
-
-- App Link verification **fails**, so `/i/<code>` always opens in the browser.
-- The landing page still works — a visitor gets the Play Store CTA with the referral
-  payload attached — so the *fresh install* leg of attribution is unaffected.
-- The *already installed* leg (open straight into the app) does **not** work.
-
-## How to fill it in
+If the signing key is ever rotated (or the app is re-published under a new Play signing
+key), update the fingerprint here in the same change:
 
 1. Google Play Console → your app → **Release → Setup → App integrity → App signing**.
 2. Copy the **SHA-256 certificate fingerprint** for **App signing key certificate** (the
    Play App Signing key — **not** the upload key; Play re-signs the uploaded artifact, so
    the upload key's fingerprint is the wrong one and is a common mistake).
-3. Paste it into `sha256_cert_fingerprints`, colon-separated uppercase hex, e.g.
+3. Replace the array entry with the new value, colon-separated uppercase hex, e.g.
    `"AB:CD:EF:...:12"`. Keep it a JSON array — add the **upload key's** fingerprint as a
    second entry too if you want internal-test builds signed with the upload key to verify.
 4. Confirm `package_name` matches the worker app's real application id (it must also match
@@ -47,20 +34,19 @@ Until it is replaced:
 ## Guarding it (so it can't silently rot) — #609
 
 The whole failure mode here is that it is **invisible from the code**: everything
-looks wired, but a placeholder fingerprint or a drifted `package_name` silently
+looks wired, but a stale/wrong fingerprint or a drifted `package_name` silently
 sends every "already installed" link to the browser. Two guards make it loud:
 
 - **CI (always on):** `src/app/assetlinks.test.ts` (vitest) asserts the file is a
   single well-formed `android_app` delegate statement, that `package_name` stays
   in sync with `NEXT_PUBLIC_WORKER_APP_ID`, and that the fingerprint array is
-  non-empty. This catches the drift/malformation modes — it does **not** fail on
-  the placeholder, which is expected until the value is filled in.
+  non-empty.
 - **Release gate (run at deploy):** `pnpm --filter payer-web verify:assetlinks`
-  (`scripts/verify-assetlinks-release.mjs`) **hard-fails** while the placeholder
-  (or any non-SHA-256 value) is present. Wire it into the payer-web deploy
-  pipeline as a pre-publish step so a release cannot ship the launch gate broken.
+  (`scripts/verify-assetlinks-release.mjs`) **hard-fails** while the fingerprint
+  is missing or any non-SHA-256 value is present. Wire it into the payer-web
+  deploy pipeline as a pre-publish step so a release cannot ship a broken gate.
 
-Once the real fingerprint is pasted in, both go green and stay green.
+With the real fingerprint in place, both are green.
 
 ## Verifying it after deploy
 

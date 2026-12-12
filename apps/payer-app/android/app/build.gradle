@@ -66,6 +66,12 @@ android {
             // secret, is present. Otherwise falls back to the debug keys so local and
             // CI builds keep working until the secret is provisioned.
             signingConfig = keystorePropertiesFile.exists() ? signingConfigs.release : signingConfigs.debug
+            // BBF-SEC-007: shrink and obfuscate the shipped artifact. Dart-level
+            // obfuscation is applied by the release build script
+            // (scripts/build/release-flutter-apps.sh) via --obfuscate.
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 }

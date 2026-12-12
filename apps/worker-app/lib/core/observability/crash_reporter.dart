@@ -294,6 +294,18 @@ class CrashReporter {
         _fire(FirebaseCrashlytics.instance.setUserIdentifier(opaqueId)));
   }
 
+  /// Detach the user id on sign-out/wipe (W-54), so a crash after logout is not
+  /// attributed to the worker who just left — and the next worker's reports do
+  /// not inherit the previous identity. Also clears the id buffered for a
+  /// not-yet-ready reporter.
+  static void clearUser() {
+    _pendingUser = null;
+    if (_ready) {
+      _guard(() =>
+          _fire(FirebaseCrashlytics.instance.setUserIdentifier('')));
+    }
+  }
+
   /// Run a Crashlytics call block, swallowing any SYNC failure. The reporter
   /// must never throw into app code (fail-closed).
   static void _guard(void Function() body) {

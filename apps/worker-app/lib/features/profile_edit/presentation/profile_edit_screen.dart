@@ -1,4 +1,7 @@
 import 'package:file_picker/file_picker.dart';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../../../core/theme/bb_palette.dart';
 import 'package:flutter/services.dart';
@@ -21,6 +24,53 @@ import '../../../core/widgets/kit/kit_select_chip.dart';
 import '../../../core/widgets/onboarding/shift_blue_header.dart';
 import '../domain/profile_edit_models.dart';
 import 'cubit/profile_edit_cubit.dart';
+
+/// 25 MB — the portfolio bucket's per-object ceiling. Checked BEFORE the file
+/// is read into memory (BBF-PRIV-008), so an oversized video is refused cheaply.
+const int kMaxPortfolioMediaBytes = 25 * 1024 * 1024;
+
+/// Shown when a picked file is larger than [kMaxPortfolioMediaBytes].
+const String kPortfolioTooLargeCopy =
+    'Yeh file 25 MB se badi hai. Chhoti photo ya video chunein.';
+
+/// Shown when an image cannot be decoded for EXIF stripping, so it is refused
+/// rather than uploaded with its location metadata intact.
+const String kPortfolioUnreadableImageCopy =
+    'Yeh photo khol nahi paye. Doosri photo chunein.';
+
+/// Re-encode an image to a bounded PNG, which DROPS all EXIF (GPS, timestamps,
+/// device model) before upload — the same privacy posture the profile-photo
+/// picker already takes (BBF-PRIV-008).
+///
+/// The bitmap is decoded at a target width (max 1600px) so a large source never
+/// materialises at full resolution. Returns null when the bytes cannot be
+/// decoded, so the caller can refuse instead of uploading un-stripped metadata.
+Future<Uint8List?> _stripImageMetadata(Uint8List bytes) async {
+  try {
+    final ui.ImmutableBuffer buffer =
+        await ui.ImmutableBuffer.fromUint8List(bytes);
+    final ui.ImageDescriptor descriptor =
+        await ui.ImageDescriptor.encoded(buffer);
+    final int targetWidth = math.min(descriptor.width, 1600);
+    final int targetHeight = math.max(
+      1,
+      (descriptor.height * targetWidth / descriptor.width).round(),
+    );
+    final ui.Codec codec = await descriptor.instantiateCodec(
+      targetWidth: targetWidth,
+      targetHeight: targetHeight,
+    );
+    final ui.FrameInfo frame = await codec.getNextFrame();
+    final ByteData? data =
+        await frame.image.toByteData(format: ui.ImageByteFormat.png);
+    frame.image.dispose();
+    codec.dispose();
+    descriptor.dispose();
+    return data?.buffer.asUint8List();
+  } catch (_) {
+    return null;
+  }
+}
 
 /// The Layer A profile edit surface (ADR-0042 D9, issue #1545).
 ///
@@ -1190,7 +1240,8 @@ class _PortfolioCardState extends State<_PortfolioCard> {
         type: FileType.custom,
         allowedExtensions: const <String>['jpg', 'jpeg', 'png', 'webp', 'mp4', 'mov'],
         allowMultiple: false,
-        withData: true,
+        // Check the size BEFORE pulling the bytes into memory (BBF-PRIV-008).
+        withData: false,
       );
     } catch (_) {
       return;
@@ -1198,25 +1249,58 @@ class _PortfolioCardState extends State<_PortfolioCard> {
     final PlatformFile? file =
         result?.files.isNotEmpty == true ? result!.files.first : null;
     if (file == null) return;
+
+    // Hard ceiling = the portfolio bucket's per-object limit. Refuse here so a
+    // huge video is never read into memory, let alone uploaded.
+    if (file.size <= 0 || file.size > kMaxPortfolioMediaBytes) {
+      _showMediaMessage(kPortfolioTooLargeCopy);
+      return;
+    }
+
+    final List<int>? bytes = file.bytes ??
+        (file.path == null ? null : await File(file.path!).readAsBytes());
+    if (bytes == null || bytes.isEmpty) return;
+
     final String ext = file.extension?.toLowerCase() ?? '';
     final String kind = (ext == 'mp4' || ext == 'mov') ? 'video' : 'photo';
-    final List<int>? bytes = file.bytes;
-    if (bytes == null) return;
-    final String contentType = switch (ext) {
+    String contentType = switch (ext) {
       'png' => 'image/png',
       'webp' => 'image/webp',
       'mp4' => 'video/mp4',
       'mov' => 'video/quicktime',
       _ => 'image/jpeg',
     };
+
+    // Photos are re-encoded on device so no EXIF (notably GPS) leaves the
+    // handset — the same posture the profile-photo picker takes. A photo that
+    // cannot be decoded is refused rather than uploaded with its metadata.
+    List<int> uploadBytes = bytes;
+    if (kind == 'photo') {
+      final Uint8List? stripped =
+          await _stripImageMetadata(Uint8List.fromList(bytes));
+      if (stripped == null || stripped.isEmpty) {
+        _showMediaMessage(kPortfolioUnreadableImageCopy);
+        return;
+      }
+      uploadBytes = stripped;
+      contentType = 'image/png';
+    }
+
     await widget.onUploadMedia(
       PickedPortfolioMedia(
         kind: kind,
         contentType: contentType,
-        bytes: bytes,
-        sizeBytes: file.size,
+        bytes: uploadBytes,
+        sizeBytes: uploadBytes.length,
       ),
     );
+  }
+
+  void _showMediaMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// Media CTA that stays honest when the bucket is dormant: no picker, no

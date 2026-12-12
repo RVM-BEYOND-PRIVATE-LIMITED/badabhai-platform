@@ -291,6 +291,17 @@ class CrashReporter {
         _fire(FirebaseCrashlytics.instance.setUserIdentifier(opaqueId)));
   }
 
+  /// Detach the user id on sign-out/wipe (P-81), so a later crash is not
+  /// attributed to the payer who just left and the next payer's reports do not
+  /// inherit the previous identity.
+  static void clearUser() {
+    _pendingUser = null;
+    if (_ready) {
+      _guard(() =>
+          _fire(FirebaseCrashlytics.instance.setUserIdentifier('')));
+    }
+  }
+
   /// Run a Crashlytics call block, swallowing any SYNC failure. The reporter
   /// must never throw into app code (fail-closed).
   static void _guard(void Function() body) {
