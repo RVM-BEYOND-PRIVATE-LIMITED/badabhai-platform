@@ -25,6 +25,7 @@
 | Q11 | (a) level and skills start unconfirmed; the profile row is `confirmed`. |
 | Q12 | (a) versions on the Campus routes only, no `priceTier`; the payer routes are unchanged. |
 | R90 | (12 Dec, after B2's security review) (a) no BadaBhai mapping table: Campus marks a withdrawn consent record `withdrawn_at` in its export, and the import closes the Campus consent of the worker that Campus id moved into. BadaBhai side built ahead of Campus. |
+| Campus Q1 | (12 Dec, agreed with Campus) (b) a consented RVM student with no `student_ref` yet is created on his Campus `source_id` without an institute link, and linked when a later export carries the ref; the export marker then fully cancels his Campus consent (imported row revoked, one `consent.revoked`), as DELETE does. |
 | B5 consent | (12 Dec) a live consent for the Group 1 list is a live **BadaBhai** consent: his latest `worker_consents` row exists and is not revoked (`hasActiveConsent`). A student linked only through a Campus application or grant, with no BadaBhai consent, is not listed. |
 - **Code read at:** `origin/main` `aeb918195` (two commits after the plan's `22429cdd`; neither
   touches a cited file).

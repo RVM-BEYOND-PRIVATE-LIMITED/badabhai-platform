@@ -709,6 +709,14 @@ NestJS boot assertion).
     **Variable** since #3147 (`gh variable set CAMPUS_CANDIDATE_MOVE_ENABLED --env production`),
     compose `${CAMPUS_CANDIDATE_MOVE_ENABLED:-false}`, `ci.yml` `env:` + `envs:`, preflighted in
     `scripts/deploy/staging-deploy.sh`.
+  - `CAMPUS_CREATE_WITHOUT_REF_ENABLED` (#3204, Campus Q1 option b; default off). **The import
+    CLI's shell only**: no API route reads it, so it is not in the server config, compose or the
+    deploy. On: a consented RVM student whose bundle line has no `student_ref` yet is created on his
+    Campus id and linked when a later export carries the ref. Off: he is held
+    `student_ref_missing`. Turn it on only once Campus's `withdrawn_at` marker is live in
+    production (without it nothing could withdraw such a student), and only with the API's
+    `STUDENT_MOVE_ENABLED` on (with no institute link, `student_visibility` alone hides him from
+    companies). See `docs/api/student-import-cli.md`.
   - `STUDENT_RESUME_IMPORT_ENABLED` (#3125 item 4, `booleanFromString`, default off). A moved
     student's own Campus résumé (bundle v2) becomes his résumé import, once, unless he has one of
     his own; ADR-0041's parse then runs on it unchanged. Off: the import CLI counts every résumé

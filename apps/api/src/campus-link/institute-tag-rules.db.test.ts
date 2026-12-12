@@ -904,6 +904,7 @@ describe.skipIf(!RUN)("#3125 the student move — consent first, linked not skip
     );
     const report = await importCampusStudents(client.db, pii, bundle, {
       apply,
+      events: new EventsService(new EventsRepository(client.db), { NODE_ENV: "test" } as never),
       batchLabel: apply ? label : null,
       since: false,
     });
@@ -1230,6 +1231,7 @@ describe.skipIf(!RUN)("#3127 outside Campus candidates — their own consent, be
     );
     const report = await importCampusStudents(client.db, pii, bundle, {
       apply: true,
+      events: new EventsService(new EventsRepository(client.db), { NODE_ENV: "test" } as never),
       batchLabel: label,
       since: false,
       candidateMoveEnabled,
@@ -1479,6 +1481,7 @@ describe.skipIf(!RUN)("#3014 the Campus table — import held roles, and the hel
     });
     const report = await importCampusStudents(client.db, pii, await bundleOf(), {
       apply: true,
+      events: new EventsService(new EventsRepository(client.db), { NODE_ENV: "test" } as never),
       batchLabel: `test 3014 ${T}`,
       since: false,
       postingEnabled: LIVE,

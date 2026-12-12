@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDbClient, type DbClient } from "@badabhai/db";
 import { TRADE_CATALOGUE } from "@badabhai/taxonomy";
 import { PiiCryptoService } from "../common/pii-crypto.service";
+import { EventsRepository } from "../events/events.repository";
+import { EventsService } from "../events/events.service";
 import { WorkerSkillsRepository } from "../match/worker-skills.repository";
 import {
   CURRENT_STUDENT_MOVE_CONSENT_VERSION,
@@ -88,6 +90,7 @@ describe.skipIf(!RUN)("ADR-0072 — Campus-form skills have their own origin (#3
     );
     const report = await importCampusStudents(client.db, pii, bundle, {
       apply: true,
+      events: new EventsService(new EventsRepository(client.db), { NODE_ENV: "test" } as never),
       batchLabel: `${label} ${T}`,
       since: false,
       postingEnabled: ALL,
