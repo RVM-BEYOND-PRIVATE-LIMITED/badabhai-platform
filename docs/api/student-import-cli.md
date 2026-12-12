@@ -80,7 +80,8 @@ A line that carries the new Campus consent moves on it. A line without it follow
 - **Which record counts** (BadaBhai's proposal for Campus's export, owner ruling Q8). An entry of `consent.campus_records[]` with:
   - `purpose`: `badabhai_profile_share`;
   - `text_version`: `badabhai_v2` (the Campus text naming BadaBhai, sharing with employers, AI résumé writing and job notifications; a later text is a new version, added on BadaBhai after its wording is checked);
-  - `given_at`: ISO 8601, no later than the export's `generated_at`.
+  - `given_at`: ISO 8601 with a date, a time and an offset (`Z` or `±hh:mm`), no later than the export's `generated_at` (a time without an offset never counts: the machine running the import would decide it);
+  - `withdrawn_at` (R90): absent or null while the consent stands; once he withdraws, ISO 8601 with a date, a time and an offset (`Z` or `±hh:mm`), no earlier than `given_at`.
 
   Older Campus consents never count. Nothing is guessed: no such record, no Campus consent.
 - **A new student** (no BadaBhai account on his phone) is **created**. Ledger action `created`, `worker_created` true, report `totals.created`. He gets:
@@ -98,7 +99,7 @@ A line that carries the new Campus consent moves on it. A line without it follow
 - **A manifest without a real `generated_at`**: no Campus consent on it is believed (those lines follow the 3 Dec route).
 - **Withdrawal marked in the export** (R90, owner ruling 12 Dec 2026). An existing worker linked on his Campus consent has no institute link, so `DELETE students/:student_ref` cannot reach him. Campus therefore keeps exporting a student who withdrew, with `withdrawn_at` (ISO 8601) on the withdrawn `badabhai_profile_share` record:
   - a marked record never counts, and no consent given at or before his newest marked withdrawal counts (one he gave again after it does);
-  - a marker that is not a real time withdraws every Campus consent on the line (fail closed); an empty or null marker is no withdrawal;
+  - a marker that is not text in that strict form (a date alone, a time without an offset, a number), or is earlier than its own record's `given_at`, or sits on a record whose `given_at` cannot be read, withdraws every Campus consent on the line, and the run stamps all his live Campus rows at now (fail closed); an empty or null marker is no withdrawal;
   - the run stamps the Campus move consent of the worker that Campus id moved into (the ledger's subject) withdrawn, at the marked time, capped at now; rows he gave after it stay. This happens whatever the line decides, before it is applied. His own BadaBhai consent is untouched;
   - report `campusWithdrawals`: `marked` (lines with a marker whose student already moved) and `closed` (Campus consent rows stamped; 0 in a dry run). The batch's `counts.campus_withdrawals` records the same;
   - for a created student, Campus's `DELETE` call is still what revokes his imported consent and ends his link.

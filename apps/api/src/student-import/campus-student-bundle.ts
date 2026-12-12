@@ -219,8 +219,10 @@ export const CampusStudentLineSchema = z.looseObject({
             source: MaybeString,
             given_at: MaybeString,
             // #3204 R90 — when he withdrew this consent on Campus (BadaBhai's proposal, owner
-            // ruling 12 Dec 2026). Present and not empty: the record is withdrawn.
-            withdrawn_at: MaybeString,
+            // ruling 12 Dec 2026). Any value but absent, null or blank text marks the record
+            // withdrawn; not only text, so a malformed marker withdraws instead of failing the
+            // line (`campusWithdrawalOf`).
+            withdrawn_at: z.unknown().optional(),
           }),
         )
         .nullish(),

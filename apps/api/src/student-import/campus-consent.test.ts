@@ -49,6 +49,9 @@ describe("campusConsentOf", () => {
       { purpose: CAMPUS_CONSENT_PURPOSE, text_version: "v1", given_at: at },
       { purpose: "rvm_jobs_access", text_version: V2, given_at: at },
       { purpose: CAMPUS_CONSENT_PURPOSE, text_version: V2, given_at: "yesterday" },
+      // No offset: the host's zone would decide it (R90 re-review); a date alone the same.
+      { purpose: CAMPUS_CONSENT_PURPOSE, text_version: V2, given_at: "2026-12-01T10:00:00" },
+      { purpose: CAMPUS_CONSENT_PURPOSE, text_version: V2, given_at: "2026-12-01" },
       { purpose: CAMPUS_CONSENT_PURPOSE, text_version: V2, given_at: null },
       { purpose: CAMPUS_CONSENT_PURPOSE, text_version: V2, given_at: "2026-12-21T00:00:00Z" },
     ]) {
@@ -96,6 +99,32 @@ describe("Campus's withdrawal marker", () => {
     const s = studentWith([given("2026-12-01T10:00:00Z", "soon"), given("2026-12-10T10:00:00Z")]);
     expect(campusWithdrawalOf(s)).toBe(UNREADABLE_CAMPUS_WITHDRAWAL);
     expect(campusConsentOf(s, EXPORTED)).toBeNull();
+  });
+
+  it("a marker not in strict ISO 8601 with an offset, or before its own consent, withdraws all", () => {
+    const later = given("2026-12-10T10:00:00Z");
+    for (const withdrawn of [
+      "2026-12-01", // date only: midnight, before the consent's own time that day
+      "2026-12-02T10:00:00", // no offset: the host's zone
+      "0",
+      "12/31/1999",
+      0,
+      true,
+      "-000050-01-01T00:00:00Z",
+      "2026-11-30T10:00:00Z", // before the record's own given_at
+    ]) {
+      const s = studentWith([given("2026-12-01T04:30:00Z", withdrawn), later]);
+      expect(campusWithdrawalOf(s), String(withdrawn)).toBe(UNREADABLE_CAMPUS_WITHDRAWAL);
+      expect(campusConsentOf(s, EXPORTED), String(withdrawn)).toBeNull();
+    }
+    const noGiven = studentWith([
+      { purpose: CAMPUS_CONSENT_PURPOSE, text_version: V2, withdrawn_at: "2026-12-02T10:00:00Z" },
+      later,
+    ]);
+    expect(campusWithdrawalOf(noGiven)).toBe(UNREADABLE_CAMPUS_WITHDRAWAL);
+    // An offset other than Z is read as written.
+    const offset = studentWith([given("2026-12-01T04:30:00Z", "2026-12-02T10:00:00+05:30")]);
+    expect(campusWithdrawalOf(offset)).toEqual(new Date("2026-12-02T04:30:00Z"));
   });
 
   it("an empty or null marker, or a marker on another purpose, is no withdrawal", () => {
