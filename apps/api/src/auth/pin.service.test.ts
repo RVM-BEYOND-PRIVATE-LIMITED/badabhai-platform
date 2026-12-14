@@ -1,6 +1,11 @@
 import "reflect-metadata";
 import { describe, it, expect, vi } from "vitest";
-import { BadRequestException, ForbiddenException, UnauthorizedException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ForbiddenException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from "@nestjs/common";
 import type { Queue } from "bullmq";
 import type { ServerConfig } from "@badabhai/config";
 import { PinService, type VerifyPinInput } from "./pin.service";
@@ -1206,11 +1211,62 @@ describe("PinService.resetConfirm", () => {
     expect(raced.auth.mintSessionForWorker).toHaveBeenCalledTimes(1);
 
     const churn = build({ workerPending: true, activateMisses: true });
-    await expect(churn.svc.resetConfirm(PHONE, "123456", "4826", ctx)).rejects.toThrow(
-      "PIN reset could not be completed",
+    await expect(churn.svc.resetConfirm(PHONE, "123456", "4826", ctx)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
     );
     expect(churn.pins.repo.upsertPin).not.toHaveBeenCalled();
     expect(churn.auth.mintSessionForWorker).not.toHaveBeenCalled();
+  });
+
+  it("#3215: a re-read that finds the row gone is the neutral 400; suspended is refused; no PIN either way", async () => {
+    const gone = build({ workerPending: true, activateMisses: true });
+    gone.workers.findByPhoneHash.mockResolvedValueOnce({
+      id: WORKER,
+      status: "pending",
+      deletionScheduledAt: null,
+    });
+    gone.workers.findByPhoneHash.mockResolvedValueOnce(undefined);
+    await expect(gone.svc.resetConfirm(PHONE, "123456", "4826", ctx)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(gone.pins.repo.upsertPin).not.toHaveBeenCalled();
+    expect(gone.auth.mintSessionForWorker).not.toHaveBeenCalled();
+
+    const suspended = build({ workerPending: true, activateMisses: true });
+    suspended.workers.findByPhoneHash.mockResolvedValueOnce({
+      id: WORKER,
+      status: "pending",
+      deletionScheduledAt: null,
+    });
+    suspended.workers.findByPhoneHash.mockResolvedValueOnce({
+      id: WORKER,
+      status: "suspended",
+      deletionScheduledAt: null,
+    });
+    await expect(
+      suspended.svc.resetConfirm(PHONE, "123456", "4826", ctx),
+    ).rejects.toBeInstanceOf(WorkerAccountSuspendedException);
+    expect(suspended.pins.repo.upsertPin).not.toHaveBeenCalled();
+  });
+
+  it("#3215: a re-read that finds ANOTHER row on this phone writes the PIN and mints for that row", async () => {
+    const OTHER = "99999999-9999-4999-8999-999999999999";
+    const moved = build({ workerPending: true, activateMisses: true });
+    moved.workers.findByPhoneHash.mockResolvedValueOnce({
+      id: WORKER,
+      status: "pending",
+      deletionScheduledAt: null,
+    });
+    moved.workers.findByPhoneHash.mockResolvedValueOnce({
+      id: OTHER,
+      status: "active",
+      deletionScheduledAt: null,
+    });
+    await moved.svc.resetConfirm(PHONE, "123456", "4826", ctx);
+    expect((moved.pins.repo.upsertPin as unknown as { mock: { calls: unknown[][] } }).mock.calls[0]![0]).toBe(
+      OTHER,
+    );
+    expect(moved.auth.mintSessionForWorker.mock.calls[0]![0]).toMatchObject({ id: OTHER });
   });
 
   it("a valid OTP → format-gate+hash the new PIN, upsert (clears throttle+otp_cycle), emit worker.pin_reset", async () => {

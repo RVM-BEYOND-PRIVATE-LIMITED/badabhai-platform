@@ -83,6 +83,9 @@ export interface VerifyPinInput {
  *   (a2) the presented refresh token resolves, but the worker's row is gone (#1176).
  * The PIN is never evaluated on either branch, so neither is a PIN oracle.
  */
+/** #3215 — the worker fields the reset reads to activate, write the PIN and mint. */
+type ResetTarget = { id: string; status: string; deletionScheduledAt: Date | null };
+
 @Injectable()
 export class PinService {
   private readonly logger = new Logger(PinService.name);
@@ -261,20 +264,22 @@ export class PinService {
    * again, as the sign-in does: a moved row belongs to the new number. Twice pending is churn
    * nothing legitimate causes: refused rather than guessed.
    */
-  private async activateIfPending<
-    W extends { id: string; status: string; deletionScheduledAt?: Date | null },
-  >(worker: W, phone: string, ctx: RequestContext): Promise<W> {
+  private async activateIfPending(
+    worker: ResetTarget,
+    phone: string,
+    ctx: RequestContext,
+  ): Promise<ResetTarget> {
     if (worker.status !== "pending") return worker;
     const phoneHash = this.pii.hashPhone(phone);
     const activated = await this.auth.activatePending(worker.id, phoneHash, ctx);
-    if (activated) return { ...worker, status: activated.status };
+    if (activated) return activated;
     const again = await this.workers.findByPhoneHash(phoneHash);
     if (!again) throw new BadRequestException("PIN reset could not be completed");
     if (again.status === "suspended") throw new WorkerAccountSuspendedException();
     if (again.status === "pending") {
       throw new ServiceUnavailableException("PIN reset could not be completed");
     }
-    return again as unknown as W;
+    return again;
   }
 
   /**
