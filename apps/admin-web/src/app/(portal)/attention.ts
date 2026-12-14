@@ -51,8 +51,6 @@ export interface AttentionInput {
   mayReadFeedback: boolean;
   /** true when the metrics read was attempted and rejected (as opposed to not attempted). */
   metricsFailed: boolean;
-  /** true when the recent-events read was attempted and rejected. */
-  recentFailed: boolean;
 }
 
 export function buildAdminAttention(input: AttentionInput): AttentionItem[] {
@@ -76,13 +74,11 @@ export function buildAdminAttention(input: AttentionInput): AttentionItem[] {
 
   // 2. Spend/rate caps that actually tripped in the window.
   //
-  // ONE LINK PER TARGET. The dashboard's Recent activity panel — always on screen whenever this
-  // item can be (both need `read_events`) — already links the whole log, so a second "View
-  // events" to `/events` here was the same link twice. When ONE kind of cap tripped, the item
-  // links straight to that event, which is the more specific answer to "which caps tripped";
-  // when several did, `/events` filters by one name at a time, so there is no single narrower
-  // target and the item carries no link of its own. The link is named for what it opens —
-  // "View events" is the whole log (docs/design/NAVIGATION.md), and this is one event's slice.
+  // When ONE kind of cap tripped, the item links straight to that event, which is the
+  // more specific answer to "which caps tripped"; when several did, `/events` filters by
+  // one name at a time, so there is no single narrower target and the item carries no
+  // link of its own. The link is named for what it opens — "View events" is the whole
+  // log (docs/design/NAVIGATION.md), and this is one event's slice.
   const tripped = (input.metrics?.breaches ?? []).filter((b) => b.count > 0);
   const breachTotal = tripped.reduce((sum, b) => sum + b.count, 0);
   if (breachTotal > 0) {
@@ -130,7 +126,7 @@ export function buildAdminAttention(input: AttentionInput): AttentionItem[] {
       body: "Dependency status is unknown — this is a gap in what this page can tell you, not an all-clear.",
     });
   }
-  if (input.mayReadEvents && (input.metricsFailed || input.recentFailed)) {
+  if (input.mayReadEvents && input.metricsFailed) {
     items.push({
       id: "events-unreachable",
       tone: "warning",

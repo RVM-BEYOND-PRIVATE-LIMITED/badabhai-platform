@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { requireSession } from "../../lib/auth";
 import { ROLE_LABELS, can } from "../../lib/auth/capabilities";
-import { getHealth, getMetrics, listEvents } from "../../lib/events";
+import { getHealth, getMetrics } from "../../lib/events";
 import { getDashboardSummary } from "../../lib/dashboard";
-import { EventTable } from "../../components/event-table";
 import { AiSpendPanel } from "../../components/ai-spend-panel";
 import { VolumePanel } from "../../components/volume-panel";
 import { Stat } from "../../components/stat";
@@ -35,7 +34,7 @@ export const metadata = { title: "Dashboard" };
  * from a real one, and once an operator learns a tile can lie they stop trusting the ones
  * beside it.
  *
- * Metrics, health and the recent feed are fetched CONCURRENTLY — they are independent
+ * Metrics, health and the summary are fetched CONCURRENTLY — they are independent
  * reads, and serialising them would make the slowest one the page's latency floor.
  */
 export default async function DashboardPage({
@@ -81,16 +80,14 @@ export default async function DashboardPage({
 
   // `allSettled`, not `all`: health is a different service from the events API, and one
   // being down must not blank the whole dashboard. Each region renders its own failure.
-  const [metricsRes, healthRes, recentRes, summaryRes] = await Promise.allSettled([
+  const [metricsRes, healthRes, summaryRes] = await Promise.allSettled([
     mayReadEvents ? getMetrics(windowDays) : Promise.reject(new Error("no capability")),
     getHealth(),
-    mayReadEvents ? listEvents({ limit: 8 }) : Promise.reject(new Error("no capability")),
     mayReadEntities ? getDashboardSummary(windowDays) : Promise.reject(new Error("no capability")),
   ]);
 
   const metrics = metricsRes.status === "fulfilled" ? metricsRes.value : null;
   const health = healthRes.status === "fulfilled" ? healthRes.value : null;
-  const recent = recentRes.status === "fulfilled" ? recentRes.value : null;
   const summary = summaryRes.status === "fulfilled" ? summaryRes.value : null;
 
   const totalEvents = metrics?.by_event_name.reduce((sum, b) => sum + b.count, 0) ?? 0;
@@ -103,7 +100,6 @@ export default async function DashboardPage({
     mayReadEvents,
     mayReadFeedback,
     metricsFailed: mayReadEvents && metricsRes.status === "rejected",
-    recentFailed: mayReadEvents && recentRes.status === "rejected",
   });
 
   return (
@@ -276,7 +272,7 @@ export default async function DashboardPage({
 
       {/* ---- AI spend + volume ------------------------------------------
           `GET /admin/dashboard/summary`, one read behind both panels. Its own
-          `allSettled` slot, so a failure here leaves the funnel, health and activity
+          `allSettled` slot, so a failure here leaves the funnel and health
           blocks intact — and says so, rather than rendering an empty section that reads
           as "the platform has spent nothing and has no users". */}
       {mayReadEntities ? (
@@ -376,42 +372,6 @@ export default async function DashboardPage({
               </span>
             </li>
           </ul>
-        </section>
-      )}
-
-      {/* ---- recent activity -------------------------------------------- */}
-      {mayReadEvents && (
-        <section className="panel" aria-labelledby="recent-heading">
-          <div className="panel__head panel__head--row">
-            <div>
-              <h2 className="panel__title" id="recent-heading">
-                Recent activity
-              </h2>
-              <p className="panel__sub">The newest entries on the audit spine.</p>
-            </div>
-            <Link className="btn btn--ghost" href="/events">
-              <Icon name={ACTION_ICON.timeline} />
-              View events
-            </Link>
-          </div>
-
-          {recent ? (
-            <EventTable
-              events={recent.events}
-              emptyMessage="No events recorded yet"
-              /* This widget has NO filters, so it must not tell anyone to widen one; and the
-                 panel head above already renders "View all events" to the same target, so an
-                 action here would be a duplicate link with an identical accessible name
-                 inside one panel. */
-              emptyBody="The audit spine fills as the platform is used. Recent activity will appear here."
-              /* A panel on the dashboard, not a list page: its own column set, no view controls,
-                 no pager — "View events" in the head opens the list. */
-              gridId="dashboard-events"
-              viewControls={false}
-            />
-          ) : (
-            <p className="empty">The event feed is unavailable right now.</p>
-          )}
         </section>
       )}
 
