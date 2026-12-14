@@ -83,6 +83,18 @@ export interface BillingDetailsView {
   readonly address: string | null;
 }
 
+/**
+ * #3223 — one payment receipt in `GET /payer/invoices` (`receipts`): a payment made while
+ * BadaBhai was not GST-registered. No tax fields: no GST was charged.
+ */
+export interface ReceiptListItem {
+  readonly id: string;
+  readonly receipt_number: string;
+  readonly issued_at: string;
+  readonly description: string;
+  readonly total_paise: number;
+}
+
 /** One invoice in `GET /payer/invoices`. */
 export interface InvoiceListItem {
   readonly id: string;

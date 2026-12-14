@@ -98,6 +98,7 @@ import { onBriefNotice } from "./brief-notice";
 import { InvoiceIssuer } from "../invoices/invoice-issuer.service";
 import { InvoiceDocumentsService } from "../invoices/invoice-documents.service";
 import { CreditPurchaseReceiptMailer } from "../invoices/credit-purchase-receipt.mailer";
+import { isReceiptOrder } from "../pricing/seller-gst";
 import { PaymentAlertMailer } from "../payment-reconcile/payment-alert.mailer";
 import { ADMIN_ACTION_CODES } from "../admin/admin-action-codes";
 import {
@@ -1956,6 +1957,12 @@ export class UnlockService {
     // After commit, best effort and not awaited: the PDF (the first download renders it otherwise).
     if (result.outcome === "granted" && invoiceId !== null) {
       this.invoiceDocuments?.renderInvoiceInBackground(invoiceId);
+    }
+    // #3223 — a 0% order (sold while BadaBhai is not GST-registered) got a payment receipt instead
+    // of an invoice: its PDF, the same way. Looked up by the order, so a settle that issued none
+    // (test mode, no seller row) renders nothing.
+    if (result.outcome === "granted" && isReceiptOrder(result.order)) {
+      this.invoiceDocuments?.renderReceiptForOrderInBackground(result.order.id);
     }
     if (result.outcome === "granted") {
       const wallet = result.order.payerId;

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { GST_RATE_BPS, formatGstPriceLine, formatPackPriceLine, gstPriceLine } from "./index";
+import {
+  GST_RATE_BPS,
+  formatGstPriceLine,
+  formatPackPriceLine,
+  gstPriceLine,
+  sellerGstRateBps,
+} from "./index";
 
 /**
  * Why a line is inconsistent, or null: taxable + gst = total, the GST and the total are whole
@@ -164,5 +170,34 @@ describe("formatPackPriceLine — '₹999 plus GST (₹1,179)' (B4C-06)", () => 
     for (const price of [999, 1599, 2999, 9999, 1001, 25, 0]) {
       expect(formatGstPriceLine(gstPriceLine(price))).toBe(formatPackPriceLine(price));
     }
+  });
+});
+
+describe("#3223 — selling before GST registration: the seller mode decides the rate", () => {
+  it("charges 18% while registered and 0% while not", () => {
+    expect(sellerGstRateBps("registered")).toBe(GST_RATE_BPS);
+    expect(sellerGstRateBps("unregistered")).toBe(0);
+  });
+
+  it("an unregistered price line is the list price alone: ₹999 → ₹999, no GST", () => {
+    expect(gstPriceLine(999, sellerGstRateBps("unregistered"))).toEqual({
+      taxablePaise: 99900,
+      gstPaise: 0,
+      roundOffPaise: 0,
+      totalPaise: 99900,
+      gstRateBps: 0,
+    });
+  });
+
+  it("displays a 0% line as the price alone, never with GST words", () => {
+    expect(formatGstPriceLine(gstPriceLine(999, 0))).toBe("₹999");
+    expect(formatGstPriceLine(gstPriceLine(4999, 0))).toBe("₹4,999");
+    expect(formatGstPriceLine(gstPriceLine(999, 0))).not.toMatch(/GST/);
+  });
+
+  it("leaves the registered display unchanged", () => {
+    expect(formatGstPriceLine(gstPriceLine(999, sellerGstRateBps("registered")))).toBe(
+      "₹999 plus GST (₹1,179)",
+    );
   });
 });

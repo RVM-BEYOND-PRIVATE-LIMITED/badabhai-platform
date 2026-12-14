@@ -10,6 +10,7 @@ import { EventsService } from "../events/events.service";
 import { FeatureRolloutService } from "../feature-rollout/feature-rollout.service";
 import type { PayerTenantScope, TenantKey } from "../payers/payer-tenant-scope";
 import { creditPackSale, findCreditPackTier } from "../pricing/credit-pack-sale";
+import { chargeGstRateBps } from "../pricing/seller-gst";
 import { PricingService } from "../pricing/pricing.service";
 import { PostingChoiceRepository } from "./posting-choice.repository";
 
@@ -249,7 +250,7 @@ export class PostingChoiceService {
       const active = await this.pricing.getActiveCatalog();
       const tier = findCreditPackTier(active.catalog, POSTING_CHOICE_PACK_CODE);
       if (!tier) return null;
-      const sale = creditPackSale(active, tier, new Date());
+      const sale = creditPackSale(active, tier, new Date(), chargeGstRateBps(this.config));
       if (!sale.sellable) return null;
       return {
         code: POSTING_CHOICE_PACK_CODE,

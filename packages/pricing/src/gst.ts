@@ -29,6 +29,21 @@ import { formatInr } from "./format";
 /** GST on a credit pack: 18%, in basis points (1 bps = 0.01%). */
 export const GST_RATE_BPS = 1800;
 
+/**
+ * #3223 — whether the SELLER charges GST (`SELLER_GST_MODE`, owner ruling 2026-12-14). Mirrors
+ * `SELLER_GST_MODES` in `@badabhai/types` (this package depends on nothing).
+ */
+export type SellerGstModeName = "registered" | "unregistered";
+
+/**
+ * The GST rate every price is charged at for the seller's mode: {@link GST_RATE_BPS} while
+ * BadaBhai is GST-registered, 0 while it is not (the list price, nothing added: ₹999 → ₹999).
+ * THE one place the mode becomes a rate; every price line is computed at this rate.
+ */
+export function sellerGstRateBps(mode: SellerGstModeName): number {
+  return mode === "unregistered" ? 0 : GST_RATE_BPS;
+}
+
 const BPS_PER_WHOLE = 10_000;
 const PAISE_PER_RUPEE = 100;
 
@@ -107,5 +122,8 @@ export function formatGstPriceLine(line: GstPriceLine): string {
   // step 2), so these divisions are exact.
   const priceInr = line.taxablePaise / PAISE_PER_RUPEE;
   const totalInr = line.totalPaise / PAISE_PER_RUPEE;
+  // #3223 — a line charged at 0% (the seller is not GST-registered) is the price alone: `₹999`.
+  // It never says "plus GST", because no GST is charged.
+  if (line.gstRateBps === 0) return formatInr(totalInr);
   return `${formatInr(priceInr)} plus GST (${formatInr(totalInr)})`;
 }

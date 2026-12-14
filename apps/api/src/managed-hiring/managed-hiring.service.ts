@@ -3,9 +3,11 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   type OnModuleInit,
   ServiceUnavailableException,
 } from "@nestjs/common";
@@ -43,6 +45,8 @@ import { PayerTenantScopeService } from "../payers/payer-tenant-scope.service";
 import { assertExpectedPrice } from "../pricing/charge-price";
 import { isRejectedCatalogRow } from "../pricing/credit-pack-sale";
 import { PricingService } from "../pricing/pricing.service";
+import { chargeGstRateBps, type SellerGstConfig } from "../pricing/seller-gst";
+import { SERVER_CONFIG } from "../config/config.module";
 import {
   PaidOrderSettlers,
   type SettleContext,
@@ -238,6 +242,9 @@ export class ManagedHiringService implements OnModuleInit {
     private readonly consents: ConsentRepository,
     private readonly events: EventsService,
     private readonly mailer: ManagedHiringMailer,
+    // #3223 — the seller's GST mode (`seller-gst.ts`). The parsed server config is @Global, so it
+    // is always injected in the app; absent (a hand-built test double) reads as `registered`.
+    @Optional() @Inject(SERVER_CONFIG) private readonly config: SellerGstConfig = {},
   ) {}
 
   /** #2751 item 6 — a captured `managed_hiring` payment activates its order (the ONE settle path). */
@@ -904,7 +911,7 @@ export class ManagedHiringService implements OnModuleInit {
 
   /**
    * The tier's list price and terms from the LIVE catalogue, and its GST line (`gstPriceLine`, the
-   * one GST function). A stored catalogue that fails validation sells nothing (503), exactly as
+   * one GST function), at the seller's rate (#3223: 0 while BadaBhai is not GST-registered). A stored catalogue that fails validation sells nothing (503), exactly as
    * the credit packs; a tier the catalogue does not list is a 503 too (never an invented price).
    */
   private async priceTier(
@@ -924,7 +931,7 @@ export class ManagedHiringService implements OnModuleInit {
       this.logger.error(`managed hiring refused: the catalogue has no tier=${tier}`);
       throw new ServiceUnavailableException();
     }
-    return { tier: found, line: gstPriceLine(found.priceInr) };
+    return { tier: found, line: gstPriceLine(found.priceInr, chargeGstRateBps(this.config)) };
   }
 
   /** The job's open order handed back: an unpaid one of the same tier re-hands its checkout. */

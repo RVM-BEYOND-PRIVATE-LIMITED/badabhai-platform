@@ -2591,6 +2591,39 @@ export const SCHEMA_REQUIREMENTS: readonly SchemaRequirement[] = [
       "SILENT. An open grant lets any PostgREST role read which workers moved a Campus résumé, " +
       "or insert a row that queues a parse of another worker's résumé import",
   },
+  // #3223 — payment receipts while the seller is not GST-registered. Nothing names the three
+  // tables while SELLER_GST_MODE is `registered` (the default): no 0% order exists, the checkout
+  // gate reads the GST seller row, and the receipt list is empty without a read. A deploy ahead
+  // of the migration therefore breaks no request, so none is a `table` entry (the 0189 Managed
+  // Hiring precedent). Listed for their locks. APPLY BEFORE THE MODE IS SET TO `unregistered`.
+  ...(
+    [
+      [
+        "seller_receipt_config",
+        "the seller's legal name and address printed on every receipt, and the receipt prefix; a write grant lets any PostgREST role re-point every future receipt",
+      ],
+      [
+        "receipt_number_series",
+        "the gap-free receipt counters; a write grant lets any role skip or reuse receipt numbers",
+      ],
+      [
+        "payment_receipts",
+        "every payment receipt and its encrypted buyer snapshot; a write grant lets any role forge or alter a payment record",
+      ],
+    ] as const
+  ).map(
+    ([table, holds]): SchemaRequirement => ({
+      id: `0206-${table.replace(/_/g, "-")}-rls`,
+      migration: "0206_payment_receipts",
+      kind: "rls",
+      table,
+      requiredBy:
+        "no code path - the FORCE + four REVOKEs are HAND-APPENDED to the migration (drizzle-kit " +
+        "models ENABLE and nothing else), so they are exactly the part a hand-run apply or a " +
+        "regenerate drops, and nothing in ordinary CI notices",
+      failureMode: `SILENT. The table holds ${holds}`,
+    }),
+  ),
 ] as const;
 
 /** What the live database actually has, keyed by requirement id. */

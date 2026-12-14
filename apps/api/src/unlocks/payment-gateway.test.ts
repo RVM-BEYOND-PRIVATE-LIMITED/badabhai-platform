@@ -129,6 +129,34 @@ describe("PaymentGateway.resolvePack — LIVE catalog, on-sale packs only (D-6 +
     });
   });
 
+  it("#3223: while the seller is NOT GST-registered, the same tier charges its list price (₹999, 0% GST)", async () => {
+    const catalog = catalogWithUnlockTiers([
+      { code: "pack_starter", priceInr: 999, credits: 20, windowDays: 14, validityDays: 30 },
+    ]);
+    const gw = new PaymentGateway(
+      { creditPack: vi.fn(async () => 60) } as unknown as UnlocksRepository,
+      { ...CONFIG, SELLER_GST_MODE: "unregistered" } as ServerConfig,
+      {
+        getActiveCatalog: vi.fn(async () => ({ catalog, source: "db", revision: 2 })),
+      } as unknown as PricingService,
+      offlineRazorpay(),
+    );
+    await expect(gw.resolvePack("pack_starter")).resolves.toEqual({
+      code: "pack_starter",
+      priceInr: 999,
+      credits: 20,
+      validityDays: 30,
+      // What the order charges and stamps: ₹999, gst 0, rate 0, so the settle issues a receipt.
+      priceLine: {
+        taxablePaise: 99900,
+        gstPaise: 0,
+        roundOffPaise: 0,
+        totalPaise: 99900,
+        gstRateBps: 0,
+      },
+    });
+  });
+
   it("#2749: constant-only pack_10 / pack_25 are REFUSED (no constant fallback for purchases)", async () => {
     // They are in packages/db's CREDIT_PACKS (kept for ledger history) but not in the catalog.
     const { gw } = makeGateway();

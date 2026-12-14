@@ -4,6 +4,7 @@ import {
   booleanFromString,
   featureRolloutMode,
   fractionFromString,
+  sellerGstMode,
   portSchema,
   positiveIntFromString,
   uuidListFromString,
@@ -2145,6 +2146,14 @@ export const serverEnvSchema = z.object({
   // (`AdminPayerLoginsService`) is not affected. Default false here (dev and the tests grant, as
   // before); the PRODUCTION compose defaults it to TRUE (`${SIGNUP_FREE_CREDITS_OFF:-true}`).
   SIGNUP_FREE_CREDITS_OFF: booleanFromString,
+  // #3223 — whether BadaBhai, the seller, charges GST (owner ruling 2026-12-14). `registered`
+  // (the default, and what an empty value means) = 18% GST on every price and a GST tax invoice
+  // for every payment, exactly as before; `unregistered` = the list price with nothing added
+  // (Starter ₹999) and a payment receipt (`RC/<FY>/0001`) instead of an invoice. One setting for
+  // the whole platform: a seller either charges GST or does not. Read only through
+  // `apps/api/src/pricing/seller-gst.ts`. A production Variable (`gh variable set SELLER_GST_MODE
+  // --env production --body unregistered`); the deploy preflight refuses any other value.
+  SELLER_GST_MODE: sellerGstMode,
 
   // Worker push notifications (ADR-0034 — FCM). SECURITY ALERTS ONLY in this phase
   // (new-device login + logged-out-everywhere); resume/profile/voice pushes are

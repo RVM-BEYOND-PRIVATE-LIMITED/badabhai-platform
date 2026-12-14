@@ -171,6 +171,10 @@ export const EVENT_DOMAINS = [
   // name, address or number.
   "invoice",
   "credit_note",
+  // #3223 — a payment receipt (`payment_receipts`), issued instead of a GST invoice while the
+  // seller is not GST-registered. Its own domain: its own record with its own gap-free series.
+  // IDS, THE FINANCIAL YEAR AND PAISE ONLY: no name, address or number.
+  "receipt",
   // #2751 items 4 to 13 - a company's prepaid Managed Hiring order for one job: its checkout, the
   // clock, the desk's phone-confirmed tracker, the extension and the end, and the callback request
   // a job above the largest tier gets. A DISTINCT domain from `payment` (the money rides

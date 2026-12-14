@@ -59,6 +59,7 @@ import {
   launchTestCohort,
   rvmApplicantWaivers,
   invoices,
+  paymentReceipts,
   payerBillingDetails,
   workerAdminOverrides,
   employerProfiles,
@@ -502,6 +503,25 @@ function buildTargets(db: Database): PiiTarget[] {
       invoices.id,
       invoices.buyerAddressEnc,
       "invoices",
+      "buyer_address_enc",
+      "buyerAddressEnc",
+    ),
+    // #3223 — the buyer snapshot each payment receipt keeps (migration `*_payment_receipts`): the
+    // billing row's name and address ciphertext copied at settle time, like an invoice's. Added
+    // WITH the migration, while the table is empty.
+    target(
+      paymentReceipts,
+      paymentReceipts.id,
+      paymentReceipts.buyerLegalNameEnc,
+      "payment_receipts",
+      "buyer_legal_name_enc",
+      "buyerLegalNameEnc",
+    ),
+    target(
+      paymentReceipts,
+      paymentReceipts.id,
+      paymentReceipts.buyerAddressEnc,
+      "payment_receipts",
       "buyer_address_enc",
       "buyerAddressEnc",
     ),

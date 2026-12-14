@@ -42,6 +42,7 @@ describe("composeCreditPurchaseReceipt", () => {
     creditsReturned: 0,
     totalPaise: 236000,
     orderRef: "order_TESTORDER1",
+    gstCharged: true,
   });
   const text = [receipt.subject, ...receipt.lines].join("\n");
 
@@ -64,9 +65,24 @@ describe("composeCreditPurchaseReceipt", () => {
       creditsReturned: 7,
       totalPaise: 118000,
       orderRef: "order_X",
+      gstCharged: true,
     });
     expect(withReturn.lines.join(" ")).toContain("Credits added: 1 credit.");
     expect(withReturn.lines.join(" ")).toContain("Expired credits returned with this pack: 7.");
+  });
+
+  it("#3223: a 0%-GST purchase says no GST and points at the payment receipt, not a GST invoice", () => {
+    const noGst = composeCreditPurchaseReceipt({
+      credits: 20,
+      creditsReturned: 0,
+      totalPaise: 99900,
+      orderRef: "order_RC1",
+      gstCharged: false,
+    });
+    const body = noGst.lines.join(" ");
+    expect(body).toContain("Amount paid: ₹999.00.");
+    expect(body).toContain("Your payment receipt is on the Credits page");
+    expect(body).not.toMatch(/GST/);
   });
 
   it("formats paise as rupees with Indian grouping", () => {

@@ -474,6 +474,18 @@ export const EVENT_REGISTRY = {
     domain: "credit_note",
     payload: p.CreditNoteIssuedPayload,
   },
+  // #3223 — a payment receipt issued in the settle's transaction for a 0%-GST order (one per
+  // order), and its miss. IDS, THE FINANCIAL YEAR AND PAISE; never a name, address or number. v1.
+  "receipt.issued": {
+    version: 1,
+    domain: "receipt",
+    payload: p.ReceiptIssuedPayload,
+  },
+  "payment.receipt_not_issued": {
+    version: 1,
+    domain: "payment",
+    payload: p.PaymentReceiptNotIssuedPayload,
+  },
 
   // Monetization + Pricing Engine (ADR-0013) — PII-FREE: ids + codes + enums + integer
   // ₹ amounts + counts only. `payment.*` above is reused for the money movement of every

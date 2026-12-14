@@ -62,11 +62,16 @@ export function findCreditPackTier(catalog: Catalog, packCode: string): CreditPa
  * Whether `tier` (a tier of {@link CREDIT_PACK_PRODUCT} in `active.catalog`) can be sold at `now`.
  * Not sellable when the stored row was rejected, when the tier is off sale
  * (`isCreditPackOnSale`), when the engine cannot price it, or when its GST line cannot be computed.
+ *
+ * #3223 — `gstRateBps` is the rate the seller charges (`chargeGstRateBps`, `seller-gst.ts`): 1800
+ * while BadaBhai is GST-registered, 0 while it is not. REQUIRED, so no caller can price a pack
+ * without deciding it.
  */
 export function creditPackSale(
   active: ActiveCatalog,
   tier: CreditPackTier,
   now: Date,
+  gstRateBps: number,
 ): CreditPackSale {
   if (isRejectedCatalogRow(active)) return { sellable: false, reason: "rejected_row" };
   if (!isCreditPackOnSale(tier, now)) return { sellable: false, reason: "off_sale" };
@@ -80,7 +85,7 @@ export function creditPackSale(
     return { sellable: false, reason: "unpriced" };
   }
   try {
-    const priceLine = gstPriceLine(result.quote.finalInr);
+    const priceLine = gstPriceLine(result.quote.finalInr, gstRateBps);
     return {
       sellable: true,
       pack: { tier, quote: result.quote, credits: result.quote.grants.credits, priceLine },

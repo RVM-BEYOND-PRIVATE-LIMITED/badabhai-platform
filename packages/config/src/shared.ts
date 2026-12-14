@@ -21,6 +21,20 @@ export const featureRolloutMode = z.preprocess(
   z.enum(FEATURE_ROLLOUT_MODES).default("off"),
 );
 
+/**
+ * #3223 — whether BadaBhai, the seller, charges GST (owner ruling 2026-12-14): `registered` (the
+ * default: 18% GST on every price and a GST tax invoice for every payment, the #2749 behaviour) or
+ * `unregistered` (the list price, nothing added, and a payment receipt). Empty or unset means
+ * `registered`, so an absent variable changes nothing; any other value fails boot, and the deploy
+ * preflight refuses it before a container moves. Mirrors `SELLER_GST_MODES` in `@badabhai/types`.
+ */
+export const SELLER_GST_MODES = ["registered", "unregistered"] as const;
+export type SellerGstModeSetting = (typeof SELLER_GST_MODES)[number];
+export const sellerGstMode = z.preprocess(
+  (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+  z.enum(SELLER_GST_MODES).default("registered"),
+);
+
 /** Coerce a string/number into a positive integer port. */
 export const portSchema = z.coerce.number().int().min(1).max(65535);
 

@@ -146,6 +146,15 @@ describe("payments config (ADR-0010 §D5 / F-6 — mock credits in alpha)", () =
     expect(() => loadServerConfig({ SIGNUP_FREE_CREDITS_OFF: "yes" })).toThrow();
   });
 
+  it("#3223: SELLER_GST_MODE defaults to registered (today's GST pricing); only the two values boot", () => {
+    expect(loadServerConfig({}).SELLER_GST_MODE).toBe("registered");
+    expect(loadServerConfig({ SELLER_GST_MODE: "" }).SELLER_GST_MODE).toBe("registered");
+    expect(loadServerConfig({ SELLER_GST_MODE: "registered" }).SELLER_GST_MODE).toBe("registered");
+    expect(loadServerConfig({ SELLER_GST_MODE: "unregistered" }).SELLER_GST_MODE).toBe("unregistered");
+    expect(() => loadServerConfig({ SELLER_GST_MODE: "Unregistered" })).toThrow();
+    expect(() => loadServerConfig({ SELLER_GST_MODE: "false" })).toThrow();
+  });
+
   it("DV-04: PAYER_DAILY_OPEN_MAX defaults to 40 and must be a positive whole number", () => {
     expect(loadServerConfig({}).PAYER_DAILY_OPEN_MAX).toBe(40);
     expect(loadServerConfig({ PAYER_DAILY_OPEN_MAX: "25" }).PAYER_DAILY_OPEN_MAX).toBe(25);

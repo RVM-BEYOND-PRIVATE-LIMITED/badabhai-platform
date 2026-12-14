@@ -1,4 +1,5 @@
 import type { PaymentOrder } from "@badabhai/db";
+import { isReceiptOrder } from "../pricing/seller-gst";
 import { isRealPaidOrder } from "./invoice-issuer.service";
 
 /**
@@ -11,6 +12,8 @@ import { isRealPaidOrder } from "./invoice-issuer.service";
  *  - `not_real_paid_order`: not a Razorpay order in `paid` with the provider's payment id (a
  *    created, failed or held order took no money that settled);
  *  - `already_invoiced`: the order has an invoice (one per order, ever);
+ *  - `receipt_order` (#3223): the order was charged at 0% GST (sold while BadaBhai was not
+ *    GST-registered). It gets a payment receipt, never a GST invoice;
  *  - `mode_unknown`: the Razorpay key id the api runs with was not given (`PAYMENTS_PROVIDER_KEY`),
  *    so a test-mode order cannot be told from a live one — fails closed;
  *  - `test_mode`: that key id is a `rzp_test_` key (a rehearsal payment: no invoice, ever);
@@ -25,6 +28,7 @@ export type IssueMissingInvoiceRefusal =
   | "order_not_found"
   | "not_real_paid_order"
   | "already_invoiced"
+  | "receipt_order"
   | "mode_unknown"
   | "test_mode"
   | "seller_not_configured"
@@ -51,6 +55,7 @@ export async function issueMissingInvoice(
   const order = await deps.findOrder(input.orderId);
   if (!order) return { outcome: "refused", reason: "order_not_found" };
   if (!isRealPaidOrder(order)) return { outcome: "refused", reason: "not_real_paid_order" };
+  if (isReceiptOrder(order)) return { outcome: "refused", reason: "receipt_order" };
   if (await deps.hasInvoice(order.id)) return { outcome: "refused", reason: "already_invoiced" };
   if (input.testMode === null) return { outcome: "refused", reason: "mode_unknown" };
   if (input.testMode) return { outcome: "refused", reason: "test_mode" };
