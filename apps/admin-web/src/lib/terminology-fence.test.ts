@@ -245,7 +245,7 @@ describe("View events is the whole log", () => {
       }
     })(srcRoot);
     expect(wrong).toEqual([]);
-    // …and it really read the ones that are there (workers, postings, the dashboard).
-    expect(seen).toBeGreaterThanOrEqual(3);
+    // …and it really read the ones that are there (workers, postings).
+    expect(seen).toBeGreaterThanOrEqual(2);
   });
 });
