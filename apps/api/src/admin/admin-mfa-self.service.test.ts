@@ -258,7 +258,7 @@ describe("AdminMfaSelfService — a role that REQUIRES two-step cannot switch it
     return { ...d, secret };
   }
 
-  for (const role of ["super_admin", "ops_admin"] as AdminRole[]) {
+  for (const role of ["super_admin", "ops_admin", "support"] as AdminRole[]) {
     it(`${role}: disable is a 403 even with the RIGHT code — still ON, seed intact, nothing evented`, async () => {
       const d = requiredRoleWithSeed(role);
       const err = await d.svc.disable(ADMIN_ID, currentTotpCode(d.secret), CTX).catch((e: unknown) => e);
@@ -282,7 +282,8 @@ describe("AdminMfaSelfService — a role that REQUIRES two-step cannot switch it
     );
   });
 
-  for (const role of ["support", "analyst"] as AdminRole[]) {
+  // Amendment 3 (DV-08): support now REQUIRES two-step; only analyst keeps the switch.
+  for (const role of ["analyst"] as AdminRole[]) {
     it(`${role} keeps the Amendment 1 switch: a valid current code turns it OFF`, async () => {
       const d = requiredRoleWithSeed(role);
       await expect(d.svc.disable(ADMIN_ID, currentTotpCode(d.secret), CTX)).resolves.toEqual({
