@@ -82,6 +82,10 @@ const COMPANY_ROUTES: Readonly<Record<string, RvmListClass>> = {
   "GET /payer/reach/jobs/:P/applicants": APPLICANTS,
   "GET /payer/reach/applicants": APPLICANTS,
   "PUT /payer/reach/jobs/:P/applicants/:P/stage": APPLICANTS, // 404 unless an applicant
+  // #3227 — one applicant's online interview: 404 unless he applied to the company's own posting.
+  "GET /payer/reach/jobs/:P/applicants/:P/online-interview": APPLICANTS,
+  "PUT /payer/reach/jobs/:P/applicants/:P/online-interview": APPLICANTS,
+  "DELETE /payer/reach/jobs/:P/applicants/:P/online-interview": APPLICANTS,
   "GET /payer/managed-hiring/orders": { kind: "staff_tracker" },
   "GET /payer/managed-hiring/orders/:P": { kind: "staff_tracker" },
   "GET /payer/agency/workers": { kind: "agency_referrals" }, // #2954 item 2: accepted by the owner

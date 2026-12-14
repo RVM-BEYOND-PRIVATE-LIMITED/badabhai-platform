@@ -653,6 +653,38 @@ describe("the four Phase-9 flags, as they reach the box", () => {
       /POSTING_CHOICE_ROLLOUT:\s*\$\{\{\s*vars\.POSTING_CHOICE_ROLLOUT\s*\}\}/,
       /envs:[^\n]*\bPOSTING_CHOICE_ROLLOUT\b/,
     ],
+    // #3227 — online interviews (Google Meet) with Campus students: the switch and the Campus
+    // Google service account (three Secrets), the Meet access type and the calendar switch.
+    [
+      "ONLINE_INTERVIEWS_ROLLOUT",
+      /ONLINE_INTERVIEWS_ROLLOUT:\s*\$\{\{\s*vars\.ONLINE_INTERVIEWS_ROLLOUT\s*\}\}/,
+      /envs:[^\n]*\bONLINE_INTERVIEWS_ROLLOUT\b/,
+    ],
+    [
+      "GOOGLE_CLIENT_EMAIL",
+      /GOOGLE_CLIENT_EMAIL:\s*\$\{\{\s*secrets\.GOOGLE_CLIENT_EMAIL\s*\}\}/,
+      /envs:[^\n]*\bGOOGLE_CLIENT_EMAIL\b/,
+    ],
+    [
+      "GOOGLE_PRIVATE_KEY",
+      /GOOGLE_PRIVATE_KEY:\s*\$\{\{\s*secrets\.GOOGLE_PRIVATE_KEY\s*\}\}/,
+      /envs:[^\n]*\bGOOGLE_PRIVATE_KEY\b/,
+    ],
+    [
+      "GOOGLE_WORKSPACE_ORGANIZER_EMAIL",
+      /GOOGLE_WORKSPACE_ORGANIZER_EMAIL:\s*\$\{\{\s*secrets\.GOOGLE_WORKSPACE_ORGANIZER_EMAIL\s*\}\}/,
+      /envs:[^\n]*\bGOOGLE_WORKSPACE_ORGANIZER_EMAIL\b/,
+    ],
+    [
+      "GOOGLE_MEET_ACCESS_TYPE",
+      /GOOGLE_MEET_ACCESS_TYPE:\s*\$\{\{\s*vars\.GOOGLE_MEET_ACCESS_TYPE\s*\}\}/,
+      /envs:[^\n]*\bGOOGLE_MEET_ACCESS_TYPE\b/,
+    ],
+    [
+      "ONLINE_INTERVIEW_CALENDAR_SYNC",
+      /ONLINE_INTERVIEW_CALENDAR_SYNC:\s*\$\{\{\s*vars\.ONLINE_INTERVIEW_CALENDAR_SYNC\s*\}\}/,
+      /envs:[^\n]*\bONLINE_INTERVIEW_CALENDAR_SYNC\b/,
+    ],
     // #2751 items 4-13 — Managed Hiring, company by company.
     [
       "MANAGED_HIRING_ROLLOUT",

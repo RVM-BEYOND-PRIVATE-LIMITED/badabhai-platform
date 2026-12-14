@@ -145,6 +145,7 @@ describe("PayersModule — the tenant resolver is wired wherever it is injected 
       // its payment is stamped with). ManagedHiringModule imports PayersModule, which the next case
       // checks.
       "ManagedHiringService",
+      "OnlineInterviewsService",
       "PayerAccountService",
       "PayerApplicantInboxService",
       "PayerApplicantStagesService",

@@ -45,6 +45,7 @@ import { CampusTradesModule } from "./campus-link/campus-trades.module";
 import { CampusWaiversModule } from "./campus-link/campus-waivers.module";
 import { ReachDeskModule } from "./reach-desk/reach-desk.module";
 import { ManagedHiringModule } from "./managed-hiring/managed-hiring.module";
+import { OnlineInterviewsModule } from "./online-interviews/online-interviews.module";
 import { AgencyModule } from "./agency/agency.module";
 import { AgencyTwinModule } from "./agency-twin/agency-twin.module";
 import { CampusDrivesModule } from "./campus-drives/campus-drives.module";
@@ -178,6 +179,10 @@ import { AppVersionModule } from "./app-version/app-version.module";
     // capture and the clock's sweep (404 / inert while MANAGED_HIRING_ROLLOUT is off). The desk
     // routes are AdminModule's.
     ManagedHiringModule,
+    // #3227 - online interviews (Google Meet) with Campus students: the company routes and the
+    // recording sweep (404 / inert while ONLINE_INTERVIEWS_ROLLOUT is off). Admin routes are
+    // AdminModule's.
+    OnlineInterviewsModule,
     // Agency Supply Portal demand slice (ADR-0022): agent-only `/payer/agency/*` routes
     // (jobs CRUD + invites + referrals summary) + the consent-gated attribution seam.
     AgencyModule,

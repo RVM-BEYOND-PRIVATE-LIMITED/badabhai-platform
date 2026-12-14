@@ -175,6 +175,10 @@ export const EVENT_DOMAINS = [
   // seller is not GST-registered. Its own domain: its own record with its own gap-free series.
   // IDS, THE FINANCIAL YEAR AND PAISE ONLY: no name, address or number.
   "receipt",
+  // #3227 — an online interview (Google Meet) with a Campus student: scheduled, cancelled, and its
+  // recording ready. Its own domain: its own row with its own lifecycle. IDS, CLOSED CODES AND TIMES
+  // ONLY: never the Meet link, the recording link or an email.
+  "online_interview",
   // #2751 items 4 to 13 - a company's prepaid Managed Hiring order for one job: its checkout, the
   // clock, the desk's phone-confirmed tracker, the extension and the end, and the callback request
   // a job above the largest tier gets. A DISTINCT domain from `payment` (the money rides
@@ -343,6 +347,8 @@ export const SUBJECT_TYPES = [
   // company, job, payment and worker ids ride the payload. (`managed_hiring.callback_requested` is
   // about the job, so its subject is `job_posting`.)
   "managed_hiring_order",
+  // #3227 — an online interview (Google Meet) with a Campus student: its id.
+  "online_interview",
 ] as const;
 export const SubjectType = z.enum(SUBJECT_TYPES);
 export type SubjectType = z.infer<typeof SubjectType>;

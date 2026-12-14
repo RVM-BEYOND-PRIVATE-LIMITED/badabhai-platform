@@ -61,6 +61,7 @@ import {
   invoices,
   paymentReceipts,
   payerBillingDetails,
+  workerInstituteEmails,
   workerAdminOverrides,
   employerProfiles,
   payerMemberInvites,
@@ -524,6 +525,16 @@ function buildTargets(db: Database): PiiTarget[] {
       "payment_receipts",
       "buyer_address_enc",
       "buyerAddressEnc",
+    ),
+    // #3227 — a Campus student's email for online interviews (migration `*_online_interviews`).
+    // Added WITH the migration, while the table is empty.
+    target(
+      workerInstituteEmails,
+      workerInstituteEmails.workerId,
+      workerInstituteEmails.emailEnc,
+      "worker_institute_emails",
+      "email_enc",
+      "emailEnc",
     ),
   ];
 }

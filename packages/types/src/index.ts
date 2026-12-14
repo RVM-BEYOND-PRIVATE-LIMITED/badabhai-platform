@@ -2160,6 +2160,40 @@ export const RECEIPT_NOT_ISSUED_REASONS = Object.freeze([
 ] as const);
 export type ReceiptNotIssuedReason = (typeof RECEIPT_NOT_ISSUED_REASONS)[number];
 
+// ---- Online interviews for Campus students (#3227, migration 0207) ----
+//
+// HERE FOR THE SAME REASON: `packages/db` spells them into the CHECKs, `packages/event-schema` puts
+// them on the spine and the api returns them. FROZEN: each event's v1 enum is taken from these.
+
+/** An online interview is live (`scheduled`) or called off (`cancelled`). */
+export const ONLINE_INTERVIEW_STATUSES = Object.freeze(["scheduled", "cancelled"] as const);
+export type OnlineInterviewStatus = (typeof ONLINE_INTERVIEW_STATUSES)[number];
+
+/** Who set the interview: the company on its own applicant, or a BadaBhai admin for it. */
+export const ONLINE_INTERVIEW_SCHEDULERS = Object.freeze(["company", "admin"] as const);
+export type OnlineInterviewScheduler = (typeof ONLINE_INTERVIEW_SCHEDULERS)[number];
+
+/**
+ * Where the Meet recording stands (the Campus job portal's state machine, ported as is):
+ * `not_started` → `live` (the meeting is on) → `ended` / `processing` (over, no file yet) →
+ * `available` (the file is in the organizer's Drive), or `not_recorded` (nobody joined, or no file
+ * came within a day), or `failed`.
+ */
+export const ONLINE_INTERVIEW_RECORDING_STATUSES = Object.freeze([
+  "not_started",
+  "live",
+  "ended",
+  "processing",
+  "available",
+  "not_recorded",
+  "failed",
+] as const);
+export type OnlineInterviewRecordingStatus = (typeof ONLINE_INTERVIEW_RECORDING_STATUSES)[number];
+
+/** Where a Campus student's email came from: his Campus application, or the student move file. */
+export const STUDENT_EMAIL_SOURCES = Object.freeze(["campus_application", "student_import"] as const);
+export type StudentEmailSource = (typeof STUDENT_EMAIL_SOURCES)[number];
+
 /**
  * Why a captured payment was HELD instead of granted (`payment.held.reason`). `amount_mismatch` =
  * the captured paise are not the order's total; `amount_missing` = the capture carried no amount;

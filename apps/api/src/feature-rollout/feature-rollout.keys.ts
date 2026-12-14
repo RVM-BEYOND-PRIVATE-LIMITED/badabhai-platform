@@ -34,6 +34,7 @@ export const FEATURE_ROLLOUT_KEYS = [
   "posting_choice",
   "managed_hiring",
   "company_profile_gate",
+  "online_interviews",
 ] as const;
 export type FeatureRolloutKey = (typeof FEATURE_ROLLOUT_KEYS)[number];
 
@@ -54,4 +55,18 @@ export const FEATURE_ROLLOUT_CONFIG = {
   posting_choice: "POSTING_CHOICE_ROLLOUT",
   managed_hiring: "MANAGED_HIRING_ROLLOUT",
   company_profile_gate: "COMPANY_PROFILE_GATE_ROLLOUT",
+  online_interviews: "ONLINE_INTERVIEWS_ROLLOUT",
 } as const satisfies Record<FeatureRolloutKey, keyof ServerConfig>;
+
+/**
+ * #3227 — is a feature live (`pilot` or `on`) in a RAW environment, for a CLI that runs without
+ * the parsed config or Nest (the student import)? Empty or anything else is off. Lives here so the
+ * switch map keeps its one reader outside the service.
+ */
+export function isFeatureLiveInEnv(
+  feature: FeatureRolloutKey,
+  env: Record<string, string | undefined>,
+): boolean {
+  const mode = (env[FEATURE_ROLLOUT_CONFIG[feature]] ?? "").trim();
+  return mode === "pilot" || mode === "on";
+}

@@ -2624,6 +2624,34 @@ export const SCHEMA_REQUIREMENTS: readonly SchemaRequirement[] = [
       failureMode: `SILENT. The table holds ${holds}`,
     }),
   ),
+  // #3227 — online interviews for Campus students. Nothing names the two tables while
+  // ONLINE_INTERVIEWS_ROLLOUT is off (the default): the routes answer 404, the sweep skips and the
+  // email writers check the switch first. A deploy ahead of the migration breaks no request, so
+  // neither is a `table` entry (the 0189 / 0206 precedent). APPLY BEFORE THE SWITCH LEAVES off.
+  ...(
+    [
+      [
+        "worker_institute_emails",
+        "every Campus student's encrypted email and its hash; a read grant lets any PostgREST role enumerate which workers are Campus students",
+      ],
+      [
+        "online_interviews",
+        "every online interview with its Meet link and recording link; a read grant lets any role join or replay another company's interview",
+      ],
+    ] as const
+  ).map(
+    ([table, holds]): SchemaRequirement => ({
+      id: `0207-${table.replace(/_/g, "-")}-rls`,
+      migration: "0207_online_interviews",
+      kind: "rls",
+      table,
+      requiredBy:
+        "no code path - the FORCE + four REVOKEs are HAND-APPENDED to the migration (drizzle-kit " +
+        "models ENABLE and nothing else), so they are exactly the part a hand-run apply or a " +
+        "regenerate drops, and nothing in ordinary CI notices",
+      failureMode: `SILENT. The table holds ${holds}`,
+    }),
+  ),
 ] as const;
 
 /** What the live database actually has, keyed by requirement id. */

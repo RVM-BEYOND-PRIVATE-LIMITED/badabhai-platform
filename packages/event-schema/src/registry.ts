@@ -486,6 +486,28 @@ export const EVENT_REGISTRY = {
     domain: "payment",
     payload: p.PaymentReceiptNotIssuedPayload,
   },
+  // #3227 — online interviews (Google Meet) with Campus students, and the student email they need.
+  // IDS, CODES AND TIMES; never a Meet link, a recording link or an email. v1.
+  "online_interview.scheduled": {
+    version: 1,
+    domain: "online_interview",
+    payload: p.OnlineInterviewScheduledPayload,
+  },
+  "online_interview.cancelled": {
+    version: 1,
+    domain: "online_interview",
+    payload: p.OnlineInterviewCancelledPayload,
+  },
+  "online_interview.recording_ready": {
+    version: 1,
+    domain: "online_interview",
+    payload: p.OnlineInterviewRecordingReadyPayload,
+  },
+  "worker.institute_email_recorded": {
+    version: 1,
+    domain: "worker",
+    payload: p.WorkerInstituteEmailRecordedPayload,
+  },
 
   // Monetization + Pricing Engine (ADR-0013) — PII-FREE: ids + codes + enums + integer
   // ₹ amounts + counts only. `payment.*` above is reused for the money movement of every

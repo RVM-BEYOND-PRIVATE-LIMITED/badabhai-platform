@@ -522,12 +522,16 @@ export const CampusCompanyResponseSchema = z.object({
 /**
  * Idempotent on `external_ref` (the Campus application id), for good: the same ref again answers
  * the row it made. The same ref with a different posting or student is EXTERNAL_REF_CONFLICT.
- * BadaBhai reads the student's fields from RVM itself, so nothing about him travels here.
+ * BadaBhai reads the student's fields from RVM itself, so nothing about him travels here, except
+ * (#3227, ADR-0073, additive and optional) his email: RVM's Student API does not return one, and an
+ * online interview invite needs it. It is stored encrypted and used for nothing else.
  */
 export const CampusApplyBodySchema = z.strictObject({
   external_ref: CampusExternalRefSchema,
   posting_id: Id,
   student_ref: StudentRefSchema,
+  /** #3227 — the student's email, for online interview invites only. Optional; never echoed. */
+  student_email: z.string().trim().email().max(254).optional(),
   /**
    * Kept as information only. BadaBhai orders and dates applications by its own clock. Stored, so
    * not before `CAMPUS_EARLIEST_DECISION_TIME` (a year-0000 time would fail the `timestamptz` cast).

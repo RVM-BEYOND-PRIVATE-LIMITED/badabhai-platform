@@ -13,6 +13,7 @@ import { CampusLinkModule } from "./campus-link.module";
 import { CampusPostingsRepository } from "./campus-postings.repository";
 import { CampusPostingsService } from "./campus-postings.service";
 import { WorkerActivityModule } from "../worker-activity/worker-activity.module";
+import { OnlineInterviewsModule } from "../online-interviews/online-interviews.module";
 
 /**
  * The Campus jobs and applications routes (#2752 part E), behind the same `CampusServiceGuard`.
@@ -35,6 +36,9 @@ import { WorkerActivityModule } from "../worker-activity/worker-activity.module"
     BullModule.registerQueue({ name: RESUME_RENDER_QUEUE }),
     // #2753 - a Campus application records the student's last-active day. A leaf module.
     WorkerActivityModule,
+    // #3227 - a Campus application keeps the student's email for online interviews. It imports
+    // nothing from the Campus link, so no cycle.
+    OnlineInterviewsModule,
   ],
   controllers: [CampusJobsController, CampusApplicationsController],
   providers: [

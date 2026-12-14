@@ -714,6 +714,26 @@ export const serverEnvSchema = z.object({
   CAMPUS_OUTBOUND_SERVICE_TOKEN: optionalSecret(z.string().min(16)),
   // A Campus answer slower than this counts as Campus being down (retryable). Milliseconds.
   CAMPUS_OUTBOUND_TIMEOUT_MS: positiveIntFromString(5_000),
+
+  // #3227 — online interviews (Google Meet) for Campus students, ported from the Campus job portal
+  // (`lib/interviews/*`), on the SAME Google service account (owner ruling 2026-12-14).
+  //  - ONLINE_INTERVIEWS_ROLLOUT: off / pilot / on, per company (`feature_pilot_payers`).
+  //  - GOOGLE_CLIENT_EMAIL / GOOGLE_PRIVATE_KEY: the service account (domain-wide delegation);
+  //    the key is a PEM, `\n`-escaped in one line or quoted, as on Campus. `optionalSecret`.
+  //  - GOOGLE_WORKSPACE_ORGANIZER_EMAIL: the Workspace user the account acts as; every Meet space
+  //    and calendar event belongs to it, and recordings land in its Drive.
+  //  - GOOGLE_MEET_ACCESS_TYPE: TRUSTED (default, as on Campus), OPEN or RESTRICTED.
+  //  - ONLINE_INTERVIEW_CALENDAR_SYNC: also put the interview on the student's and the company's
+  //    Google Calendar (needs the `calendar.events` scope in the Workspace grant). Default off.
+  ONLINE_INTERVIEWS_ROLLOUT: featureRolloutMode,
+  GOOGLE_CLIENT_EMAIL: optionalSecret(z.string().email()),
+  GOOGLE_PRIVATE_KEY: optionalSecret(z.string().min(1)),
+  GOOGLE_WORKSPACE_ORGANIZER_EMAIL: optionalSecret(z.string().email()),
+  GOOGLE_MEET_ACCESS_TYPE: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z.enum(["OPEN", "TRUSTED", "RESTRICTED"]).default("TRUSTED"),
+  ),
+  ONLINE_INTERVIEW_CALENDAR_SYNC: booleanFromString,
   // How long a confirmed RVM consent stands before a company's open re-reads it (#2752 part C).
   // A linked student opens only while RVM still answers for him, so this bounds how long a
   // withdrawal RVM has not told Campus about can go unnoticed. Seconds.

@@ -73,6 +73,7 @@ import {
   sellerTaxConfig,
 } from "./invoices";
 import { paymentReceipts, receiptNumberSeries, sellerReceiptConfig } from "./receipts";
+import { onlineInterviews, workerInstituteEmails } from "./online-interviews";
 import {
   managedHiringCallbackRequests,
   managedHiringInterest,
@@ -258,6 +259,8 @@ export * from "./company-import";
 export * from "./invoices";
 // #3223 - payment receipts while the seller is not GST-registered: the seller row, the series.
 export * from "./receipts";
+// #3227 - online interviews (Google Meet) for Campus students, and the student email they need.
+export * from "./online-interviews";
 
 // ---------------------------------------------------------------------------
 // Inferred row types (select / insert) for use across services.
@@ -647,6 +650,9 @@ export const schema = {
   sellerReceiptConfig,
   receiptNumberSeries,
   paymentReceipts,
+  // #3227 - online interviews for Campus students (read only while ONLINE_INTERVIEWS_ROLLOUT is on).
+  workerInstituteEmails,
+  onlineInterviews,
   // #3115 - a company's logo key in the private COMPANY_LOGOS_BUCKET (written only while the bucket is set).
   payerLogos,
 };
