@@ -30,8 +30,9 @@ export interface CreditPack {
 // ---------------------------------------------------------------------------
 // §3A pricing locks (2026-06-19): per-unlock UNIT price ₹40; offered packs are
 // 50 / 200 / 1000 credits. Packs are priced at the ₹40/credit anchor EXCEPT the
-// 1000-pack, which carries a volume DISCOUNT (see PACK_1000). These are the packs
-// the company self-serve portal OFFERS.
+// 1000-pack, which carries a volume DISCOUNT (see PACK_1000). No longer sold since
+// #2749: the packs on sale are the pricing catalogue's (packages/pricing defaults.ts
+// or the stored row). These codes stay here so ledger and payment history resolve.
 // ---------------------------------------------------------------------------
 
 /** The §3A per-unlock UNIT price (₹), the anchor every pack is priced from. */
@@ -81,9 +82,10 @@ export const PACK_25: CreditPack = {
 } as const;
 
 /**
- * Every credit-pack code ever sold, keyed by code: the §3A packs (50/200/1000) AND the
+ * The credit-pack codes sold before #2749, keyed by code: the §3A packs (50/200/1000) AND the
  * retained legacy packs (10/25), so historical `credit_ledger.pack_code` references stay
- * known (invariant 8). NOT a purchase source since #2749: `PaymentGateway.resolvePack`
+ * known (invariant 8). The packs sold since are defined only in the pricing catalogue.
+ * NOT a purchase source since #2749: `PaymentGateway.resolvePack`
  * accepts only a pack the live pricing catalogue lists and has on sale, so a code that is
  * only here cannot be ordered. The OFFERED set is {@link OFFERED_CREDIT_PACKS}.
  */
@@ -95,7 +97,10 @@ export const CREDIT_PACKS: Readonly<Record<string, CreditPack>> = {
   [PACK_25.code]: PACK_25,
 } as const;
 
-/** The §3A packs the company portal OFFERS for purchase (legacy 10/25 excluded). */
+/**
+ * The §3A packs the company portal offered before #2749 (legacy 10/25 excluded). Not what is on
+ * sale now: that is the pricing catalogue's `contact_unlock` product.
+ */
 export const OFFERED_CREDIT_PACKS: readonly CreditPack[] = [PACK_50, PACK_200, PACK_1000];
 
 /** The access window (days) an unlock grant is valid for (§Sign-off resolutions). */

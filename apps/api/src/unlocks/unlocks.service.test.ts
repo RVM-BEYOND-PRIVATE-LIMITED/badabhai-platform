@@ -314,8 +314,8 @@ function setup(opts: SetupOpts = {}) {
   const events = { emit: vi.fn(async (p: Record<string, unknown>) => p) };
 
   // D-6: the gateway resolves packs through the pricing engine (since #2749 only a pack the
-  // catalog lists and has on sale). Serve the typed default catalog — pack_50/200/1000, the
-  // same values the legacy constants carry, so every existing expectation here is unchanged.
+  // catalog lists and has on sale). Serve the typed default catalog (pack_starter /
+  // pack_standard / pack_big since 2 Dec 2026).
   const pricing = {
     getActiveCatalog: vi.fn(async () => ({
       catalog: DEFAULT_CATALOG,
@@ -2349,8 +2349,8 @@ describe("UnlockService — ADR-0053 org tenancy: tenant rows by the TENANT key,
 
   it("on: a teammate's (mock) purchase credits the ORG wallet; payment.* name the teammate and the org; the body echoes the caller", async () => {
     const t = setup({ balance: 10, tenancy: on() });
-    const out = await t.svc.purchaseCredits(MEMBER, "pack_50", CTX);
-    expect(out).toMatchObject({ payer_id: MEMBER, credits: 50, pack_code: "pack_50" });
+    const out = await t.svc.purchaseCredits(MEMBER, "pack_starter", CTX);
+    expect(out).toMatchObject({ payer_id: MEMBER, credits: 20, pack_code: "pack_starter" });
     expect(t.repo.creditPack).toHaveBeenCalledWith(expect.objectContaining({ payerId: ANCHOR }));
     const pay = sent(t.events);
     expect(pay.map((e) => e.event_name)).toEqual(["payment.authorized", "payment.captured"]);
@@ -2362,7 +2362,7 @@ describe("UnlockService — ADR-0053 org tenancy: tenant rows by the TENANT key,
 
   it("on: #2085 price_mismatch still refuses a teammate BEFORE any ledger write or event", async () => {
     const t = setup({ balance: 10, tenancy: on() });
-    await expect(t.svc.purchaseCredits(MEMBER, "pack_50", CTX, 1)).rejects.toMatchObject({
+    await expect(t.svc.purchaseCredits(MEMBER, "pack_starter", CTX, 1)).rejects.toMatchObject({
       status: 409,
       response: { reason: "price_mismatch" },
     });

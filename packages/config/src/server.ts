@@ -1100,9 +1100,9 @@ export const serverEnvSchema = z.object({
   // the next one (or the wallet's next spend). Fractional minutes allowed for tests.
   //
   // NO enable / dry-run gate, deliberately: only a `pack` lot whose pack sets `validityDays` gets
-  // an `expires_at` (#2749 PR 3; legacy lots get their date at the switch-over), and production's
-  // default packs set none, so the sweep has nothing to do until the data says so — the
-  // restriction lives in the data.
+  // an `expires_at` (#2749 PR 3; legacy lots get their date at the switch-over). The default packs
+  // set 30 / 60 / 90 days; a lot from a pack that sets none never expires — the restriction lives
+  // in the data.
   CREDIT_LOT_EXPIRY_SWEEP_INTERVAL_MINUTES: z.coerce.number().positive().default(15),
   // Per-tick cap on WALLETS processed (each in its own transaction) — a backlog drains across
   // ticks, never one unbounded run (same posture as REACH_WIDEN_EXPIRY_BATCH_LIMIT).

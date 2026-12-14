@@ -2139,8 +2139,8 @@ describe.skipIf(!RUN)(
       D = await signUp("d");
 
       // B buys a PERSONAL pack while still solo (O-2: it stays B's own wallet after joining).
-      bPersonal = (await on.unlocks.purchaseCredits(B, "pack_50", W_CTX))!.balance;
-      expect(bPersonal).toBe(50);
+      bPersonal = (await on.unlocks.purchaseCredits(B, "pack_big", W_CTX))!.balance;
+      expect(bPersonal).toBe(100);
 
       // A invites B; B accepts (the real invite + accept, A1–A3 included).
       const resolvedA = await on.tenancy.resolveActingOrg(A);
@@ -2157,9 +2157,9 @@ describe.skipIf(!RUN)(
       memberIdOfB = (await members.accept(B, { token }, W_CTX)).member_id;
 
       // The org wallet (A's existing row) and the outsiders' own wallets.
-      await on.unlocks.purchaseCredits(A, "pack_50", W_CTX);
-      await on.unlocks.purchaseCredits(C, "pack_50", W_CTX);
-      await on.unlocks.purchaseCredits(D, "pack_50", W_CTX);
+      await on.unlocks.purchaseCredits(A, "pack_big", W_CTX);
+      await on.unlocks.purchaseCredits(C, "pack_big", W_CTX);
+      await on.unlocks.purchaseCredits(D, "pack_big", W_CTX);
 
       // A's company posting (fixed text — a hex TAG can trip the posting's contact screen).
       const dto = PayerCreateJobPostingSchema.parse({
@@ -2192,7 +2192,7 @@ describe.skipIf(!RUN)(
     it("setup: mode `on` keys B to A, `off` keys B to B — and B's personal pre-team wallet exists", async () => {
       expect((await on.tenancy.resolve(B)).tenantKey).toBe(A);
       expect((await off.tenancy.resolve(B)).tenantKey).toBe(B);
-      expect(await balanceOf(B)).toBe(50);
+      expect(await balanceOf(B)).toBe(100);
     });
 
     it("O-1/O-2: a teammate reads the ORG wallet, never their personal balance; `off` reads their own", async () => {
@@ -2209,9 +2209,9 @@ describe.skipIf(!RUN)(
 
     it("a teammate's purchase credits the ORG wallet; every wallet still reconciles (Σ ledger = balance)", async () => {
       const before = await balanceOf(A);
-      const out = await on.unlocks.purchaseCredits(B, "pack_50", W_CTX);
-      expect(out).toMatchObject({ payer_id: B, balance: before + 50, credits: 50 });
-      expect(await balanceOf(A)).toBe(before + 50);
+      const out = await on.unlocks.purchaseCredits(B, "pack_big", W_CTX);
+      expect(out).toMatchObject({ payer_id: B, balance: before + 100, credits: 100 });
+      expect(await balanceOf(A)).toBe(before + 100);
       expect(await balanceOf(B)).toBe(bPersonal);
       for (const p of [A, B, C, D]) await expectReconciled(p);
       // The teammate's own ledger view is the org's.
@@ -2355,7 +2355,7 @@ describe.skipIf(!RUN)(
 
     it("an order a teammate creates is stamped with the ORG wallet and settles into it — by webhook, and by the anchor's verify", async () => {
       const before = await balanceOf(A);
-      const order1 = await on.unlocks.createCreditOrder(B, "pack_50", W_CTX);
+      const order1 = await on.unlocks.createCreditOrder(B, "pack_big", W_CTX);
       const [stamp] =
         await client.sql`SELECT payer_id FROM payment_orders WHERE id = ${order1!.orderRowId}::uuid`;
       expect(String(stamp?.payer_id)).toBe(A);
@@ -2365,16 +2365,16 @@ describe.skipIf(!RUN)(
             eventName: "payment.captured",
             paymentId: `pay_${W_TAG}1`,
             orderId: order1!.providerOrderId,
-            // #2749 hardening 5: the capture carries the order total (₹2,000 + GST = ₹2,360).
+            // #2749 hardening 5: the capture carries the order total (₹2,999 + GST = ₹3,539).
             amountPaise: order1!.amountPaise,
             currency: "INR",
           },
           W_CTX,
         ),
       ).toEqual({ result: "granted" });
-      expect(await balanceOf(A)).toBe(before + 50);
+      expect(await balanceOf(A)).toBe(before + 100);
 
-      const order2 = await on.unlocks.createCreditOrder(B, "pack_50", W_CTX);
+      const order2 = await on.unlocks.createCreditOrder(B, "pack_big", W_CTX);
       const pay2 = `pay_${W_TAG}2`;
       const signature = signCheckoutForTest(order2!.providerOrderId, pay2, KEY_SECRET);
       // An outsider holding a valid signature cannot settle the org's order (byte-identical refusal).
@@ -2391,14 +2391,14 @@ describe.skipIf(!RUN)(
           { orderId: order2!.providerOrderId, paymentId: pay2, signature },
           W_CTX,
         ),
-      ).toMatchObject({ verified: true, payer_id: A, balance: before + 100, credits: 50 });
+      ).toMatchObject({ verified: true, payer_id: A, balance: before + 200, credits: 100 });
       expect(await balanceOf(B)).toBe(bPersonal);
       for (const p of [A, B, C]) await expectReconciled(p);
     });
 
     it("an order created BEFORE the flip settles into the wallet it was created for (never re-resolved)", async () => {
       const orgBefore = await balanceOf(A);
-      const preFlip = await off.unlocks.createCreditOrder(B, "pack_50", W_CTX); // stamped: B
+      const preFlip = await off.unlocks.createCreditOrder(B, "pack_big", W_CTX); // stamped: B
       expect(
         await on.unlocks.handleRazorpayEvent(
           {
@@ -2411,7 +2411,7 @@ describe.skipIf(!RUN)(
           W_CTX,
         ),
       ).toEqual({ result: "granted" });
-      bPersonal += 50;
+      bPersonal += 100;
       expect(await balanceOf(B)).toBe(bPersonal);
       expect(await balanceOf(A)).toBe(orgBefore);
       await expectReconciled(B);

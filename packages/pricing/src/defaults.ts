@@ -14,11 +14,11 @@
  *    boost_30 ₹1799 / 30d. The legacy `all_candidates` ₹1200 / 2d SKU is RETAINED as
  *    RESOLVABLE for `posting_boosts` history (invariant 8) but is no longer OFFERED —
  *    see OFFERED_BOOST_TIERS below.
- *  - contact_unlock (§3A 2026-06-19): offered packs pack_50 ₹2000/50, pack_200 ₹8000/200,
- *    pack_1000 ₹32000/1000 (per-unlock unit ₹40; the 1000-pack carries a REAL 20% volume
- *    discount → ₹32/credit, CEO-FINAL 2026-06-22). Legacy pack_10/pack_25 are retained in
- *    credit-packs.ts for credit_ledger history (invariant 8) but cannot be ordered (#2749).
- *    ⚠️ Production serves this default (no catalogue row) — see the TODO(#2749 go-live) below.
+ *  - contact_unlock (owner pricing, 2 Dec 2026; #2749): pack_starter ₹999 / 20 credits,
+ *    pack_standard ₹1599 / 40, pack_big ₹2999 / 100; credits valid 30 / 60 / 90 days.
+ *    Prices are ex-GST: GST is applied by SELLER_GST_MODE and the price line, not here.
+ *    The older pack_50/pack_200/pack_1000 (and pack_10/pack_25) are no longer sold; their
+ *    codes stay in credit-packs.ts so credit_ledger and payment history resolve (invariant 8).
  *  - hiring_capacity (ADR-0016): cap_5 ₹5000 / 5 active vacancies / 30d;
  *    cap_15 ₹12000 / 15 / 30d. Buying RAISES the payer's concurrent-active-vacancy
  *    allowance (over-cap plans are 'paused'). Ops-editable; the service logic reads
@@ -65,26 +65,17 @@ export const DEFAULT_CATALOG: Catalog = catalogSchema.parse({
       ],
     },
     {
-      // §3A pricing locks (2026-06-19): per-unlock unit ₹40; offered packs 50/200/1000.
-      // 50 & 200 are at the flat ₹40/credit anchor; the 1000-pack carries a REAL 20% volume
-      // discount → ₹32,000 (₹32/credit), CEO-FINAL 2026-06-22 — see packages/db/src/credit-packs.ts.
-      // Legacy pack_10/pack_25 are kept in credit-packs.ts for credit_ledger history labels; they
-      // are not in this catalog, so they cannot be bought (#2749: purchase accepts only a pack
-      // this catalog lists and has on sale).
-      //
-      // TODO(#2749 go-live) — DO NOT EDIT THESE PACKS IN A NORMAL PR. Production has no
-      // pricing_catalog row (read 2026-11-16), so it serves THIS default: changing a pack here
-      // changes what every company sees and can buy the moment it deploys. Replacing them with
-      // the brief's three packs (Starter, Standard, Big) is a go-live act, done in the same change
-      // that publishes the catalogue row — see docs/runbooks/2749-publish-brief-credit-packs.md.
-      // The Annual pack never goes in this file (the repository is public); it lives only in the
-      // database row.
+      // Owner pricing (2 Dec 2026; #2749, docs/runbooks/2749-publish-brief-credit-packs.md).
+      // `validityDays` is how long a pack's credits last; `windowDays` is the contact-access
+      // window per unlock. Codes that are only in packages/db/src/credit-packs.ts (pack_50,
+      // pack_200, pack_1000, pack_10, pack_25) cannot be bought: a purchase accepts only a pack
+      // this catalog lists and has on sale.
       kind: "credit_pack",
       code: "contact_unlock",
       tiers: [
-        { code: "pack_50", priceInr: 2000, credits: 50, windowDays: 14 },
-        { code: "pack_200", priceInr: 8000, credits: 200, windowDays: 14 },
-        { code: "pack_1000", priceInr: 32000, credits: 1000, windowDays: 14 },
+        { code: "pack_starter", priceInr: 999, credits: 20, windowDays: 14, validityDays: 30 },
+        { code: "pack_standard", priceInr: 1599, credits: 40, windowDays: 14, validityDays: 60 },
+        { code: "pack_big", priceInr: 2999, credits: 100, windowDays: 14, validityDays: 90 },
       ],
     },
     {

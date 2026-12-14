@@ -507,22 +507,22 @@ describe("POST /payer/credits/order — the charged amount is the CATALOG price,
   });
 
   it("charges the pack's catalog price WITH GST and stamps the whole line on the order row", async () => {
-    const order = await d.svc.createCreditOrder(PAYER, "pack_50", CTX);
-    // DEFAULT_CATALOG's pack_50 is ₹2,000 / 50 credits; with 18% GST the total is ₹2,360.
+    const order = await d.svc.createCreditOrder(PAYER, "pack_starter", CTX);
+    // DEFAULT_CATALOG's pack_starter is ₹999 / 20 credits; with 18% GST (₹180) the total is ₹1,179.
     expect(order).not.toBeNull();
-    expect(order?.amountInr).toBe(2360);
-    expect(order?.amountPaise).toBe(236000);
-    expect(order?.credits).toBe(50);
+    expect(order?.amountInr).toBe(1179);
+    expect(order?.amountPaise).toBe(117900);
+    expect(order?.credits).toBe(20);
     expect(order?.price).toEqual({
-      taxablePaise: 200000,
-      gstPaise: 36000,
+      taxablePaise: 99900,
+      gstPaise: 18000,
       roundOffPaise: 0,
-      totalPaise: 236000,
+      totalPaise: 117900,
       gstRateBps: 1800,
     });
     // The provider was asked for exactly that total…
     expect(d.razorpay.createOrder).toHaveBeenCalledWith(
-      expect.objectContaining({ amountInr: 2360 }),
+      expect.objectContaining({ amountInr: 1179 }),
     );
     // …and the persisted receipt carries BOTH SIDES of the transaction — the ₹ AND the
     // credits — from that one catalog read. A receipt with only the amount is the gap that
@@ -530,24 +530,24 @@ describe("POST /payer/credits/order — the charged amount is the CATALOG price,
     expect(d.repo.createPaymentOrder).toHaveBeenCalledWith(
       expect.objectContaining({
         payerId: PAYER,
-        packCode: "pack_50",
-        amountInr: 2360,
-        creditsGranted: 50,
+        packCode: "pack_starter",
+        amountInr: 1179,
+        creditsGranted: 20,
         money: {
-          taxablePaise: 200000,
-          gstPaise: 36000,
+          taxablePaise: 99900,
+          gstPaise: 18000,
           roundOffPaise: 0,
-          totalPaise: 236000,
+          totalPaise: 117900,
           gstRateBps: 1800,
         },
-        creditValidityDays: null, // DEFAULT_CATALOG's packs set no validity
+        creditValidityDays: 30, // pack_starter's credits last 30 days
         origin: null,
         originJobPostingId: null,
       }),
     );
     const row = d.orders.get(`razorpay:${PROVIDER_ORDER}`);
-    expect(row?.creditsGranted).toBe(50);
-    expect(row?.totalPaise).toBe(236000);
+    expect(row?.creditsGranted).toBe(20);
+    expect(row?.totalPaise).toBe(117900);
     // The row id IS the receipt and the notes' id (the two-way reconciliation link).
     const asked = d.razorpay.createOrder.mock.calls[0]?.[0] as unknown as {
       receipt: string;
@@ -660,15 +660,15 @@ describe("POST /payer/credits/order — the charged amount is the CATALOG price,
   });
 
   it("emits exactly ONE payment.authorized, with real_call TRUE and no PII", async () => {
-    await d.svc.createCreditOrder(PAYER, "pack_50", CTX);
+    await d.svc.createCreditOrder(PAYER, "pack_starter", CTX);
     expect(emitted(d.events)).toEqual(["payment.authorized"]);
     const payload = (d.events.emit.mock.calls[0]?.[0] as { payload: Record<string, unknown> })
       .payload;
     expect(payload).toMatchObject({
       payer_id: PAYER,
-      pack_code: "pack_50",
-      amount_inr: 2360, // the total charged, GST included
-      amount_credits: 50,
+      pack_code: "pack_starter",
+      amount_inr: 1179, // the total charged, GST included
+      amount_credits: 20,
       real_call: true, // honest: money is genuinely in flight
     });
     // ids/codes/amounts only — no provider order id, no contact, no card data.
@@ -676,7 +676,7 @@ describe("POST /payer/credits/order — the charged amount is the CATALOG price,
   });
 
   it("never returns the key SECRET — only the public key id", async () => {
-    const order = await d.svc.createCreditOrder(PAYER, "pack_50", CTX);
+    const order = await d.svc.createCreditOrder(PAYER, "pack_starter", CTX);
     const serialized = JSON.stringify(order);
     expect(serialized).toContain("rzp_test_keyid");
     expect(serialized).not.toContain(KEY_SECRET);
@@ -685,21 +685,21 @@ describe("POST /payer/credits/order — the charged amount is the CATALOG price,
 
   it("a provider failure creates NO order row (nothing to reconcile)", async () => {
     d.razorpay.createOrder.mockRejectedValueOnce(new Error("provider down"));
-    await expect(d.svc.createCreditOrder(PAYER, "pack_50", CTX)).rejects.toThrow();
+    await expect(d.svc.createCreditOrder(PAYER, "pack_starter", CTX)).rejects.toThrow();
     expect(d.repo.createPaymentOrder).not.toHaveBeenCalled();
     expect(emitted(d.events)).toEqual([]); // no authorization for money that never moved
   });
 
   it("#2085: a matching expected_price_inr (the LIST price, before GST) creates the order", async () => {
-    const order = await d.svc.createCreditOrder(PAYER, "pack_50", CTX, 2000);
-    expect(order?.amountInr).toBe(2360);
+    const order = await d.svc.createCreditOrder(PAYER, "pack_starter", CTX, 999);
+    expect(order?.amountInr).toBe(1179);
     expect(d.razorpay.createOrder).toHaveBeenCalledOnce();
   });
 
   it("#2085: a mismatched expected_price_inr is a 409 — no provider order, no row, no event", async () => {
-    await expect(d.svc.createCreditOrder(PAYER, "pack_50", CTX, 1500)).rejects.toMatchObject({
+    await expect(d.svc.createCreditOrder(PAYER, "pack_starter", CTX, 1500)).rejects.toMatchObject({
       status: 409,
-      response: { reason: "price_mismatch", expected_price_inr: 1500, current_price_inr: 2000 },
+      response: { reason: "price_mismatch", expected_price_inr: 1500, current_price_inr: 999 },
     });
     expect(d.razorpay.createOrder).not.toHaveBeenCalled();
     expect(d.repo.createPaymentOrder).not.toHaveBeenCalled();
@@ -850,6 +850,11 @@ describe("webhook capture — grants once, replays are no-ops", () => {
     // On sale at order time: the order is created and stamped (₹2,000 / 50 credits). Its own
     // provider id, since this suite's beforeEach already seeded PROVIDER_ORDER.
     const ORDER_ID = "order_on_sale_then_off";
+    d.pricing.getActiveCatalog.mockResolvedValue({
+      catalog: catalogWithPack50({}),
+      revision: 3,
+      source: "db" as const,
+    });
     d.razorpay.createOrder.mockResolvedValueOnce({
       orderId: ORDER_ID,
       amountPaise: 236000,
@@ -1128,8 +1133,8 @@ describe("PAYMENTS_ENABLE_REAL=false — the mock path is unchanged and remains 
 
   it("the MOCK purchase still works end-to-end with real_call:false", async () => {
     const d = makeMockService();
-    const out = await d.svc.purchaseCredits(PAYER, "pack_50", CTX);
-    expect(out).toEqual({ payer_id: PAYER, balance: 50, credits: 50, pack_code: "pack_50" });
+    const out = await d.svc.purchaseCredits(PAYER, "pack_starter", CTX);
+    expect(out).toEqual({ payer_id: PAYER, balance: 50, credits: 20, pack_code: "pack_starter" });
     expect(emitted(d.events)).toEqual(["payment.authorized", "payment.captured"]);
     for (const call of d.events.emit.mock.calls) {
       const payload = (call[0] as { payload: { real_call: boolean } }).payload;
@@ -1165,15 +1170,15 @@ describe("PAYMENTS_ENABLE_REAL=false — the mock path is unchanged and remains 
 
   it("#2085: a matching expected_price_inr buys the pack; a mismatch leaves the ledger untouched", async () => {
     const ok = makeMockService();
-    await expect(ok.svc.purchaseCredits(PAYER, "pack_50", CTX, 2000)).resolves.toMatchObject({
-      credits: 50,
+    await expect(ok.svc.purchaseCredits(PAYER, "pack_starter", CTX, 999)).resolves.toMatchObject({
+      credits: 20,
     });
     expect(ok.repo.creditPack).toHaveBeenCalledOnce();
 
     const refused = makeMockService();
-    await expect(refused.svc.purchaseCredits(PAYER, "pack_50", CTX, 1999)).rejects.toMatchObject({
+    await expect(refused.svc.purchaseCredits(PAYER, "pack_starter", CTX, 998)).rejects.toMatchObject({
       status: 409,
-      response: { reason: "price_mismatch", expected_price_inr: 1999, current_price_inr: 2000 },
+      response: { reason: "price_mismatch", expected_price_inr: 998, current_price_inr: 999 },
     });
     expect(refused.repo.creditPack).not.toHaveBeenCalled(); // no ledger row, no credits
     expect(emitted(refused.events)).toEqual([]); // no payment.* for money that never moved
@@ -1300,9 +1305,9 @@ describe("ADR-0053 — real orders are stamped with the org wallet at intent; se
 
   it("a teammate's order is stamped with the ORG's wallet; payment.authorized names the teammate and the org", async () => {
     const d = makeService({ tenancy: on() });
-    await d.svc.createCreditOrder(MEMBER, "pack_50", CTX);
+    await d.svc.createCreditOrder(MEMBER, "pack_starter", CTX);
     expect(d.repo.createPaymentOrder).toHaveBeenCalledWith(
-      expect.objectContaining({ payerId: ANCHOR, creditsGranted: 50, amountInr: 2360 }),
+      expect.objectContaining({ payerId: ANCHOR, creditsGranted: 20, amountInr: 1179 }),
     );
     const [authorized] = sent(d);
     expect(authorized?.event_name).toBe("payment.authorized");
@@ -1449,7 +1454,7 @@ function realPricing(catalog: typeof DEFAULT_CATALOG | null): PricingService {
 
 describe("#2749 PR 3 — an order's amount equals the catalogue's price.totalPaise, for every pack on sale", () => {
   for (const [name, catalog] of [
-    ["DEFAULT_CATALOG (production today: no stored row)", null],
+    ["DEFAULT_CATALOG (no stored row)", null],
     ["the brief's catalogue row", BRIEF_CATALOG],
   ] as const) {
     it(`${name}: shown == charged, pack by pack`, async () => {
@@ -1499,14 +1504,14 @@ describe("#2749 PR 3 — an order's amount equals the catalogue's price.totalPai
     });
   }
 
-  it("the default packs: ₹2,000 / ₹8,000 / ₹32,000 charge ₹2,360 / ₹9,440 / ₹37,760", async () => {
+  it("the default packs: ₹999 / ₹1,599 / ₹2,999 charge ₹1,179 / ₹1,887 / ₹3,539", async () => {
     const view = await realPricing(null).getPayerCatalog();
     const product = view.products.find((p) => p.kind === "credit_pack");
     const tiers = product?.kind === "credit_pack" ? product.tiers : [];
     expect(tiers.map((t) => [t.code, t.priceInr, t.price.totalPaise, t.validityDays])).toEqual([
-      ["pack_50", 2000, 236000, null],
-      ["pack_200", 8000, 944000, null],
-      ["pack_1000", 32000, 3776000, null],
+      ["pack_starter", 999, 117900, 30],
+      ["pack_standard", 1599, 188700, 60],
+      ["pack_big", 2999, 353900, 90],
     ]);
   });
 
@@ -1546,7 +1551,7 @@ describe("#2749 item 9 — the purchase origin is stored; a posting only when it
 
   it("stamps the origin and the caller tenant's OWN posting", async () => {
     d.owned.set(`${PAYER}:${POSTING}`, { kind: "posting", id: POSTING });
-    await d.svc.createCreditOrder(PAYER, "pack_50", CTX, undefined, {
+    await d.svc.createCreditOrder(PAYER, "pack_starter", CTX, undefined, {
       origin: "posting_flow",
       jobPostingId: POSTING,
     });
@@ -1559,7 +1564,7 @@ describe("#2749 item 9 — the purchase origin is stored; a posting only when it
 
   it("DROPS another company's (or an unknown) posting silently — the order is still created", async () => {
     d.owned.set(`${OTHER_PAYER}:${POSTING}`, { kind: "posting", id: POSTING }); // not PAYER's
-    const order = await d.svc.createCreditOrder(PAYER, "pack_50", CTX, undefined, {
+    const order = await d.svc.createCreditOrder(PAYER, "pack_starter", CTX, undefined, {
       origin: "unlock_prompt",
       jobPostingId: POSTING,
     });
@@ -1572,7 +1577,7 @@ describe("#2749 item 9 — the purchase origin is stored; a posting only when it
 
   it("an agency's own `jobs` row is not a job posting: dropped (the column names job_postings)", async () => {
     d.owned.set(`${PAYER}:${POSTING}`, { kind: "job", id: POSTING });
-    await d.svc.createCreditOrder(PAYER, "pack_50", CTX, undefined, { jobPostingId: POSTING });
+    await d.svc.createCreditOrder(PAYER, "pack_starter", CTX, undefined, { jobPostingId: POSTING });
     expect(d.orders.get(`razorpay:${PROVIDER_ORDER}`)).toMatchObject({
       origin: null,
       originJobPostingId: null,
@@ -1580,7 +1585,7 @@ describe("#2749 item 9 — the purchase origin is stored; a posting only when it
   });
 
   it("no posting id → no ownership read; a refused pack → no read either", async () => {
-    await d.svc.createCreditOrder(PAYER, "pack_50", CTX, undefined, { origin: "credits_page" });
+    await d.svc.createCreditOrder(PAYER, "pack_starter", CTX, undefined, { origin: "credits_page" });
     expect(d.repo.findOwnedJobRef).not.toHaveBeenCalled();
     expect(
       await d.svc.createCreditOrder(PAYER, "pack_ghost", CTX, undefined, { jobPostingId: POSTING }),
@@ -1591,7 +1596,7 @@ describe("#2749 item 9 — the purchase origin is stored; a posting only when it
   it("a failed ownership read fails CLOSED: no provider order, no row", async () => {
     d.repo.findOwnedJobRef.mockRejectedValueOnce(new Error("db down"));
     await expect(
-      d.svc.createCreditOrder(PAYER, "pack_50", CTX, undefined, { jobPostingId: POSTING }),
+      d.svc.createCreditOrder(PAYER, "pack_starter", CTX, undefined, { jobPostingId: POSTING }),
     ).rejects.toThrow("db down");
     expect(d.razorpay.createOrder).not.toHaveBeenCalled();
     expect(d.repo.createPaymentOrder).not.toHaveBeenCalled();
@@ -1853,9 +1858,23 @@ describe("#2749 PR 3 — the credits' validity: the mock pack's live tier, the o
     expect(amounts).toEqual([999, 999]); // payment.authorized + payment.captured
   });
 
-  it("the MOCK purchase of a default pack (no validity) stamps its ₹2,000 list price and no expiry", async () => {
+  it("the MOCK purchase of a default pack stamps its ₹999 list price and its 30-day validity", async () => {
+    const d = makeService();
+    d.repo.creditPack = vi.fn(async () => 20);
+    await d.svc.purchaseCredits(PAYER, "pack_starter", CTX, 999);
+    expect(d.repo.creditPack).toHaveBeenCalledWith(
+      expect.objectContaining({ priceInr: 999, credits: 20, validityDays: 30 }),
+    );
+  });
+
+  it("the MOCK purchase of a pack that sets no validity stamps no expiry", async () => {
     const d = makeService();
     d.repo.creditPack = vi.fn(async () => 50);
+    d.pricing.getActiveCatalog.mockResolvedValue({
+      catalog: catalogWithPack50({}),
+      revision: 9,
+      source: "db" as const,
+    });
     await d.svc.purchaseCredits(PAYER, "pack_50", CTX, 2000);
     expect(d.repo.creditPack).toHaveBeenCalledWith(
       expect.objectContaining({ priceInr: 2000, validityDays: null }),
@@ -1873,16 +1892,16 @@ describe("#2749 — an order whose Razorpay echo is not the stamped total is ref
     vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
     d.razorpay.createOrder.mockResolvedValueOnce({
       orderId: PROVIDER_ORDER,
-      amountPaise: 200000, // Razorpay says ₹2,000; the stamped total is ₹2,360
+      amountPaise: 99900, // Razorpay says ₹999; the stamped total is ₹1,179
       currency: "INR",
     });
-    await expect(d.svc.createCreditOrder(PAYER, "pack_50", CTX)).rejects.toMatchObject({
+    await expect(d.svc.createCreditOrder(PAYER, "pack_starter", CTX)).rejects.toMatchObject({
       status: 503,
     });
     expect(d.repo.createPaymentOrder).not.toHaveBeenCalled();
     expect(emitted(d.events)).toEqual([]);
     expect(Logger.prototype.error).toHaveBeenCalledWith(
-      expect.stringMatching(/expected_paise=236000 provider_paise=200000/),
+      expect.stringMatching(/expected_paise=117900 provider_paise=99900/),
     );
     vi.restoreAllMocks();
   });
@@ -1892,10 +1911,10 @@ describe("#2749 — an order whose Razorpay echo is not the stamped total is ref
     vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
     d.razorpay.createOrder.mockResolvedValueOnce({
       orderId: PROVIDER_ORDER,
-      amountPaise: 236000,
+      amountPaise: 117900,
       currency: "USD",
     });
-    await expect(d.svc.createCreditOrder(PAYER, "pack_50", CTX)).rejects.toMatchObject({
+    await expect(d.svc.createCreditOrder(PAYER, "pack_starter", CTX)).rejects.toMatchObject({
       status: 503,
     });
     expect(d.repo.createPaymentOrder).not.toHaveBeenCalled();

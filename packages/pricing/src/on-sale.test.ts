@@ -132,15 +132,29 @@ describe("creditPackTierSchema — the #2749 optional fields", () => {
     expect(packs.tiers.map((t) => t.code)).toEqual(["pack_starter", "pack_annual", "pack_retired"]);
   });
 
-  it("DEFAULT_CATALOG's packs are unchanged and carry none of the new fields (#2749 go-live note)", () => {
-    // Changing these packs is the go-live act (docs/runbooks/2749-publish-brief-credit-packs.md).
-    // The e2e suites buy pack_50 / pack_200 to seed credits: update tests/e2e/helpers/credit-packs.ts
-    // in the same change.
-    const packs = DEFAULT_CATALOG.products.find((p) => p.kind === "credit_pack")!;
-    expect(packs.tiers).toEqual([
-      { code: "pack_50", priceInr: 2000, credits: 50, windowDays: 14 },
-      { code: "pack_200", priceInr: 8000, credits: 200, windowDays: 14 },
-      { code: "pack_1000", priceInr: 32000, credits: 1000, windowDays: 14 },
+});
+
+describe("DEFAULT_CATALOG credit packs (owner pricing, 2 Dec 2026; #2749)", () => {
+  const packs = () => DEFAULT_CATALOG.products.find((p) => p.kind === "credit_pack")!;
+
+  it("are exactly Starter, Standard and Big, each on sale with its validity", () => {
+    // The e2e suites seed credits by buying these: keep tests/e2e/helpers/credit-packs.ts in step.
+    expect(packs().code).toBe("contact_unlock");
+    expect(packs().tiers).toEqual([
+      { code: "pack_starter", priceInr: 999, credits: 20, windowDays: 14, validityDays: 30 },
+      { code: "pack_standard", priceInr: 1599, credits: 40, windowDays: 14, validityDays: 60 },
+      { code: "pack_big", priceInr: 2999, credits: 100, windowDays: 14, validityDays: 90 },
     ]);
+    for (const tier of packs().tiers) {
+      expect(isCreditPackOnSale(creditPackTierSchema.parse(tier), new Date())).toBe(true);
+    }
+  });
+
+  it("no longer sell the old packs, and never carry the annual pack (it lives only in the DB row)", () => {
+    const codes = packs().tiers.map((t) => t.code);
+    for (const old of ["pack_50", "pack_200", "pack_1000", "pack_10", "pack_25"]) {
+      expect(codes).not.toContain(old);
+    }
+    expect(codes).not.toContain("pack_annual");
   });
 });

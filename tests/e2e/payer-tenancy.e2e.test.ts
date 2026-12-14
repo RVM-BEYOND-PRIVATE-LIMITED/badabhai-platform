@@ -756,15 +756,16 @@ describe.skipIf(!RUN)("Payer ORG tenancy P2b — one org wallet over HTTP (e2e, 
       req("POST", "/payer/credits", {
         token: B.token,
         headers: { "idempotency-key": key },
-        body: { pack_code: "pack_50" },
+        // A third size (20), distinct from both seed packs.
+        body: { pack_code: "pack_starter" },
       });
 
     const first = await buy();
     expect(first.status).toBe(201);
-    expect(first.json).toMatchObject({ payer_id: B.payerId, balance: before + 50, credits: 50 });
+    expect(first.json).toMatchObject({ payer_id: B.payerId, balance: before + 20, credits: 20 });
     const replay = await buy();
     expect(replay).toEqual(first);
-    expect(await walletRow(A.payerId)).toBe(before + 50);
+    expect(await walletRow(A.payerId)).toBe(before + 20);
     expect(await walletRow(B.payerId)).toBe(SEED_PACK.credits);
 
     // The ledger B reads is the org wallet's, and it reconciles with the balance.

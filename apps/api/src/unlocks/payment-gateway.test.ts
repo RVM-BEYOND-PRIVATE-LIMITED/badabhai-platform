@@ -74,17 +74,17 @@ function makeGateway(
 describe("PaymentGateway.resolvePack — LIVE catalog, on-sale packs only (D-6 + #2749)", () => {
   it("resolves the default catalog tier (unchanged behaviour when ops has edited nothing)", async () => {
     const { gw } = makeGateway();
-    await expect(gw.resolvePack("pack_50")).resolves.toEqual({
-      code: "pack_50",
-      priceInr: 2000, // the LIST price, before GST (what expected_price_inr is compared with)
-      credits: 50,
-      validityDays: null, // DEFAULT_CATALOG sets none
-      // #2749 PR 3: what the purchase charges — ₹2,000 + 18% = ₹2,360.
+    await expect(gw.resolvePack("pack_starter")).resolves.toEqual({
+      code: "pack_starter",
+      priceInr: 999, // the LIST price, before GST (what expected_price_inr is compared with)
+      credits: 20,
+      validityDays: 30,
+      // #2749 PR 3: what the purchase charges — ₹999 + ₹180 GST (18%, to the rupee) = ₹1,179.
       priceLine: {
-        taxablePaise: 200000,
-        gstPaise: 36000,
+        taxablePaise: 99900,
+        gstPaise: 18000,
         roundOffPaise: 0,
-        totalPaise: 236000,
+        totalPaise: 117900,
         gstRateBps: 1800,
       },
     });
@@ -258,18 +258,21 @@ describe("PaymentGateway.resolvePack — LIVE catalog, on-sale packs only (D-6 +
     await expect(gw.resolvePack("pack_future")).resolves.toBeNull();
   });
 
-  it("#2749: with NO stored row (production today) the DEFAULT packs still sell", async () => {
+  it("#2749: with NO stored row the DEFAULT packs sell, and the pre-2 Dec packs do not", async () => {
     // getActiveCatalog reports "no row" as source:"default", revision 0.
     const { gw } = makeGateway(DEFAULT_CATALOG, { source: "default", revision: 0 });
-    for (const code of ["pack_50", "pack_200", "pack_1000"]) {
+    for (const code of ["pack_starter", "pack_standard", "pack_big"]) {
       await expect(gw.resolvePack(code)).resolves.toMatchObject({ code });
+    }
+    for (const code of ["pack_50", "pack_200", "pack_1000"]) {
+      await expect(gw.resolvePack(code)).resolves.toBeNull();
     }
   });
 
   it("#2749: a stored row that FAILED validation sells nothing — not the default packs it falls back to", async () => {
     // getActiveCatalog reports a rejected row as source:"default" with that row's revision (≥ 1).
     const { gw } = makeGateway(DEFAULT_CATALOG, { source: "default", revision: 7 });
-    for (const code of ["pack_50", "pack_200", "pack_1000"]) {
+    for (const code of ["pack_starter", "pack_standard", "pack_big"]) {
       await expect(gw.resolvePack(code)).resolves.toBeNull();
     }
   });
@@ -290,12 +293,12 @@ describe("PaymentGateway.resolvePack — LIVE catalog, on-sale packs only (D-6 +
       );
     const error = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
     try {
-      await expect(real(undefined).resolvePack("pack_50")).resolves.toMatchObject({
-        priceInr: 2000,
-        credits: 50,
+      await expect(real(undefined).resolvePack("pack_starter")).resolves.toMatchObject({
+        priceInr: 999,
+        credits: 20,
       });
       await expect(
-        real({ catalog: { version: 1, products: "broken" }, revision: 3 }).resolvePack("pack_50"),
+        real({ catalog: { version: 1, products: "broken" }, revision: 3 }).resolvePack("pack_starter"),
       ).resolves.toBeNull();
     } finally {
       error.mockRestore();
@@ -394,7 +397,7 @@ describe("PaymentGateway.purchasePackMock — stamps the CHARGED ₹ on the ledg
 
   it("money stays MOCK — real_call is the honest false", async () => {
     const { gw } = makeGateway();
-    const pack = (await gw.resolvePack("pack_50"))!;
+    const pack = (await gw.resolvePack("pack_starter"))!;
     await expect(gw.purchasePackMock(WALLET, pack)).resolves.toMatchObject({ realCall: false });
   });
 });

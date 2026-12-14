@@ -79,7 +79,7 @@ describe("DEFAULT_CATALOG (the seed = absorbed credit-packs.ts + spec prices)", 
     expect(pro.grants).toEqual({ kind: "posting", validityDays: 30, applicantVisibilityQuota: 30 });
   });
 
-  it("boost is ₹1200 / 2 days; offered packs are the §3A 50/200/1000 (₹40/credit anchor)", () => {
+  it("boost is ₹1200 / 2 days; the default packs are the owner's Starter / Standard / Big", () => {
     const boost = ok(
       resolvePrice(DEFAULT_CATALOG, {
         productCode: "job_boost",
@@ -89,45 +89,20 @@ describe("DEFAULT_CATALOG (the seed = absorbed credit-packs.ts + spec prices)", 
     );
     expect(boost.finalInr).toBe(1200);
     expect(boost.grants).toEqual({ kind: "boost", boostDays: 2 });
-    const p50 = ok(
-      resolvePrice(DEFAULT_CATALOG, {
-        productCode: "contact_unlock",
-        tierCode: "pack_50",
-        now: NOW,
-      }),
-    );
-    expect(p50).toMatchObject({
-      finalInr: 2000,
-      grants: { kind: "credit_pack", credits: 50, windowDays: 14 },
+    const pack = (tierCode: string) =>
+      ok(resolvePrice(DEFAULT_CATALOG, { productCode: "contact_unlock", tierCode, now: NOW }));
+    expect(pack("pack_starter")).toMatchObject({
+      finalInr: 999,
+      grants: { kind: "credit_pack", credits: 20, windowDays: 14 },
     });
-    const p200 = ok(
-      resolvePrice(DEFAULT_CATALOG, {
-        productCode: "contact_unlock",
-        tierCode: "pack_200",
-        now: NOW,
-      }),
-    );
-    expect(p200).toMatchObject({
-      finalInr: 8000,
-      grants: { kind: "credit_pack", credits: 200, windowDays: 14 },
+    expect(pack("pack_standard")).toMatchObject({
+      finalInr: 1599,
+      grants: { kind: "credit_pack", credits: 40, windowDays: 14 },
     });
-    // 1000-pack: REAL 20% volume discount → ₹32,000 (₹32/credit), CEO-FINAL 2026-06-22.
-    const p1000 = ok(
-      resolvePrice(DEFAULT_CATALOG, {
-        productCode: "contact_unlock",
-        tierCode: "pack_1000",
-        now: NOW,
-      }),
-    );
-    expect(p1000).toMatchObject({
-      finalInr: 32000,
-      grants: { kind: "credit_pack", credits: 1000, windowDays: 14 },
+    expect(pack("pack_big")).toMatchObject({
+      finalInr: 2999,
+      grants: { kind: "credit_pack", credits: 100, windowDays: 14 },
     });
-    // §3A unit anchor: the 50- and 200-packs are flat ₹40/credit; the 1000-pack is discounted.
-    expect(p50.finalInr / 50).toBe(40);
-    expect(p200.finalInr / 200).toBe(40);
-    expect(p1000.finalInr / 1000).toBe(32); // 20% off the ₹40 anchor
-    expect(p1000.finalInr / 1000).toBeLessThan(40); // a REAL discount, not flat
   });
 
   it("hiring_capacity tiers carry the maxActiveVacancies + validityDays grant (ADR-0016)", () => {

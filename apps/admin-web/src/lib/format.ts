@@ -409,13 +409,19 @@ export function creditReasonLabel(reason: string): string {
 }
 
 /**
- * Human label for a credit-pack code (`packages/db/src/credit-packs.ts` — the §3A offered
- * packs plus the two legacy codes retained for `credit_ledger` history). Kept local rather
+ * Human label for a credit-pack code: the packs on sale since #2749 (owner pricing, 2 Dec 2026)
+ * plus the earlier codes in `packages/db/src/credit-packs.ts`, kept for history. Kept local rather
  * than importing that package: this is a display label, not a pricing rule, and admin-web
  * must not gain a dependency on the pricing package for it.
  */
 export function packCodeLabel(code: string): string {
   switch (code) {
+    case "pack_starter":
+      return "Starter pack (20 credits)";
+    case "pack_standard":
+      return "Standard pack (40 credits)";
+    case "pack_big":
+      return "Big pack (100 credits)";
     case "pack_10":
       return "10-credit pack";
     case "pack_25":

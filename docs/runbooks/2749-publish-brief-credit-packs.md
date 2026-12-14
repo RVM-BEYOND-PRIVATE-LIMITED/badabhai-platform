@@ -2,6 +2,12 @@
 
 **Who:** the owner (or whoever holds the ops token), at go-live. **Not** a normal deploy step.
 
+> **Update (14 Dec 2026):** `DEFAULT_CATALOG` now holds Starter, Standard and Big (see "The same
+> go-live change" below), so with no stored row production sells those three packs. A catalogue
+> row is now needed only to add **Annual** (from 1 April 2027) or to change a price. The publish
+> body below still applies as written. "What production serves today" describes the state before
+> that change.
+
 ## What production serves today
 
 Production has **no `pricing_catalog` row** (read 2026-11-16). With no row, the pricing engine serves
