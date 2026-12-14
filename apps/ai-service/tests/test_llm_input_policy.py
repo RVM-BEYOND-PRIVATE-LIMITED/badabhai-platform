@@ -955,10 +955,11 @@ def test_the_sdk_is_handed_the_masking_hook_when_off(monkeypatch: pytest.MonkeyP
     assert _tracer_mask(monkeypatch, raw=False) is langfuse_tracing._mask
 
 
-def test_the_sdk_is_handed_the_pass_through_hook_when_on(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_sdk_is_handed_the_masking_hook_even_when_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """DV-06 (DEC-01, 2026-12-14): Langfuse is masked in every mode, raw flag or not."""
     mask = _tracer_mask(monkeypatch, raw=True)
-    assert mask is trace_mask(raw=True)
-    assert mask(data=PROBE) == PROBE
+    assert mask is langfuse_tracing._mask
+    assert mask(data=PROBE) == pseudonymize(PROBE).text
 
 
 def test_the_resume_flag_alone_never_unmasks_a_trace(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1787,7 +1788,6 @@ FLAG_READERS = frozenset(
         "routers/voice.py",
         "routers/resume.py",
         "routers/job_posting.py",  # voice-toggle draft: spoken text via llm_input_gate
-        "ai/langfuse_tracing.py",  # the tracer's constructor picks the SDK hook
         "ai/router.py",  # the ai_call_traces writer
     }
 )

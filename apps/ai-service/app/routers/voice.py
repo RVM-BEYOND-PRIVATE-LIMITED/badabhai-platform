@@ -37,9 +37,8 @@ api_router = APIRouter()
 # closed-set error code). The translate hop sends `translate_gate.text`, which the
 # gate above it has already masked, so THAT is traced verbatim — it is exactly what
 # left the process, which is the whole point of having a trace. With
-# `AI_RAW_PII_ENABLED` on, that payload is the unmasked transcript and the tracer's
-# `mask=` hook passes it through as well (`langfuse_tracing.trace_mask`): the flag moves
-# the provider and the trace together, so the trace still records what was sent.
+# `AI_RAW_PII_ENABLED` on, that payload is the unmasked transcript; the Langfuse export still
+# masks it (DV-06: the tracer's `mask=` hook is `_mask` in every mode).
 
 
 @api_router.post("/voice/transcribe", response_model=TranscriptionOutput)

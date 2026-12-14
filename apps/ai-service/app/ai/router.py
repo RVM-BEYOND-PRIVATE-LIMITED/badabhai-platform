@@ -28,8 +28,9 @@ INVARIANTS:
   docs/decisions/0047-lift-pii-restriction.md): with ``AI_RAW_PII_ENABLED`` on, EVERY
   endpoint may pass unmasked text, each selecting it explicitly through
   ``app/llm_input_policy.py``. That flag — and only that one, never D5's — also switches
-  the tracer and ``_record_trace_text`` to the pass-through hook
-  (``langfuse_tracing.trace_mask``), so both sinks record what was sent. Off by default;
+  ``_record_trace_text`` (our own encrypted ``ai_call_traces`` store) to the pass-through
+  hook (``langfuse_tracing.trace_mask``); the Langfuse export stays masked in every mode
+  (DV-06). Off by default;
   off is everything above, unchanged. What a MODEL-WRITTEN value may carry does not move
   with it (``app/output_floor.py``).
 - The router NEVER raises for model failures — it falls back to ``mock_response``
@@ -901,9 +902,9 @@ class AIRouter:
         """
         if not self._settings.ai_call_trace_text_enabled:
             return
-        # `AI_RAW_PII_ENABLED` passes both through unmasked, exactly as it does the Langfuse
-        # export (`trace_mask`): the endpoint sent the provider raw text, and a store that
-        # masked it would describe a call that did not happen. Still gated by the flag above.
+        # `AI_RAW_PII_ENABLED` passes both through unmasked (`trace_mask`): the endpoint sent the
+        # provider raw text, and our own encrypted store keeps what was sent. The Langfuse
+        # export stays masked in every mode (DV-06). Still gated by the flag above.
         raw = self._settings.ai_raw_pii_enabled
         try:
             meta.prompt_text = masked_trace_text(messages, raw=raw)
