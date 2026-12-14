@@ -362,3 +362,64 @@ describe("PayerSessionService.validateAndTouch — issuedAtSeconds (#2563)", () 
     expect(refreshed?.createdAtMs).toBe(original!.createdAtMs);
   });
 });
+
+/**
+ * P-24 (#3178) — a session opened by a one-time code says so, in the Redis record only, so the
+ * password-set route can let a forgot-password payer choose a new password without the old one.
+ */
+describe("PayerSessionService — code sign-in origin (P-24)", () => {
+  it("create(..., 'code') writes the origin into the Redis record, never into the JWT", async () => {
+    const { svc, redis } = setup();
+    const { token } = await svc.create("payer-1", "employer" as PayerRole, undefined, "code");
+    const [, raw] = [...redis.store.entries()][0]!;
+    expect(JSON.parse(raw)).toEqual({
+      payer_id: "payer-1",
+      role: "employer",
+      created_at_ms: expect.any(Number),
+      origin: "code",
+    });
+    expect(claimsOf(token)).not.toHaveProperty("origin");
+  });
+
+  it("codeSignInAtMs answers the record's creation stamp for a code session", async () => {
+    const { svc } = setup();
+    const before = Date.now();
+    const { token, sid } = await svc.create("payer-1", "employer" as PayerRole, undefined, "code");
+    const at = await svc.codeSignInAtMs("payer-1", sid);
+    expect(at).toBe((await svc.validateAndTouch(token))!.createdAtMs);
+    expect(at).toBeGreaterThanOrEqual(before);
+  });
+
+  it("a session opened any other way (no origin) is not a code sign-in", async () => {
+    const { svc } = setup();
+    const { sid } = await svc.create("payer-1", "employer" as PayerRole);
+    expect(await svc.codeSignInAtMs("payer-1", sid)).toBeNull();
+  });
+
+  it("a rolling mint keeps the record, so the origin and its stamp do not move", async () => {
+    const { svc } = setup();
+    const { sid } = await svc.create("payer-1", "employer" as PayerRole, undefined, "code");
+    const first = await svc.codeSignInAtMs("payer-1", sid);
+    await svc.mint("payer-1", sid, "employer" as PayerRole);
+    expect(await svc.codeSignInAtMs("payer-1", sid)).toBe(first);
+  });
+
+  it("fails closed: another payer's sid, a revoked session, a malformed record or Redis down → null", async () => {
+    const { svc, redis } = setup();
+    const { sid } = await svc.create("payer-1", "employer" as PayerRole, undefined, "code");
+    expect(await svc.codeSignInAtMs("payer-2", sid)).toBeNull();
+
+    redis.store.set(`payer_session:${sid}`, "not json");
+    expect(await svc.codeSignInAtMs("payer-1", sid)).toBeNull();
+
+    await svc.revoke(sid, "payer-1");
+    expect(await svc.codeSignInAtMs("payer-1", sid)).toBeNull();
+
+    const broken = new PayerSessionService(
+      config,
+      makeJwt() as unknown as JwtService,
+      { client: Promise.reject(new Error("redis down")) } as unknown as Queue,
+    );
+    expect(await broken.codeSignInAtMs("payer-1", sid)).toBeNull();
+  });
+});

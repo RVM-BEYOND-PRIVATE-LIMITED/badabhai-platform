@@ -33,6 +33,17 @@ export const NEW_PASSWORD_ERRORS: Readonly<Record<NewPasswordRefusal, string>> =
 /** The confirmation differs from the new password. */
 export const CONFIRM_MISMATCH = "The two passwords don’t match.";
 
+/* ---- P-24 (#3178) "Forgot password?" under the password sign-in ---- */
+
+/** The control under the password sign-in. */
+export const FORGOT_PASSWORD_LABEL = "Forgot password?";
+
+/**
+ * What the code form the control opens is for. Neutral: it never says whether the email or phone
+ * has an account (the code door keeps its own no-enumeration copy).
+ */
+export const FORGOT_PASSWORD_HINT = "Sign in with a one-time code, then choose a new password.";
+
 export type NewPasswordCheckId = "length" | "letter" | "digit" | "differs" | "matches";
 
 export interface NewPasswordCheck {

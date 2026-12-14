@@ -193,6 +193,22 @@ export function isTargetingOptionNotOffered(e: unknown): boolean {
 }
 
 /**
+ * P-24 (#3178) — `POST /payer/password/set` refusing a change of an EXISTING password: no current
+ * password was sent and this session was not opened by a sign-in code a few minutes ago.
+ */
+export const CURRENT_PASSWORD_REQUIRED_REASON = "current_password_required";
+/** P-24 — the current password sent was not accepted (wrong, or attempts are paused: one answer). */
+export const CURRENT_PASSWORD_NOT_ACCEPTED_REASON = "current_password_not_accepted";
+
+/** Which current-password refusal a password change got, or null when it was another failure. */
+export function currentPasswordRefusalOf(e: unknown): "required" | "not_accepted" | null {
+  if (!(e instanceof PayerBadRequestError)) return null;
+  if (e.reason === CURRENT_PASSWORD_REQUIRED_REASON) return "required";
+  if (e.reason === CURRENT_PASSWORD_NOT_ACCEPTED_REASON) return "not_accepted";
+  return null;
+}
+
+/**
  * A 409 the API refused with, other than a price mismatch. A {@link PayerHttpError} (status 409,
  * the transport's historic `payer API <path> returned 409` message), so every 409 check still
  * matches it. Neither field is ever rendered:

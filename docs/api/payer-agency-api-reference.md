@@ -89,6 +89,16 @@ Caveats the Android dev must still honor:
 
 > `POST /payer/login/verify` returns `is_new_payer` but **it is always hardcoded `false`** (verified: `apps/api/src/payer-portal/payer-auth.service.ts` returns `is_new_payer: false`). Do **not** use it to branch onboarding UI — it never signals newness. To detect a fresh account, rely on `GET /payer/me` `status` (`pending` vs `active`) or your own first-run state. Treat `is_new_payer` as unreliable/deprecated.
 
+### 2.8 `POST /payer/password/set` — set, change or reset the password (#2497, #3110, P-24 #3178)
+
+Bearer-guarded. Body `{ password, current_password? }` → `204`. `password` follows the shared policy (8–128 characters, at least one letter and one digit). On success every OTHER session of the account ends (the caller's is kept), `payer.password_set` is emitted (`payer_id` only) and the security notice is emailed.
+
+- **First password** (`GET /payer/me` `has_password: false`): `current_password` is not needed and is ignored. Unchanged since #3110.
+- **Changing an existing password** (`has_password: true`): send `current_password`. Without it the answer is `400 { error: { reason: 'current_password_required' } }`. A wrong one, or one sent while the account's password attempts are paused (the same counter and window as `POST /payer/login/password`), is `400 { error: { reason: 'current_password_not_accepted' } }`. A sent `current_password` is always checked.
+- **Forgot password:** for 15 minutes after `POST /payer/login/verify` opens a session (email or SMS code), that session may set a new password WITHOUT `current_password`. After that, it needs one like any other session.
+- Both refusals are `400`, never `401`: the session is still good. Nothing is written before a refusal. The password values are never logged or evented.
+- Additive: a client that never sends `current_password` keeps working for a first password and right after a code sign-in (the payer app's sign-up step).
+
 ---
 
 ## 3. Conventions

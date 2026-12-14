@@ -14,6 +14,7 @@ import { PayerMeSchema, type PayerMeDto, type PayerUpdateDto } from "./payer-acc
 import { PayerCompanyProfileRepository } from "./payer-company-profile.repository";
 import { missingProfileFields } from "./company-profile-gaps";
 import type { TenantKey } from "./payer-tenant-scope";
+import { hasUsablePassword } from "./payer-usable-password";
 
 /**
  * SELF-scoped reads + edits for an authenticated payer (ADR-0019 LC-1; PROF-1 / PROF-3).
@@ -153,8 +154,9 @@ export class PayerAccountService {
       postingOrgName,
       ...standing,
       // A temporary password is NOT a usable one: the API refuses a session until it is
-      // replaced (409 password_change_required), so it reads as absent here.
-      has_password: row.passwordHash !== null && row.passwordRevokedAt === null,
+      // replaced (409 password_change_required), so it reads as absent here. The SAME reading
+      // decides whether `POST /payer/password/set` asks for the current password (P-24).
+      has_password: hasUsablePassword(row),
     });
   }
 

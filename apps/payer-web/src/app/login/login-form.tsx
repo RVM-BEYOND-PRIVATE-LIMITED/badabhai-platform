@@ -19,6 +19,8 @@ import type { PayerRole } from "../../lib/auth";
 import { Icon, type IconName } from "@badabhai/icons";
 import { IDENTIFIER_FIELD_ID, PASSWORD_FIELD_ID, PasswordSignInForm } from "./password-sign-in";
 import { NEW_PASSWORD_HEADING_ID, SetNewPasswordStep } from "./set-new-password";
+import { FORGOT_PASSWORD_HINT } from "./password-rules";
+import { PASSWORD_RESET_PATH } from "../../lib/password-gate";
 
 /**
  * Client auth form (AUTH-1) — a tri-axis state machine over the design system, presented as a
@@ -135,7 +137,7 @@ export function LoginForm() {
   // useState call order (kept stable for the node-env render test seeding):
   // role, mode, step, email, orgName, phone, code, emailError, orgError, phoneError,
   // codeError, error, info, cooldown, succeeded, method, identifier, change, arrival,
-  // codeAttempt.
+  // codeAttempt, resetting.
   // (Any NEW state is appended at the END so every existing seed position is preserved.)
   const [role, setRole] = useState<RoleKey>("company");
   const [mode, setMode] = useState<Mode>("signin");
@@ -164,6 +166,9 @@ export function LoginForm() {
   // --- #2588 the code boxes, appended after `arrival` (same reason: seed order) ---
   // Each refused code bumps it: the boxes remount empty, focus on their first box, armed again.
   const [codeAttempt, setCodeAttempt] = useState(0);
+  // --- P-24 (#3178) "Forgot password?", appended after `codeAttempt` (same reason: seed order) ---
+  // While set, a verified sign-in code opens the set-password step instead of the dashboard.
+  const [resetting, setResetting] = useState(false);
   const [pending, startTransition] = useTransition();
   // A verified code lands on the dashboard with the page's "Opening Dashboard…" cue (the button
   // already reads "Signed in" — `succeeded` — until the page is gone).
@@ -236,8 +241,14 @@ export function LoginForm() {
     navigate("/dashboard", { pendingLabel: "Dashboard", replace: true, refresh: true });
   }
 
+  /** P-24 — a verified code after "Forgot password?": choose the new password next. */
+  function goToNewPassword() {
+    navigate(PASSWORD_RESET_PATH, { pendingLabel: "Password", replace: true, refresh: true });
+  }
+
   /** "Sign in with a password instead" — the typed email becomes the login ID. */
   function switchToPassword() {
+    setResetting(false);
     setMethod("password");
     if (email.trim()) setIdentifier(email.trim());
     setEmailError(null);
@@ -247,11 +258,21 @@ export function LoginForm() {
 
   /** "Use email code instead" — a login ID that is an email fills the email field. */
   function switchToEmailCode(typed: string) {
+    setResetting(false);
     setMethod("code");
     if (looksLikeLoginEmail(typed)) setEmail(typed);
     setEmailError(null);
     clearOutcome();
     setArrival(NO_ARRIVAL);
+  }
+
+  /**
+   * P-24 (#3178) — "Forgot password?": the same code door as "Use email code instead", and a
+   * verified code then opens the set-password step, which asks for a new password only.
+   */
+  function startPasswordReset(typed: string) {
+    switchToEmailCode(typed);
+    setResetting(true);
   }
 
   /** A temporary password was right (#2628): open the change step. Still no session. */
@@ -375,7 +396,8 @@ export function LoginForm() {
         setCode(submitted);
         setSucceeded(true);
         setInfo(res.isNewPayer ? "Account created — welcome!" : "Welcome back!");
-        goToDashboard();
+        if (resetting && !isSignup) goToNewPassword();
+        else goToDashboard();
       } else if (res.usePassword) {
         // #2587 — the code was right, but the account holds a temporary password (#2628): NO
         // session. Password sign-in, with the email filled in and the instruction shown.
@@ -613,6 +635,7 @@ export function LoginForm() {
             onSignedIn={goToDashboard}
             onChangeRequired={openChangeStep}
             onUseEmailCode={switchToEmailCode}
+            onForgotPassword={startPasswordReset}
           />
         ) : (
           <form className="login-form" onSubmit={onEntry}>
@@ -634,6 +657,7 @@ export function LoginForm() {
               />
             ) : null}
 
+            {resetting && !isSignup ? <p className="form__hint">{FORGOT_PASSWORD_HINT}</p> : null}
             <Input
               id={EMAIL_FIELD_ID}
               label={isSignup ? "Email" : "Email or phone"}

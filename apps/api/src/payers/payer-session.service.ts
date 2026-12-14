@@ -73,6 +73,14 @@ export interface PayerSessionOrgClaim {
   orgRole: OrgRole;
 }
 
+/**
+ * P-24 (#3178) — how a session was opened, when that matters later. Only a one-time-code sign-in
+ * is recorded (`"code"`): it lets the payer choose a new password without the current one for a
+ * short time afterwards (forgot password). Every other way in (password, the test seam) records
+ * nothing, which reads as "not a code sign-in".
+ */
+export type PayerSessionOrigin = "code";
+
 export interface PayerSessionToken {
   token: string;
   /** The server-side session id, so a caller that must undo a mint can revoke exactly it. */
@@ -160,11 +168,15 @@ export class PayerSessionService {
    *
    * `org` (#2079) is likewise OPTIONAL: when supplied it rides the JWT as `org_id`/`org_role`
    * (see {@link PayerSessionOrgClaim} — a hint, never the authority). Omitted → no claim.
+   *
+   * `origin` (P-24) is OPTIONAL too: `"code"` is written into the Redis record only (never the
+   * JWT), read back by {@link codeSignInAtMs}. Omitted → the record shape is unchanged.
    */
   async create(
     payerId: string,
     role?: PayerRole,
     org?: PayerSessionOrgClaim,
+    origin?: PayerSessionOrigin,
   ): Promise<PayerSessionToken> {
     const sid = randomUUID();
     const ttl = this.ttlSeconds();
@@ -172,7 +184,12 @@ export class PayerSessionService {
     const redis = await this.client();
     await redis.set(
       PayerSessionService.sessionKey(sid),
-      JSON.stringify({ payer_id: payerId, ...(role ? { role } : {}), created_at_ms: createdAtMs }),
+      JSON.stringify({
+        payer_id: payerId,
+        ...(role ? { role } : {}),
+        created_at_ms: createdAtMs,
+        ...(origin ? { origin } : {}),
+      }),
       "EX",
       ttl,
     );
@@ -314,6 +331,37 @@ export class PayerSessionService {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * P-24 (#3178) — when THIS live session was opened by a one-time code: its creation time in
+   * milliseconds. `null` when it was opened any other way (password, the test seam), when its
+   * record predates the origin field, is gone, or names another payer, or when Redis cannot answer.
+   *
+   * FAIL CLOSED: every `null` reads as "not a code sign-in", so the caller asks for the current
+   * password. The record is written once at {@link create} and never rewritten (a rolling mint
+   * keeps the sid and the record), so the stamp is the moment the code was accepted.
+   */
+  async codeSignInAtMs(payerId: string, sid: string): Promise<number | null> {
+    let raw: string | null;
+    try {
+      raw = await (await this.client()).get(PayerSessionService.sessionKey(sid));
+    } catch (err) {
+      this.logger.error(
+        `Payer session origin read failed; treating as not a code sign-in (reason: ${
+          err instanceof Error ? err.message : String(err)
+        })`,
+      );
+      return null;
+    }
+    if (!raw) return null;
+    try {
+      const blob = JSON.parse(raw) as { payer_id?: unknown; origin?: unknown };
+      if (blob.payer_id !== payerId || blob.origin !== "code") return null;
+    } catch {
+      return null;
+    }
+    return PayerSessionService.readCreatedAtMs(raw);
   }
 
   /** Revoke a payer session (logout): delete its Redis record. Best-effort. */

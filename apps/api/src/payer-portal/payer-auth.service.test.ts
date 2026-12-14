@@ -6,6 +6,7 @@ import {
   ForbiddenException,
   HttpException,
   HttpStatus,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from "@nestjs/common";
@@ -17,7 +18,7 @@ import {
   PayerSmsSendCapExceededException,
 } from "../common/otp-send-cap";
 import { PAYER_TEST_LOGIN_DOMAIN } from "../payers/payer-test-login.guard";
-import { PayerAuthService } from "./payer-auth.service";
+import { CODE_SIGN_IN_PASSWORD_RESET_WINDOW_MS, PayerAuthService } from "./payer-auth.service";
 import { PayerTenantScopeService } from "../payers/payer-tenant-scope.service";
 import type { PayerOrgsRepository } from "../payers/payer-orgs.repository";
 import type { ActiveMembershipFacts } from "../payers/payer-tenant-scope";
@@ -120,6 +121,8 @@ function setup(
     revoke: vi.fn(async () => undefined),
     revokeAllForPayer: vi.fn(async () => 0),
     revokeAllForPayerExcept: vi.fn(async () => 0),
+    // P-24 — when a one-time code opened the session. Default: not a code sign-in.
+    codeSignInAtMs: vi.fn(async (): Promise<number | null> => null),
   };
   const events = {
     emit: vi.fn(
@@ -458,7 +461,7 @@ describe("PayerAuthService.verifyLogin", () => {
     expect(d.sessions.create).toHaveBeenCalledWith(PAYER_ID, "employer", {
       orgId: "org-1",
       orgRole: "owner",
-    });
+    }, "code");
     const evt = d.events.emit.mock.calls.find((c) => c[0].event_name === "payer.session_started");
     expect(evt![0].payload).toEqual({
       payer_id: PAYER_ID,
@@ -502,14 +505,14 @@ describe("PayerAuthService.verifyLogin", () => {
     expect(d.sessions.create).toHaveBeenCalledWith(PAYER_ID, "employer", {
       orgId: "org-healed",
       orgRole: "owner",
-    });
+    }, "code");
   });
 
   it("no org even after the repair → the session carries NO org claim (least privilege)", async () => {
     const d = setup();
     d.tenancy.ensureActingOrg.mockResolvedValueOnce(null as never);
     await d.svc.verifyLogin({ email: EMAIL, code: "123456" }, CTX);
-    expect(d.sessions.create).toHaveBeenCalledWith(PAYER_ID, "employer", undefined);
+    expect(d.sessions.create).toHaveBeenCalledWith(PAYER_ID, "employer", undefined, "code");
   });
 
   it("#2079: a RECRUITER member's session carries org_role 'recruiter' (decided server-side)", async () => {
@@ -522,7 +525,7 @@ describe("PayerAuthService.verifyLogin", () => {
     expect(d.sessions.create).toHaveBeenCalledWith(PAYER_ID, "employer", {
       orgId: "org-9",
       orgRole: "recruiter",
-    });
+    }, "code");
     expect(d.orgs.ensureSoloOrg).not.toHaveBeenCalled();
   });
 });
@@ -599,6 +602,217 @@ describe("PayerAuthService.setPassword (#2497)", () => {
     expect(d.notice.notify).toHaveBeenCalledWith(PAYER_ID, "changed");
     const blob = JSON.stringify([d.payers.setPassword.mock.calls, d.events.emit.mock.calls]);
     expect(blob).not.toContain("CorrectHorse9");
+  });
+});
+
+describe("PayerAuthService.setPassword — the current password (P-24, #3178)", () => {
+  const OLD = "OldHorse8";
+  const NEW = "NewHorse9";
+  const ATTEMPTS_KEY = `payer_pw:attempts:${PAYER_ID}`;
+  /** An active account that already holds a usable password (OLD). */
+  const withPassword = (over: Record<string, unknown> = {}) => ({
+    id: PAYER_ID,
+    role: "employer",
+    status: "active",
+    passwordHash: pwHashFor(OLD),
+    passwordPepperVersion: 1,
+    mustChangePassword: false,
+    passwordRevokedAt: null,
+    passwordSetAt: new Date(),
+    ...over,
+  });
+  const minutesAgo = (m: number) => Date.now() - m * 60_000;
+
+  /** Nothing was written, evented, revoked or announced. */
+  function expectNoChange(d: ReturnType<typeof setup>) {
+    expect(d.payers.setPassword).not.toHaveBeenCalled();
+    expect(d.events.emit).not.toHaveBeenCalled();
+    expect(d.sessions.revokeAllForPayerExcept).not.toHaveBeenCalled();
+    expect(d.notice.notify).not.toHaveBeenCalled();
+  }
+  /** The 400's machine-readable reason (current-password-refusal.ts). */
+  async function reasonOf(promise: Promise<unknown>): Promise<string> {
+    const err = await promise.then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(BadRequestException);
+    return ((err as BadRequestException).getResponse() as { reason: string }).reason;
+  }
+
+  it("a FIRST password (#3110: none yet) needs no current password and no session check — unchanged", async () => {
+    const d = setup(); // the fixture holds no password
+    await d.svc.setPassword(PAYER_ID, NEW, "sid-1", CTX);
+    expect(d.payers.setPassword).toHaveBeenCalledTimes(1);
+    expect(d.sessions.codeSignInAtMs).not.toHaveBeenCalled();
+    expect(d.redis.get).not.toHaveBeenCalled();
+    expect(d.sessions.revokeAllForPayerExcept).toHaveBeenCalledWith(PAYER_ID, "sid-1");
+  });
+
+  it("a REVOKED password is not a usable one: setting a new one needs no current password", async () => {
+    const d = setup();
+    d.payers.findById.mockResolvedValueOnce(
+      withPassword({ passwordRevokedAt: new Date("2026-11-04T00:00:00Z") }),
+    );
+    await d.svc.setPassword(PAYER_ID, NEW, "sid-1", CTX);
+    expect(d.payers.setPassword).toHaveBeenCalledTimes(1);
+  });
+
+  it("a current password given for an account with none is ignored (nothing to compare)", async () => {
+    const d = setup();
+    await d.svc.setPassword(PAYER_ID, NEW, "sid-1", CTX, "whatever1");
+    expect(d.payers.setPassword).toHaveBeenCalledTimes(1);
+    expect(d.redis.incr).not.toHaveBeenCalled();
+  });
+
+  it("an existing password and NO current one, in an ordinary session → 400 current_password_required, nothing changes", async () => {
+    const d = setup();
+    d.payers.findById.mockResolvedValueOnce(withPassword());
+    expect(await reasonOf(d.svc.setPassword(PAYER_ID, NEW, "sid-1", CTX))).toBe(
+      "current_password_required",
+    );
+    expect(d.sessions.codeSignInAtMs).toHaveBeenCalledWith(PAYER_ID, "sid-1");
+    expectNoChange(d);
+    // Not a guess: the attempt counter is untouched.
+    expect(d.redis.incr).not.toHaveBeenCalled();
+  });
+
+  it("forgot password: a session a one-time code opened 2 minutes ago may set a new one without the current", async () => {
+    const d = setup();
+    d.payers.findById.mockResolvedValueOnce(withPassword());
+    d.sessions.codeSignInAtMs.mockResolvedValueOnce(minutesAgo(2));
+    await d.svc.setPassword(PAYER_ID, NEW, "sid-1", CTX);
+    expect(d.payers.setPassword).toHaveBeenCalledWith(
+      PAYER_ID,
+      { hash: pwHashFor(NEW), pepperVersion: 1 },
+      { tx: {} },
+    );
+    expect(d.events.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ event_name: "payer.password_set", payload: { payer_id: PAYER_ID } }),
+    );
+    expect(d.sessions.revokeAllForPayerExcept).toHaveBeenCalledWith(PAYER_ID, "sid-1");
+    expect(d.notice.notify).toHaveBeenCalledWith(PAYER_ID, "changed");
+  });
+
+  it("the window is 15 minutes: a code session 16 minutes old needs the current password again", async () => {
+    expect(CODE_SIGN_IN_PASSWORD_RESET_WINDOW_MS).toBe(15 * 60 * 1000);
+    const d = setup();
+    d.payers.findById.mockResolvedValueOnce(withPassword());
+    d.sessions.codeSignInAtMs.mockResolvedValueOnce(minutesAgo(16));
+    expect(await reasonOf(d.svc.setPassword(PAYER_ID, NEW, "sid-1", CTX))).toBe(
+      "current_password_required",
+    );
+    expectNoChange(d);
+  });
+
+  it("a code stamp in the future is not trusted (fail closed)", async () => {
+    const d = setup();
+    d.payers.findById.mockResolvedValueOnce(withPassword());
+    d.sessions.codeSignInAtMs.mockResolvedValueOnce(Date.now() + 60_000);
+    expect(await reasonOf(d.svc.setPassword(PAYER_ID, NEW, "sid-1", CTX))).toBe(
+      "current_password_required",
+    );
+    expectNoChange(d);
+  });
+
+  it("the RIGHT current password changes it: stored, evented, other sessions ended, counter cleared", async () => {
+    const d = setup();
+    d.payers.findById.mockResolvedValueOnce(withPassword());
+    await d.svc.setPassword(PAYER_ID, NEW, "sid-1", CTX, OLD);
+    expect(d.payers.setPassword).toHaveBeenCalledTimes(1);
+    expect(d.events.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ event_name: "payer.password_set" }),
+    );
+    expect(d.sessions.revokeAllForPayerExcept).toHaveBeenCalledWith(PAYER_ID, "sid-1");
+    expect(d.notice.notify).toHaveBeenCalledWith(PAYER_ID, "changed");
+    expect(d.redis.del).toHaveBeenCalledWith(ATTEMPTS_KEY);
+  });
+
+  it("a WRONG current password → 400 current_password_not_accepted, counted on the sign-in door's counter", async () => {
+    const d = setup();
+    d.payers.findById.mockResolvedValueOnce(withPassword());
+    expect(await reasonOf(d.svc.setPassword(PAYER_ID, NEW, "sid-1", CTX, "WrongHorse1"))).toBe(
+      "current_password_not_accepted",
+    );
+    expectNoChange(d);
+    // The SAME key loginWithPassword counts on: one budget of guesses per account.
+    expect(d.redis.incr).toHaveBeenCalledWith(ATTEMPTS_KEY);
+    expect(d.redis.expire).toHaveBeenCalledWith(ATTEMPTS_KEY, 900);
+  });
+
+  it("a supplied current password is checked even in a fresh code session", async () => {
+    const d = setup();
+    d.payers.findById.mockResolvedValueOnce(withPassword());
+    d.sessions.codeSignInAtMs.mockResolvedValue(minutesAgo(1));
+    expect(await reasonOf(d.svc.setPassword(PAYER_ID, NEW, "sid-1", CTX, "WrongHorse1"))).toBe(
+      "current_password_not_accepted",
+    );
+    expectNoChange(d);
+  });
+
+  it("paused after too many tries: even the RIGHT password gets the same answer, and is not counted again", async () => {
+    const d = setup();
+    d.payers.findById.mockResolvedValueOnce(withPassword());
+    d.redis.get.mockResolvedValueOnce("5");
+    const verify = vi.spyOn(d.pii, "verifyPassword");
+    expect(await reasonOf(d.svc.setPassword(PAYER_ID, NEW, "sid-1", CTX, OLD))).toBe(
+      "current_password_not_accepted",
+    );
+    expectNoChange(d);
+    expect(d.redis.incr).not.toHaveBeenCalled();
+    // The same KDF work as a real check is still done.
+    expect(verify).toHaveBeenCalledTimes(1);
+  });
+
+  it("an unknown pepper version fails closed: the right password is not accepted", async () => {
+    const d = setup();
+    d.payers.findById.mockResolvedValueOnce(withPassword({ passwordPepperVersion: 99 }));
+    expect(await reasonOf(d.svc.setPassword(PAYER_ID, NEW, "sid-1", CTX, OLD))).toBe(
+      "current_password_not_accepted",
+    );
+    expectNoChange(d);
+  });
+
+  it("Redis down on the attempt check → 503 and nothing changes (fail closed)", async () => {
+    const d = setup();
+    d.payers.findById.mockResolvedValueOnce(withPassword());
+    d.redis.get.mockRejectedValueOnce(new Error("redis down"));
+    await expect(d.svc.setPassword(PAYER_ID, NEW, "sid-1", CTX, OLD)).rejects.toMatchObject({
+      status: HttpStatus.SERVICE_UNAVAILABLE,
+    });
+    expectNoChange(d);
+  });
+
+  it("neither password ever reaches the row write's arguments, an event or a log line", async () => {
+    const d = setup();
+    const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    d.payers.findById.mockResolvedValueOnce(withPassword());
+    await reasonOf(d.svc.setPassword(PAYER_ID, NEW, "sid-1", CTX, "WrongHorse1"));
+    d.payers.findById.mockResolvedValueOnce(withPassword());
+    await d.svc.setPassword(PAYER_ID, NEW, "sid-1", CTX, OLD);
+    const blob = JSON.stringify([
+      d.payers.setPassword.mock.calls,
+      d.events.emit.mock.calls,
+      warn.mock.calls,
+    ]);
+    for (const secret of [OLD, NEW, "WrongHorse1"]) expect(blob).not.toContain(secret);
+    warn.mockRestore();
+  });
+
+  it("only a CODE sign-in marks its session: verify passes 'code', a password sign-in passes nothing", async () => {
+    const code = setup();
+    await code.svc.verifyLogin({ email: EMAIL, code: "123456" }, CTX);
+    expect(code.sessions.create.mock.calls[0]).toEqual([
+      PAYER_ID,
+      "employer",
+      { orgId: "org-1", orgRole: "owner" },
+      "code",
+    ]);
+
+    const pw = setup();
+    pw.payers.findByEmail.mockResolvedValueOnce(withPassword());
+    await pw.svc.loginWithPassword(EMAIL, OLD, CTX);
+    expect(pw.sessions.create.mock.calls[0]).toHaveLength(3);
   });
 });
 
@@ -1131,7 +1345,7 @@ describe("login heals a missing org ONCE, through the resolver (ADR-0053 R4; rev
       const { svc, d } = serviceWith(r);
       await svc.verifyLogin({ email: EMAIL, code: "123456" }, CTX);
       expect(r.orgs.ensureSoloOrg).toHaveBeenCalledTimes(1);
-      expect(d.sessions.create).toHaveBeenCalledWith(PAYER_ID, "employer", undefined);
+      expect(d.sessions.create).toHaveBeenCalledWith(PAYER_ID, "employer", undefined, "code");
     },
   );
 
@@ -1145,7 +1359,7 @@ describe("login heals a missing org ONCE, through the resolver (ADR-0053 R4; rev
       expect(d.sessions.create).toHaveBeenCalledWith(PAYER_ID, "employer", {
         orgId: solo().orgId,
         orgRole: "owner",
-      });
+      }, "code");
     },
   );
 
@@ -1161,7 +1375,7 @@ describe("login heals a missing org ONCE, through the resolver (ADR-0053 R4; rev
     const { svc, d } = serviceWith(r);
     await svc.verifyLogin({ email: EMAIL, code: "123456" }, CTX);
     expect(r.orgs.ensureSoloOrg).not.toHaveBeenCalled();
-    expect(d.sessions.create).toHaveBeenCalledWith(PAYER_ID, "employer", undefined);
+    expect(d.sessions.create).toHaveBeenCalledWith(PAYER_ID, "employer", undefined, "code");
   });
 });
 
