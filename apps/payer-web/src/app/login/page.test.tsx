@@ -206,3 +206,67 @@ describe("login page — designr5 brand bar", () => {
     expect(findAll(topbar, "h2")).toHaveLength(0);
   });
 });
+
+describe("#3178 · login page — the page asked for before sign-in (P-71) and a failed check (P-27)", () => {
+  const withNext = (next: string | string[]) => ({ searchParams: Promise.resolve({ next }) });
+  const ACTIVE: PayerSession = {
+    payerId: "p1",
+    displayLabel: "Acme",
+    role: "employer",
+    status: "active",
+  } as PayerSession;
+
+  it("hands a safe ?next= to the form", async () => {
+    currentSession.mockResolvedValue(null);
+    const tree = (await LoginPage(withNext("/team/accept?token=abc"))) as ReactElement;
+    const form = findAll(tree, MockedLoginForm)[0]!;
+    expect((form.props as { returnTo?: string }).returnTo).toBe("/team/accept?token=abc");
+  });
+
+  it("drops a ?next= that is not a same-site path (the form falls back to the dashboard)", async () => {
+    currentSession.mockResolvedValue(null);
+    for (const bad of ["https://elsewhere.example/", "//elsewhere.example", "/login", ["/a", "/b"]]) {
+      const tree = (await LoginPage(withNext(bad))) as ReactElement;
+      const form = findAll(tree, MockedLoginForm)[0]!;
+      expect((form.props as { returnTo?: string }).returnTo).toBeUndefined();
+    }
+  });
+
+  it("a company that is already signed in goes straight to the page it asked for", async () => {
+    currentSession.mockResolvedValue(ACTIVE);
+    await expect(LoginPage(withNext("/postings/abc/applicants"))).rejects.toThrow(
+      "REDIRECT:/postings/abc/applicants",
+    );
+  });
+
+  it("the page asked for goes ahead of an unfinished compulsory step (its own gates apply there)", async () => {
+    currentSession.mockResolvedValue({ ...ACTIVE, registrationComplete: false } as PayerSession);
+    await expect(LoginPage(withNext("/team/accept?token=abc.DEF"))).rejects.toThrow(
+      "REDIRECT:/team/accept?token=abc.DEF",
+    );
+    currentSession.mockResolvedValue({ ...ACTIVE, hasPassword: false } as PayerSession);
+    await expect(LoginPage(withNext("/team/accept?token=abc.DEF"))).rejects.toThrow(
+      "REDIRECT:/team/accept?token=abc.DEF",
+    );
+  });
+
+  it("with no page asked for, the compulsory step still comes first", async () => {
+    currentSession.mockResolvedValue({ ...ACTIVE, registrationComplete: false } as PayerSession);
+    await expect(LoginPage()).rejects.toThrow("REDIRECT:/onboarding");
+    currentSession.mockResolvedValue({ ...ACTIVE, hasPassword: false } as PayerSession);
+    await expect(LoginPage()).rejects.toThrow("REDIRECT:/set-password");
+  });
+
+  it("a session that could not be checked still shows the sign-in form", async () => {
+    const { PayerSessionUnavailableError } = await import("../../lib/auth/session-unavailable");
+    currentSession.mockRejectedValue(new PayerSessionUnavailableError());
+    const tree = (await LoginPage()) as ReactElement;
+    expect(findAll(tree, MockedLoginForm)).toHaveLength(1);
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("any other failure is not hidden", async () => {
+    currentSession.mockRejectedValue(new Error("boom"));
+    await expect(LoginPage()).rejects.toThrow("boom");
+  });
+});

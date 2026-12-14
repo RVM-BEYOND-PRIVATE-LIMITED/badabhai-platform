@@ -29,7 +29,8 @@ const nextConfig = {
   // `standalone` traces only the files this app actually needs (including the
   // workspace `@badabhai/config` / `@badabhai/pricing` / `@badabhai/validators`
   // packages it imports) and emits a minimal `server.js`. VERIFIED SAFE for what
-  // this app actually uses, not assumed: no `middleware.ts` exists in this app;
+  // this app actually uses, not assumed: the one `src/middleware.ts` (#3178) only
+  // copies the request path onto a request header, which standalone output runs as-is;
   // every Server Action / `next/headers` cookie read (`src/lib/auth/*`,
   // `src/app/login/actions.ts`, etc.) is a standard App Router feature standalone
   // output fully supports; there is no `next/image` usage anywhere in `src`, so no

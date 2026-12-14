@@ -42,6 +42,7 @@ import {
   type UnlockActionResult,
 } from "../postings/[id]/applicants/actions";
 import type { ContactLookupView } from "../../../lib/unlock-view";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 /**
  * ALL CANDIDATES — the faceless card list of one search page (ADR-0040 E2; owner rulings
@@ -167,7 +168,8 @@ export function CandidateSearchList({
     let res: UnlockActionResult;
     try {
       res = await candidateUnlockAction({ workerId, isSample: isSample(workerId) });
-    } catch {
+    } catch (err) {
+      rethrowNavigation(err);
       res = { ok: false, error: UNREACHABLE };
     }
     if (res.ok) {
@@ -218,7 +220,8 @@ export function CandidateSearchList({
       if (res.ok) setContactReads((prev) => ({ ...prev, [unlockId]: res.view }));
       else if (res.error === "limited")
         setContactReads((prev) => ({ ...prev, [unlockId]: { kind: "limited" } }));
-    } catch {
+    } catch (err) {
+      rethrowNavigation(err);
       // An outage keeps today's opened screen.
     }
   }
@@ -228,7 +231,8 @@ export function CandidateSearchList({
     let res: ContactActionResult;
     try {
       res = await revealContactAction({ unlockId });
-    } catch {
+    } catch (err) {
+      rethrowNavigation(err);
       res = { ok: false, error: UNREACHABLE };
     }
     if (res.ok) patch(workerId, { contactBusy: false, contact: res.view });
@@ -241,7 +245,8 @@ export function CandidateSearchList({
     let res: RevealActionResult;
     try {
       res = await maskedResumeAction({ unlockId, workerId });
-    } catch {
+    } catch (err) {
+      rethrowNavigation(err);
       res = { ok: false, error: UNREACHABLE };
     }
     if (res.ok) patch(workerId, { resumeBusy: false, resume: res.view });

@@ -14,6 +14,7 @@ import {
 } from "../../../../lib/invite-share";
 import { createInviteAction } from "../dashboard/invite-actions";
 import { agencyErrorMessage } from "../../../../lib/agency-messages";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 
 /**
  * PRINTABLE QR INVITE (ADR-0022) — designr6's generator: campaign settings on the left,
@@ -108,7 +109,8 @@ export function AgencyQrInvite() {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
-    } catch {
+    } catch (err) {
+      rethrowNavigation(err);
       setCopied(false);
     }
   }

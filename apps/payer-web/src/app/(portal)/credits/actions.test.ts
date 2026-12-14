@@ -372,7 +372,7 @@ describe("verifyPaymentAction — gate FIRST, and NEVER a fabricated success", (
   it("rejects malformed ids without touching the seam", async () => {
     expect(await verifyPaymentAction({ orderId: "", paymentId: "pay_1", signature: "s" })).toEqual({
       ok: false,
-      error: "We couldn't confirm that payment. Please contact support.",
+      error: "We couldn't confirm that payment. Please write to it@rvmcad.org.",
     });
     expect(verifyCreditPayment).not.toHaveBeenCalled();
   });

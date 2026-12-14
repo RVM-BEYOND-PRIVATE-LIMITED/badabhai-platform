@@ -13,6 +13,7 @@ import {
   CURRENT_PASSWORD_REQUIRED,
   SET_PASSWORD_ERROR,
 } from "./messages";
+import { rethrowNavigation } from "../../lib/navigation-signal";
 
 /**
  * #3110 — store (or replace) the caller's OWN login password via `POST /payer/password/set`.
@@ -62,6 +63,7 @@ export async function setPasswordAction(input: {
     });
     return { ok: true };
   } catch (e) {
+    rethrowNavigation(e);
     // No-oracle / privacy: never log the values or the failure's body. Only the API's closed
     // `reason` code is read (payer-errors.ts).
     const currentRefusal = currentPasswordRefusalOf(e);

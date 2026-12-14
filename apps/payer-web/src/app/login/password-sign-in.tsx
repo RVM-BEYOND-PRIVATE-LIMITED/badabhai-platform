@@ -10,6 +10,7 @@ import { IDENTIFIER_REQUIRED, PASSWORD_REQUIRED, PASSWORD_SIGNIN_UNAVAILABLE } f
 import { PasswordField } from "./password-field";
 import { FORGOT_PASSWORD_LABEL } from "./password-rules";
 import { shakeClass } from "./shake";
+import { rethrowNavigation } from "../../lib/navigation-signal";
 
 /** Stable ids — the parent moves focus here by id when the view changes (login-form.tsx). */
 export const IDENTIFIER_FIELD_ID = "login-identifier";
@@ -104,7 +105,8 @@ export function PasswordSignInForm({
       let res: PasswordSignInActionResult;
       try {
         res = await passwordSignInAction({ identifier: id, password: submitted });
-      } catch {
+      } catch (err) {
+        rethrowNavigation(err);
         // The portal itself could not be reached: an honest retry, never a crash.
         refuse(PASSWORD_SIGNIN_UNAVAILABLE);
         return;

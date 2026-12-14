@@ -12,8 +12,9 @@ import { Badge, Button, Input, Toast } from "../../../components/ds";
  *
  * Asserts: the edit affordances (org Input pre-filled, NEW-phone Input, NO email input, and
  * NOTHING read-only — the email, role and status are the page's, F22); the SUBMIT BODY is built from
- * CHANGED fields only with NO `payer_id`; client validation parity (a non-E.164 phone / a
- * 1-char org are rejected BEFORE the action runs); a pristine form keeps Save disabled; and
+ * CHANGED fields only with NO `payer_id`; client validation parity (a phone that is not a
+ * mobile number / a 1-char org are rejected BEFORE the action runs; a mobile number written the
+ * usual way is sent as E.164, #3178); a pristine form keeps Save disabled; and
  * the no-oracle error path renders ONE neutral Toast.
  *
  * UI-1: the root is now the shared `<form className="form">` spine (the page owns the panel
@@ -249,10 +250,20 @@ describe("AccountForm — submit body is built from CHANGED fields only (no paye
 });
 
 describe("AccountForm — client validation parity (rejects BEFORE the action runs)", () => {
-  it("does NOT call the action for a non-E.164 phone", () => {
-    const tree = render({ phoneValue: "98765 43210" });
+  it("does NOT call the action for a phone that is not a mobile number", () => {
+    const tree = render({ phoneValue: "12345" });
     submit(tree);
     expect(updateAccountAction).not.toHaveBeenCalled();
+  });
+
+  it("#3178 · accepts a phone written the usual way and sends it as E.164", () => {
+    for (const typed of ["98765 43210", "09876543210", "+91 98765 43210"]) {
+      updateAccountAction.mockClear();
+      submit(render({ phoneValue: typed }));
+      expect(updateAccountAction).toHaveBeenCalledWith(
+        expect.objectContaining({ phone: "+919876543210" }),
+      );
+    }
   });
 
   it("does NOT call the action for a 1-character org name", () => {

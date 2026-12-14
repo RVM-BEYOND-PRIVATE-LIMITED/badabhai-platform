@@ -2,6 +2,8 @@
 
 import { requirePayer } from "../../lib/auth";
 import { getReachCase, reportCouldntReach } from "../../lib/payer-api";
+import { SUPPORT_EMAIL } from "../../lib/support";
+import { rethrowNavigation } from "../../lib/navigation-signal";
 
 export type ReachCaseView = {
   caseId: string;
@@ -21,7 +23,8 @@ export async function getReachCaseAction(unlockId: string): Promise<ReachCaseRes
   await requirePayer();
   try {
     return { ok: true, reachCase: await getReachCase(unlockId) };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { ok: false, error: "Couldn't read this case right now. Please retry." };
   }
 }
@@ -30,9 +33,13 @@ export async function reportCouldntReachAction(unlockId: string): Promise<ReachC
   await requirePayer();
   try {
     return { ok: true, reachCase: await reportCouldntReach(unlockId) };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     // Includes the 409 REPORT_WINDOW_CLOSED — the action is hidden after day 7 anyway, and the
     // page never discloses which cause refused.
-    return { ok: false, error: "This contact can no longer be reported. Please retry or contact support." };
+    return {
+      ok: false,
+      error: `This contact can no longer be reported. Please retry, or write to ${SUPPORT_EMAIL}.`,
+    };
   }
 }

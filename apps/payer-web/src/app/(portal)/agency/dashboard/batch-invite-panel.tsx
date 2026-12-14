@@ -12,6 +12,7 @@ import {
   whatsAppShareUrl,
 } from "../../../../lib/invite-share";
 import { createInviteBatchAction } from "./batch-invite-actions";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 
 /**
  * Client-side screens for the batch mint, mirroring `batch-invite-actions.ts`. The Server
@@ -179,7 +180,8 @@ export function AgencyBatchInvitePanel() {
     try {
       await navigator.clipboard.writeText(links.join("\n"));
       setCopied(true);
-    } catch {
+    } catch (err) {
+      rethrowNavigation(err);
       // Clipboard is unavailable outside a secure context (and can be denied anywhere). A
       // silent no-op here left the staffer with live codes they could neither read in full
       // nor copy — so SAY it and write every link out untruncated below.

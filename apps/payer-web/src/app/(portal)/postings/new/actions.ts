@@ -10,6 +10,7 @@ import {
 import { POSTING_TRADE_REQUIRED_MESSAGE } from "../../../../lib/posting-trades";
 import { reachAfterPublish } from "../../../../lib/published-reach.server";
 import { workerCardGap } from "../../../../lib/worker-card-gap";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 
 /**
  * Create-posting Server Action (PR-B). The posting is bound to the SERVER-HELD session's payer
@@ -151,6 +152,7 @@ export async function createPostingAction(input: {
   try {
     postingId = (await createPosting(parsed.data)).id;
   } catch (e) {
+    rethrowNavigation(e);
     // #1912 — the server screens the worker-visible text too (it is the authority);
     // a refused `role_title` / `description` comes back as per-field issues. Attach
     // each to the field the payer typed into instead of one generic banner.
@@ -192,6 +194,7 @@ export async function createPostingAction(input: {
       ...(checkout ? { checkout } : {}),
     };
   } catch (e) {
+    rethrowNavigation(e);
     if (isPostingTradeRequired(e)) {
       return { ok: true, postingId, published: false, reached: null, tradeRequired: true };
     }
@@ -225,7 +228,8 @@ export async function createPostingCheckoutAction(input: {
       amount: order.amount,
       currency: order.currency,
     };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { ok: false, error: "Couldn't start checkout. Please retry." };
   }
 }

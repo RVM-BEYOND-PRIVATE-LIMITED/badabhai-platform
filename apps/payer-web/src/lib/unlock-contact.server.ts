@@ -2,6 +2,7 @@ import "server-only";
 import { getUnlockContact } from "./payer-api";
 import { isPayerRateLimited } from "./payer-errors";
 import { mapContactLookup, type ContactLookupView } from "./unlock-view";
+import { rethrowNavigation } from "./navigation-signal";
 
 /**
  * #2747 — read what each LIVE credit opened, once per screen load.
@@ -23,6 +24,7 @@ export async function readUnlockContacts(
       try {
         return [u.unlockId, mapContactLookup(await getUnlockContact(u.unlockId))];
       } catch (e) {
+        rethrowNavigation(e);
         return [u.unlockId, isPayerRateLimited(e) ? { kind: "limited" } : null];
       }
     }),

@@ -1,6 +1,7 @@
 import { CHECKOUT_NO_WINDOW, CHECKOUT_PAID_LEAD } from "../../../lib/checkout-messages";
 import { verifyPaymentAction } from "./actions";
 import { loadCheckoutScript, openCheckout } from "./razorpay-checkout";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 /**
  * Razorpay for a purchase made away from the Credits page — the Starter pack while posting a job,
@@ -44,7 +45,8 @@ export async function payInCheckout(
       signature: paid.signature,
     });
     return verified.ok ? "paid" : "checking";
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return "checking";
   }
 }

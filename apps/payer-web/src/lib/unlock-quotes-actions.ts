@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getUnlockQuotes } from "./payer-api";
 import type { UnlockQuotes } from "./contracts";
 import { quoteWorkerIds } from "./unlock-quotes";
+import { rethrowNavigation } from "./navigation-signal";
 
 /**
  * #2750 — fetch the contact-cost quotes for one page of cards (client-invoked after
@@ -27,7 +28,8 @@ export async function unlockQuotesAction(input: {
   if (workerIds.length !== parsed.data.workerIds.length) return null;
   try {
     return await getUnlockQuotes(workerIds);
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return null;
   }
 }

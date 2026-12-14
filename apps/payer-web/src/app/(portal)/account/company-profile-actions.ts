@@ -15,6 +15,7 @@ import {
   COMPANY_PROFILE_DUPLICATE_GSTIN,
   COMPANY_PROFILE_SAVE_ERROR,
 } from "./company-profile-messages";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 /**
  * Company-profile Server Action (#3098) — runs SERVER-SIDE only.
@@ -79,6 +80,7 @@ export async function saveCompanyProfileAction(input: unknown): Promise<SaveComp
     revalidatePath("/account");
     return { ok: true, profile };
   } catch (e) {
+    rethrowNavigation(e);
     return profileFailure(e);
   }
 }
@@ -113,6 +115,7 @@ export async function updateCompanyProfileAction(
     revalidatePath("/account");
     return { ok: true, profile };
   } catch (e) {
+    rethrowNavigation(e);
     return profileFailure(e);
   }
 }

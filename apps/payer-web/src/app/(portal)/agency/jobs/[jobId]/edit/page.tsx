@@ -7,6 +7,7 @@ import type { MatchSkillWire, PostingTradeFormWire } from "../../../../../../lib
 import { isEditableJob } from "../../../../../../lib/agency-view";
 import { PageHeader } from "../../../../../../components/page-header";
 import { EditAgencyPosting } from "./edit-agency-posting";
+import { rethrowNavigation } from "../../../../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -50,14 +51,16 @@ export default async function EditAgencyPostingPage({
   let matchSkills: MatchSkillWire[] = [];
   try {
     matchSkills = await listMatchSkills();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     matchSkills = [];
   }
   // Migration 0141 — the same 16-trade form a company posting uses.
   let postingTrades: PostingTradeFormWire[] = [];
   try {
     postingTrades = await listPostingTrades();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     postingTrades = [];
   }
 

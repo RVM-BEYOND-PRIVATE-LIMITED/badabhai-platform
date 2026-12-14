@@ -12,6 +12,7 @@ import {
 } from "../../../../lib/payer-api";
 import { requireAgent } from "../../../../lib/auth/roles";
 import { workerCardGap } from "../../../../lib/worker-card-gap";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 
 /**
  * Agency job lifecycle + CRUD Server Actions (ADR-0022, LIVE).
@@ -98,7 +99,8 @@ export async function createAgencyJobAction(input: unknown): Promise<AgencyJobMu
     const job = await createAgencyJob(parsed.data);
     revalidateAgencyPostings();
     return { ok: true, job };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { ok: false, error: "Could not create the posting right now. Please retry." };
   }
 }
@@ -122,7 +124,8 @@ export async function updateAgencyJobAction(
     if (!job) return { ok: false, error: NOT_FOUND }; // no-oracle: not-found == not-owned.
     revalidateAgencyPostings();
     return { ok: true, job };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { ok: false, error: "Could not update the posting right now. Please retry." };
   }
 }
@@ -144,7 +147,8 @@ export async function resumeAgencyJobAction(input: {
     if (!job) return { ok: false, error: NOT_FOUND }; // no-oracle: not-found == not-owned.
     revalidateAgencyPostings();
     return { ok: true, job };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { ok: false, error: "Could not resume the posting right now. Please retry." };
   }
 }
@@ -161,7 +165,8 @@ export async function pauseAgencyJobAction(input: {
     if (!job) return { ok: false, error: NOT_FOUND }; // no-oracle: not-found == not-owned.
     revalidateAgencyPostings();
     return { ok: true, job };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { ok: false, error: "Could not pause the posting right now. Please retry." };
   }
 }
@@ -178,7 +183,8 @@ export async function closeAgencyJobAction(input: {
     if (!job) return { ok: false, error: NOT_FOUND }; // no-oracle: not-found == not-owned.
     revalidateAgencyPostings();
     return { ok: true, job };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { ok: false, error: "Could not close the posting right now. Please retry." };
   }
 }

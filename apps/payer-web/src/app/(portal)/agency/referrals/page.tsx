@@ -26,6 +26,7 @@ import { AgencyInvitePanel } from "../dashboard/invite-panel";
 import { EarningsPanel } from "./earnings-panel";
 import { KycPanel } from "./kyc-panel";
 import { PayoutPanel } from "./payout-panel";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -80,7 +81,8 @@ export default async function AgencyReferralsPage() {
       await getAgencyReferralsSummary(),
       "payer/agency/referrals/summary",
     );
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     funnelError = true;
   }
   const pct = summary ? conversionPct(summary) : null;
@@ -101,6 +103,7 @@ export default async function AgencyReferralsPage() {
       if (res === null) payoutsEnabled = false; // gated route (404) — not enabled yet.
       else earnings = res;
     } catch (e) {
+      rethrowNavigation(e);
       if (isPayerForbiddenError(e) || isPayerStatus(e, 403)) earningsForbidden = true;
       else earningsError = true;
     }

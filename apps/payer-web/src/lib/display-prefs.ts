@@ -4,6 +4,7 @@ import type { DisplayPrefsResponse, DisplayTheme } from "@badabhai/types";
 import { displayPrefsResponseSchema } from "@badabhai/validators";
 import { payerFetch } from "./payer-http";
 import { readApiToken } from "./auth/session-cookie";
+import { rethrowNavigation } from "./navigation-signal";
 
 /**
  * Server-saved display preferences for a company/agency login (#2822).
@@ -21,7 +22,8 @@ export async function getDisplayPrefs(): Promise<DisplayPrefsResponse | null> {
     return await payerFetch("/payer/me/display-prefs", {
       schema: displayPrefsResponseSchema,
     });
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return null;
   }
 }
@@ -42,7 +44,8 @@ export async function saveDisplayPrefs(
       body: { theme },
       schema: displayPrefsResponseSchema,
     });
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return null;
   }
 }

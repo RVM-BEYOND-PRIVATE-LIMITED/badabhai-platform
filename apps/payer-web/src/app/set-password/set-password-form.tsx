@@ -27,6 +27,7 @@ import {
   SET_PASSWORD_ERROR,
   type SetPasswordMode,
 } from "./messages";
+import { rethrowNavigation } from "../../lib/navigation-signal";
 
 export const CURRENT_FIELD_ID = "set-password-current";
 const PASSWORD_FIELD_ID = "set-password";
@@ -124,7 +125,8 @@ export function SetPasswordForm({ mode, identifier }: SetPasswordFormProps) {
         res = await setPasswordAction(
           presented ? { password: chosen, currentPassword: presented } : { password: chosen },
         );
-      } catch {
+      } catch (err) {
+        rethrowNavigation(err);
         refuse(SET_PASSWORD_ERROR);
         return;
       }

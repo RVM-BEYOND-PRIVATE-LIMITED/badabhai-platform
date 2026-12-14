@@ -5,6 +5,8 @@ import { e164PhoneSchema } from "@badabhai/validators";
 import { payerFetch } from "../../../lib/payer-http";
 import { payerMeWireSchema } from "../../../lib/contracts";
 import { ACCOUNT_SAVE_ERROR } from "./messages";
+import { normalizePhoneInput } from "../../login/identifier";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 /**
  * Account update Server Action (PROF-4) — runs SERVER-SIDE only.
@@ -49,7 +51,12 @@ export async function updateAccountAction(input: {
   // Drop undefined keys so an unchanged field is never sent; parse what remains.
   const provided: Record<string, unknown> = {};
   if (input.orgName !== undefined) provided.orgName = input.orgName;
-  if (input.phone !== undefined) provided.phone = input.phone;
+  // #3178 (P-70): a number typed the usual way (`98765 43210`) is sent as E.164; anything that is
+  // not a phone number is left as typed, and the E.164 check below refuses it.
+  if (input.phone !== undefined) {
+    provided.phone =
+      typeof input.phone === "string" ? (normalizePhoneInput(input.phone) ?? input.phone) : input.phone;
+  }
 
   const parsed = accountPatchSchema.safeParse(provided);
   // Empty body or any invalid field → the SAME neutral error (no enumeration via validation).
@@ -65,7 +72,8 @@ export async function updateAccountAction(input: {
       schema: payerMeWireSchema,
     });
     return { ok: true };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     // No-oracle: 400 / 401 / network / parse all collapse to one neutral error. Nothing logged.
     return { ok: false, error: ACCOUNT_SAVE_ERROR };
   }

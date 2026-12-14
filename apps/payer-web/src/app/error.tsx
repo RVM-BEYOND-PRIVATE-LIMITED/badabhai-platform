@@ -1,6 +1,8 @@
 "use client";
 
 import { Icon } from "@badabhai/icons";
+import { ConnectionTrouble } from "../components/connection-trouble";
+import { isSessionUnavailableError } from "../lib/auth/session-unavailable";
 
 /**
  * ROOT client error boundary for the payer portal (ADR-0019 Phase 1).
@@ -18,8 +20,14 @@ import { Icon } from "@badabhai/icons";
  * UI-1: composed from the shared `.state state--error` block, identical to `(portal)/error.tsx`,
  * so the authed and unauthed failure screens are the same surface. Markup only — the copy and
  * the `reset()` wiring are unchanged.
+ *
+ * #3178 (P-27): the session read failing for a connection reason (a 5xx, a network failure — the
+ * error's `digest` says so, never its message) is not "something went wrong" and never a sign-out:
+ * it shows {@link ConnectionTrouble}. This boundary is the one that sees it when the portal LAYOUT's
+ * `requirePayer()` throws (a layout's own boundary sits above it).
  */
-export default function RootError({ reset }: { error: Error; reset: () => void }) {
+export default function RootError({ error, reset }: { error: Error; reset: () => void }) {
+  if (isSessionUnavailableError(error)) return <ConnectionTrouble />;
   return (
     <div className="state state--error" role="alert">
       <span className="state__icon">

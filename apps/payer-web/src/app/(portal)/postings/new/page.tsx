@@ -12,6 +12,7 @@ import { CachedPricingNote } from "../../../../components/cached-pricing-note";
 import type { MatchSkillWire } from "../../../../lib/contracts";
 import { ACTION_ICON, Icon } from "@badabhai/icons";
 import { PostingForm } from "./posting-form";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +44,8 @@ export default async function NewPostingPage() {
   try {
     const capacity = await getCapacity();
     atCapacity = capacity.activeVacancies >= capacity.activeVacancyAllowance;
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     // Capacity read failed — do NOT block posting; just omit the informational warning.
     atCapacity = false;
   }
@@ -54,7 +56,8 @@ export default async function NewPostingPage() {
   let matchSkills: MatchSkillWire[] = [];
   try {
     matchSkills = await listMatchSkills();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     matchSkills = [];
   }
 
@@ -67,7 +70,8 @@ export default async function NewPostingPage() {
   let postingOptions: Awaited<ReturnType<typeof getPostingOptions>> = null;
   try {
     postingOptions = await getPostingOptions();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     postingOptions = null;
   }
 

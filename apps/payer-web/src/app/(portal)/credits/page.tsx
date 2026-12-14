@@ -24,6 +24,7 @@ import { BILLING_DETAILS_ANCHOR, BILLING_DETAILS_COPY } from "./billing-details-
 import { billingPrefillFrom, type BillingPrefill } from "./billing-details-rules";
 import { InvoicesList } from "./invoices-list";
 import { getBillingDetails, listInvoices, type BillingDetails, type Invoice } from "../../../lib/invoices";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -79,6 +80,7 @@ export default async function CreditsPage() {
     // asks for the company postings list.
     dashboard = await getDashboard({ withPostings: false });
   } catch (e) {
+    rethrowNavigation(e);
     error = e instanceof Error ? e.message : String(e);
   }
 
@@ -88,19 +90,26 @@ export default async function CreditsPage() {
   let billingDetails: BillingDetails | null = null;
   try {
     billingDetails = await getBillingDetails();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     billingDetails = null;
   }
   // Nothing saved yet: start the form from the company profile (never ask twice for the GSTIN
   // given at registration). Best effort — a failed read just means an empty form.
   let billingPrefill: BillingPrefill | null = null;
   if (billingDetails && !billingDetails.saved) {
-    billingPrefill = billingPrefillFrom(await getCompanyProfile().catch(() => null));
+    billingPrefill = billingPrefillFrom(
+      await getCompanyProfile().catch((err: unknown) => {
+        rethrowNavigation(err);
+        return null;
+      }),
+    );
   }
   let invoices: Invoice[] = [];
   try {
     invoices = await listInvoices();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     invoices = [];
   }
 
@@ -109,7 +118,8 @@ export default async function CreditsPage() {
   let topUps: CreditTopUp[] = [];
   try {
     topUps = await getCreditTopUps();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     topUps = [];
   }
 

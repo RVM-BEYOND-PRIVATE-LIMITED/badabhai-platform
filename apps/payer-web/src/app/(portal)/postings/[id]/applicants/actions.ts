@@ -27,6 +27,7 @@ import {
   type UnlockView,
 } from "../../../../../lib/unlock-view";
 import type { ApplicantStageOptions } from "../../../../../lib/contracts";
+import { rethrowNavigation } from "../../../../../lib/navigation-signal";
 
 /**
  * Server Actions for the unlock + reveal flow (ADR-0010 / ADR-0019 Decision E).
@@ -101,7 +102,8 @@ async function spendUnlock(postingId: string | null, workerId: string): Promise<
   let view: UnlockView;
   try {
     view = mapUnlockResult(await requestUnlock({ postingId, workerId }));
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { ok: false, error: "Unlock failed (service unavailable). Please retry." };
   }
   if (view.kind === "granted") {
@@ -126,7 +128,8 @@ async function balanceAfterGrant(): Promise<BalanceReading | null> {
   const asOf = Date.now();
   try {
     return { balance: (await getCredits()).balance, asOf };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return null;
   }
 }
@@ -145,7 +148,8 @@ export async function revealContactAction(input: {
   try {
     const result = await reveal(input);
     return { ok: true, view: mapContactResult(result) };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { ok: false, error: "Reveal failed (service unavailable). Please retry." };
   }
 }
@@ -171,6 +175,7 @@ export async function readUnlockContactAction(input: {
   try {
     return { ok: true, view: mapContactLookup(await getUnlockContact(input.unlockId)) };
   } catch (e) {
+    rethrowNavigation(e);
     return { ok: false, error: isPayerRateLimited(e) ? "limited" : "failed" };
   }
 }
@@ -184,7 +189,8 @@ export async function applicantStageOptionsAction(): Promise<ApplicantStageOptio
   await requirePayer();
   try {
     return await getApplicantStageOptions();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return null;
   }
 }
@@ -213,7 +219,8 @@ export async function maskedResumeAction(input: {
   try {
     const result = await revealMaskedResume(input);
     return { ok: true, view: mapRevealResult(result) };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { ok: false, error: "Reveal failed (service unavailable). Please retry." };
   }
 }
@@ -266,6 +273,7 @@ export async function setApplicantStageAction(input: {
     }
     return { ok: true, stage: change.stage, changed: change.changed };
   } catch (e) {
+    rethrowNavigation(e);
     if (isPayerRateLimited(e)) return { ok: false, reason: "rate-limited" };
     // #2747: a 400 on an outcome stage means the switch is not open for this company (the same
     // body the route always gave for a value outside the three); a 503 means the pilot list could

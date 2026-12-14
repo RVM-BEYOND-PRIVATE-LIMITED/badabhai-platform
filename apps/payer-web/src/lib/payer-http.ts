@@ -15,6 +15,7 @@ import {
   isCompanyProfileIncomplete,
   type ApiFieldIssue,
 } from "./payer-errors";
+import { rethrowNavigation } from "./navigation-signal";
 
 /**
  * SERVER-ONLY HTTP transport to the payer-authed NestJS endpoints (ADR-0019 LC-1).
@@ -174,7 +175,8 @@ async function readConflict(path: string, res: Response): Promise<Error> {
   let fields: Record<string, unknown> = {};
   try {
     fields = envelopeFields(await res.json());
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     fields = {};
   }
   if (fields.reason === "price_mismatch") {
@@ -199,7 +201,8 @@ async function readForbidden(path: string, res: Response): Promise<PayerForbidde
   let fields: Record<string, unknown> = {};
   try {
     fields = envelopeFields(await res.json());
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     fields = {};
   }
   const missing = Array.isArray(fields.missing)
@@ -221,7 +224,8 @@ async function readBadRequest(
   try {
     const body: unknown = await res.json();
     return { issues: fieldIssuesIn(body), reason: reasonOf(envelopeFields(body)) };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { issues: [], reason: null };
   }
 }

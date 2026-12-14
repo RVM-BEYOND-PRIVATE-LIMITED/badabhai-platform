@@ -10,6 +10,7 @@ import {
   CHECKOUT_NOT_FINISHED,
 } from "../../../lib/checkout-messages";
 import { checkCreditOrderAction, type CreditOrderCheck } from "./actions";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 /**
  * After the payment window: where a credit order stands (Play launch PL-K20, P-05/P-06/P-17/P-18).
@@ -163,7 +164,8 @@ export function runOrderWatch(
         credits: order.credits,
         ...(order.balanceBefore !== undefined ? { balanceBefore: order.balanceBefore } : {}),
       });
-    } catch {
+    } catch (err) {
+      rethrowNavigation(err);
       res = { state: "pending" }; // an unread answer is never "not paid"
     }
     if (stopped) return;

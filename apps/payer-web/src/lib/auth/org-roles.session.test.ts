@@ -11,7 +11,8 @@ import { navSections } from "../../app/(portal)/nav-model";
  * chain a real request walks, not a mock of it:
  *  - Owner vs Recruiter vs null vs an older API (no field) vs an unknown value — only an explicit
  *    `"owner"` from THIS read grants Owner; everything else is least privilege, never a sign-out;
- *  - a failed read fails closed (to /login), and never falls back to an earlier Owner answer;
+ *  - a failed read grants nothing and never falls back to an earlier Owner answer; a 401 sends the
+ *    company to /login, while an outage is a connection problem, not a sign-out (#3178, P-27);
  *  - a DEMOTED owner is refused on the very next request — the gate reads /me fresh each time;
  *  - the role never comes from the cookie: a forged `org_role` claim grants nothing, and a legacy
  *    token with no claim is not penalised;
@@ -57,6 +58,7 @@ const { getOrgRole, requireOwner, requireRecruiter } = await import("./org-roles
 const { requirePayer } = await import("./index");
 const { payerMeWireSchema, orgRoleWireSchema } = await import("../contracts");
 const { resetOrgRoleDriftForTests } = await import("./org-role-drift");
+const { PayerSessionUnavailableError } = await import("./session-unavailable");
 
 const PAYER_ID = "11111111-1111-4111-8111-111111111111";
 const ORG_ID = "99999999-9999-4999-8999-999999999999";
@@ -177,16 +179,24 @@ describe("GET /payer/me orgRole decides the Owner gate (#2079)", () => {
     expect(redirect).not.toHaveBeenCalled();
   });
 
-  it("a FAILED /me read fails closed to /login — and never reuses an earlier Owner answer", async () => {
+  it("a FAILED /me read grants nothing — and never reuses an earlier Owner answer", async () => {
     vi.stubEnv("NODE_ENV", "production");
     fetchMock
       .mockResolvedValueOnce(json(meBody({ orgRole: "owner" })))
       .mockResolvedValueOnce(json({ message: "upstream down" }, 503));
 
     await expect(requireOwner()).resolves.toMatchObject({ orgRole: "owner" });
+    // #3178 (P-27): an outage is not a sign-out — the page shows "trouble connecting" instead.
+    await expect(requireOwner()).rejects.toBeInstanceOf(PayerSessionUnavailableError);
+    expect(redirect).not.toHaveBeenCalled();
+    expect(meCalls()).toBe(2);
+  });
+
+  it("a 401 on /me ends the session: the company is sent to /login", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    fetchMock.mockResolvedValueOnce(json({ message: "Unauthorized" }, 401));
     await expect(requireOwner()).rejects.toBe(REDIRECT);
     expect(redirect).toHaveBeenCalledWith("/login");
-    expect(meCalls()).toBe(2);
   });
 
   it("a DEMOTED owner is refused on the very next request — the gate reads /me fresh every time", async () => {
@@ -358,9 +368,9 @@ describe("an orgRole outside the enum is a CONTRACT DRIFT — logged once, behav
   it("a /me read that FAILS logs no drift (no session, nothing to report)", async () => {
     vi.stubEnv("NODE_ENV", "production");
     fetchMock.mockResolvedValueOnce(json({ ...meBody({ orgRole: "admin" }), id: "not-a-uuid" }));
-    await expect(requirePayer()).rejects.toBe(REDIRECT);
+    await expect(requirePayer()).rejects.toBeInstanceOf(PayerSessionUnavailableError);
     fetchMock.mockResolvedValueOnce(json(meBody({ orgRole: "admin" }), 500));
-    await expect(requirePayer()).rejects.toBe(REDIRECT);
+    await expect(requirePayer()).rejects.toBeInstanceOf(PayerSessionUnavailableError);
     expect(driftWarns()).toEqual([]);
   });
 });

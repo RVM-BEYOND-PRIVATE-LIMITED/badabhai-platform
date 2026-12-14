@@ -16,6 +16,7 @@ import {
 import { isPayerValidationError } from "../../../../../lib/payer-errors";
 import { roleKindInputSchema } from "../../../../../lib/job-roles";
 import { POSTING_TRADE_REQUIRED_MESSAGE } from "../../../../../lib/posting-trades";
+import { rethrowNavigation } from "../../../../../lib/navigation-signal";
 
 /**
  * AI job-posting chat Server Actions (ADR-0035 — the 5 frozen payer-authed endpoints).
@@ -65,7 +66,8 @@ export async function startJobPostingChatAction(): Promise<ChatTurnResult> {
   try {
     const turn = await startJobPostingChatSession();
     return { ok: true, turn };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { ok: false, error: "Could not start the chat right now. Please retry." };
   }
 }
@@ -83,7 +85,8 @@ export async function sendJobPostingChatMessageAction(input: {
     const turn = await sendJobPostingChatMessage(parsed.data);
     if (!turn) return { ok: false, error: NOT_FOUND };
     return { ok: true, turn };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { ok: false, error: "Could not send that message right now. Please retry." };
   }
 }
@@ -102,7 +105,8 @@ export async function resumeJobPostingChatAction(input: {
     const transcript = await getJobPostingChatTranscript(input.sessionId);
     if (!transcript) return { ok: false, error: NOT_FOUND };
     return { ok: true, transcript };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { ok: false, error: "Could not load that conversation right now. Please retry." };
   }
 }
@@ -147,6 +151,7 @@ export async function publishJobPostingChatAction(input: {
       unsetCardFields: published.unsetCardFields,
     };
   } catch (e) {
+    rethrowNavigation(e);
     // #1912 — a validation 400 carries `issues[].path` + a static, field-NAMING message
     // (e.g. "remove contact details from the title"). Surface it: the chat has no per-field
     // inputs, so the named message IS the field-level error the payer needs, not the

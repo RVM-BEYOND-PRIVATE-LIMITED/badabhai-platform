@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeLoginContact, normalizeLoginIdentifier } from "./identifier";
+import { normalizeLoginContact, normalizeLoginIdentifier, normalizePhoneInput } from "./identifier";
 
 /**
  * #2587 — the password sign-in login ID, sent the way `POST /payer/login/password` matches it
@@ -62,4 +62,32 @@ describe("normalizeLoginContact", () => {
   it.each(["Acme Manufacturing", "12345", ""])("the non-contact %j is refused", (raw) => {
     expect(normalizeLoginContact(raw)).toBeNull();
   });
+});
+
+/**
+ * #3178 (P-70) — the sign-up, account and company forms take a phone number the way people write
+ * it and send E.164, with the same cleaner the sign-in door uses.
+ */
+describe("normalizePhoneInput", () => {
+  it.each(["9876543210", "98765 43210", "09876543210", "098765-43210", "+91 98765 43210", "+919876543210", " 919876543210 "])(
+    "the Indian mobile %j is sent as +919876543210",
+    (typed) => {
+      expect(normalizePhoneInput(typed)).toBe("+919876543210");
+    },
+  );
+
+  it.each([
+    ["+44 20 7946 0958", "+442079460958"],
+    ["+1 (415) 555-0123", "+14155550123"],
+    ["+14155550123", "+14155550123"],
+  ])("a full international number %j keeps its own code (%s)", (typed, expected) => {
+    expect(normalizePhoneInput(typed)).toBe(expected);
+  });
+
+  it.each(["", "   ", "12345", "98765 4321", "Acme Tools", "owner@example.com", "+0 123", "phone: 9876543210"])(
+    "%j is not a phone number",
+    (typed) => {
+      expect(normalizePhoneInput(typed)).toBeNull();
+    },
+  );
 });

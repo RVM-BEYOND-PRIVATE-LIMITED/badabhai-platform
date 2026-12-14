@@ -3,6 +3,8 @@
 import { usePathname } from "next/navigation";
 import { ACTION_ICON, Icon } from "@badabhai/icons";
 import { PortalLink } from "../../components/portal-link";
+import { ConnectionTrouble } from "../../components/connection-trouble";
+import { isSessionUnavailableError } from "../../lib/auth/session-unavailable";
 import { navTrail } from "./nav-model";
 import { useNavSections } from "./nav-context";
 
@@ -24,10 +26,14 @@ import { useNavSections } from "./nav-context";
  * back link was the way up). So besides Try again the boundary offers the way back up: the
  * section the path sits under (the trail's destination, from the SAME nav model the rail renders
  * — `navTrail`), and the Dashboard. Neither link is offered on the page it would reopen.
+ *
+ * #3178 (P-27): a page whose `requirePayer()` could not check the session (a 5xx, a network
+ * failure — the error's `digest` says so) shows {@link ConnectionTrouble}, never the sign-in page.
  */
-export default function PortalError({ reset }: { error: Error; reset: () => void }) {
+export default function PortalError({ error, reset }: { error: Error; reset: () => void }) {
   const pathname = usePathname();
   const trail = navTrail(useNavSections(), pathname);
+  if (isSessionUnavailableError(error)) return <ConnectionTrouble />;
   // Below a destination (a posting's details, its applicants…): the destination is the way up.
   const section = trail && trail.depth > 0 ? trail.item : null;
   const toDashboard = pathname !== "/dashboard";

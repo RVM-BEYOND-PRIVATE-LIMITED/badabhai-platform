@@ -8,6 +8,7 @@ import { readPostingTradeCatalogue } from "../../../../../lib/posting-trades.ser
 import { Badge } from "../../../../../components/ds";
 import { PageHeader } from "../../../../../components/page-header";
 import { EditPostingForm } from "./edit-posting-form";
+import { rethrowNavigation } from "../../../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +53,8 @@ export default async function EditPostingPage({
   let matchSkills: MatchSkillWire[] = [];
   try {
     matchSkills = await listMatchSkills();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     matchSkills = [];
   }
 
@@ -72,7 +74,8 @@ export default async function EditPostingPage({
   if (storedRoleKind !== null && storedRoleKind !== "" && !storedRoleInCatalogue) {
     try {
       initialTradeForm = await getPostingTradeForm(storedRoleKind);
-    } catch {
+    } catch (err) {
+      rethrowNavigation(err);
       initialTradeForm = null;
     }
   }

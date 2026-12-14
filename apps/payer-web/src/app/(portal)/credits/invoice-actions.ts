@@ -8,6 +8,7 @@ import {
   putBillingDetails,
   type BillingDetails,
 } from "../../../lib/invoices";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 import { BILLING_DETAILS_COPY } from "./billing-details-messages";
 import {
   billingDetailsErrors,
@@ -43,6 +44,7 @@ export async function saveBillingDetailsAction(
   try {
     return { ok: true, details: await putBillingDetails(normalizedBillingDetails(input)) };
   } catch (e) {
+    rethrowNavigation(e);
     if (isPayerValidationError(e)) {
       const refused = billingErrorsFromIssues(e.issues);
       if (Object.keys(refused).length > 0) {
@@ -66,6 +68,7 @@ export async function getInvoiceDownloadAction(
     const link = kind === "invoice" ? await downloadInvoice(id) : await downloadCreditNote(id);
     return { ok: true, url: link.url };
   } catch (e) {
+    rethrowNavigation(e);
     if (isPayerStatus(e, 503)) {
       return { ok: false, preparing: true, error: "Invoice is being prepared, try again shortly" };
     }

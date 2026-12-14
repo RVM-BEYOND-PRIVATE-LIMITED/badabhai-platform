@@ -16,6 +16,7 @@ import {
   newPasswordRefusal,
 } from "./password-rules";
 import { shakeClass } from "./shake";
+import { rethrowNavigation } from "../../lib/navigation-signal";
 
 /** Stable ids — the parent focuses the heading when the step opens (login-form.tsx). */
 export const NEW_PASSWORD_HEADING_ID = "login-new-password-heading";
@@ -101,7 +102,8 @@ export function SetNewPasswordStep({
       let res: SetNewPasswordActionResult;
       try {
         res = await setNewPasswordAction({ identifier, temporaryPassword, newPassword: chosen });
-      } catch {
+      } catch (err) {
+        rethrowNavigation(err);
         refuse(NEW_PASSWORD_UNAVAILABLE);
         return;
       }

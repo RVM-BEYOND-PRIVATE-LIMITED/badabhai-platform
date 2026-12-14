@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { UnlockQuotes } from "../../lib/contracts";
 import { quoteWorkerIds } from "../../lib/unlock-quotes";
 import { unlockQuotesAction } from "../../lib/unlock-quotes-actions";
+import { rethrowNavigation } from "../../lib/navigation-signal";
 
 /**
  * #2750 — the list's contact-cost quotes, fetched AFTER the cards render and refreshed
@@ -36,7 +37,9 @@ export function useUnlockQuotes(
         .then((next) => {
           if (active) setQuotes(next);
         })
-        .catch(() => {
+        .catch((err: unknown) => {
+          // A redirect (e.g. to finish the company profile) still goes through.
+          rethrowNavigation(err);
           // Failure-safe: keep whatever this list has; never break the page.
         });
     };

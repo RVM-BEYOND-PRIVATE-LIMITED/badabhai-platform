@@ -11,6 +11,7 @@ import { publicConfig, resolvePayerTheme, THEME_COOKIE_NAME } from "../lib/confi
 import { getDisplayPrefsCached } from "../lib/display-prefs";
 import { ASYNC_CSS_SCRIPT, ASYNC_STYLESHEETS } from "../lib/theme";
 import { footerEnvironmentLabel } from "../lib/chrome-footer";
+import { SiteLinks } from "../components/site-links";
 
 export const metadata: Metadata = {
   title: "BadaBhai for Business",
@@ -86,6 +87,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           BadaBhai for Business
           {environmentLabel ? ` · ${environmentLabel}` : ""} · Worker identities are masked and
           consent-gated.
+          {/* #3178 (P-36): terms, privacy, refunds, contact and the support address, on every page
+              — the sign-in page and the portal alike. */}
+          <SiteLinks />
         </div>
       </body>
     </html>

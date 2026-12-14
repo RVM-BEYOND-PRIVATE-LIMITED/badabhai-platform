@@ -13,6 +13,7 @@ import {
   type CompanyLogo,
   type CompanyLogoContentType,
 } from "../../../lib/contracts";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 export type CompanyLogoResult =
   | { ok: true; logo: CompanyLogo }
@@ -46,7 +47,8 @@ export async function uploadCompanyLogoAction(formData: FormData): Promise<Compa
     revalidatePath("/account");
     revalidatePath("/postings");
     return { ok: true, logo };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { ok: false, error: UPLOAD_FAILED };
   }
 }
@@ -60,7 +62,8 @@ export async function removeCompanyLogoAction(): Promise<CompanyLogoResult> {
     revalidatePath("/account");
     revalidatePath("/postings");
     return { ok: true, logo };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return { ok: false, error: "The logo could not be removed. Try again." };
   }
 }

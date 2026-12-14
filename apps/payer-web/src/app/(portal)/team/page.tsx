@@ -2,6 +2,7 @@ import { requireOwner } from "../../../lib/auth/org-roles";
 import { listOrgMembers, type OrgMemberView } from "../../../lib/org-members";
 import { PageHeader } from "../../../components/page-header";
 import { TeamManager } from "./team-manager";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,8 @@ export default async function TeamPage() {
   let members: OrgMemberView[] | null = null;
   try {
     members = await listOrgMembers();
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     members = null;
   }
 

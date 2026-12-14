@@ -5,6 +5,7 @@ import { agencyKycInputSchema, type AgencyKyc } from "../../../../lib/contracts"
 import { requestAgencyPayout, submitAgencyKyc } from "../../../../lib/payer-api";
 import { isPayerForbiddenError, isPayerStatus } from "../../../../lib/payer-errors";
 import { requireAgent } from "../../../../lib/auth/roles";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 
 /**
  * Agency SUPPLY-money Server Actions (ADR-0022 Amendment 2, LIVE) — KYC submit + payout
@@ -52,6 +53,7 @@ export async function submitKycAction(input: unknown): Promise<SubmitKycResult> 
     revalidatePath("/agency/referrals");
     return { ok: true, kyc };
   } catch (e) {
+    rethrowNavigation(e);
     if (isPayerForbiddenError(e) || isPayerStatus(e, 403)) {
       return { ok: false, error: OWNER_ONLY_KYC };
     }
@@ -93,6 +95,7 @@ export async function requestPayoutAction(): Promise<RequestPayoutResult> {
     // Backend refused — surface the reason (the panel maps it to friendly copy).
     return { ok: false, blocked: true, reason: res.reason };
   } catch (e) {
+    rethrowNavigation(e);
     if (isPayerForbiddenError(e) || isPayerStatus(e, 403)) {
       return { ok: false, error: OWNER_ONLY_PAYOUT };
     }

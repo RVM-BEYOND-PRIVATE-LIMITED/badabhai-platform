@@ -10,6 +10,7 @@ import {
   type UnlockCompanyOutcome,
   type UnlockOutcome,
 } from "../../../lib/contracts";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 /**
  * #2984 §4 — the company's answer to "Did you hire this person?".
@@ -86,6 +87,7 @@ export async function recordUnlockOutcomeAction(input: {
       changed: recorded.changed,
     };
   } catch (e) {
+    rethrowNavigation(e);
     const reason = failureReason(e);
     return { ok: false, reason, error: COPY[reason] };
   }

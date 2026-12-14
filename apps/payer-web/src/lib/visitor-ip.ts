@@ -1,6 +1,7 @@
 import "server-only";
 import { BlockList, isIP } from "node:net";
 import { headers } from "next/headers";
+import { rethrowNavigation } from "./navigation-signal";
 
 /**
  * THE VISITOR'S IP, for the API's per-IP rate limits (#2542) — SERVER-ONLY.
@@ -104,7 +105,8 @@ export async function visitorIpHeaders(): Promise<Record<string, string>> {
   let incoming: string | null;
   try {
     incoming = (await headers()).get(VISITOR_IP_HEADER);
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     return {};
   }
   const ip = visitorIpFrom(incoming);

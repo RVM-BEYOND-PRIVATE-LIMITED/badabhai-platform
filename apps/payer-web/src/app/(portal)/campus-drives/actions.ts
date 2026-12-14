@@ -17,6 +17,7 @@ import {
   PayerBadRequestError,
   PayerConflictError,
 } from "../../../lib/payer-errors";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 /**
  * #2746 / #2813 — campus-drive Server Actions. Tenancy is the SERVER session (XB-A): the client
@@ -71,6 +72,7 @@ export async function createCampusDriveAction(input: {
     revalidatePath("/campus-drives");
     return { ok: true, request };
   } catch (e) {
+    rethrowNavigation(e);
     if (isPayerForbiddenError(e)) {
       return {
         ok: false,
@@ -105,6 +107,7 @@ export async function cancelCampusDriveAction(id: string): Promise<CancelCampusD
     revalidatePath(`/campus-drives/${id}`);
     return { ok: true, request };
   } catch (e) {
+    rethrowNavigation(e);
     if (e instanceof PayerConflictError) {
       return { ok: false, reason: e.reason ?? "drive_request_not_cancellable" };
     }

@@ -9,6 +9,7 @@ import { Card } from "../../../../components/ds";
 import { PageHeader } from "../../../../components/page-header";
 import { RetryButton } from "../../../../components/retry-button";
 import { AgencyJobsManager } from "../dashboard/agency-jobs-manager";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +38,8 @@ export default async function AgencyPostingsPage() {
   let jobs: AgencyJob[] | null = null;
   try {
     jobs = assertNoAgencyPII(await listAgencyJobs(), "payer/agency/jobs");
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     jobs = null;
   }
 

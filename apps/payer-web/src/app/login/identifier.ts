@@ -31,6 +31,25 @@ export function normalizeLoginIdentifier(raw: string): string {
   return digits.length === NATIONAL_DIGITS ? `+91${digits}` : value;
 }
 
+/**
+ * A typed phone number as the API stores it (E.164), or null when it is not a phone number (#3178,
+ * P-70). The sign-up, account and company forms take a number the way people write it — `98765
+ * 43210`, `09876543210`, `+91 98765 43210` — and send `+919876543210`. A full number from another
+ * country keeps its own code once the spaces and dashes are gone (`+44 20 7946 0958` →
+ * `+442079460958`). Input formatting only: the API still validates the number.
+ */
+export function normalizePhoneInput(raw: string): string | null {
+  const value = raw.trim();
+  if (!value || !PHONE_CHARS.test(value)) return null;
+  const indian = normalizeLoginIdentifier(value);
+  if (e164PhoneSchema.safeParse(indian).success) return indian;
+  if (value.startsWith("+")) {
+    const compact = `+${value.replace(/\D/g, "")}`;
+    if (e164PhoneSchema.safeParse(compact).success) return compact;
+  }
+  return null;
+}
+
 /** The contact a code sign-in carries: exactly one of `email` / `phone` (E.164). */
 export type LoginContact = { email: string } | { phone: string };
 

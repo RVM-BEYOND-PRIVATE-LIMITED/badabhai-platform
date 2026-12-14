@@ -12,6 +12,7 @@ import {
   readExpectedPrice,
   type PriceChangedResult,
 } from "../../../lib/price-confirmation";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 /**
  * MOCK hiring-capacity upgrade Server Action (ADR-0016 — MOCK payment only).
@@ -90,6 +91,7 @@ export async function upgradeCapacityAction(input: {
     revalidatePath("/plans");
     return { ok: true, resumedCount: res.resumedPlanIds.length, allowance: res.allowance };
   } catch (e) {
+    rethrowNavigation(e);
     // #2085 — the price changed since the payer confirmed it. Nothing was bought; the panel
     // says so and refreshes the price. Never retried here at the new price.
     if (e instanceof PriceMismatchError) {
@@ -107,7 +109,8 @@ export async function upgradeCapacityAction(input: {
         const cap = await getCapacity();
         revalidatePath("/plans");
         return { ok: false, pending: true, allowance: cap.activeVacancyAllowance };
-      } catch {
+      } catch (err) {
+        rethrowNavigation(err);
         // The re-read blipped — still pending, just with no current figure to show.
         return { ok: false, pending: true };
       }

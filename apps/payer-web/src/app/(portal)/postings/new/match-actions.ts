@@ -3,6 +3,7 @@
 import { matchSelectionInputSchema, type ReachPreview } from "../../../../lib/contracts";
 import { roleKindInputSchema } from "../../../../lib/job-roles";
 import { previewReach } from "../../../../lib/payer-api";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 
 /**
  * The Matching V1 reach-preview Server Action (ADR-0036, spec Part 2).
@@ -54,7 +55,8 @@ export async function previewReachAction(input: {
         ...(role !== undefined ? { roleKind: role.data } : {}),
       }),
     };
-  } catch {
+  } catch (err) {
+    rethrowNavigation(err);
     // A 400 from the cap check and a transport failure collapse to one retryable line:
     // the form already disables adding past the cap, so a 400 here is not a state the
     // payer can reach by clicking, and spelling out backend errors on a live counter

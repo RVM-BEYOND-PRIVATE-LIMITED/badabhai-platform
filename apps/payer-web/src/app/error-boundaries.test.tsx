@@ -227,3 +227,47 @@ describe("PortalError — a way out when an error replaced the page", () => {
     expect(links(`/postings/${ID}`, [])).toEqual([["/dashboard", "Dashboard"]]);
   });
 });
+
+/* ------------------------------------------------------------------------------------------ *
+ * #3178 (P-27): a session that could not be CHECKED (5xx / network / unreadable answer) is not a
+ * sign-out and not "something went wrong" — the boundaries show "trouble connecting", keyed on the
+ * error's digest (the one field that crosses from the server to this client boundary).
+ * ------------------------------------------------------------------------------------------ */
+const { ConnectionTrouble } = await import("../components/connection-trouble");
+const { SESSION_UNAVAILABLE_DIGEST } = await import("../lib/auth/session-unavailable");
+
+describe("#3178 · a session that could not be checked shows 'trouble connecting'", () => {
+  /** What the boundary receives in production: the message stripped, the digest kept. */
+  function unavailable(): Error {
+    return Object.assign(new Error(""), { digest: SESSION_UNAVAILABLE_DIGEST });
+  }
+
+  it.each([
+    ["RootError", RootError],
+    ["PortalError", PortalError],
+  ] as const)("%s renders ConnectionTrouble for that digest, and only for it", (_name, Boundary) => {
+    const tree = Boundary({ error: unavailable(), reset: vi.fn() }) as ReactElement;
+    expect(tree.type).toBe(ConnectionTrouble);
+    const other = Boundary({ error: secretError(), reset: vi.fn() }) as ReactElement;
+    expect(other.type).not.toBe(ConnectionTrouble);
+  });
+
+  it("says the company is still signed in, offers Try again (a reload), and never 'sign in'", () => {
+    const reload = vi.fn();
+    vi.stubGlobal("window", { location: { reload } });
+    try {
+      const { text, onClicks, classNames } = collect(ConnectionTrouble());
+      const joined = text.join(" ");
+      expect(joined).toContain("Trouble connecting");
+      expect(joined).toMatch(/still signed in/i);
+      expect(joined).toContain("Try again");
+      expect(joined).not.toMatch(/sign in again|log in again|session expired/i);
+      expect(classNames.join(" ")).toContain("state--error");
+      expect(onClicks).toHaveLength(1);
+      onClicks[0]!();
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

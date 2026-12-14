@@ -45,6 +45,7 @@ import {
   unlockAction,
   type StageActionResult,
 } from "./actions";
+import { rethrowNavigation } from "../../../../../lib/navigation-signal";
 
 /**
  * Client interactivity for the faceless applicant pipeline + unlock + reveal (ADR-0019
@@ -450,7 +451,8 @@ export function ApplicantActions(props: ApplicantActionsProps) {
         workerId: r.applicant.workerId,
         stage: to,
       });
-    } catch {
+    } catch (err) {
+      rethrowNavigation(err);
       // The action itself never arrived (offline, a dropped connection): nothing was saved.
       res = { ok: false, reason: "failed" };
     }
@@ -580,7 +582,8 @@ export function ApplicantActions(props: ApplicantActionsProps) {
       const res = await readUnlockContactAction({ unlockId });
       if (res.ok) patch(workerId, { contactLookup: res.view });
       else if (res.error === "limited") patch(workerId, { contactLookup: { kind: "limited" } });
-    } catch {
+    } catch (err) {
+      rethrowNavigation(err);
       // An outage keeps today's opened screen (the relay handle and the résumé).
     }
   }
