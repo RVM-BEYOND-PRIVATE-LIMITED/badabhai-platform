@@ -161,6 +161,22 @@ export class InstituteLinkRepository {
     return rows[0]?.unlinked === true;
   }
 
+  /**
+   * Does his LATEST consent row exist, unrevoked, with `employer_sharing`? (On a tie a revoked row
+   * sorts first, so a tie is no.) For the gate's no-link branch: an application outlives a
+   * withdrawal, so having applied alone never opens him (security review of R91, finding 1).
+   */
+  async hasLiveEmployerSharingConsent(workerId: string): Promise<boolean> {
+    const rows = (await this.db.execute(sql`
+      SELECT (revoked_at IS NULL AND purposes @> '["employer_sharing"]'::jsonb) AS live
+      FROM worker_consents
+      WHERE worker_id = ${workerId}::uuid
+      ORDER BY accepted_at DESC, (revoked_at IS NULL) ASC
+      LIMIT 1
+    `)) as unknown as { live?: unknown }[];
+    return rows[0]?.live === true;
+  }
+
   async findActiveByWorker(workerId: string): Promise<InstituteLinkRow | undefined> {
     const rows = await this.db
       .select()

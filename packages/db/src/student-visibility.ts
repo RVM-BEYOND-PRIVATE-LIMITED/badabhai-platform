@@ -9,7 +9,8 @@ import type { Database } from "./client";
  * The reach statements ask {@link studentVisibilityPresent} and splice the filter in whenever the
  * table exists, never on a switch (reach depends on none, #2746 M2): before the migration no
  * statement names it, and once it exists only an imported student can have a row. Search, the open
- * gate and the pre-pay facts use these helpers only while STUDENT_MOVE_ENABLED is on.
+ * gate and the pre-pay facts use the visibility helpers only while STUDENT_MOVE_ENABLED is on;
+ * {@link notUnlinkedInstituteStudent} (R91) is applied whatever the switch says.
  */
 
 /** `<worker>` is NOT a hidden moved student (no row, or `visible`). */

@@ -653,6 +653,16 @@ describe.skipIf(!RUN)("#2752 tag rules — against Postgres", () => {
       expect(await gate.decide(w.id, { tenant: companyA.tenant }, CTX)).toBe("closed");
       await applyTo(w.id, companyA.postingId);
       expect(await gate.decide(w.id, { tenant: companyA.tenant }, CTX)).toBe("open");
+      // He withdraws (or Campus does): his application stays, the open does not (review of R91).
+      await client.sql`UPDATE worker_consents SET revoked_at = now() WHERE worker_id = ${w.id}::uuid`;
+      expect(await gate.decide(w.id, { tenant: companyA.tenant }, CTX)).toBe("closed");
+      await client.db.insert(workerConsents).values({
+        workerId: w.id,
+        consentVersion: "campus_import:badabhai_v2",
+        purposes: ["profiling", "employer_sharing"],
+        acceptedAt: new Date(Date.now() + 1000),
+      });
+      expect(await gate.decide(w.id, { tenant: companyA.tenant }, CTX)).toBe("open");
 
       // Any link row ends the rule: here one that already ended (an unlinked student is ordinary).
       await client.db.insert(workerInstituteLinks).values({

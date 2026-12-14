@@ -77,7 +77,11 @@ export class InstituteOpenGate {
           "tenant" in opener
             ? await this.repo.hasAppliedToTenant(workerId, opener.tenant)
             : await this.repo.hasAppliedToUnlockHolder(workerId, opener.unlockId);
-        return applied ? "open" : "closed";
+        if (!applied) return "closed";
+        // An application outlives a withdrawal: only while his latest consent still shares with
+        // employers (a Campus withdrawal, his own, or an under-18 answer revokes it). No link means
+        // no RVM consent to re-read, so this is the consent read (security review of R91, 1).
+        return (await this.repo.hasLiveEmployerSharingConsent(workerId)) ? "open" : "closed";
       }
       // Cheap and local first: a company he never applied to is refused without asking RVM.
       // "A company he applied to, or that holds his grant" (#2752 items 9 and 10).

@@ -21,6 +21,8 @@ function gate(opts: {
   consent?: boolean | Error;
   /** #3204 R91 — a student the import created without a ref (no link row at all). */
   unlinkedStudent?: boolean;
+  /** His latest consent is live and shares with employers (default yes). */
+  sharing?: boolean;
 }) {
   const repo = {
     findActiveByWorker: vi.fn(async () => {
@@ -28,6 +30,7 @@ function gate(opts: {
       return opts.link;
     }),
     isUnlinkedInstituteStudent: vi.fn(async () => opts.unlinkedStudent ?? false),
+    hasLiveEmployerSharingConsent: vi.fn(async () => opts.sharing ?? true),
     hasAppliedToTenant: vi.fn(async () => opts.applied ?? false),
     hasAppliedToUnlockHolder: vi.fn(async () => opts.applied ?? false),
   };
@@ -59,6 +62,12 @@ describe("InstituteOpenGate.decide", () => {
     expect(await applied.subject.decide(WORKER, OPENER, CTX)).toBe("open");
     // No link: no RVM consent call.
     expect(applied.links.confirmConsent).not.toHaveBeenCalled();
+  });
+
+  it("#3204 R91: having applied never opens him once his consent no longer shares with employers", async () => {
+    const withdrawn = gate({ link: undefined, unlinkedStudent: true, applied: true, sharing: false });
+    expect(await withdrawn.subject.decide(WORKER, OPENER, CTX)).toBe("closed");
+    expect(withdrawn.repo.hasLiveEmployerSharingConsent).toHaveBeenCalledWith(WORKER);
   });
 
   it("is closed to a company he did not apply to, without re-reading his consent", async () => {
@@ -108,11 +117,14 @@ describe("InstituteOpenGate.decide — #2887 moved students (STUDENT_MOVE_ENABLE
     applied?: boolean;
     consent?: boolean;
     switchOn?: boolean;
+    sharing?: boolean;
+    unlinked?: boolean;
   }) {
     const repo = {
       studentVisibilityOf: vi.fn(async () => opts.moved),
       findActiveByWorker: vi.fn(async () => opts.link),
-      isUnlinkedInstituteStudent: vi.fn(async () => false),
+      isUnlinkedInstituteStudent: vi.fn(async () => opts.unlinked ?? false),
+      hasLiveEmployerSharingConsent: vi.fn(async () => opts.sharing ?? true),
       hasAppliedToTenant: vi.fn(async () => opts.applied ?? false),
       hasAppliedToUnlockHolder: vi.fn(async () => opts.applied ?? false),
       hasLiveGrantForTenant: vi.fn(async () => false),
@@ -132,6 +144,17 @@ describe("InstituteOpenGate.decide — #2887 moved students (STUDENT_MOVE_ENABLE
     expect(await subject.decide(WORKER, OPENER, CTX)).toBe("not_linked");
     expect(repo.findActiveByWorker).not.toHaveBeenCalled();
     expect(links.confirmConsent).not.toHaveBeenCalled();
+  });
+
+  it("a hidden moved student who applied, then withdrew his consent, is closed (security review of R91)", async () => {
+    const { subject } = movedGate({ moved: "hidden", applied: true, sharing: false });
+    expect(await subject.decide(WORKER, OPENER, CTX)).toBe("closed");
+  });
+
+  it("#3204 R91: an unlinked student an admin made visible is an ordinary worker (switch on)", async () => {
+    const { subject, repo } = movedGate({ moved: "visible", unlinked: true });
+    expect(await subject.decide(WORKER, OPENER, CTX)).toBe("not_linked");
+    expect(repo.isUnlinkedInstituteStudent).not.toHaveBeenCalled();
   });
 
   it("a hidden moved student with no link opens only for a company he applied to, without RVM", async () => {
