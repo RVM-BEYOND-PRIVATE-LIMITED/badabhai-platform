@@ -130,5 +130,7 @@ Do not "fix" it by clearing anything else in Redis.
 - [ADR-0026](../decisions/0026-production-worker-auth-pin-and-tiered-sessions.md) — sessions,
   refresh rotation, the device-bound PIN, and why `/auth/pin/verify` is neutral.
 - [Staging Service Deploy Runbook](./staging-service-deploy-runbook.md) — what the deploy job does.
+- [Redis recovery](./redis-recovery.md) — everything else in this Redis (admin sessions, rate
+  limits, the BullMQ queues), what a lost keyspace costs, and the steps back.
 - [Rollback guide](../rollback-guide.md) — rolling the api back does **not** roll Redis back;
   the session store has no versions.
