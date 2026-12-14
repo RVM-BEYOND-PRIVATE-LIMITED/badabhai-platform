@@ -6,10 +6,10 @@ import { renderToStaticMarkup } from "react-dom/server";
  *
  *  - The summary read (AI spend + volume) failing left prose alone — "Reload to try again" —
  *    where the same partial failure on a detail page offers a Retry (sweep AW-15).
- *  - "View events" appeared twice, both to `/events`: on the cap-breach attention item and in
- *    the Recent activity head (AW-16). One target, one link.
+ *  - The Recent activity panel is gone: the dashboard no longer links the whole `/events`
+ *    log. A single breach kind links its filtered slice; several kinds carry no log link.
  *
- * The four data seams are mocked; the page and its components are real.
+ * The three data seams are mocked; the page and its components are real.
  */
 const stub = vi.hoisted(() => ({
   metrics: null as unknown,
@@ -38,7 +38,6 @@ vi.mock("../../lib/events", () => ({
     timestamp: "2026-10-01T09:00:00.000Z",
     checks: { db: "up" },
   }),
-  listEvents: async () => ({ events: [], nextCursor: null }),
 }));
 
 // The summary read FAILS throughout: its failure state is what this file asserts, and the two
@@ -85,10 +84,10 @@ describe("the summary's partial failure", () => {
   });
 });
 
-describe("one link to the whole events log", () => {
+describe("no whole-log link on the dashboard", () => {
   const eventsLinks = (out: string) => out.split('href="/events"').length - 1;
 
-  it("with one kind of cap tripped, the attention item links that event — the log is linked once", async () => {
+  it("with one kind of cap tripped, only the filtered breach link exists", async () => {
     stub.metrics = metrics([
       { key: "ai.spend_cap_exceeded", count: 2 },
       { key: "unlock.cap_exceeded", count: 0 },
@@ -96,21 +95,21 @@ describe("one link to the whole events log", () => {
     const out = await render();
     expect(out).toContain("2 cap breaches");
     expect(out).toContain('href="/events?eventName=ai.spend_cap_exceeded"');
-    expect(eventsLinks(out)).toBe(1);
-    // "View events" names the whole log, once; the filtered link is named for its slice.
-    expect(out.split(">View events<").length - 1).toBe(1);
+    expect(eventsLinks(out)).toBe(0);
+    // "View events" names the whole log — the dashboard no longer links it.
+    expect(out.split(">View events<").length - 1).toBe(0);
     expect(out).toContain(">View these breaches<");
   });
 
-  it("with several kinds tripped, the attention item carries no second link to the log", async () => {
+  it("with several kinds tripped, there is no link to the log at all", async () => {
     stub.metrics = metrics([
       { key: "ai.spend_cap_exceeded", count: 2 },
       { key: "unlock.cap_exceeded", count: 1 },
     ]);
     const out = await render();
     expect(out).toContain("3 cap breaches");
-    expect(eventsLinks(out)).toBe(1);
-    expect(out.split(">View events<").length - 1).toBe(1);
+    expect(eventsLinks(out)).toBe(0);
+    expect(out.split(">View events<").length - 1).toBe(0);
   });
 });
 

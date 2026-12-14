@@ -16,7 +16,6 @@ const HEALTHY: AttentionInput = {
   mayReadEvents: true,
   mayReadFeedback: true,
   metricsFailed: false,
-  recentFailed: false,
 };
 
 describe("buildAdminAttention", () => {
@@ -68,8 +67,7 @@ describe("buildAdminAttention", () => {
   });
 
   /**
-   * ONE LINK PER TARGET (sweep AW-16). The Recent activity panel, on screen whenever this item
-   * can be, already links `/events`; this item used to link it a second time.
+   * The breach link goes to the event's slice — never the bare log.
    */
   it("when ONE kind of cap tripped, links straight to that event — never the bare log", () => {
     const out = buildAdminAttention({
@@ -151,7 +149,6 @@ describe("buildAdminAttention", () => {
       metrics: null,
       mayReadEvents: false,
       metricsFailed: true,
-      recentFailed: true,
     });
     expect(out.map((i) => i.id)).not.toContain("events-unreachable");
   });
