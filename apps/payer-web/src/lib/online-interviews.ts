@@ -28,15 +28,12 @@ export type OnlineInterview = z.infer<typeof onlineInterviewSchema>;
 const interviewResponseSchema = z.object({ interview: onlineInterviewSchema.nullable() });
 const scheduledResponseSchema = z.object({ interview: onlineInterviewSchema });
 
-function interviewPath(jobId: string, workerId: string): string {
-  return `/payer/reach/jobs/${encodeURIComponent(jobId)}/applicants/${encodeURIComponent(workerId)}/online-interview`;
-}
-
 export function getOnlineInterview(
   jobId: string,
   workerId: string,
 ): Promise<{ interview: OnlineInterview | null }> {
-  return payerFetch(interviewPath(jobId, workerId), { schema: interviewResponseSchema });
+  const path = `/payer/reach/jobs/${encodeURIComponent(jobId)}/applicants/${encodeURIComponent(workerId)}/online-interview`;
+  return payerFetch(path, { schema: interviewResponseSchema });
 }
 
 export function scheduleOnlineInterview(input: {
@@ -45,7 +42,8 @@ export function scheduleOnlineInterview(input: {
   interviewAt: string;
   durationMinutes?: number;
 }): Promise<{ interview: OnlineInterview }> {
-  return payerFetch(interviewPath(input.jobId, input.workerId), {
+  const path = `/payer/reach/jobs/${encodeURIComponent(input.jobId)}/applicants/${encodeURIComponent(input.workerId)}/online-interview`;
+  return payerFetch(path, {
     method: "PUT",
     body: {
       interview_at: input.interviewAt,
@@ -61,7 +59,8 @@ export function cancelOnlineInterview(
   jobId: string,
   workerId: string,
 ): Promise<{ interview: OnlineInterview }> {
-  return payerFetch(interviewPath(jobId, workerId), {
+  const path = `/payer/reach/jobs/${encodeURIComponent(jobId)}/applicants/${encodeURIComponent(workerId)}/online-interview`;
+  return payerFetch(path, {
     method: "DELETE",
     schema: scheduledResponseSchema,
   });
