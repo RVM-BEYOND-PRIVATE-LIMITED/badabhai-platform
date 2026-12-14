@@ -329,12 +329,12 @@ describe("/plans — #2085: the tiles and the capacity panel carry the charged p
   it("under offers: the credit tile strikes the list price; the panel gets the offer price + the list price", async () => {
     getLiveCatalog.mockResolvedValue({
       products: DEFAULT_CATALOG.products,
-      prices: prices({ pack_200: 6000, cap_15: 9000 }),
+      prices: prices({ pack_standard: 1200, cap_15: 9000 }),
       live: true,
     });
     const out = await html();
-    expect(out).toContain('<s class="price-was">₹8,000</s>');
-    expect(textOf(out)).toContain("₹6,000");
+    expect(out).toContain('<s class="price-was">₹1,599</s>');
+    expect(textOf(out)).toContain("₹1,200");
     expect(out.match(/class="price-was"/g)).toHaveLength(1); // only the offered pack
     // #2102 — beside the struck figure, WHEN it comes back. One deadline, on the offered pack
     // only, as a day (no time of day reaches the DOM).
@@ -357,7 +357,7 @@ describe("/plans — #2085: the tiles and the capacity panel carry the charged p
     const out = await html();
     expect(out).not.toContain("price-was");
     expect(out).not.toContain("price-offer"); // #2102 — nothing struck ⇒ no deadline either
-    expect(textOf(out)).toContain("₹8,000");
+    expect(textOf(out)).toContain("₹1,599");
     expect(panelTiers(out)).toEqual([
       { code: "cap_5", priceInr: 5000, maxActiveVacancies: expect.any(Number) },
       { code: "cap_15", priceInr: 12000, maxActiveVacancies: expect.any(Number) },
