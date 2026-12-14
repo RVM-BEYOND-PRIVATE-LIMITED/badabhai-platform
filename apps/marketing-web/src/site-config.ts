@@ -127,13 +127,13 @@ export const COMPLIANCE_LINKS = [
  *
  * Env-driven so the badabhai.ai DNS cutover is config-only, no code edit:
  *   NEXT_PUBLIC_PAYER_URL -> Company portal (default: payer sslip.io)
- *   NEXT_PUBLIC_ADMIN_URL -> Admin portal login (default: admin sslip.io/login)
+ *
+ * The staff/admin portal is deliberately NOT advertised on the public site
+ * (BBF-SEC-012): it is reached by staff directly and gated by network/SSO.
  *
  * NEXT_PUBLIC_* are baked at `next build` time — a URL change needs a rebuild,
  * never just a container restart (same trap as apps/payer-web/Dockerfile).
  */
 export const PORTALS = {
   payerUrl: process.env.NEXT_PUBLIC_PAYER_URL || "https://payer.52-66-102-53.sslip.io/",
-  adminLoginUrl:
-    process.env.NEXT_PUBLIC_ADMIN_URL || "https://admin.52-66-102-53.sslip.io/login",
 } as const;

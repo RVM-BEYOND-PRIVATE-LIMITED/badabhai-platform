@@ -1,0 +1,50 @@
+-- ===========================================================================
+-- 0205 - worker_skill.source admits 'campus_form' (ADR-0072, #3204 B4)
+--
+-- Every worker_skill row records its origin, so a Campus role change replaces only
+-- the skills the Campus student import wrote. Until now the import wrote 'ops', the
+-- value admin corrections use (ADR-0062), so the import could prune an admin's
+-- correction and a correction could prune the import's rows. 'campus_form' is the
+-- import's own value; nothing else writes it.
+--
+-- ONE CHECK WIDENED, ADDITIVE. DROP + ADD of
+--   worker_skill_source_chk  + 'campus_form'
+-- Every value 0053 allowed is still allowed, so no stored row can fail the re-add.
+-- No column, no index, no row. The rank engine and the reach statements never read
+-- `source` (ADR-0072 test 4), so no ranking or reach changes.
+--
+-- DEPLOY ORDER - APPLY BEFORE THE NEXT `import-campus-students --apply`, NOT BEFORE THE
+-- DEPLOY. Only the import CLI writes 'campus_form', and the API writes it nowhere, so a
+-- build that reaches the database first changes nothing. Run before 0205, the import's
+-- --apply is refused (it checks the CHECK admits 'campus_form'), so nothing is written.
+--
+-- LOCKS. DROP CONSTRAINT and a validated ADD CONSTRAINT ... CHECK take ACCESS EXCLUSIVE
+-- on `worker_skill`, and the ADD scans it. `worker_skill` is read on every reach rebuild
+-- and every company search, so a long lock wait queues them. Applied by hand: wrap BOTH
+-- statements in ONE explicit BEGIN/COMMIT with `SET LOCAL lock_timeout = '3s';`, and
+-- retry on 55P03 (the 0129 / 0130 / 0166 / 0191 / 0194 precedent):
+--   BEGIN;
+--   SET LOCAL lock_timeout = '3s';
+--   <the two statements below>
+--   COMMIT;
+--
+-- VERIFY AFTER APPLYING, BEFORE THE NEXT IMPORT RUN:
+--   SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'worker_skill_source_chk';
+-- must list 'campus_form'. Then record it with the owner-db-ledger workflow.
+--
+-- ROLLBACK. A CODE rollback needs no schema change: the widened CHECK admits every value
+-- an older build writes, and an older build reads a 'campus_form' row as a hand-set row
+-- (its backfill keeps every non-'derived_coarse' row). A SCHEMA rollback is valid only
+-- while no such row exists - check
+--   SELECT count(*) FROM worker_skill WHERE source = 'campus_form';
+-- is 0 - then, in one transaction:
+--   ALTER TABLE "worker_skill" DROP CONSTRAINT "worker_skill_source_chk";
+--   ALTER TABLE "worker_skill" ADD CONSTRAINT "worker_skill_source_chk" CHECK ("worker_skill"."source" IN ('derived_coarse', 'interview', 'ops'));
+-- and delete this migration's row from drizzle.__drizzle_migrations (the one whose
+-- created_at is this entry's journal `when`).
+--
+-- SAFE TO RE-RUN: yes in effect (DROP + ADD of the same constraint), but each run takes
+-- the lock again. Apply once.
+-- ===========================================================================
+ALTER TABLE "worker_skill" DROP CONSTRAINT "worker_skill_source_chk";--> statement-breakpoint
+ALTER TABLE "worker_skill" ADD CONSTRAINT "worker_skill_source_chk" CHECK ("worker_skill"."source" IN ('derived_coarse', 'interview', 'ops', 'campus_form'));

@@ -163,11 +163,15 @@ class _AccountView extends StatelessWidget {
                         session.isAgency ? 'Agency profile' : 'Company profile',
                     onTap: () => _openCompanyProfile(context),
                   ),
-                  _SettingsRow(
-                    icon: Icons.groups_rounded,
-                    label: 'Team',
-                    onTap: () => _openTeam(context),
-                  ),
+                  // BBF-AUTHZ-011: Team management is Owner-only on the server
+                  // (a recruiter gets a neutral 404). Only offer the door when
+                  // /payer/me explicitly says owner; null/unknown is least privilege.
+                  if (state.me?.isOwner ?? false)
+                    _SettingsRow(
+                      icon: Icons.groups_rounded,
+                      label: 'Team',
+                      onTap: () => _openTeam(context),
+                    ),
                   _SettingsRow(
                     icon: Icons.tune_rounded,
                     label: 'Hiring capacity',

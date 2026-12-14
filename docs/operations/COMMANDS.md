@@ -17,7 +17,6 @@ its config schema — none of them is a convention someone has to remember.
 
 | surface                           | port | source of the port                                                                                                 |
 | --------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------ |
-| `apps/web` (internal ops console) | 3000 | `apps/web/package.json` → `next dev -p 3000`                                                                       |
 | `apps/api`                        | 3001 | `API_PORT: portSchema.default(3001)` — [`packages/config/src/server.ts`](../../packages/config/src/server.ts) |
 | `apps/payer-web`                  | 3002 | `apps/payer-web/package.json` → `next dev -p 3002`                                                                 |
 | `apps/admin-web`                  | 3003 | `apps/admin-web/package.json` → `next dev -p 3003`                                                                 |
@@ -149,7 +148,6 @@ who switched two-step verification on** (ADR-0060). The old email-code login
 
 ```bash
 pnpm --filter @badabhai/payer-web dev     # → http://localhost:3002
-pnpm --filter @badabhai/web dev           # → http://localhost:3000
 cd apps/ai-service && uvicorn app.main:app --reload --port 8000
 
 pnpm dev                                  # turbo run dev — every JS/TS app at once
@@ -181,7 +179,6 @@ pnpm build            # turbo run build
 | -------------------- | ------------------------------ | ----------------------------------- | ------------------------------------------------- | ---------------- |
 | `apps/payer-web`     | ✅ `apps/payer-web/Dockerfile` | ✅ `docker-compose.staging.yml` | ✅ [`ci.yml`](../../.github/workflows/ci.yml) | **deployed**     |
 | `apps/admin-web`     | ✅ `apps/admin-web/Dockerfile` | ✅ `docker-compose.staging.yml` | ✅ [`ci.yml`](../../.github/workflows/ci.yml) | **deployed**     |
-| `apps/web`           | ❌                             | ❌                                  | ❌                                                | **not deployed** |
 | `apps/marketing-web` | ✅ `apps/marketing-web/Dockerfile` | ✅ `docker-compose.staging.yml` (`marketing-web`, loopback `127.0.0.1:${MARKETING_WEB_PORT:-3334}:3004`) | ✅ [`ci.yml`](../../.github/workflows/ci.yml) (`marketing-web` matrix row + `deploy-lightsail` block) | **deployed**, live at `https://www.52-66-102-53.sslip.io/` via host nginx → loopback (badabhai.ai cutover = DNS + rebuild with portal URLs) |
 
 **`apps/admin-web` specifics** (GAP-XC-06 / #920):
@@ -205,11 +202,8 @@ pnpm build            # turbo run build
   security-relevant field. The admin bundle gets no `NEXT_PUBLIC_*` build args; its API
   origin is server-side only.
 
-**`apps/web`** still has no hosting target. It builds via the
-generic Turborepo CI step (`pnpm -w build`), so we know it compiles — nothing more. When
-it is ready, update this table with the actual path rather than leaving a "not yet"
-note; see `docs/rollback-guide.md`'s "What this guide does not cover" section, which points
-here.
+`apps/web`, the old internal ops console, was never deployed and was removed in December 2026.
+`apps/admin-web` is the operations surface.
 
 For rollback and the full deploy runbook, see [`docs/rollback-guide.md`](../rollback-guide.md)
 and [`docs/ops/staging-service-deploy-runbook.md`](../ops/staging-service-deploy-runbook.md).

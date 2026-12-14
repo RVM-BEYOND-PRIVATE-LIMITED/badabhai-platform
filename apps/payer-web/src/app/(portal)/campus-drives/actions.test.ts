@@ -24,6 +24,9 @@ vi.mock("../../../lib/payer-api", () => ({
   cancelCampusDriveRequest: (id: unknown) => cancelCampusDriveRequest(id),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: (p: string) => revalidatePath(p) }));
+vi.mock("../../../lib/auth/roles", () => ({
+  requireEmployer: async () => ({ role: "employer" }),
+}));
 
 const { createCampusDriveAction, cancelCampusDriveAction } = await import("./actions");
 

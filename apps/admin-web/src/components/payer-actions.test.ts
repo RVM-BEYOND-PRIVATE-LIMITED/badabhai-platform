@@ -30,7 +30,19 @@ class FakeRequestError extends Error {
 }
 
 vi.mock("../lib/admin-http", () => ({
-  adminFetch: (...a: unknown[]) => adminFetch(...a),
+  // `requireCapability` resolves the session through `/admin/me` before the
+  // governed write; answer that one locally so the action's own call is what the
+  // assertions below observe.
+  adminFetch: (...a: unknown[]) => {
+    if (a[0] === "/admin/me") {
+      return Promise.resolve({
+        admin_id: "a-1",
+        role: "super_admin",
+        capabilities: ["suspend_payer", "grant_credits", "read_entities"],
+      });
+    }
+    return adminFetch(...a);
+  },
   AdminRequestError: FakeRequestError,
   isAdminRequestError: (e: unknown) => e instanceof FakeRequestError,
   isAdminUnauthorized: () => false,

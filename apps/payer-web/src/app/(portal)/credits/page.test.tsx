@@ -19,9 +19,12 @@ import type { CreditLot, CreditTopUp, Dashboard, UnlockHistoryItem } from "../..
 
 const getDashboard = vi.fn();
 const getCreditTopUps = vi.fn();
+const getCompanyProfile = vi.fn();
 vi.mock("../../../lib/payer-api", () => ({
   getDashboard: (o: unknown) => getDashboard(o),
   getCreditTopUps: () => getCreditTopUps(),
+  // #3178 (P-19) — read only while no billing details are saved (the form's prefill).
+  getCompanyProfile: () => getCompanyProfile(),
   // Transitively imported by ./credits-panel → ./actions; never called from a render test.
   topUp: vi.fn(),
   createCreditOrder: vi.fn(),
@@ -48,8 +51,28 @@ vi.mock("../../../lib/live-catalog", () => ({ getLiveCatalog: () => getLiveCatal
 // module memoizes its parse, so per-test env mutation would not take effect.
 const payerServerConfig = vi.fn();
 vi.mock("../../../lib/server-config", () => ({ payerServerConfig: () => payerServerConfig() }));
+// #2749 part 4 / #3178 — the billing details + invoices seam. Default: details SAVED, no invoices.
+const getBillingDetails = vi.fn();
+const listInvoices = vi.fn();
+vi.mock("../../../lib/invoices", () => ({
+  getBillingDetails: () => getBillingDetails(),
+  listInvoices: () => listInvoices(),
+  putBillingDetails: vi.fn(),
+  downloadInvoice: vi.fn(),
+  downloadCreditNote: vi.fn(),
+  paiseToInr: (p: number) => p / 100,
+}));
+const SAVED_BILLING = {
+  saved: true,
+  state_code: "27",
+  gstin: null,
+  legal_name: null,
+  address: null,
+};
 
 const { default: CreditsPage } = await import("./page");
+const { BillingDetailsForm } = await import("./billing-details-form");
+const { RetryButton } = await import("../../../components/retry-button");
 
 const PAYER = "11111111-1111-4111-8111-111111111111";
 const WORKER = "99999999-9999-4999-8999-999999999999"; // must NOT appear in any rendered row
@@ -176,6 +199,9 @@ async function render(opts: {
 beforeEach(() => {
   getDashboard.mockReset();
   getCreditTopUps.mockReset();
+  getBillingDetails.mockReset().mockResolvedValue(SAVED_BILLING);
+  listInvoices.mockReset().mockResolvedValue([]);
+  getCompanyProfile.mockReset().mockRejectedValue(new Error("not expected in this test"));
   // Default: the LIVE catalog resolved (D-6) with the default products.
   getLiveCatalog.mockReset().mockResolvedValue({ products: DEFAULT_CATALOG.products, live: true });
   // Default: a signed-in RECRUITER — the least-privileged member must see the whole page.
@@ -777,5 +803,110 @@ describe("credits page — (i) #2744: an out-of-credits notice links to the pack
     getCreditTopUps.mockResolvedValue([]);
     const { text } = collect((await CreditsPage()) as ReactElement);
     expect(text.join(" ")).not.toContain("out of unlock credits");
+  });
+});
+
+/**
+ * #3178 (P-19) — the billing details sit where the company pays (just above the packs), a failed
+ * read says so with a retry instead of hiding the panel, and with nothing saved the form starts
+ * from the company profile instead of asking again for the GSTIN given at registration.
+ */
+describe("credits page — (j) #3178: billing details at checkout", () => {
+  /** Every element in document order (function components are not expanded). */
+  function flatten(node: ReactNode, acc: ReactElement<Record<string, unknown>>[] = []) {
+    if (node === null || node === undefined || typeof node !== "object") return acc;
+    if (Array.isArray(node)) {
+      node.forEach((n) => flatten(n, acc));
+      return acc;
+    }
+    const el = node as ReactElement<Record<string, unknown> & { children?: ReactNode }>;
+    acc.push(el);
+    if (el.props && "children" in el.props) flatten(el.props.children as ReactNode, acc);
+    return acc;
+  }
+  const isPacks = (e: ReactElement<Record<string, unknown>>) => e.props.id === "packs";
+  const isBillingForm = (e: ReactElement<Record<string, unknown>>) => e.type === BillingDetailsForm;
+
+  it("the saved details render just ABOVE the packs, and the profile is not read", async () => {
+    setData({ balance: 50 });
+    const all = flatten((await CreditsPage()) as ReactElement);
+    const form = all.findIndex(isBillingForm);
+    const packs = all.findIndex(isPacks);
+    expect(form).toBeGreaterThan(-1);
+    expect(packs).toBeGreaterThan(form);
+    expect(all[form]!.props.initial).toEqual(SAVED_BILLING);
+    expect(all[form]!.props.prefill).toBeNull();
+    expect(getCompanyProfile).not.toHaveBeenCalled();
+  });
+
+  it("nothing saved: the form starts from the company profile (GSTIN, its state, the address)", async () => {
+    getBillingDetails.mockResolvedValue({
+      saved: false,
+      state_code: null,
+      gstin: null,
+      legal_name: null,
+      address: null,
+    });
+    getCompanyProfile.mockReset().mockResolvedValue({
+      has_profile: true,
+      kind: "employer",
+      verification_status: "pending",
+      hq_city: "Pune",
+      // The GSTIN's own state wins over the head-office state.
+      hq_state: "Karnataka",
+      hiring_locations: [],
+      operating_cities: [],
+      has_gstin: true,
+      has_company_contact: true,
+      contact: { gst_number: "27aapfu0939f1zv", address: "12 MG Road, Pune" },
+    });
+    setData({ balance: 50 });
+    const all = flatten((await CreditsPage()) as ReactElement);
+    const form = all.find(isBillingForm);
+    expect(getCompanyProfile).toHaveBeenCalledTimes(1);
+    expect(form!.props.prefill).toEqual({
+      stateCode: "27",
+      gstin: "27AAPFU0939F1ZV",
+      address: "12 MG Road, Pune",
+    });
+  });
+
+  it("nothing saved and the profile read fails: an empty form, never a broken page", async () => {
+    getBillingDetails.mockResolvedValue({
+      saved: false,
+      state_code: null,
+      gstin: null,
+      legal_name: null,
+      address: null,
+    });
+    setData({ balance: 50 });
+    const form = flatten((await CreditsPage()) as ReactElement).find(isBillingForm);
+    expect(form!.props.prefill).toBeNull();
+  });
+
+  it("a FAILED billing read is an honest error with a retry, still above the packs (no leak)", async () => {
+    getBillingDetails.mockRejectedValue(new Error("tax service down: secret reason"));
+    const { flat, classes } = await render({ balance: 50 });
+    expect(flat).toContain("Billing details unavailable");
+    expect(flat).toContain("We couldn't load your billing details right now.");
+    expect(flat).not.toContain("secret reason");
+    expect(classes).toContain("state state--error");
+
+    setData({ balance: 50 });
+    const all = flatten((await CreditsPage()) as ReactElement);
+    expect(all.some(isBillingForm)).toBe(false);
+    const panel = all.findIndex((e) => e.props.id === "billing-details");
+    expect(panel).toBeGreaterThan(-1);
+    const packs = all.findIndex(isPacks);
+    expect(packs).toBeGreaterThan(panel);
+    // The retry belongs to the billing panel itself (between it and the packs).
+    expect(all.slice(panel, packs).some((e) => e.type === RetryButton)).toBe(true);
+  });
+
+  it("a failed BALANCE read still shows the billing details (after the error)", async () => {
+    getDashboard.mockRejectedValueOnce(new Error("balance down"));
+    getCreditTopUps.mockResolvedValue([]);
+    const all = flatten((await CreditsPage()) as ReactElement);
+    expect(all.filter(isBillingForm)).toHaveLength(1);
   });
 });

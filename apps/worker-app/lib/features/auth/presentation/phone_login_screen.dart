@@ -58,7 +58,7 @@ class _PhoneLoginViewState extends State<_PhoneLoginView> {
   final FocusNode _focusNode = FocusNode();
 
   /// Enables the CTA only once the number can actually be dialled.
-  bool get _isComplete => _controller.text.length == kNationalNumberDigits;
+  bool get _isComplete => isCompleteNationalNumber(_controller.text);
 
   @override
   void initState() {

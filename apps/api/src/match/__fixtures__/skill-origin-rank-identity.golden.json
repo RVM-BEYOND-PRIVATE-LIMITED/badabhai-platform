@@ -1,0 +1,115 @@
+{
+  "tierFloorMonths": 36,
+  "reach": [
+    {
+      "worker": "exact-interview-24",
+      "matchTier": 1,
+      "matchedSkillId": "mskill_cnc_turner"
+    },
+    {
+      "worker": "exact-derived-48",
+      "matchTier": 1,
+      "matchedSkillId": "mskill_cnc_turner"
+    },
+    {
+      "worker": "exact-ops-12-plus-other",
+      "matchTier": 1,
+      "matchedSkillId": "mskill_cnc_turner"
+    },
+    {
+      "worker": "related-48-promoted",
+      "matchTier": 2,
+      "matchedSkillId": "mskill_cnc_grinding_operator"
+    },
+    {
+      "worker": "related-12",
+      "matchTier": 2,
+      "matchedSkillId": "mskill_cnc_grinding_operator"
+    },
+    {
+      "worker": "exact-interview-24-tie",
+      "matchTier": 1,
+      "matchedSkillId": "mskill_cnc_turner"
+    },
+    {
+      "worker": "exact-and-related",
+      "matchTier": 1,
+      "matchedSkillId": "mskill_cnc_turner"
+    }
+  ],
+  "snapshots": {
+    "exact-interview-24": {
+      "matchTier": 1,
+      "skillMonths": 24,
+      "industryMonths": 24,
+      "lastWorkedAt": null,
+      "engineVersion": "v1.2",
+      "tradeLevel": null,
+      "levelConfirmed": null
+    },
+    "exact-derived-48": {
+      "matchTier": 1,
+      "skillMonths": 48,
+      "industryMonths": 60,
+      "lastWorkedAt": null,
+      "engineVersion": "v1.2",
+      "tradeLevel": null,
+      "levelConfirmed": null
+    },
+    "exact-ops-12-plus-other": {
+      "matchTier": 1,
+      "skillMonths": 12,
+      "industryMonths": 12,
+      "lastWorkedAt": null,
+      "engineVersion": "v1.2",
+      "tradeLevel": null,
+      "levelConfirmed": null
+    },
+    "related-48-promoted": {
+      "matchTier": 2,
+      "skillMonths": 48,
+      "industryMonths": 48,
+      "lastWorkedAt": null,
+      "engineVersion": "v1.2",
+      "tradeLevel": null,
+      "levelConfirmed": null
+    },
+    "related-12": {
+      "matchTier": 2,
+      "skillMonths": 12,
+      "industryMonths": 12,
+      "lastWorkedAt": null,
+      "engineVersion": "v1.2",
+      "tradeLevel": null,
+      "levelConfirmed": null
+    },
+    "exact-not-wanted": null,
+    "exact-interview-24-tie": {
+      "matchTier": 1,
+      "skillMonths": 24,
+      "industryMonths": 24,
+      "lastWorkedAt": null,
+      "engineVersion": "v1.2",
+      "tradeLevel": null,
+      "levelConfirmed": null
+    },
+    "exact-and-related": {
+      "matchTier": 1,
+      "skillMonths": 6,
+      "industryMonths": 72,
+      "lastWorkedAt": null,
+      "engineVersion": "v1.2",
+      "tradeLevel": null,
+      "levelConfirmed": null
+    }
+  },
+  "order": [
+    "exact-derived-48",
+    "related-48-promoted",
+    "exact-interview-24",
+    "exact-interview-24-tie",
+    "exact-ops-12-plus-other",
+    "exact-and-related",
+    "related-12"
+  ]
+}

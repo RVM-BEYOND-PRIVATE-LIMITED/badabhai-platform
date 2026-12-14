@@ -21,7 +21,7 @@ const Duration kPdfDownloadTimeout = Duration(seconds: 60);
 // Worker-facing copy, exported so tests assert the exact honest lines.
 const String kDownloadStartedNotice = 'Download shuru ho gaya…';
 const String kDownloadCompleteNotice =
-    'Download complete — Downloads folder mein hai';
+    'Download complete — phone ki public Downloads folder mein hai';
 const String kDownloadCompleteFallbackNotice =
     'Download complete — file app ke Download folder mein hai';
 const String kDownloadOpenActionLabel = 'Kholein';
@@ -40,7 +40,11 @@ String downloadCompleteNoticeFor(SavedPdf file) {
         ? kDownloadCompleteNotice
         : kDownloadCompleteFallbackNotice;
   }
-  return 'Download complete — $path mein hai';
+  // BBF-FILE-016: say plainly that the shared Downloads folder is public, so
+  // the worker knows someone else with the handset can open the PDF.
+  return file.inPublicDownloads
+      ? 'Download complete — $path mein hai (public storage)'
+      : 'Download complete — $path mein hai';
 }
 const String kDownloadGenericFailureNotice =
     'Download nahi ho paya. Dobara koshish karein.';

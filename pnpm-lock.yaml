@@ -299,37 +299,6 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@22.19.20)(@vitest/coverage-v8@4.1.12)(vite@7.3.7(@types/node@22.19.20)(terser@5.48.0)(tsx@4.22.4))
 
-  apps/web:
-    dependencies:
-      '@badabhai/config':
-        specifier: workspace:*
-        version: link:../../packages/config
-      '@badabhai/pricing':
-        specifier: workspace:*
-        version: link:../../packages/pricing
-      '@badabhai/types':
-        specifier: workspace:*
-        version: link:../../packages/types
-      next:
-        specifier: ^15.5.29
-        version: 15.5.29(@types/node@22.19.20)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      react:
-        specifier: ^19.0.0
-        version: 19.2.7
-      react-dom:
-        specifier: ^19.0.0
-        version: 19.2.7(react@19.2.7)
-    devDependencies:
-      '@badabhai/validators':
-        specifier: workspace:*
-        version: link:../../packages/validators
-      '@types/react':
-        specifier: ^19.0.0
-        version: 19.2.17
-      '@types/react-dom':
-        specifier: ^19.0.0
-        version: 19.2.3(@types/react@19.2.17)
-
   packages/ai-contracts:
     dependencies:
       '@badabhai/types':

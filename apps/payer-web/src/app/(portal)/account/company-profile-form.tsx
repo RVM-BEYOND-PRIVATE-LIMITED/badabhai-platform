@@ -3,9 +3,11 @@
 import { useState, useTransition } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { normalizeGstinInput } from "@badabhai/pricing";
 import {
   AGENCY_TYPES,
   COMPANY_SIZE_BANDS,
+  GSTIN_FORMAT_MESSAGE,
   GSTIN_RE,
   type AgencyType,
   type CompanyProfile,
@@ -37,6 +39,10 @@ import {
  * Client validation mirrors the backend DTO for inline UX; the server is the authority. A
  * duplicate-GSTIN 409 is handed back to keep the form resend-friendly; every other failure is
  * one neutral message.
+ *
+ * GSTIN is OPTIONAL (#3178, owner 9 Dec 2026): blank registers the company without one (and, on
+ * an edit, removes the one on file). A GSTIN that is typed is format-checked here first, with
+ * its own message under the field.
  */
 
 export interface CompanyProfileFormProps {
@@ -76,7 +82,7 @@ interface FormValues {
 
 type FieldErrors = Partial<Record<keyof FormValues, string>>;
 
-const GSTIN_ERROR = "Enter a valid 15-character GSTIN, e.g. 22AAAAA0000A1Z5.";
+const GSTIN_ERROR = GSTIN_FORMAT_MESSAGE;
 // #3178 (P-70): a 10-digit mobile in any usual format is accepted and sent as E.164.
 const PHONE_ERROR = "Enter a valid phone number, e.g. 98765 43210.";
 const CONTACT_ERROR = "Enter the contact person’s name (2–100 characters).";
@@ -159,8 +165,15 @@ function splitCities(value: string): string[] {
     .filter(Boolean);
 }
 
+/** The GSTIN as the API stores it: upper case, every space removed ("" when none was typed). */
+function gstinOf(value: string): string {
+  return normalizeGstinInput(value);
+}
+
+/** A TYPED GSTIN that is not well formed. Blank is never invalid: GSTIN is optional (#3178). */
 function invalidGstin(value: string): boolean {
-  return !GSTIN_RE.test(value.trim().toUpperCase());
+  const gstin = gstinOf(value);
+  return gstin !== "" && !GSTIN_RE.test(gstin);
 }
 
 function invalidContact(value: string): boolean {
@@ -216,7 +229,7 @@ function validateEdit(
   kind: "employer" | "agent",
 ): FieldErrors {
   const errors: FieldErrors = {};
-  if (changed(values.gstNumber, initial.gstNumber) && invalidGstin(values.gstNumber)) {
+  if (gstinOf(values.gstNumber) !== gstinOf(initial.gstNumber) && invalidGstin(values.gstNumber)) {
     errors.gstNumber = GSTIN_ERROR;
   }
   if (values.phone.trim() && !normalizePhoneInput(values.phone)) {
@@ -280,8 +293,10 @@ function validateEdit(
 }
 
 function buildPayload(values: FormValues, kind: "employer" | "agent") {
+  const gstin = gstinOf(values.gstNumber);
   const common = {
-    gst_number: values.gstNumber.trim().toUpperCase(),
+    // #3178 — optional: left out when blank (the company has no GST registration).
+    ...(gstin ? { gst_number: gstin } : {}),
     phone: normalizePhoneInput(values.phone) ?? values.phone.trim(),
     contact_person: values.contactPerson.trim(),
     hq_city: values.hqCity.trim(),
@@ -323,8 +338,9 @@ function buildPatch(
 ): CompanyProfilePatchInput {
   const patch: CompanyProfilePatchInput = {};
 
-  if (changed(values.gstNumber, initial.gstNumber)) {
-    patch.gst_number = values.gstNumber.trim().toUpperCase();
+  // #3178 — a cleared GSTIN is sent as null: it removes the one on file.
+  if (gstinOf(values.gstNumber) !== gstinOf(initial.gstNumber)) {
+    patch.gst_number = gstinOf(values.gstNumber) || null;
   }
   if (values.phone.trim()) patch.phone = normalizePhoneInput(values.phone) ?? values.phone.trim();
   if (changed(values.contactPerson, initial.contactPerson)) {
@@ -421,7 +437,7 @@ export function CompanyProfileForm({
           onSaved?.(res.profile);
           router.refresh();
         } else {
-          if (res.duplicateGstin) {
+          if (res.duplicateGstin || res.field === "gst_number") {
             setFieldErrors((prev) => ({ ...prev, gstNumber: res.error }));
           }
           setError(res.error);
@@ -453,7 +469,7 @@ export function CompanyProfileForm({
           router.refresh();
         }
       } else {
-        if (res.duplicateGstin) {
+        if (res.duplicateGstin || res.field === "gst_number") {
           setFieldErrors((prev) => ({ ...prev, gstNumber: res.error }));
         }
         setError(res.error);
@@ -475,9 +491,14 @@ export function CompanyProfileForm({
         <Input
           id={FIELD_ID.gstNumber}
           label="GSTIN"
+          optional
           value={values.gstNumber}
           error={fieldErrors.gstNumber}
-          hint={editing ? undefined : "15 characters."}
+          hint={
+            editing
+              ? "Clear it if your company has no GST registration."
+              : "15 characters. Leave it blank if your company has no GST registration."
+          }
           autoComplete="off"
           onChange={(e) => setField("gstNumber", e.target.value)}
         />

@@ -23,6 +23,10 @@ import { AuthService } from "./auth.service";
  * unauthenticated session mint to repo-wide injectability. Nothing else in the codebase would
  * object, because the only thing that ever said no is a JSDoc paragraph.
  *
+ * #3215 — `AuthService.activatePending` is public now too (the PIN-reset confirm activates a pending
+ * worker through it). It changes a row's status and emits `worker.created`, and verifies nothing
+ * either, so it leans on the same boundary: one more reason AuthService stays unexported.
+ *
  * So the boundary is asserted. If you genuinely need AuthService elsewhere, the fix is not to
  * delete this test: extract the narrow method you want (the OTP-send seam) into its own
  * exported provider, and leave the mint where it cannot be reached.

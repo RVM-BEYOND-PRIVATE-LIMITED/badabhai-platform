@@ -100,10 +100,24 @@ export type RevealView =
        * artifact); the card renders a neutral label when absent.
        */
       displayInitials?: string;
-      /** Short-TTL signed URL to the MASKED PDF. No phone in the artifact. */
+      /** Short-TTL signed URL to the résumé. No phone in the artifact. */
       resumeUrl: string;
       expiresAt: string;
+      /**
+       * #3119 item 5 — `campus_own` means this is the student's OWN résumé from
+       * Campus (a Campus-only application), not a masked BadaBhai PDF. It is
+       * opened or downloaded; the file type is whatever Campus stored.
+       */
+      source?: "campus_own";
+      /** #3119 item 5 — the file type Campus named (e.g. `application/pdf`). */
+      contentType?: string;
     }
+  /**
+   * #3119 item 5 — the student applied on Campus but has no résumé link to give.
+   * `retryable` is true only when Campus could not be reached, so the screen can
+   * offer "Try again later".
+   */
+  | { kind: "not_available"; retryable: boolean }
   | { kind: "unavailable"; message: string };
 
 /** Granted → granted view; EVERY neutral response → the SAME unavailable view. */
@@ -157,7 +171,11 @@ export function mapContactLookup(result: UnlockContactWire | { off: true }): Con
   return { kind: "unavailable" };
 }
 
-/** Disclosed → masked view (initials + masked PDF link, NO phone); else neutral. */
+/**
+ * Disclosed → masked view (initials + link, NO phone); the new Campus "not
+ * available" answer → its own typed view; every neutral deny → the SAME
+ * unavailable view.
+ */
 export function mapRevealResult(result: MaskedResumeResult): RevealView {
   if ("ok" in result && result.ok === true) {
     return {
@@ -166,7 +184,12 @@ export function mapRevealResult(result: MaskedResumeResult): RevealView {
       displayInitials: result.displayInitials,
       resumeUrl: result.resumeUrl,
       expiresAt: result.expiresAt,
+      ...(result.source === undefined ? {} : { source: result.source }),
+      ...(result.contentType === undefined ? {} : { contentType: result.contentType }),
     };
+  }
+  if ("status" in result && result.status === "resume_not_available") {
+    return { kind: "not_available", retryable: result.retryable };
   }
   return { kind: "unavailable", message: NEUTRAL_REVEAL_MESSAGE };
 }

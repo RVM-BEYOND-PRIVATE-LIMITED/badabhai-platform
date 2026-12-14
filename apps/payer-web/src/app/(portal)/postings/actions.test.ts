@@ -33,6 +33,9 @@ vi.mock("../../../lib/payer-api", () => ({
   PurchaseConflictError,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: (p: string) => revalidatePath(p) }));
+vi.mock("../../../lib/auth/roles", () => ({
+  requireEmployer: async () => ({ role: "employer" }),
+}));
 
 const { pausePostingAction, resumePostingAction, topUpQuotaAction, closePostingAction } =
   await import("./actions");

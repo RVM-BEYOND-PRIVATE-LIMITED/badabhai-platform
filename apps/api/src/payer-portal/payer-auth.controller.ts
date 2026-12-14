@@ -98,6 +98,10 @@ export class PayerAuthController {
    * the raw password is never logged or evented. The app calls this with the verify
    * token and persists the session only on success — abandoning the password screen
    * leaves no persisted client session (the unused server session simply expires).
+   *
+   * P-24 (#3178) — replacing a password the account already has takes `current_password`, except
+   * in a session a one-time code opened a few minutes ago (the website's "Forgot password?"). A
+   * refusal is a 400 with a machine-readable `reason` (current-password-refusal.ts).
    */
   @Post("password/set")
   @HttpCode(204)
@@ -107,7 +111,7 @@ export class PayerAuthController {
     @Body(new ZodValidationPipe(PayerPasswordSetSchema)) dto: PayerPasswordSetDto,
     @Ctx() ctx: RequestContext,
   ): Promise<void> {
-    await this.auth.setPassword(payer.id, dto.password, payer.sid, ctx);
+    await this.auth.setPassword(payer.id, dto.password, payer.sid, ctx, dto.current_password);
   }
 
   /**

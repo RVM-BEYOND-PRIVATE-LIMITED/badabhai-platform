@@ -14,6 +14,7 @@ import '../../../core/widgets/bb_animated_switcher.dart';
 import '../../../core/widgets/bb_button.dart';
 import '../../../core/widgets/bb_field.dart';
 import '../../../core/widgets/bb_logo.dart';
+import '../../../core/security/secure_screen.dart';
 import '../../../core/widgets/bb_otp_input.dart';
 import 'signup_screen.dart';
 import 'widgets/auth_form_support.dart';
@@ -546,11 +547,13 @@ class _LoginScreenState extends State<LoginScreen> {
         // #2595 — six boxes. The last digit (typed, pasted or autofilled from
         // the SMS) submits through the same verify as the button below, which
         // stays for a payer who taps.
-        BbOtpInput(
-          controller: _code,
-          fieldKey: const Key('otp_code_field'),
-          semanticLabel: 'OTP code',
-          onCompleted: (_) => _verifyOtp(),
+        SecureScreen(
+          child: BbOtpInput(
+            controller: _code,
+            fieldKey: const Key('otp_code_field'),
+            semanticLabel: 'OTP code',
+            onCompleted: (_) => _verifyOtp(),
+          ),
         ),
         const SizedBox(height: AppSpacing.s5),
         BbButton(

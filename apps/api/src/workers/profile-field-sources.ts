@@ -95,7 +95,8 @@ export function attributeSourceOf(row: AttributeProvenance | undefined): FieldSo
 /**
  * A `worker_skill` row's source. `derived_coarse` is the match derivation; `interview` is stamped
  * ONLY by the worker's own "do you want this work?" answer (`setWantsAndReconcile` /
- * `clearAllWantsAndReconcile`), so it reads as the worker's edit; `ops` is operator-authored.
+ * `clearAllWantsAndReconcile`), so it reads as the worker's edit; `ops` is operator-authored;
+ * `campus_form` is the Campus student import's (ADR-0072).
  */
 export function workerSkillSourceOf(source: string): FieldSource {
   switch (source) {
@@ -105,6 +106,8 @@ export function workerSkillSourceOf(source: string): FieldSource {
       return "worker_edit";
     case "ops":
       return "ops";
+    case "campus_form":
+      return "campus_import";
     default:
       return "unknown";
   }

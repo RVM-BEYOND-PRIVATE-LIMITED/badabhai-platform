@@ -4,6 +4,9 @@ import {
   studentImportBatches,
   studentImportRows,
   studentImportSubjects,
+  studentVisibility,
+  workerInstituteLinks,
+  workerOrigins,
   workerCertificates,
   workerEmployment,
   workerEmploymentRole,
@@ -12,9 +15,32 @@ import {
   workerSkills,
   readPostingEnabledKinds,
   type Database,
+  type WorkerConsent,
 } from "@badabhai/db";
+import type { PayloadInputOf } from "@badabhai/event-schema";
 import type { EventsService } from "../events/events.service";
 import { StudentImportRepository } from "./student-import.repository";
+import { InstituteLinkRepository } from "../campus-link/institute-link.repository";
+import { StudentRefSchema } from "../campus-link/campus-link.contract";
+import { WorkerSkillsRepository } from "../match/worker-skills.repository";
+import {
+  IMPORTED_CONSENT_PREFIX,
+  isImportedConsent,
+  recordImportedConsent,
+} from "../student-move/imported-consent";
+import { WorkersRepository } from "../workers/workers.repository";
+import {
+  CAMPUS_MOVE_CONSENT_PREFIX,
+  campusConsentLive,
+  campusConsentOf,
+  campusWithdrawalOf,
+  moveWithdrawnAtOf,
+  moveWithdrawnAtWithin,
+  recordCampusMoveConsent,
+  revokeImportedCampusConsents,
+  withdrawCampusMoveConsents,
+  type CampusConsent,
+} from "./campus-consent";
 import { WorkerFieldSourcesRepository } from "../student-move/worker-field-sources";
 import {
   liveMoveConsentsOf,
@@ -44,10 +70,15 @@ import {
  * transaction with his ledger row. A failure rolls back that student only and is a `failed`
  * ledger row with a reason code; the run goes on.
  *
- * CONSENT FIRST, LINKED NOT SKIPPED (#3125, ADR-0067 amendment of 3 Dec 2026). The import creates
- * no worker. A student moves only once he has signed in to BadaBhai on his own phone and agreed
- * to the move in the worker app (`student_move_consents`). His Campus record is then LINKED to that
- * worker, whether he signed up for the move or was a BadaBhai worker long before.
+ * CONSENT FIRST, LINKED NOT SKIPPED (#3125, ADR-0067 amendment of 3 Dec 2026). A student moves
+ * once he has signed in to BadaBhai on his own phone and agreed to the move in the worker app
+ * (`student_move_consents`). His Campus record is then LINKED to that worker, whether he signed up
+ * for the move or was a BadaBhai worker long before.
+ *
+ * CONSENT ON CAMPUS (#3204 B2, ADR-0067 amendment of 11 Dec 2026). A line that carries the new
+ * Campus consent (`campus-consent.ts`) moves on it: an existing worker on his phone is LINKED by the
+ * same rules, and a student with no BadaBhai account is CREATED as a pending, hidden worker
+ * (`createStudent`). A line without it follows the 3 Dec route until Phase 2.
  *
  * WHAT IS HELD (a `held` ledger row, nothing else written):
  *   - his phone is not a usable mobile of his own (`phone_missing`, `phone_not_mobile`,
@@ -56,8 +87,11 @@ import {
  *   - Campus says he is under 18 (`under_18`);
  *   - he is not shown to qualify ({@link eligibilityHoldFor}): a current student without the
  *     Student API's jobs access, or a value the bundle does not carry — never a guess;
- *   - no BadaBhai account on his phone yet (`awaiting_sign_up`), or an account that has not agreed
- *     to the move, or has withdrawn (`awaiting_consent`);
+ *   - no BadaBhai account on his phone yet and no Campus consent (`awaiting_sign_up`), or an
+ *     account that has not agreed to the move, or has withdrawn (`awaiting_consent`);
+ *   - a Campus consent with a `student_ref` that is not a valid ref (`student_ref_invalid`). No ref
+ *     at all creates him on his Campus id, and links the ref when a later export carries it
+ *     (owner ruling 12 Dec 2026, Campus Q1 option b);
  *   - his phone belongs to another moved student (`phone_shared`), or his phone changed on Campus
  *     since he was moved (`phone_changed`): a login never moves without the person.
  *
@@ -78,9 +112,15 @@ import {
  * status) never apply to him; an RVM student never moves on this path. The report counts outside
  * candidates on their own as well.
  *
- * ROLES AND COURSES (#3014) are translated by the one Campus table (pack section 7). The trade
- * release switch (#3002) is read ONCE per run: a role or course whose trade companies cannot post
- * yet is held (reported, no skill). A failed read refuses the run before anything is written.
+ * ROLES (#3014) are translated by the one Campus table (pack section 7). The trade release switch
+ * (#3002) is read ONCE per run: a role, or a Campus-form trade or skill, whose trade companies
+ * cannot post yet is held (reported, no skill). A failed read refuses the run before anything is
+ * written.
+ *
+ * THE CAMPUS PROFILE FORM (#3204 B3, ADR-0067 amendment of 11 Dec 2026). A line that carries the
+ * form takes its match skills from the form only (owner ruling Q7): "learned in course" at 0
+ * months, "used on a job" at its band. No trade comes from the RVM course, and an RVM
+ * certification's training months never count, on any line (D3–D5).
  */
 
 /** The fields the import may write, as admin-override fact keys (the marker's vocabulary). */
@@ -104,7 +144,7 @@ export interface ImportCrypto {
  * What the run did to one student. `linked` is his first write onto the worker he already is
  * (ledger action `updated`, reason `linked`: the 0182 ledger's closed action list is unchanged).
  */
-export type StudentAction = "linked" | "updated" | "unchanged" | "held" | "failed";
+export type StudentAction = "created" | "linked" | "updated" | "unchanged" | "held" | "failed";
 
 export interface StudentOutcome {
   readonly sourceId: string;
@@ -114,6 +154,12 @@ export interface StudentOutcome {
   readonly reason: string | null;
   readonly workerId: string | null;
   readonly fieldsWritten: readonly string[];
+  /** #3204 (Campus Q1) — this write linked a `student_ref` to a student created without one. */
+  readonly refLinked?: boolean;
+  /** This line's `student_ref` differs from his link's, or is malformed: nothing was changed. */
+  readonly refMismatch?: boolean;
+  /** #3204 — he consented on Campus again after a withdrawal: his imported consent row is back. */
+  readonly consentRestored?: boolean;
 }
 
 export interface ImportReport {
@@ -142,6 +188,34 @@ export interface ImportReport {
     readonly heldByReason: Record<string, number>;
   };
   readonly failedByReason: Record<string, number>;
+  /**
+   * #3204 R90 — lines whose Campus consent Campus marked withdrawn (`withdrawn_at`) and whose
+   * student already moved (`marked`), and the Campus consent rows the run stamped withdrawn on
+   * those workers (`closed`; always 0 in a dry run).
+   */
+  readonly campusWithdrawals: {
+    readonly marked: number;
+    readonly closed: number;
+    /** Imported (`campus_import:`) consent rows revoked, each worker with one `consent.revoked`. */
+    readonly revoked: number;
+  };
+  /**
+   * #3204 (Campus Q1, option b) — students created earlier without a `student_ref` whose ref this
+   * export carried: their institute link was written now.
+   */
+  readonly refsLinked: number;
+  /**
+   * Linked students whose export carried a DIFFERENT or malformed `student_ref` than their link: left as
+   * they are (the link is never moved by the import) and counted here for the placement team.
+   */
+  readonly refsMismatched: number;
+  /** Whether this run could create a student without a `student_ref` (the CLI switch). */
+  readonly createWithoutRef: boolean;
+  /**
+   * Students the import created who consented on Campus again after a withdrawal: a new
+   * `campus_import:` consent row was written for each (see `restoreImportedConsent`).
+   */
+  readonly consentsRestored: number;
   readonly problemsByKind: Record<string, number>;
   /** The values the owner rules on: each unmapped value and how many students carry it. */
   readonly unmapped: readonly {
@@ -180,6 +254,13 @@ export interface ImportOptions {
    * `candidate_move_off`, consent or not.
    */
   readonly candidateMoveEnabled?: boolean;
+  /**
+   * Required to apply (#3204, Campus Q1): a withdrawal Campus marks in its export revokes the
+   * imported consent with a `consent.revoked`, on the import's own transaction.
+   */
+  readonly events?: Pick<EventsService, "emit">;
+  /** See {@link DecideOptions.createWithoutRef}. */
+  readonly createWithoutRef?: boolean;
 }
 
 /** Refused before anything is read or written. */
@@ -278,12 +359,24 @@ export interface StudentState {
    * text of this line's path (#3127: an RVM student's or an outside candidate's).
    */
   readonly consented: boolean;
+  /**
+   * #3204 B2 — the line carries a Campus consent the import may act on (`campusConsentOf`), and
+   * he has not withdrawn on BadaBhai since he gave it (`campusConsentLive`). RVM lines only.
+   */
+  readonly campusConsent?: boolean;
 }
 
 /** What the run was told, beyond the line and BadaBhai's state. */
 export interface DecideOptions {
   /** #3127 — CAMPUS_CANDIDATE_MOVE_ENABLED. Off (the default): outside candidates are held. */
   readonly candidateMoveEnabled?: boolean;
+  /**
+   * #3204 (Campus Q1) — CAMPUS_CREATE_WITHOUT_REF_ENABLED, the import CLI's switch. Off (the
+   * default): a consented student without a `student_ref` is held `student_ref_missing`, as
+   * before. On only once Campus's withdrawal marker is live in production: until then nothing could
+   * withdraw a student created without a ref (security review of the change, B1).
+   */
+  readonly createWithoutRef?: boolean;
 }
 
 /** The reasons a student who qualifies is held until he acts himself. */
@@ -291,6 +384,7 @@ export const WAITING_FOR_STUDENT = ["awaiting_sign_up", "awaiting_consent"] as c
 
 export type StudentDecision =
   | { readonly kind: "held"; readonly reason: string; readonly workerId: string | null }
+  | { readonly kind: "create"; readonly studentRef: string | null }
   | { readonly kind: "link"; readonly workerId: string }
   | { readonly kind: "update"; readonly workerId: string }
   | { readonly kind: "unchanged"; readonly workerId: string };
@@ -310,6 +404,9 @@ export function decideStudent(
       workerId: state.subject?.workerId ?? null,
     };
   }
+  // #3204 B2: his consent on Campus (an RVM line's) counts as much as his move consent on BadaBhai.
+  const consented =
+    state.consented || (state.campusConsent === true && candidateTypeOf(line.student) === "rvm");
   if (state.subject) {
     if (state.workerOnPhone === null) {
       return { kind: "held", reason: "phone_changed", workerId: state.subject.workerId };
@@ -318,7 +415,7 @@ export function decideStudent(
       return { kind: "held", reason: "phone_shared", workerId: state.subject.workerId };
     }
     // Withdrawn since he moved: nothing more moves (what moved is his BadaBhai data now).
-    if (!state.consented) {
+    if (!consented) {
       return { kind: "held", reason: "awaiting_consent", workerId: state.subject.workerId };
     }
     if (state.subject.contentHash === line.contentHash) {
@@ -331,10 +428,26 @@ export function decideStudent(
       return { kind: "held", reason: "phone_shared", workerId: null };
     }
     // No worker id on the ledger before he agrees: the run records no link he has not made.
-    if (!state.consented) return { kind: "held", reason: "awaiting_consent", workerId: null };
+    if (!consented) return { kind: "held", reason: "awaiting_consent", workerId: null };
     return { kind: "link", workerId: state.workerOnPhone.id };
   }
-  // He can only agree in the worker app, signed in on his own phone: no account, no consent.
+  // #3204 B2 (ADR-0067 amendment of 11 Dec 2026): a NEW student who consented on Campus becomes a
+  // worker. Owner ruling 12 Dec 2026 (Campus Q1, option b): a student Campus holds no
+  // `student_ref` for yet is created on his Campus id (the ledger's subject) without an institute
+  // link, and linked when a later export carries the ref. A ref that IS sent must be a valid one:
+  // a malformed one is held, never dropped (fail closed).
+  if (consented && state.campusConsent === true) {
+    const raw = line.student.student_ref;
+    if (raw === null || raw === undefined || raw.trim() === "") {
+      return opts.createWithoutRef === true
+        ? { kind: "create", studentRef: null }
+        : { kind: "held", reason: "student_ref_missing", workerId: null };
+    }
+    const ref = StudentRefSchema.safeParse(raw);
+    if (!ref.success) return { kind: "held", reason: "student_ref_invalid", workerId: null };
+    return { kind: "create", studentRef: ref.data };
+  }
+  // He has not consented on Campus, and can agree on BadaBhai only once he has an account.
   return { kind: "held", reason: "awaiting_sign_up", workerId: null };
 }
 
@@ -392,12 +505,32 @@ interface WriteContext {
   readonly batchId: string;
   readonly now: Date;
   readonly mapping: CampusMappingContext;
+  /**
+   * #3204 B2 — the export's own time: no Campus consent stamped later is believed. Null when the
+   * manifest's time is not a real time: then no Campus consent is believed at all (fail closed).
+   */
+  readonly exportedAt: Date | null;
+  /** For the `consent.revoked` a marked withdrawal writes. */
+  readonly events: Pick<EventsService, "emit">;
+  /** One correlation id for every event of the run. */
+  readonly correlationId: string;
+}
+
+/** A real instant from an ISO string, or null. */
+function validDate(value: string | null | undefined): Date | null {
+  if (typeof value !== "string") return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
 /**
  * The import fields in which the worker already holds data of his own, whatever the markers say:
- * his city, any profile row the import did not write (role, experience, skills), a match skill
- * that is not the import's `ops` row, any job or certificate row.
+ * his city, any profile row the import did not write (role, experience, skills), any job or
+ * certificate row.
+ *
+ * MATCH SKILLS ARE NOT A FIELD HERE (ADR-0072). A `worker_skill` row of his own no longer locks
+ * the `skills` field: the lock moved to each row's origin ({@link writeCampusFormSkills}). The
+ * `skills` field below is the profile row's display list of skill names, which keeps the field lock.
  */
 async function fieldsWithOwnData(tx: Database, workerId: string): Promise<Set<ImportFieldKey>> {
   const rows = (await tx.execute(dsql`
@@ -409,10 +542,6 @@ async function fieldsWithOwnData(tx: Database, workerId: string): Promise<Set<Im
           AND coalesce(${workerProfiles.rawProfile} ->> 'import_source', '') <> ${PROFILE_MARK}
       ) AS profile,
       EXISTS (
-        SELECT 1 FROM ${workerSkills}
-        WHERE ${workerSkills.workerId} = ${workers.id} AND ${workerSkills.source} <> 'ops'
-      ) AS skills,
-      EXISTS (
         SELECT 1 FROM ${workerEmployment} WHERE ${workerEmployment.workerId} = ${workers.id}
       ) AS jobs,
       EXISTS (
@@ -423,7 +552,6 @@ async function fieldsWithOwnData(tx: Database, workerId: string): Promise<Set<Im
   `)) as unknown as {
     city: boolean;
     profile: boolean;
-    skills: boolean;
     jobs: boolean;
     certs: boolean;
   }[];
@@ -432,7 +560,6 @@ async function fieldsWithOwnData(tx: Database, workerId: string): Promise<Set<Im
   const own = new Set<ImportFieldKey>();
   if (r.city) own.add("current_city");
   if (r.profile) own.add("role").add("experience").add("skills");
-  if (r.skills) own.add("skills");
   if (r.jobs) own.add("work_history");
   if (r.certs) own.add("certifications");
   return own;
@@ -547,46 +674,8 @@ async function writeProfile(
     written.push(...profileKeys);
   }
 
-  // Match skills: `ops` rows, which a rebuild keeps and the worker's own skill edit clears.
-  if (writes("skills")) {
-    const ids = mapped.skills.map((m) => m.skillId);
-    await tx
-      .delete(workerSkills)
-      .where(
-        and(
-          eq(workerSkills.workerId, workerId),
-          eq(workerSkills.source, "ops"),
-          ids.length > 0
-            ? dsql`${workerSkills.skillId} <> ALL(${dsql.param(ids)}::text[])`
-            : undefined,
-        ),
-      );
-    for (const m of mapped.skills) {
-      await tx
-        .insert(workerSkills)
-        .values({
-          workerId,
-          skillId: m.skillId,
-          industryId: m.industryId,
-          monthsBucketed: m.monthsBucketed,
-          wants: true,
-          source: "ops",
-          updatedAt: ctx.now,
-        })
-        .onConflictDoUpdate({
-          target: [workerSkills.workerId, workerSkills.skillId],
-          set: {
-            industryId: m.industryId,
-            monthsBucketed: m.monthsBucketed,
-            wants: true,
-            source: "ops",
-            updatedAt: ctx.now,
-          },
-          setWhere: dsql`${workerSkills.source} IN ('ops', 'derived_coarse')`,
-        });
-    }
-    written.push("skills");
-  }
+  // Match skills (ADR-0072): the import's own `campus_form` rows, whatever the field markers say.
+  if (await writeCampusFormSkills(tx, ctx, workerId, mapped)) written.push(MATCH_SKILLS_LEDGER_KEY);
 
   if (writes("certifications")) {
     await tx.delete(workerCertificates).where(eq(workerCertificates.workerId, workerId));
@@ -637,8 +726,81 @@ async function writeProfile(
   }
 
   const unique = [...new Set(written)];
-  await ctx.sources.markImported(tx, workerId, unique, ctx.batchId);
+  // The field markers name profile fields only; the match skills follow their rows' origin.
+  const fields = unique.filter((k) => (IMPORT_FIELD_KEYS as readonly string[]).includes(k));
+  await ctx.sources.markImported(tx, workerId, fields, ctx.batchId);
   return unique;
+}
+
+/** The ledger's name for "this run changed his Campus-form match skills" (not a field marker). */
+export const MATCH_SKILLS_LEDGER_KEY = "match_skills";
+
+/**
+ * ADR-0072 (#3204 B4): his Campus match skills, as rows of the import's own origin, `campus_form`.
+ *
+ * THE LOCK IS THE ORIGIN, NOT THE FIELD. The import writes and removes `campus_form` rows only:
+ *   - the prune deletes his `campus_form` rows whose skill left the Campus profile (a Campus role
+ *     change replaces the old trade's skills), and never another origin's row;
+ *   - the upsert takes over a skill's row only while it is `campus_form` or `derived_coarse` (a
+ *     re-derivable row: the next rebuild derives it again if his own profile implies it). A row he
+ *     owns (`interview`: his own answer or his "do you want this work?" toggle) and an admin's
+ *     `ops` correction are left byte-identical, whatever Campus says;
+ *   - his own rows block nothing: a worker with skills of his own still receives his Campus ones,
+ *     and may then hold two trades (BadaBhai is multi-trade).
+ * Rows the 3 Dec import wrote as `ops` stay `ops` (owner ruling Q10: relabelled in Phase 2).
+ *
+ * Runs on the student's transaction and rebuilds his `job_reach` on it, so his reach never
+ * disagrees with his skills. Returns whether any row changed.
+ */
+async function writeCampusFormSkills(
+  tx: Database,
+  ctx: WriteContext,
+  workerId: string,
+  mapped: MappedStudentProfile,
+): Promise<boolean> {
+  const ids = mapped.skills.map((m) => m.skillId);
+  const removed = await tx
+    .delete(workerSkills)
+    .where(
+      and(
+        eq(workerSkills.workerId, workerId),
+        eq(workerSkills.source, "campus_form"),
+        ids.length > 0
+          ? dsql`${workerSkills.skillId} <> ALL(${dsql.param(ids)}::text[])`
+          : undefined,
+      ),
+    )
+    .returning({ skillId: workerSkills.skillId });
+  let upserted = 0;
+  for (const m of mapped.skills) {
+    const rows = await tx
+      .insert(workerSkills)
+      .values({
+        workerId,
+        skillId: m.skillId,
+        industryId: m.industryId,
+        monthsBucketed: m.monthsBucketed,
+        wants: true,
+        source: "campus_form",
+        updatedAt: ctx.now,
+      })
+      .onConflictDoUpdate({
+        target: [workerSkills.workerId, workerSkills.skillId],
+        set: {
+          industryId: m.industryId,
+          monthsBucketed: m.monthsBucketed,
+          wants: true,
+          source: "campus_form",
+          updatedAt: ctx.now,
+        },
+        setWhere: dsql`${workerSkills.source} IN ('campus_form', 'derived_coarse')`,
+      })
+      .returning({ skillId: workerSkills.skillId });
+    upserted += rows.length;
+  }
+  if (removed.length === 0 && upserted === 0) return false;
+  await new WorkerSkillsRepository(tx).reconcileReachForWorkerWithin(tx, workerId);
+  return true;
 }
 
 /** A step failed for a known reason: the student is a `failed` row with this code. */
@@ -647,6 +809,18 @@ class ImportStepError extends Error {
     super(code);
     this.name = "ImportStepError";
   }
+}
+
+/**
+ * ADR-0072 (#3204 B4): whether `worker_skill` admits the import's own origin (migration 0205).
+ * Before it, every `campus_form` write would fail the CHECK, so `--apply` is refused up front.
+ */
+export async function campusFormSourceAdmitted(db: Database): Promise<boolean> {
+  const rows = (await db.execute(dsql`
+    SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
+    WHERE conname = 'worker_skill_source_chk' AND conrelid = 'public.worker_skill'::regclass
+  `)) as unknown as { def?: unknown }[];
+  return rows.some((r) => typeof r.def === "string" && r.def.includes("'campus_form'"));
 }
 
 async function tablesPresent(db: Database): Promise<boolean> {
@@ -685,6 +859,12 @@ export async function importCampusStudents(
       );
     }
     if (!opts.batchLabel) throw new StudentImportRefused("--apply needs --batch <label>");
+    if (!opts.events) throw new StudentImportRefused("--apply needs the events service");
+    if (!(await campusFormSourceAdmitted(db))) {
+      throw new StudentImportRefused(
+        "migration 0205 is not applied: worker_skill does not admit the campus_form source yet",
+      );
+    }
   }
 
   // Read once, before any write: a failed read throws here and the run writes nothing.
@@ -764,6 +944,16 @@ export async function importCampusStudents(
       }
     : { rvm_student: new Map(), campus_candidate: new Map() };
   const candidateMoveEnabled = opts.candidateMoveEnabled === true;
+  // #3204 B2 — his consent on Campus: believed only up to the export's own time, and not acted on
+  // again once he withdrew on BadaBhai after giving it.
+  // Capped at the run's own time: a consent stamped in the future is never believed, so no row the
+  // import writes is dated after rows the worker writes later (security review of the re-consent fix).
+  const generatedAt = validDate(bundle.manifest.generated_at);
+  const exportedAt =
+    generatedAt === null ? null : new Date(Math.min(generatedAt.getTime(), now.getTime()));
+  const moveWithdrawn = consentPresent
+    ? await moveWithdrawnAtOf(db, [...workerIds, ...[...subjects.values()].map((s) => s.workerId)])
+    : new Map<string, Date>();
 
   const outcomes: StudentOutcome[] = [];
   const unmapped = new Map<
@@ -774,22 +964,44 @@ export async function importCampusStudents(
     string,
     { field: "job_role" | "course"; value: string; students: Set<string> }
   >();
-  const ctx: WriteContext | null = batchId ? { db, crypto, sources, batchId, now, mapping } : null;
+  const ctx: WriteContext | null = batchId
+    ? {
+        db,
+        crypto,
+        sources,
+        batchId,
+        now,
+        mapping,
+        exportedAt,
+        events: opts.events!,
+        correlationId: randomUUID(),
+      }
+    : null;
 
+  const campusWithdrawals = { marked: 0, closed: 0, revoked: 0 };
   for (const line of lines) {
     const s = line.student;
     const hash = phoneHashes.get(s.source_id);
     const onPhone = hash ? byHash.get(hash) : undefined;
     const type = candidateTypeOf(s);
+    const subject = subjects.get(s.source_id) ?? null;
+    const knownWorker = subject?.workerId ?? onPhone;
     const decision = decideStudent(
       line,
       {
-        subject: subjects.get(s.source_id) ?? null,
+        subject,
         workerOnPhone: onPhone ? { id: onPhone } : null,
         workerOnPhoneHasSubject: onPhone ? workersWithSubject.has(onPhone) : false,
         consented: onPhone ? consents[consentPathFor(type)].has(onPhone) : false,
+        // The table must be there to record it (an --apply without it is refused up front).
+        campusConsent:
+          consentPresent &&
+          campusConsentLive(
+            exportedAt ? campusConsentOf(s, exportedAt) : null,
+            knownWorker ? moveWithdrawn.get(knownWorker) : undefined,
+          ),
       },
-      { candidateMoveEnabled },
+      { candidateMoveEnabled, createWithoutRef: opts.createWithoutRef === true },
     );
 
     // The owner rules on unmapped values for every student who qualifies, including those who
@@ -820,6 +1032,44 @@ export async function importCampusStudents(
       }
     }
 
+    // #3204 R90 and Campus Q1 (owner rulings 12 Dec 2026) — a withdrawal Campus marked on his
+    // consent fully cancels the Campus consent of the worker this Campus id moved into, whatever
+    // the line decides, and before it is applied: his Campus move consent is stamped withdrawn and
+    // the consent carried over from Campus (`campus_import:`) is revoked, with one
+    // `consent.revoked`, as Campus's DELETE call does. A student created without a ref is reached
+    // only this way. His account, profile and skills stay; his own BadaBhai consent is untouched.
+    // Campus's DELETE call still ends the institute link of a student who has one.
+    const campusWithdrawnAt = campusWithdrawalOf(s);
+    if (campusWithdrawnAt && subject) {
+      campusWithdrawals.marked += 1;
+      if (ctx) {
+        try {
+          const done = await cancelMarkedCampusConsent(ctx, subject.workerId, campusWithdrawnAt);
+          campusWithdrawals.closed += done.closed;
+          campusWithdrawals.revoked += done.revoked;
+        } catch (err) {
+          // Fail the LINE, not the run, and apply nothing of it: a line whose withdrawal could not
+          // be recorded must not move him. Ids and the error's name only.
+          console.warn(
+            `[student-import] ${s.source_id} failed (campus_withdrawal_failed, ${
+              err instanceof Error ? err.name : "unknown"
+            })`,
+          );
+          const o: StudentOutcome = {
+            sourceId: s.source_id,
+            candidateType: type,
+            action: "failed",
+            reason: "campus_withdrawal_failed",
+            workerId: null,
+            fieldsWritten: [],
+          };
+          await ledgerRow(ctx.db, ctx.batchId, o);
+          outcomes.push(o);
+          continue;
+        }
+      }
+    }
+
     if (!ctx) {
       outcomes.push(plannedOutcome(s.source_id, type, decision));
       continue;
@@ -828,6 +1078,7 @@ export async function importCampusStudents(
   }
 
   const totals = {
+    created: 0,
     linked: 0,
     updated: 0,
     unchanged: 0,
@@ -839,7 +1090,7 @@ export async function importCampusStudents(
   const failedByReason: Record<string, number> = {};
   const externals = {
     lines: 0,
-    totals: { linked: 0, updated: 0, unchanged: 0, held: 0, failed: 0 },
+    totals: { created: 0, linked: 0, updated: 0, unchanged: 0, held: 0, failed: 0 },
     heldByReason: {} as Record<string, number>,
   };
   for (const o of outcomes) {
@@ -859,11 +1110,20 @@ export async function importCampusStudents(
     await db
       .update(studentImportBatches)
       .set({
-        status: totals.failed > 0 && totals.linked + totals.updated === 0 ? "failed" : "applied",
+        status:
+          totals.failed > 0 && totals.created + totals.linked + totals.updated === 0
+            ? "failed"
+            : "applied",
         counts: {
           ...totals,
           held_by_reason: heldByReason,
           failed_by_reason: failedByReason,
+          campus_withdrawals: campusWithdrawals,
+          refs_linked: outcomes.filter((o) => o.refLinked === true).length,
+          refs_mismatched: outcomes.filter((o) => o.refMismatch === true).length,
+          // Which runs could create a student without a ref, for the record (security review).
+          create_without_ref: opts.createWithoutRef === true,
+          consents_restored: outcomes.filter((o) => o.consentRestored === true).length,
           externals: {
             lines: externals.lines,
             ...externals.totals,
@@ -889,6 +1149,11 @@ export async function importCampusStudents(
     heldByReason,
     externals,
     failedByReason,
+    campusWithdrawals,
+    refsLinked: outcomes.filter((o) => o.refLinked === true).length,
+    refsMismatched: outcomes.filter((o) => o.refMismatch === true).length,
+    createWithoutRef: opts.createWithoutRef === true,
+    consentsRestored: outcomes.filter((o) => o.consentRestored === true).length,
     problemsByKind,
     unmapped: [...unmapped.values()]
       .map((u) => ({ field: u.field, value: u.value, reason: u.reason, students: u.students.size }))
@@ -924,6 +1189,8 @@ function plannedOutcome(
   switch (d.kind) {
     case "held":
       return { ...base, action: "held", reason: d.reason, workerId: d.workerId };
+    case "create":
+      return { ...base, action: "created", reason: null, workerId: null };
     case "link":
       return { ...base, action: "linked", reason: null, workerId: d.workerId };
     case "update":
@@ -935,7 +1202,8 @@ function plannedOutcome(
 
 /**
  * One ledger row. A link is recorded as action `updated`, reason `linked` (the 0182 action list is
- * closed); the import never creates a worker now, so `worker_created` is always false.
+ * closed). A worker this run created (#3204 B2) is action `created` with `worker_created` true:
+ * the row `--rollback` reads to remove him while he has never signed in.
  */
 async function ledgerRow(executor: Database, batchId: string, o: StudentOutcome): Promise<void> {
   const linked = o.action === "linked";
@@ -945,7 +1213,7 @@ async function ledgerRow(executor: Database, batchId: string, o: StudentOutcome)
     workerId: o.workerId,
     action: linked ? "updated" : o.action,
     reason: linked ? "linked" : o.reason,
-    workerCreated: false,
+    workerCreated: o.action === "created",
     fieldsWritten: [...o.fieldsWritten],
   });
 }
@@ -953,7 +1221,8 @@ async function ledgerRow(executor: Database, batchId: string, o: StudentOutcome)
 /**
  * His consent to this path's text (#3127), read again on his own transaction and held FOR SHARE:
  * a withdrawal since the run read it stops the write, and one arriving now waits for this
- * transaction to end.
+ * transaction to end. For an RVM student, a live Campus consent (#3204 B2,
+ * `campus_form_consent_*`) counts as well: it is the consent the 11 Dec route moves him on.
  */
 export async function consentStillLive(
   tx: Database,
@@ -961,14 +1230,322 @@ export async function consentStillLive(
   path: MoveConsentPath,
 ): Promise<boolean> {
   const versions = [...MOVE_CONSENT_VERSIONS_BY_PATH[path]];
+  const campus = path === "rvm_student" ? CAMPUS_MOVE_CONSENT_PREFIX : null;
   const rows = (await tx.execute(dsql`
     SELECT 1 AS live FROM student_move_consents
     WHERE worker_id = ${workerId}::uuid AND withdrawn_at IS NULL
-      AND text_version = ANY(${dsql.param(versions)}::text[])
+      AND (text_version = ANY(${dsql.param(versions)}::text[])
+           OR (${campus}::text IS NOT NULL AND starts_with(text_version, ${campus}::text)))
     LIMIT 1
     FOR SHARE
   `)) as unknown as { live?: unknown }[];
   return rows.length > 0;
+}
+
+/**
+ * #3204 B2 — a NEW student who consented on Campus becomes a worker (ADR-0067 amendment of 11 Dec
+ * 2026; the 17 Nov design returns, with the owner's build rulings Q2–Q5 and Q11):
+ *   - a `pending` worker on his phone: no `worker.created`, no welcome, no grant; his first OTP
+ *     sign-in activates the row and shows BadaBhai's own consent screen once;
+ *   - origin `institute`/`rvm`, and his institute link by `student_ref` (course and branch are the
+ *     link's display facts only: no trade comes from the course);
+ *   - his Campus profile through the same field writer as a link (all fields are his to fill),
+ *     with his match skills as `campus_form` rows (ADR-0072) and his reach rebuilt;
+ *   - his Campus consent: the `campus_import:<text version>` row in `worker_consents` with the
+ *     five imported purposes (Q5), and the `campus_form_consent_*` move consent (Q4);
+ *   - visibility OFF (Q2): hidden from BadaBhai companies until an admin turns him on.
+ * Returns his id and the fields written. Fails the line, writing nothing, when the phone or the
+ * `student_ref` turns out to be someone else's since the run read them.
+ */
+async function createStudent(
+  tx: Database,
+  ctx: WriteContext,
+  line: ParsedStudentLine,
+  studentRef: string | null,
+  consent: CampusConsent,
+): Promise<{ workerId: string; fields: string[] }> {
+  const s = line.student;
+  if (studentRef !== null) await assertRefFree(tx, studentRef);
+
+  const phoneE164 = `+91${s.phone.value!}`;
+  const name = clean(s.name, 120);
+  // The one race-safe worker insert. A row someone else created on this phone since the run read
+  // it is not his to take: the line fails. No city yet: the field writer fills it and marks it.
+  const { worker, created } = await new WorkersRepository(ctx.db).createOrGetByPhoneHash(
+    {
+      phoneE164: ctx.crypto.encrypt(phoneE164),
+      phoneHash: ctx.crypto.hashPhone(phoneE164),
+      fullName: name ? ctx.crypto.encrypt(name) : null,
+      status: "pending",
+    },
+    tx,
+  );
+  if (!created) throw new ImportStepError("phone_race");
+  const workerId = worker.id;
+
+  await tx
+    .insert(workerOrigins)
+    .values({ workerId, kind: "institute", ref: "rvm" })
+    .onConflictDoNothing();
+  // No ref yet (Campus Q1, option b): no institute link until an export carries it.
+  if (studentRef !== null) await insertInstituteLink(tx, ctx, workerId, studentRef, s, true);
+
+  const mapped = mapCampusStudentProfile(s, ctx.mapping);
+  const plan = await planFields(tx, ctx, workerId);
+  const fields = await writeProfile(tx, ctx, workerId, line, mapped, plan);
+
+  const imported = await recordImportedConsent(tx, workerId, {
+    campusConsentVersion: consent.textVersion,
+    campusConsentedAt: consent.givenAt,
+  });
+  await emitImportedConsentAccepted(tx, ctx, workerId, imported);
+  await recordCampusMoveConsent(tx, workerId, consent);
+  await tx
+    .insert(studentVisibility)
+    .values({ workerId, visible: false, batchId: ctx.batchId })
+    .onConflictDoNothing();
+  return { workerId, fields };
+}
+
+/**
+ * The record of a consent row the import wrote (`consent.accepted`, system actor), as every consent
+ * row has one. The admin candidate index re-reads the worker on it, so his employer-sharing state is
+ * current there too.
+ */
+async function emitImportedConsentAccepted(
+  tx: Database,
+  ctx: WriteContext,
+  workerId: string,
+  row: WorkerConsent,
+): Promise<void> {
+  await ctx.events.emit({
+    event_name: "consent.accepted",
+    actor: { actor_type: "system", actor_id: null },
+    subject: { subject_type: "consent", subject_id: row.id },
+    payload: {
+      worker_id: workerId,
+      consent_id: row.id,
+      consent_version: row.consentVersion,
+      purposes: [...(row.purposes as string[])],
+      accepted_at: row.acceptedAt.toISOString(),
+    },
+    idempotencyKey: `consent.accepted:${row.id}`,
+    correlationId: ctx.correlationId,
+    tx,
+  });
+}
+
+/**
+ * #3204 — HE CONSENTED ON CAMPUS AGAIN. A student the import created has his Campus consent as his
+ * consent row (`campus_import:`); a Campus withdrawal revokes it. When a later export carries a
+ * consent he gave AFTER that withdrawal (and the move acts on it), the row is written again, so he
+ * has a live consent again (company search under his visibility; the Group 1 list once he also has
+ * an active link).
+ *
+ * Only for a worker who has NEVER SIGNED IN (still `pending`, no PIN, no trusted device), and only when his LATEST consent row
+ * (held FOR UPDATE; on a tie a row of his own, then a live row, sorts first, so a tie blocks) is a
+ * REVOKED imported row, revoked before he gave the new consent. A worker who came to BadaBhai
+ * himself has no imported row (Q4). Returns whether a row was written.
+ */
+async function restoreImportedConsent(
+  tx: Database,
+  ctx: WriteContext,
+  workerId: string,
+  consent: CampusConsent,
+): Promise<boolean> {
+  // NEVER SIGNED IN (security review of this fix, B1). A revoked `campus_import:` row does not say
+  // who revoked it: BadaBhai's own withdrawal and its under-18 answer revoke the same row in place.
+  // Both need a signed-in session, and the first sign-in activates a pending worker, so only a
+  // worker still `pending` (held FOR SHARE: a sign-in now waits for this write) can have been
+  // revoked by Campus alone. One who signed in agrees on BadaBhai's own consent screen instead.
+  //
+  // Not every session activates him: a PIN reset mints one for a pending worker (security
+  // re-review). It writes his PIN first, so "never used" is the predicate Campus's DELETE already
+  // trusts before deleting an account (`deleteLinkCreatedPendingWorker`): pending, no PIN, no
+  // trusted device. Any session (OTP sign-in activates; PIN reset writes a PIN) breaks one of them.
+  const standing = (await tx.execute(dsql`
+    SELECT w.status,
+           EXISTS (SELECT 1 FROM worker_credentials c WHERE c.worker_id = w.id) AS has_pin,
+           EXISTS (SELECT 1 FROM worker_devices d WHERE d.worker_id = w.id) AS has_device
+    FROM workers w WHERE w.id = ${workerId}::uuid FOR SHARE OF w
+  `)) as unknown as { status?: unknown; has_pin?: unknown; has_device?: unknown }[];
+  const w = standing[0];
+  if (w?.status !== "pending" || w.has_pin !== false || w.has_device !== false) return false;
+  const rows = (await tx.execute(dsql`
+    SELECT consent_version, revoked_at FROM worker_consents
+    WHERE worker_id = ${workerId}::uuid
+    ORDER BY accepted_at DESC,
+             starts_with(consent_version, ${IMPORTED_CONSENT_PREFIX}) ASC,
+             (revoked_at IS NULL) DESC
+    LIMIT 1
+    FOR UPDATE
+  `)) as unknown as { consent_version?: unknown; revoked_at?: unknown }[];
+  const latest = rows[0];
+  if (!latest || latest.revoked_at == null) return false;
+  if (
+    !isImportedConsent(typeof latest.consent_version === "string" ? latest.consent_version : null)
+  ) {
+    return false;
+  }
+  const revokedAt = new Date(latest.revoked_at as string | Date);
+  if (Number.isNaN(revokedAt.getTime()) || consent.givenAt.getTime() <= revokedAt.getTime()) {
+    return false;
+  }
+  const row = await recordImportedConsent(tx, workerId, {
+    campusConsentVersion: consent.textVersion,
+    campusConsentedAt: consent.givenAt,
+  });
+  await emitImportedConsentAccepted(tx, ctx, workerId, row);
+  return true;
+}
+
+/** Takes Campus's per-reference lock for his link's ref, when he has a link (any status). */
+async function lockLinkedRef(tx: Database, ctx: WriteContext, workerId: string): Promise<void> {
+  const rows = (await tx.execute(dsql`
+    SELECT student_ref FROM worker_institute_links WHERE worker_id = ${workerId}::uuid
+  `)) as unknown as { student_ref?: unknown }[];
+  const ref = rows[0]?.student_ref;
+  if (typeof ref === "string") {
+    await new InstituteLinkRepository(ctx.db).lockStudentRef(tx, "rvm", ref);
+  }
+}
+
+/** A ref already linked to a worker (any status) is not his: the line fails, writing nothing. */
+async function assertRefFree(tx: Database, studentRef: string): Promise<void> {
+  const [refTaken] = await tx
+    .select({ workerId: workerInstituteLinks.workerId })
+    .from(workerInstituteLinks)
+    .where(
+      and(
+        eq(workerInstituteLinks.instituteCode, "rvm"),
+        eq(workerInstituteLinks.studentRef, studentRef),
+      ),
+    )
+    .limit(1);
+  if (refTaken) throw new ImportStepError("student_ref_linked_elsewhere");
+}
+
+/** His RVM institute link by `student_ref`; course and branch are the link's display facts. */
+async function insertInstituteLink(
+  tx: Database,
+  ctx: WriteContext,
+  workerId: string,
+  studentRef: string,
+  s: CampusStudentLine,
+  workerCreated: boolean,
+): Promise<void> {
+  const studentStatus =
+    s.rvm?.status === "current"
+      ? "current_student"
+      : s.rvm?.status === "alumnus"
+        ? "alumnus"
+        : null;
+  await tx.insert(workerInstituteLinks).values({
+    workerId,
+    instituteCode: "rvm",
+    studentRef,
+    status: "active",
+    studentStatus,
+    course: clean(s.rvm?.course, 200),
+    branch: clean(s.rvm?.branch?.name, 200),
+    linkedAt: ctx.now,
+    syncedAt: ctx.now,
+  });
+  // The same record every link writes (#2752): ids only, keyed on ids BadaBhai owns.
+  const payload: PayloadInputOf<"worker.institute_linked"> = {
+    worker_id: workerId,
+    institute_code: "rvm",
+    worker_created: workerCreated,
+  };
+  await ctx.events.emit({
+    event_name: "worker.institute_linked",
+    actor: { actor_type: "system", actor_id: null },
+    subject: { subject_type: "worker", subject_id: workerId },
+    payload,
+    idempotencyKey: `worker.institute_linked:${workerId}:${ctx.now.toISOString()}`,
+    correlationId: ctx.correlationId,
+    tx,
+  });
+}
+
+/**
+ * #3204 (owner ruling 12 Dec 2026, Campus Q1 option b) — LINK THE REF LATER. A student the import
+ * created without a `student_ref` (origin `institute`/`rvm` and no institute link row at all) gets
+ * his link when an export carries a valid ref. Never onto a worker who already has a link row (an
+ * active one stands; a withdrawn one means he left, and is never re-opened here), and never onto
+ * a worker who came to BadaBhai himself (no institute origin): a link would hide him from company
+ * search. A ref already someone else's fails the line. Returns whether a link was written.
+ */
+async function linkRefLater(
+  tx: Database,
+  ctx: WriteContext,
+  workerId: string,
+  s: CampusStudentLine,
+): Promise<"linked" | "mismatch" | "none"> {
+  const raw = s.student_ref;
+  if (raw === null || raw === undefined || raw.trim() === "") return "none";
+  const rows = (await tx.execute(dsql`
+    SELECT EXISTS (SELECT 1 FROM worker_origins
+                   WHERE worker_id = ${workerId}::uuid AND kind = 'institute' AND ref = 'rvm') AS created,
+           (SELECT student_ref FROM worker_institute_links WHERE worker_id = ${workerId}::uuid) AS linked_ref
+  `)) as unknown as { created?: unknown; linked_ref?: unknown }[];
+  const ref = StudentRefSchema.safeParse(raw);
+  const linkedRef = typeof rows[0]?.linked_ref === "string" ? rows[0].linked_ref : null;
+  if (linkedRef !== null) {
+    // Linked already: never moved here. A different or malformed ref is counted, nothing else.
+    return !ref.success || ref.data !== linkedRef ? "mismatch" : "none";
+  }
+  // Only a student the import created; a worker who came himself is never linked (or failed).
+  if (rows[0]?.created !== true) return "none";
+  if (!ref.success) throw new ImportStepError("student_ref_invalid");
+  await assertRefFree(tx, ref.data);
+  await insertInstituteLink(tx, ctx, workerId, ref.data, s, false);
+  return "linked";
+}
+
+/**
+ * The marked withdrawal's writes, in one transaction: his Campus move consent stamped withdrawn,
+ * the imported consent revoked, and one `consent.revoked` (system actor) when a row was live, keyed
+ * like `InstituteLinkService.cancelCampusConsent`'s so the two paths record it once.
+ */
+async function cancelMarkedCampusConsent(
+  ctx: WriteContext,
+  workerId: string,
+  withdrawnAt: Date,
+): Promise<{ closed: number; revoked: number }> {
+  return ctx.db.transaction(async (txRaw) => {
+    const tx = txRaw as unknown as Database;
+    const closed = await withdrawCampusMoveConsents(tx, workerId, withdrawnAt);
+    const revoked = await revokeImportedCampusConsents(tx, workerId, withdrawnAt);
+    if (revoked.length > 0) {
+      await ctx.events.emit({
+        event_name: "consent.revoked",
+        actor: { actor_type: "system", actor_id: null },
+        subject: { subject_type: "consent", subject_id: workerId },
+        payload: { worker_id: workerId, sessions_revoked: 0 },
+        idempotencyKey: `consent.revoked:campus_import:${revoked[0]}`,
+        correlationId: ctx.correlationId,
+        tx,
+      });
+    }
+    return { closed, revoked: revoked.length };
+  });
+}
+
+/**
+ * A linked or updated worker must be one who can take a write: not suspended, not scheduled for
+ * deletion. His row is held FOR SHARE, so a suspension or a deletion request waits for this
+ * transaction. Otherwise the line fails with a code and nothing is written.
+ */
+async function assertWorkerStanding(tx: Database, workerId: string): Promise<void> {
+  const rows = (await tx.execute(dsql`
+    SELECT status, deletion_scheduled_at FROM workers WHERE id = ${workerId}::uuid FOR SHARE
+  `)) as unknown as { status?: unknown; deletion_scheduled_at?: unknown }[];
+  const w = rows[0];
+  if (!w) throw new ImportStepError("worker_missing");
+  if (w.status === "suspended" || w.deletion_scheduled_at != null) {
+    throw new ImportStepError("worker_unavailable");
+  }
 }
 
 async function applyOne(
@@ -983,16 +1560,55 @@ async function applyOne(
     await ledgerRow(ctx.db, ctx.batchId, o);
     return o;
   }
+  // #3204 B2: his consent on Campus, read again from the line (an RVM line's only).
+  const campusConsent =
+    candidateType === "rvm" && ctx.exportedAt
+      ? campusConsentOf(line.student, ctx.exportedAt)
+      : null;
   try {
     return await ctx.db.transaction(async (txRaw) => {
       const tx = txRaw as unknown as Database;
-      const workerId = decision.workerId;
-      if (!(await consentStillLive(tx, workerId, consentPathFor(candidateType)))) {
-        throw new ImportStepError("consent_withdrawn");
+      let workerId: string;
+      let fields: string[];
+      let refResult: "linked" | "mismatch" | "none" = "none";
+      let consentRestored = false;
+      if (decision.kind === "create") {
+        if (!campusConsent) throw new ImportStepError("consent_withdrawn");
+        ({ workerId, fields } = await createStudent(
+          tx,
+          ctx,
+          line,
+          decision.studentRef,
+          campusConsent,
+        ));
+      } else {
+        workerId = decision.workerId;
+        // Never onto a worker who is suspended or leaving (security review of #3204 B2, 4).
+        // The same per-reference lock as Campus's DELETE (`unlinkStudent`), taken FIRST as it does
+        // (then the worker row), so the two never deadlock: a withdrawal arriving now waits for this
+        // write, or this write sees it (re-consent fix, security review N2).
+        await lockLinkedRef(tx, ctx, workerId);
+        await assertWorkerStanding(tx, workerId);
+        // A move on his Campus consent records it first (Q4), and only while it is still live
+        // against every withdrawal of his, re-read here under lock (security review, 1 and 2).
+        if (
+          campusConsent &&
+          campusConsentLive(campusConsent, await moveWithdrawnAtWithin(tx, workerId))
+        ) {
+          await recordCampusMoveConsent(tx, workerId, campusConsent);
+          consentRestored = await restoreImportedConsent(tx, ctx, workerId, campusConsent);
+        }
+        if (!(await consentStillLive(tx, workerId, consentPathFor(candidateType)))) {
+          throw new ImportStepError("consent_withdrawn");
+        }
+        // A student created without a ref gets his link once an export carries it (Campus Q1).
+        if (decision.kind === "update") {
+          refResult = await linkRefLater(tx, ctx, workerId, line.student);
+        }
+        const mapped = mapCampusStudentProfile(line.student, ctx.mapping);
+        const plan = await planFields(tx, ctx, workerId);
+        fields = await writeProfile(tx, ctx, workerId, line, mapped, plan);
       }
-      const mapped = mapCampusStudentProfile(line.student, ctx.mapping);
-      const plan = await planFields(tx, ctx, workerId);
-      const fields = await writeProfile(tx, ctx, workerId, line, mapped, plan);
       await tx
         .insert(studentImportSubjects)
         .values({
@@ -1014,10 +1630,14 @@ async function applyOne(
       const o: StudentOutcome = {
         sourceId,
         candidateType,
-        action: decision.kind === "link" ? "linked" : "updated",
+        action:
+          decision.kind === "create" ? "created" : decision.kind === "link" ? "linked" : "updated",
         reason: null,
         workerId,
         fieldsWritten: fields,
+        ...(refResult === "linked" ? { refLinked: true } : {}),
+        ...(refResult === "mismatch" ? { refMismatch: true } : {}),
+        ...(consentRestored ? { consentRestored: true } : {}),
       };
       await ledgerRow(tx, ctx.batchId, o);
       return o;
@@ -1058,8 +1678,8 @@ export interface RollbackReport {
  * Undoes one run as far as is safe: every worker THAT RUN CREATED who has still never signed in
  * (`pending`) is deleted (his profile, consent, markers, subject and visibility go with him).
  * A worker who signed in since is a person using BadaBhai and is kept; an updated or linked
- * student's changes are reported, not reverted. Since #3125 the import creates no worker, so only
- * a run from before it can remove one. Idempotent.
+ * student's changes are reported, not reverted. Between #3125 and #3204 B2 the import created no
+ * worker; since B2 it creates one for a student who consented on Campus. Idempotent.
  */
 export async function rollbackStudentImport(
   db: Database,

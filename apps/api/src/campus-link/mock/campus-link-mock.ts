@@ -11,6 +11,7 @@ import {
   CampusDriveDecisionBodySchema,
   CampusDriveRequestsQuerySchema,
   CampusExternalRefSchema,
+  CampusGroup1QuerySchema,
   CampusIdempotencyKeySchema,
   CampusPostForCompanyBodySchema,
   CampusPostingsQuerySchema,
@@ -262,6 +263,22 @@ export function createCampusLinkMock(options: { token: string }) {
         const ref = StudentRefSchema.safeParse(segments[1]);
         if (!ref.success) return invalid(url.pathname, ref.error);
         return ok({ student_ref: ref.data, state: "unlinked" });
+      }
+
+      // #3204 B5 — the example page for the example posting; any other posting is a 404.
+      case "GET job-postings/:id/group-1-students": {
+        const q = CampusGroup1QuerySchema.safeParse(query);
+        if (!q.success) return invalid(url.pathname, q.error);
+        if (segments[1] !== KNOWN_POSTING_ID) return notFound(url.pathname);
+        return ok({ ...examples.GROUP_1_PAGE_EXAMPLE, computed_at: now });
+      }
+
+      // #3204 B1 — the trade catalogue and the example trade's form; any other trade is a 404.
+      case "GET trades/:id": {
+        if (segments[1] === "catalogue") return ok(examples.TRADE_CATALOGUE_EXAMPLE);
+        return segments[1] === examples.TRADE_FORM_EXAMPLE.role_kind
+          ? ok(examples.TRADE_FORM_EXAMPLE)
+          : notFound(url.pathname);
       }
 
       // #2746 — the example request only; the status filter applies, nothing else is stored.

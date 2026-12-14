@@ -13,6 +13,7 @@ import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/bb_animated_switcher.dart';
 import '../../../core/widgets/bb_button.dart';
 import '../../../core/widgets/bb_field.dart';
+import '../../../core/security/secure_screen.dart';
 import '../../../core/widgets/bb_otp_input.dart';
 import 'widgets/auth_form_support.dart';
 import '../../../core/theme/bb_palette.dart';
@@ -351,11 +352,13 @@ class _SignupScreenState extends State<SignupScreen> {
         // #2595 (M7) — six boxes. The sixth digit (typed, pasted or autofilled
         // from the SMS) runs the same verify as the button, which stays for a
         // manual submit.
-        BbOtpInput(
-          controller: _code,
-          fieldKey: const Key('code_field'),
-          semanticLabel: 'OTP code',
-          onCompleted: (_) => _verifyOtp(),
+        SecureScreen(
+          child: BbOtpInput(
+            controller: _code,
+            fieldKey: const Key('code_field'),
+            semanticLabel: 'OTP code',
+            onCompleted: (_) => _verifyOtp(),
+          ),
         ),
         const SizedBox(height: AppSpacing.s5),
         BbButton(

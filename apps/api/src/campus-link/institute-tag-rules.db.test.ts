@@ -904,6 +904,7 @@ describe.skipIf(!RUN)("#3125 the student move — consent first, linked not skip
     );
     const report = await importCampusStudents(client.db, pii, bundle, {
       apply,
+      events: new EventsService(new EventsRepository(client.db), { NODE_ENV: "test" } as never),
       batchLabel: apply ? label : null,
       since: false,
     });
@@ -939,6 +940,8 @@ describe.skipIf(!RUN)("#3125 the student move — consent first, linked not skip
     for (const [skill, label] of [
       [SKILL_3D, "3D CAD Designer"],
       [SKILL_2D, "2D CAD Draughtsman"],
+      // #3204 B4: the changed record's CAM Programmer is written as a Campus-form row (ADR-0072).
+      ["mskill_cam_programmer", "CAM Programmer"],
     ] as const) {
       await sql`
         INSERT INTO skill (skill_id, label_en, domain_id, source, status, kind, industry_id)
@@ -1064,9 +1067,10 @@ describe.skipIf(!RUN)("#3125 the student move — consent first, linked not skip
     expect(row).toEqual({ status: "active", current_city: "Pune" });
     const skills = await sql<{ skill_id: string; source: string }[]>`
       SELECT skill_id, source FROM worker_skill WHERE worker_id = ${w}::uuid ORDER BY skill_id`;
+    // ADR-0072 (#3204 B4): the import's own origin, never the admin's `ops`.
     expect(skills.map((r) => [r.skill_id, r.source])).toEqual([
-      [SKILL_3D, "ops"],
-      [SKILL_2D, "ops"],
+      [SKILL_3D, "campus_form"],
+      [SKILL_2D, "campus_form"],
     ]);
     expect(await count("worker_certificate", w)).toBe(2);
     expect(await count("worker_employment", w)).toBe(1);
@@ -1141,6 +1145,16 @@ describe.skipIf(!RUN)("#3125 the student move — consent first, linked not skip
     const updated = await run(changed, `test change ${T}`);
     expect(outcome(updated, ID.fresh)).toMatchObject({ action: "updated" });
     expect(outcome(updated, ID.fresh).fieldsWritten).not.toContain("skills");
+    // ADR-0072 (#3204 B4): his edited `skills` field still locks the profile's skill names, but
+    // no longer his Campus match skills: the Campus role change replaces his Campus-form rows.
+    const matchSkills = await client.sql<{ skill_id: string; source: string }[]>`
+      SELECT skill_id, source FROM worker_skill WHERE worker_id = ${w}::uuid ORDER BY skill_id`;
+    // His old 2D row (AutoCAD) is gone; SolidWorks (still in his experience) and the new CAM role
+    // are his Campus-form rows now.
+    expect(matchSkills.map((r) => [r.skill_id, r.source])).toEqual([
+      [SKILL_3D, "campus_form"],
+      ["mskill_cam_programmer", "campus_form"],
+    ]);
     const city = async () =>
       (
         await client.sql<
@@ -1217,6 +1231,7 @@ describe.skipIf(!RUN)("#3127 outside Campus candidates — their own consent, be
     );
     const report = await importCampusStudents(client.db, pii, bundle, {
       apply: true,
+      events: new EventsService(new EventsRepository(client.db), { NODE_ENV: "test" } as never),
       batchLabel: label,
       since: false,
       candidateMoveEnabled,
@@ -1299,7 +1314,7 @@ describe.skipIf(!RUN)("#3127 outside Campus candidates — their own consent, be
     });
     expect(off.externals).toEqual({
       lines: 3,
-      totals: { linked: 0, updated: 0, unchanged: 0, held: 3, failed: 0 },
+      totals: { created: 0, linked: 0, updated: 0, unchanged: 0, held: 3, failed: 0 },
       heldByReason: { candidate_move_off: 2, student_type_conflict: 1 },
     });
     expect(await profiles(W.ext)).toBe(0);
@@ -1316,7 +1331,7 @@ describe.skipIf(!RUN)("#3127 outside Campus candidates — their own consent, be
     expect(outcome(on, ID.rvmCandText)).toMatchObject({ action: "held", reason: "awaiting_consent" });
     expect(on.externals).toEqual({
       lines: 3,
-      totals: { linked: 1, updated: 0, unchanged: 0, held: 2, failed: 0 },
+      totals: { created: 0, linked: 1, updated: 0, unchanged: 0, held: 2, failed: 0 },
       heldByReason: { awaiting_consent: 1, student_type_conflict: 1 },
     });
     // His Campus profile arrived, marked campus_import; nothing re-labels him as an RVM student.
@@ -1429,7 +1444,7 @@ describe.skipIf(!RUN)("#3014 the Campus table — import held roles, and the hel
     }
   });
 
-  it("a dry run lists the held role and course, with the reason, and writes nothing", async () => {
+  it("a dry run lists the held roles with the reason, never the course (D5); writes nothing", async () => {
     const report = await importCampusStudents(client.db, pii, await bundleOf(), {
       apply: false,
       batchLabel: null,
@@ -1442,9 +1457,10 @@ describe.skipIf(!RUN)("#3014 the Campus table — import held roles, and the hel
       expect.arrayContaining([
         { field: "job_role", value: HELD_ROLE, reason: "not_in_table", students: 1 },
         { field: "job_role", value: "Quality Engineer", reason: "trade_switched_off", students: 1 },
-        { field: "course", value: HELD_COURSE, reason: "not_in_table", students: 1 },
       ]),
     );
+    // #3204 B3 (ADR-0067 amendment of 11 Dec 2026, D5): the import no longer reads the course.
+    expect(report.unmapped.filter((u) => u.field === "course")).toEqual([]);
     const rows = await client.sql<{ n: number }[]>`
       SELECT count(*)::int AS n FROM workers WHERE phone_hash = ${pii.hashPhone(`+91${PHONE_E}`)}`;
     expect(Number(rows[0]!.n)).toBe(0);
@@ -1465,6 +1481,7 @@ describe.skipIf(!RUN)("#3014 the Campus table — import held roles, and the hel
     });
     const report = await importCampusStudents(client.db, pii, await bundleOf(), {
       apply: true,
+      events: new EventsService(new EventsRepository(client.db), { NODE_ENV: "test" } as never),
       batchLabel: `test 3014 ${T}`,
       since: false,
       postingEnabled: LIVE,

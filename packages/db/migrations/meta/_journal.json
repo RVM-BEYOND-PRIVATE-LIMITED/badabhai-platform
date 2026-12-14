@@ -1437,6 +1437,13 @@
       "when": 1796731623821,
       "tag": "0204_student_resume_imports",
       "breakpoints": true
+    },
+    {
+      "idx": 205,
+      "version": "7",
+      "when": 1796990245584,
+      "tag": "0205_worker_skill_campus_form",
+      "breakpoints": true
     }
   ]
 }

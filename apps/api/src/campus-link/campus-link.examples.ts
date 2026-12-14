@@ -11,6 +11,7 @@ import type {
   CampusDriveRequestErasureSchema,
   CampusDriveRequestPageSchema,
   CampusDriveRequestSchema,
+  CampusGroup1PageSchema,
   CampusPostForCompanyBodySchema,
   CampusPostForCompanyResponseSchema,
   CampusPostingPageSchema,
@@ -21,6 +22,8 @@ import type {
   CampusSearchGrantSchema,
   CampusTargetingOptionsBodySchema,
   CampusTargetingOptionsResponseSchema,
+  CampusTradeCatalogueSchema,
+  CampusTradeFormSchema,
   CampusUnlinkResponseSchema,
   CampusWaiverBodySchema,
   CampusWaiverPageSchema,
@@ -282,3 +285,69 @@ export const APPLICATIONS_CHECK_BODY_EXAMPLE: z.input<typeof CampusApplicationsC
 export const APPLICATIONS_CHECK_RESPONSE_EXAMPLE: z.input<
   typeof CampusApplicationsCheckResponseSchema
 > = { recorded: true };
+
+/**
+ * #3204 B1 — the Campus profile form's trade picker. One trade shown; the real answer lists every
+ * trade whose posting switch is on. `catalogue_version` is the sha256 of `trades`' canonical JSON
+ * (`campus-trades.mapper.ts`), and the contract test recomputes it.
+ */
+export const TRADE_CATALOGUE_EXAMPLE: z.input<typeof CampusTradeCatalogueSchema> = {
+  catalogue_version: "1c45698e7c98d3ed760ffd7ad60cfdb197fe6ddf5bb568819b27fd22508003bd",
+  trades: [
+    {
+      role_kind: "cnc_turner",
+      role_label: "CNC Turner",
+      department: "machining",
+      department_label: "Machining",
+      kind: "shop_floor",
+    },
+  ],
+};
+
+/**
+ * #3204 B1 — one trade's levels and skill choices, shortened to two levels and one question. A chip
+ * with `match: false` is a detail only; `form_version` is recomputed by the contract test.
+ */
+export const TRADE_FORM_EXAMPLE: z.input<typeof CampusTradeFormSchema> = {
+  role_kind: "cnc_turner",
+  role_label: "CNC Turner",
+  department: "machining",
+  match_skill_id: "mskill_cnc_turner",
+  form_version: "0fbca1ffe0a5f3124dc800696e984ba44357dfd35d2a6bcd03d8d3788852cdf4",
+  ladder: [
+    { rung: "trainee", months_floor: "0-1", evidence: "ITI, helper signals", confirmed: false },
+    {
+      rung: "operator",
+      months_floor: "1+",
+      evidence: "proven program, wear offset",
+      confirmed: false,
+    },
+  ],
+  questions: [
+    {
+      question_key: "turning_operation",
+      prompt: "Kaunse turning operation aap karte hain?",
+      answer_type: "multi_select",
+      options: [
+        {
+          option_key: "facing_od",
+          value: "facing_od",
+          label: "Facing aur OD turning",
+          match: false,
+          match_skill_ids: [],
+        },
+      ],
+    },
+  ],
+};
+
+/**
+ * #3204 B5 — one page of Group 1 students for the example posting: `student_ref`s only, the last
+ * page (`next_cursor` null). Computed on the call, stored nowhere.
+ */
+export const GROUP_1_PAGE_EXAMPLE: z.input<typeof CampusGroup1PageSchema> = {
+  job_posting_id: POSTING_EXAMPLE.id,
+  computed_at: "2026-12-15T04:00:00.000Z",
+  student_refs: ["0f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a", "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"],
+  next_cursor: null,
+};

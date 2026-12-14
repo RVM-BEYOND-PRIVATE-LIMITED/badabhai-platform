@@ -58,6 +58,26 @@ describe("inviteMemberAction — re-gates Owner, validates, then hits the live s
     expect(inviteOrgMember).toHaveBeenCalledWith({ email: "a@b.example" });
     expect(res).toEqual({ ok: true, message: "Invite sent." });
   });
+
+  it("#3178 — passes 'the email was not sent' through to the page", async () => {
+    inviteOrgMember.mockResolvedValueOnce({
+      ok: true,
+      message: "Invite saved, but no email was sent.",
+      emailNotSent: true,
+    });
+    const res = await inviteMemberAction({ email: "a@b.example" });
+    expect(res).toEqual({
+      ok: true,
+      message: "Invite saved, but no email was sent.",
+      emailNotSent: true,
+    });
+  });
+
+  it("#3178 — a refusal carries no 'not sent' flag", async () => {
+    inviteOrgMember.mockResolvedValueOnce({ ok: false, error: "Could not send that invite." });
+    const res = await inviteMemberAction({ email: "a@b.example" });
+    expect(res).toEqual({ ok: false, message: "Could not send that invite." });
+  });
 });
 
 describe("removeMemberAction — re-gates Owner, validates id, then hits the seam", () => {

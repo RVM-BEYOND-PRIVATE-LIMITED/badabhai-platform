@@ -49,5 +49,7 @@
 	<string>BadaBhai uses the microphone so you can speak a short note about the job instead of typing its description.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>BadaBhai turns the job note you speak into text so it can draft an English description for you to review.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>BadaBhai needs access to your photos so you can choose a company logo.</string>
 </dict>
 </plist>

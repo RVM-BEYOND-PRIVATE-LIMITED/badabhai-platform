@@ -86,6 +86,8 @@ export interface ResumeStepReport {
 
 /** A student who reached the résumé step: moved now or before, consent live. */
 const REACHES_RESUME_STEP: ReadonlySet<StudentOutcome["action"]> = new Set([
+  // #3204 B2: a worker created on his Campus consent, which names AI résumé writing.
+  "created",
   "linked",
   "updated",
   "unchanged",

@@ -72,8 +72,7 @@ ops console's privileged data access.
 ## Architecture seams
 
 - `src/lib/auth/` — the **PayerAuth seam**. `http-provider.ts` is the LIVE backend
-  payer-auth driver; `mock-provider.ts` is the local fallback; the seam is selected by
-  `PAYER_AUTH_MODE`.
+  payer-auth driver; `mock-provider.ts` is the local fallback used by tests.
 - `src/lib/payer-http.ts` — server-only typed transport to the payer-authed API: reads
   the payer JWT from the httpOnly cookie, sends `Authorization: Bearer`, validates every
   response with Zod. **Never sends a client `payer_id`** (the token carries identity).
@@ -98,9 +97,7 @@ ops console's privileged data access.
 | `NEXT_PUBLIC_ENABLE_AGENCY_PAYOUTS`          | client | `false`                 | public flag; parked (off)                                                     |
 | `NEXT_PUBLIC_ENABLE_AGENCY_BULK_UPLOAD`      | client | `false`                 | public flag; parked (off)                                                     |
 | `NEXT_PUBLIC_ENABLE_AGENCY_OUTCOME_TRACKING` | client | `false`                 | public flag; parked (off)                                                     |
-| `PAYER_AUTH_MODE`                            | server | `api`                   | `api` (LIVE backend payer-auth) or `mock` (local fallback); other = B-R1 gate |
 | `PAYER_API_URL`                              | server | `http://localhost:3001` | server-side API base                                                          |
-| `PAYER_SESSION_SECRET`                       | server | dev fallback            | HMAC key for the mock session cookie                                          |
 | `PAYMENTS_ENABLE_REAL`                       | server | `false`                 | read flag (not a boot check): unset/other ⇒ `false` ⇒ mock top-up; `true` ⇒ Razorpay checkout. Flipping it is a human-gated, staging-first decision (`src/lib/server-config.ts`) |
 | `PAYER_POSTING_FREE_THROUGH_LAUNCH`          | server | `true`                  | free-posting launch flag                                                      |
 | `MARKETING_SITE_URL`                         | server | `https://52-66-102-53.sslip.io` | origin of the public site; the footer's Terms / Privacy / Refunds / Contact links open its pages through `/site/<page>` (#3178). Read at runtime; set `https://badabhai.ai` at the DNS cutover |

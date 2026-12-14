@@ -637,7 +637,7 @@ void _downloadNotificationTests() {
     await runDownload(tester, saver: savingTo('Downloads/x.pdf'));
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Download complete — Downloads/x.pdf mein hai'),
+    expect(find.text('Download complete — Downloads/x.pdf mein hai (public storage)'),
         findsOneWidget);
     expect(find.text(kDownloadOpenActionLabel), findsOneWidget);
   });
@@ -648,7 +648,7 @@ void _downloadNotificationTests() {
     await runDownload(tester, saver: savingTo('Downloads/x.pdf'));
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Download complete — Downloads/x.pdf mein hai'),
+    expect(find.text('Download complete — Downloads/x.pdf mein hai (public storage)'),
         findsOneWidget);
   });
 
@@ -658,7 +658,7 @@ void _downloadNotificationTests() {
         saver: savingTo('Downloads/RAMESH_KUMAR_RESUME.pdf'));
 
     expect(
-      find.text('Download complete — Downloads/RAMESH_KUMAR_RESUME.pdf mein hai'),
+      find.text('Download complete — Downloads/RAMESH_KUMAR_RESUME.pdf mein hai (public storage)'),
       findsOneWidget,
     );
     // The vague old line is gone when a real path is known.

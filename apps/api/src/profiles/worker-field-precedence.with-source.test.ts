@@ -22,13 +22,15 @@ import {
  */
 
 describe("FIELD_SOURCES — the closed provenance vocabulary", () => {
-  it("is exactly the nine values the admin contract documents (no `chat`: no row can tell it)", () => {
+  it("is exactly the ten values the admin contract documents (no `chat`: no row can tell it)", () => {
     expect([...FIELD_SOURCES]).toEqual([
       "interview",
       "form",
       "resume_import",
       "worker_edit",
       "ops",
+      // #3204 B4 / ADR-0072 — the Campus student import's match skills.
+      "campus_import",
       // #2561 — the admin correction source.
       "admin_override",
       "derived",

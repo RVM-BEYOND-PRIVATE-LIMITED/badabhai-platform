@@ -926,12 +926,15 @@ class AuthSessionManager extends ChangeNotifier {
       }
       _session.clear();
       onSessionCleared?.call();
+      CrashReporter.clearUser(); // W-54: a suspended account keeps no crash attribution
       _consentAccepted = null;
       _pinSet = false;
       _biometricEnabled = false;
       _biometricPromptSeen = false;
       _consecutivePinFailures = 0;
       _pinJustReset = false;
+      _onboardingLocation = null; // W-44: do not resume a stale onboarding step
+      unawaited(_tokenStore.clearOnboardingLocation());
       _resumeLocation = null;
       _sessionEndReason = null;
       _clearSessionView();
@@ -961,7 +964,10 @@ class AuthSessionManager extends ChangeNotifier {
     try {
       await _authApi.logout();
     } catch (_) {
-      // A failed/offline revoke must not block local sign-out.
+      // A failed/offline revoke must not block local sign-out. W-72: tell FCM
+      // to drop this device token so the old worker's pushes stop arriving even
+      // though the server still has the binding.
+      await _pushTokenService?.revokeCurrentToken();
     }
     await _wipeAndLogOut();
   }
@@ -986,7 +992,9 @@ class AuthSessionManager extends ChangeNotifier {
     try {
       await _authApi.logoutAll();
     } catch (_) {
-      // A failed/offline revoke must not block local sign-out.
+      // A failed/offline revoke must not block local sign-out. W-72: drop the
+      // local FCM token so no old-worker pushes keep arriving.
+      await _pushTokenService?.revokeCurrentToken();
     }
     await _wipeAndLogOut();
   }
@@ -1102,6 +1110,20 @@ class AuthSessionManager extends ChangeNotifier {
     final String wid = workerId ?? _session.workerId ?? '';
     final String ph = phone ?? _session.phoneE164 ?? '';
     if (wid.isNotEmpty) {
+      // W-14: if a DIFFERENT worker signs in on this shared handset, drop the
+      // previous worker's singleton caches (photo URL, name, alerts, image
+      // cache), saved onboarding step and crash attribution BEFORE the new
+      // session is bridged. Otherwise the second worker inherits the first's
+      // data for the life of the process.
+      final String previousWorkerId = _session.workerId ?? '';
+      if (previousWorkerId.isNotEmpty && previousWorkerId != wid) {
+        onSessionCleared?.call();
+        _onboardingLocation = null;
+        unawaited(_tokenStore.clearOnboardingLocation());
+        _resumeLocation = null;
+        _clearSessionView();
+        CrashReporter.clearUser();
+      }
       _session.setWorker(phone: ph, workerId: wid, sessionToken: accessToken);
       // Attribute crash reports to this worker. workerId is an opaque UUID
       // (PII-free) — never the phone. Fail-closed no-op if Crashlytics is off.
@@ -1117,8 +1139,13 @@ class AuthSessionManager extends ChangeNotifier {
     _sessionEndReason = AuthErrorCode.reauthRequired;
     _session.clear();
     onSessionCleared?.call(); // drop singleton-held user data (photo/notifs/name/imageCache)
+    CrashReporter.clearUser(); // W-54: a dead session must not stay attributed
     _consentAccepted = null; // TD62: unknown again until the next login
     _pinSet = false; // #352: the store's pin_set went with the clear()
+    // W-44: the next worker must not land on the previous worker's onboarding
+    // step, in memory or in the persisted store.
+    _onboardingLocation = null;
+    unawaited(_tokenStore.clearOnboardingLocation());
     // #2458: a second worker in the same process must be offered the opt-in;
     // "don't re-ask on a PIN reset" is a per-session courtesy, not per-process.
     _biometricPromptSeen = false;
@@ -1135,11 +1162,13 @@ class AuthSessionManager extends ChangeNotifier {
     await _tokenStore.clear(); // also deletes pin_set
     _session.clear();
     onSessionCleared?.call(); // drop singleton-held user data (photo/notifs/name/imageCache)
+    CrashReporter.clearUser(); // W-54: no crash after logout attributed to the old worker
     _consentAccepted = null; // TD62: unknown again until the next login
     _pinSet = false; // #352: keep the in-memory flag in step with the store
     _biometricEnabled = false; // #2451: clear() wiped it; keep memory in step
     _biometricPromptSeen = false; // #2458: the next worker gets the opt-in too
     _consecutivePinFailures = 0; // the trapped session is gone; start clean
+    _onboardingLocation = null; // W-44: the next worker must not land on it
     _resumeLocation = null; // #349: a new login must not land on the old screen
     _clearSessionView(); // F5: a new worker must not inherit the old session view
     _setStatus(AuthStatus.loggedOut);

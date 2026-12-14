@@ -12,6 +12,7 @@ import 'core/observability/crash_reporter.dart';
 import 'core/referral/install_referrer_reader.dart';
 import 'core/referral/pending_referral_store.dart';
 import 'features/auth/domain/auth_session_manager.dart';
+import 'features/swipe/data/pending_job_link_store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -37,7 +38,10 @@ Future<void> main() async {
   // first frame (a failed read lets the worker in).
   await AppUpdateController.instance.init();
   unawaited(AppUpdateController.instance.refresh());
-  await initAuthLocator();
+  // #3196 — the prefs-backed store a `/j/<id>` link is remembered in through
+  // sign-in. Passed explicitly so tests that do not opt in are never left
+  // awaiting a prefs channel that does not answer.
+  await initAuthLocator(pendingJobLink: const SharedPrefsPendingJobLinkStore());
 
   // Resolve the cold-start auth state once (remembered refresh token → locked →
   // PIN; none → loggedOut → phone) BEFORE the first frame, so the router's

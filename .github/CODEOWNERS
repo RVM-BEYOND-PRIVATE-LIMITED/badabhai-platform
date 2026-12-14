@@ -40,7 +40,6 @@
 /apps/api/src/storage/              @prakashkantumutchu
 
 # Prakash — clients, config, CI, infra, cross-cutting tests.
-/apps/web/                          @prakashkantumutchu
 /apps/worker-app/                   @prakashkantumutchu
 /packages/config/                   @prakashkantumutchu
 /.github/                           @prakashkantumutchu

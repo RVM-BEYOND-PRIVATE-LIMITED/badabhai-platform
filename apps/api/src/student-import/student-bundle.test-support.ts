@@ -47,6 +47,8 @@ export interface SyntheticBundleOptions {
    * becomes version 2.
    */
   readonly resumes?: Readonly<Record<string, { bytes: Buffer; contentType: string }>>;
+  /** #3204 B2 — the manifest's export time (default 2026-11-17T18:00:00.000+05:30). */
+  readonly generatedAt?: string;
   /** Force the manifest version (to test a v1 bundle that names a résumé). */
   readonly version?: number;
   /** Tamper with one résumé file after the manifest is written (to test the refusal). */
@@ -113,7 +115,7 @@ export async function writeSyntheticBundle(opts: SyntheticBundleOptions): Promis
   const manifest = {
     format: "badabhai-campus-student-export",
     version,
-    generated_at: "2026-11-17T18:00:00.000+05:30",
+    generated_at: opts.generatedAt ?? "2026-11-17T18:00:00.000+05:30",
     read_only: true,
     source: { supabase_project_ref: "test" },
     scope: opts.scope ?? { students: "all" },

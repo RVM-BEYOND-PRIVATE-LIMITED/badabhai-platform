@@ -132,6 +132,14 @@ describe("WorkerPortfolioService.createUploadUrl", () => {
       ),
     ).rejects.toThrow();
   });
+
+  it("rejects an unsupported content type at the DTO (fail closed)", () => {
+    for (const contentType of ["image/gif", "application/pdf", "text/html"]) {
+      expect(() =>
+        PortfolioUploadUrlSchema.parse({ kind: "photo", content_type: contentType }),
+      ).toThrow();
+    }
+  });
 });
 
 describe("WorkerPortfolioService.getForWorker", () => {

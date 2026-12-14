@@ -120,3 +120,22 @@ def log_input_posture(settings: Settings) -> None:
             "AI_RAW_PII_ENABLED is ON: model prompts and AI traces carry unmasked worker text",
             extra={"extra": {"ai_raw_pii_enabled": True}},
         )
+
+
+def log_real_call_posture(settings: Settings) -> None:
+    """Announce at BOOT which tasks this process may send to a paid provider (DV-06).
+
+    AI_REAL_CALL_TASKS is set on the box, outside the repo, so without this line the armed list
+    is visible only by reading the box's env. Logged once per boot, always: task names are a
+    closed set of code identifiers and the master switch is a boolean, so nothing here can leak.
+    """
+    logger.info(
+        "real-call posture",
+        extra={
+            "extra": {
+                "real_calls_enabled": settings.real_calls_enabled,
+                "real_call_tasks": sorted(settings.real_call_task_allowlist),
+                "real_call_tasks_deny": sorted(settings.real_call_task_denylist),
+            }
+        },
+    )

@@ -103,6 +103,16 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="badabhai" android:host="i"/>
             </intent-filter>
+            <!-- #3196 Campus job link fallback: badabhai://j/<posting id> is the
+                 custom-scheme leg the /j/ landing page's "BadaBhai me kholein"
+                 intent uses when App-Link verification has not fired. It opens
+                 the job detail after sign-in (lib/router.dart). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="badabhai" android:host="j"/>
+            </intent-filter>
             <!-- #3127 Campus nudge ("Get more jobs on BadaBhai"):
                  badabhai://student-move/?for=campus_candidate. go_router's root
                  redirect (lib/router.dart) remembers the kind of move until the
@@ -142,6 +152,20 @@
                 <data android:scheme="https"
                       android:host="payer.52-66-102-53.sslip.io"
                       android:pathPrefix="/i/"/>
+            </intent-filter>
+            <!-- #3196 — verified App Link for the REAL Campus job link:
+                 https://payer.badabhai.ai/j/<posting id>. Path-scoped to `/j/`
+                 like the `/i/` filter above; the same assetlinks.json delegates
+                 `common.handle_all_urls`. Verification needs the host's
+                 /.well-known/assetlinks.json served (it is, per #3196). Until
+                 it verifies, the `badabhai://j` filter above is the fallback. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"
+                      android:host="payer.badabhai.ai"
+                      android:pathPrefix="/j/"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

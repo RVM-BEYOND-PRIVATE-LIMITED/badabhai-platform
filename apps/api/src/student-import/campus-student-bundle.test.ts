@@ -232,3 +232,51 @@ describe("canonicalJson", () => {
     );
   });
 });
+
+describe("parseStudentLines — the Campus profile form (#3204 B3)", () => {
+  const FORM = {
+    catalogue_version: "a".repeat(64),
+    form_version: "b".repeat(64),
+    role_kind: "cnc_turner",
+    trade_level: "operator",
+    skills: [
+      { skill_id: "mskill_cnc_turner", learned: "job", band: "1_3y" },
+      { skill_id: "mskill_vmc_operator", learned: "course", band: null },
+    ],
+    completed_at: "2026-12-15T10:00:00.000+05:30",
+    profile_version: 1,
+    a_later_field: true,
+  };
+
+  it("reads a line with the form, and a line without it as before", () => {
+    const out = parseStudentLines(
+      [
+        JSON.stringify(syntheticStudent("cand-1", "9876500001", { form: FORM })),
+        JSON.stringify(syntheticStudent("cand-2", "9876500002")),
+      ].join("\n"),
+    );
+    expect(out.lineErrors).toEqual([]);
+    expect(out.students[0]!.student.form?.skills.map((s) => [s.skill_id, s.learned])).toEqual([
+      ["mskill_cnc_turner", "job"],
+      ["mskill_vmc_operator", "course"],
+    ]);
+    expect(out.students[1]!.student.form).toBeUndefined();
+  });
+
+  it("refuses a form line whose trade, learned value or band it cannot read, line by line", () => {
+    const bad = (form: unknown, id: string) =>
+      JSON.stringify(syntheticStudent(id, "9876500001", { form }));
+    const out = parseStudentLines(
+      [
+        bad({ ...FORM, role_kind: "" }, "cand-1"),
+        bad({ ...FORM, skills: [{ skill_id: "mskill_cnc_turner", learned: "self" }] }, "cand-2"),
+        bad(
+          { ...FORM, skills: [{ skill_id: "mskill_cnc_turner", learned: "job", band: "2y" }] },
+          "cand-3",
+        ),
+      ].join("\n"),
+    );
+    expect(out.students).toEqual([]);
+    expect(out.lineErrors.map((e) => e.sourceId)).toEqual(["cand-1", "cand-2", "cand-3"]);
+  });
+});

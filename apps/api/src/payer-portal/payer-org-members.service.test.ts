@@ -150,8 +150,15 @@ function make(configOver: Record<string, unknown> = {}) {
       role: "employer",
     })),
   };
+  // The default (mock) mailer: nothing leaves, and it says so (#3178).
   const mailer = {
-    send: vi.fn(seen("mail", async (_input: { email: string; acceptUrl: string }) => undefined)),
+    send: vi.fn(
+      seen(
+        "mail",
+        async (_input: { email: string; acceptUrl: string }): Promise<"sent" | "not_sent"> =>
+          "not_sent",
+      ),
+    ),
   };
   const config = {
     MEMBER_INVITE_MAX_PER_ORG: 25,
@@ -239,6 +246,34 @@ describe("PayerOrgMembersService.invite (owner-only via guard)", () => {
       c.svc.invite(ORG, OWNER, { email: EMAIL, org_role: "recruiter" }, CTX),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(c.orgs.inviteMember).not.toHaveBeenCalled();
+  });
+
+  // #3178 — the inviter is told whether the email actually went.
+  it("says delivery `not_sent` when the mailer sent nothing (the default mock)", async () => {
+    const view = await d.svc.invite(ORG, OWNER, { email: EMAIL, org_role: "recruiter" }, CTX);
+    expect(view.delivery).toBe("not_sent");
+    expect(view).toMatchObject({ member_id: "mem-1", status: "invited" });
+  });
+
+  it("says delivery `sent` only when the mailer reports it sent the email", async () => {
+    d.mailer.send.mockResolvedValueOnce("sent");
+    const view = await d.svc.invite(ORG, OWNER, { email: EMAIL, org_role: "recruiter" }, CTX);
+    expect(view.delivery).toBe("sent");
+  });
+
+  it("anything but an explicit `sent` reads `not_sent` (never claims a send it cannot prove)", async () => {
+    d.mailer.send.mockResolvedValueOnce(undefined as never);
+    const view = await d.svc.invite(ORG, OWNER, { email: EMAIL, org_role: "recruiter" }, CTX);
+    expect(view.delivery).toBe("not_sent");
+  });
+
+  it("the invite response carries no email, token or link", async () => {
+    d.mailer.send.mockResolvedValueOnce("sent");
+    const view = await d.svc.invite(ORG, OWNER, { email: EMAIL, org_role: "recruiter" }, CTX);
+    const json = JSON.stringify(view);
+    expect(json).not.toContain(EMAIL);
+    expect(json).not.toContain("token");
+    expect(json).not.toMatch(/accept\?/);
   });
 
   it("surfaces a delivery failure as 503 (the invite is still recorded + evented)", async () => {

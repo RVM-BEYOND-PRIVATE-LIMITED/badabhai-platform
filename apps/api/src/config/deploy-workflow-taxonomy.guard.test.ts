@@ -607,6 +607,19 @@ describe("the four Phase-9 flags, as they reach the box", () => {
       /PAYMENTS_ENABLE_REAL:\s*\$\{\{\s*vars\.PAYMENTS_ENABLE_REAL\s*\}\}/,
       /envs:[^\n]*\bPAYMENTS_ENABLE_REAL\b/,
     ],
+    // #3178 — real team-invite email: the switch and its accept-page URL, both production
+    // Variables. Before this the switch had no path in at all (#872); the deploy preflight refuses
+    // it armed without the URL.
+    [
+      "MEMBER_INVITES_ENABLE_REAL",
+      /MEMBER_INVITES_ENABLE_REAL:\s*\$\{\{\s*vars\.MEMBER_INVITES_ENABLE_REAL\s*\}\}/,
+      /envs:[^\n]*\bMEMBER_INVITES_ENABLE_REAL\b/,
+    ],
+    [
+      "MEMBER_INVITE_ACCEPT_URL",
+      /MEMBER_INVITE_ACCEPT_URL:\s*\$\{\{\s*vars\.MEMBER_INVITE_ACCEPT_URL\s*\}\}/,
+      /envs:[^\n]*\bMEMBER_INVITE_ACCEPT_URL\b/,
+    ],
     // #2750 — the brief's credit rules: the settings table, and later the cost, limits and grants.
     [
       "CREDIT_RULES_ROLLOUT",
@@ -804,6 +817,8 @@ describe("the four Phase-9 flags, as they reach the box", () => {
     ["SIGNUP_FREE_CREDITS_OFF", "true"],
     // #2749 part 5b — false is today's mock credits: the real checkout 404s, the free packs open.
     ["PAYMENTS_ENABLE_REAL", "false"],
+    // #3178 — false is today's mock mailer: no invite email leaves, and the inviter is told so.
+    ["MEMBER_INVITES_ENABLE_REAL", "false"],
     // #2509 — the zod default: 20/hour/IP until the secret (or a box export) says otherwise.
     ["PAYER_AUTH_MAX_PER_IP_PER_HOUR", "20"],
     // #1800 — not a flag but the resolver's redirect destination: the origin serving payer-web's
@@ -997,6 +1012,28 @@ describe("#2749 part 5b — the Razorpay secrets: bridged, and inert until real 
     expect(script).toMatch(
       /for _name in PAYMENTS_PROVIDER_KEY PAYMENTS_PROVIDER_SECRET RAZORPAY_WEBHOOK_SECRET; do/,
     );
+  });
+});
+
+describe("#3178 — real team-invite email: the switch and its URL reach the api together", () => {
+  // The #858 recipe once more: MEMBER_INVITE_ACCEPT_URL became `optionalSecret()` FIRST, so the
+  // `${VAR:-}` pass-through of an unset variable reads as unset, and only then were the pair
+  // declared and bridged — together, never the switch alone (#872).
+  const SERVER = readFileSync(join(ROOT, "packages", "config", "src", "server.ts"), "utf8");
+
+  it("the URL is empty-tolerant in the schema, declared on the api only, falling back to EMPTY", () => {
+    expect(SERVER).toMatch(/MEMBER_INVITE_ACCEPT_URL:\s*optionalSecret\(/);
+    expect(STAGING_COMPOSE).toContain("MEMBER_INVITE_ACCEPT_URL: ${MEMBER_INVITE_ACCEPT_URL:-}");
+    for (const service of ["ai-service", "payer-web", "admin-web"]) {
+      expect(envKeysOf(service), `MEMBER_INVITE_ACCEPT_URL on ${service}`).not.toContain(
+        "MEMBER_INVITE_ACCEPT_URL",
+      );
+    }
+  });
+
+  it("the deploy preflights the pair before anything moves", () => {
+    // Pinned in detail (and executed) by member-invites-preflight.guard.test.ts.
+    expect(uncommented(DEPLOY)).toContain('case "${MEMBER_INVITES_ENABLE_REAL-}" in');
   });
 });
 

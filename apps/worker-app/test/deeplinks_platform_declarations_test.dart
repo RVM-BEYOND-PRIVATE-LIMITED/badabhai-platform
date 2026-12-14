@@ -16,7 +16,7 @@ void main() {
       ).hasMatch(manifest),
       isTrue,
     );
-    for (final String host in <String>['i', 'student-move']) {
+    for (final String host in <String>['i', 'student-move', 'j']) {
       expect(
         RegExp(
           '<data\\s+android:scheme="badabhai"\\s+android:host="$host"\\s*/>',
@@ -25,6 +25,21 @@ void main() {
         reason: 'badabhai://$host must stay declared',
       );
     }
+  });
+
+  test('Android claims the /j/ job link on payer.badabhai.ai (#3196)', () {
+    final String manifest =
+        File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+
+    expect(
+      RegExp(
+        r'<data\s+android:scheme="https"\s+'
+        r'android:host="payer\.badabhai\.ai"\s+'
+        r'android:pathPrefix="/j/"\s*/>',
+      ).hasMatch(manifest),
+      isTrue,
+      reason: 'the Campus /j/<id> App Link must stay declared',
+    );
   });
 
   test('iOS registers the badabhai scheme and routes it through Flutter', () {

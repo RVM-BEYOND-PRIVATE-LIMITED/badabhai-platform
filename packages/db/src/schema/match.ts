@@ -27,8 +27,15 @@ import { jobPostings } from "./job";
  * only those — it may rewrite or delete them freely. `interview` (the worker said it)
  * and `ops` (a human corrected it) are HUMAN-AUTHORED and the backfill must never touch
  * them; that asymmetry is what makes the backfill safe to re-run forever.
+ *
+ * `campus_form` (ADR-0072, #3204 B4, migration 0205): written ONLY by the Campus student import,
+ * from the student's Campus profile. The import owns these rows and only these: a Campus role
+ * change replaces them and never an `interview` or `ops` row. Every other writer reads it as a
+ * hand-set row (the backfill keeps it, an admin correction leaves it), and nothing in the rank
+ * engine or the reach statements reads `source` at all.
  */
-export type WorkerSkillSource = "derived_coarse" | "interview" | "ops";
+export const WORKER_SKILL_SOURCES = ["derived_coarse", "interview", "ops", "campus_form"] as const;
+export type WorkerSkillSource = (typeof WORKER_SKILL_SOURCES)[number];
 
 // worker_skill — one row per (worker, match skill). The reach driver.
 export const workerSkills = pgTable(
@@ -82,7 +89,7 @@ export const workerSkills = pgTable(
     check("worker_skill_months_nonneg_chk", sql`${t.monthsBucketed} >= 0`),
     check(
       "worker_skill_source_chk",
-      sql`${t.source} IN ('derived_coarse', 'interview', 'ops')`,
+      sql`${t.source} IN ('derived_coarse', 'interview', 'ops', 'campus_form')`,
     ),
   ],
 ).enableRLS(); // RLS tracked in the model; FORCE + REVOKE carried by migration 0053

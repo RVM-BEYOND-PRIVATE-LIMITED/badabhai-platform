@@ -180,7 +180,6 @@ locally-cached image.
 
 Rolling back a `staging-cd.yml` deploy (a different, `workflow_dispatch`-only pipeline
 for a _persistent_ staging host — see that workflow's own header comments); provisioning
-a new box from scratch; anything about `apps/web` — see `docs/operations/COMMANDS.md`
-(BL-1): it is not deployed anywhere as of this writing. `apps/payer-web` AND
+a new box from scratch; `apps/web` (the old ops console, never deployed) was removed in December 2026. `apps/payer-web` AND
 `apps/admin-web` ARE both now deployed by this same `deploy-lightsail` job
 (GAP-XC-06, #920) — see the rollback steps above, which now cover all four images.

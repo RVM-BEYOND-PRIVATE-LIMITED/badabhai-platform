@@ -16,16 +16,50 @@ const int kNationalNumberDigits = 10;
 ///
 /// Defensive strip: the field's formatters already permit digits only, but a
 /// caller that ever passes formatted text must not produce '+91 98765 43210'.
-String toE164(String national) =>
-    '$kIndiaDialCode${national.replaceAll(RegExp(r'\D'), '')}';
+/// A pasted `91` country prefix or `0` trunk prefix is shed here too, so
+/// `+91 98765 43210` and `098765 43210` both compose the SAME number (W-10).
+String toE164(String national) {
+  var digits = national.replaceAll(RegExp(r'\D'), '');
+  if (digits.length == kNationalNumberDigits + 2 && digits.startsWith('91')) {
+    digits = digits.substring(2);
+  } else if (digits.length == kNationalNumberDigits + 1 &&
+      digits.startsWith('0')) {
+    digits = digits.substring(1);
+  }
+  return '$kIndiaDialCode$digits';
+}
 
-/// True when [national] is a complete 10-digit number — the CTA gate. Deliberate
-/// minimum: it does NOT police the leading digit or any operator range. The
-/// server is the authority on whether a number is reachable, and a client-side
-/// guess would lock out a legitimate worker whose series the app has never heard
-/// of.
+/// True when [national] is a complete, reachable Indian mobile — ten digits
+/// starting 6–9 — the CTA gate.
+///
+/// W-10: a number must start with 6, 7, 8 or 9 (the only series Indian mobile
+/// operators allocate). Checking it here stops a pasted landline or a truncated
+/// `9198765432` from being sent an OTP that can never arrive.
 bool isCompleteNationalNumber(String national) =>
-    national.replaceAll(RegExp(r'\D'), '').length == kNationalNumberDigits;
+    RegExp(r'^[6-9]\d{9}$').hasMatch(national.replaceAll(RegExp(r'\D'), ''));
+
+/// Reduce loosely-typed / pasted input to the 10 NATIONAL digits for the phone
+/// FIELD: strip non-digits, drop a pasted `91` country prefix (12 digits) or a
+/// leading trunk `0` (11 digits) FIRST, then cap at 10.
+///
+/// W-10: the field must not blindly cap at 10 raw digits. Pasting
+/// `+91 98765 43210` digit-strips to `919876543210` (12); a naive 10-cap keeps
+/// the FIRST ten (`9198765432`) — a wrong number that goes to a stranger. Shed
+/// the prefix before the cap so the same paste lands on `9876543210`.
+///
+/// This CAPS for live display; [isCompleteNationalNumber] stays the gate.
+String toNationalDigits(String raw) {
+  var digits = raw.replaceAll(RegExp(r'\D'), '');
+  if (digits.length == kNationalNumberDigits + 2 && digits.startsWith('91')) {
+    digits = digits.substring(2);
+  } else if (digits.length == kNationalNumberDigits + 1 &&
+      digits.startsWith('0')) {
+    digits = digits.substring(1);
+  }
+  return digits.length > kNationalNumberDigits
+      ? digits.substring(0, kNationalNumberDigits)
+      : digits;
+}
 
 /// DISPLAY ONLY: renders an Indian mobile the way the onboarding kit writes it,
 /// `+91 98765 43210`. Accepts E.164 (`+919876543210`) or the bare 10 digits.

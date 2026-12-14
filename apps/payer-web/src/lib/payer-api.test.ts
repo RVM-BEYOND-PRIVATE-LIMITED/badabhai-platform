@@ -1004,6 +1004,52 @@ describe("revealMaskedResume — LIVE disclosure (XB-A body, no-oracle neutral)"
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(JSON.parse(init.body as string).job_posting_id).toBeNull();
   });
+
+  it("#3119 item 5 — a Campus-only success carries source + content type", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        ok: true,
+        disclosure_id: "aaaa7777-0000-4000-8000-000000000002",
+        status: "disclosed",
+        resume_url: "https://campus.test/signed/own.docx",
+        expires_at: "2026-07-20T00:00:00.000Z",
+        source: "campus_own",
+        content_type:
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      }),
+    );
+    const { revealMaskedResume } = await import("./payer-api");
+    const res = await revealMaskedResume({ unlockId: UNLOCK, workerId: WORKER });
+    expect(res).toEqual({
+      ok: true,
+      disclosureId: "aaaa7777-0000-4000-8000-000000000002",
+      status: "disclosed",
+      resumeUrl: "https://campus.test/signed/own.docx",
+      expiresAt: "2026-07-20T00:00:00.000Z",
+      source: "campus_own",
+      contentType:
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+  });
+
+  it("#3119 item 5 — resume_not_available is a typed result, not the neutral deny", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        ok: false,
+        status: "resume_not_available",
+        source: "campus_own",
+        retryable: true,
+      }),
+    );
+    const { revealMaskedResume } = await import("./payer-api");
+    const res = await revealMaskedResume({ unlockId: UNLOCK, workerId: WORKER });
+    expect(res).toEqual({
+      ok: false,
+      status: "resume_not_available",
+      source: "campus_own",
+      retryable: true,
+    });
+  });
 });
 
 /**

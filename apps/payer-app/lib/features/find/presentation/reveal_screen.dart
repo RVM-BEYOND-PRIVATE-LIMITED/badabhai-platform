@@ -16,6 +16,7 @@ import '../../../core/widgets/bb_button.dart';
 import '../../../core/widgets/bb_card.dart';
 import '../../../core/widgets/bb_copy_button.dart';
 import '../../../core/widgets/bb_icon_button.dart';
+import '../../../core/security/secure_screen.dart';
 import '../../../core/widgets/bb_stamp_celebration.dart';
 import '../../../core/widgets/bb_skeleton.dart';
 import '../../../core/widgets/bb_toast.dart';
@@ -97,16 +98,17 @@ class RevealScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (args.isReal) {
-      return BlocProvider<RevealCubit>(
-        create: (_) => locator<RevealCubit>()..load(args.unlockId!),
-        child: _RealReveal(args: args, onBack: onBack),
-      );
-    }
-    return _MockReveal(
-      candidate: args.candidate!,
-      justUnlocked: args.justUnlocked,
-      onBack: onBack,
+    return SecureScreen(
+      child: args.isReal
+          ? BlocProvider<RevealCubit>(
+              create: (_) => locator<RevealCubit>()..load(args.unlockId!),
+              child: _RealReveal(args: args, onBack: onBack),
+            )
+          : _MockReveal(
+              candidate: args.candidate!,
+              justUnlocked: args.justUnlocked,
+              onBack: onBack,
+            ),
     );
   }
 }
@@ -153,6 +155,20 @@ class _RealReveal extends StatelessWidget {
       );
       return;
     }
+    // #3119 item 5 — Campus has no résumé link to give (withdrew, consent
+    // lapsed, no file, or never applied). "Try again later" only when Campus
+    // could not be reached.
+    if (result.notAvailable) {
+      showBbToast(
+        context,
+        title: 'Résumé not available',
+        message: result.retryable
+            ? 'Try again later.'
+            : 'This student has no résumé on Campus.',
+        icon: Icons.info_rounded,
+      );
+      return;
+    }
     if (!result.disclosed) {
       showBbToast(
         context,
@@ -162,6 +178,10 @@ class _RealReveal extends StatelessWidget {
       );
       return;
     }
+    // #3119 item 5 — a Campus-only application carries the student's OWN
+    // uploaded file (PDF or Word): open or download it, never call it a masked
+    // PDF. The link is short-lived and never stored.
+    final bool campus = result.isCampusOwn;
     // #354 — LAUNCH the signed url, never copy it. See [revealSignedUrlLauncher]
     // for why the clipboard is the wrong surface for a bearer capability. The
     // handoff to the browser is one-shot: no copy is left behind on the device.
@@ -184,15 +204,19 @@ class _RealReveal extends StatelessWidget {
       showBbToast(
         context,
         title: 'No app to open the résumé',
-        message: 'Install a browser, then tap Masked résumé again.',
+        message: campus
+            ? 'Install an app that opens this file, then tap Résumé again.'
+            : 'Install a browser, then tap Masked résumé again.',
         icon: Icons.info_rounded,
       );
       return;
     }
     showBbToast(
       context,
-      title: 'Masked résumé opened',
-      message: 'Opened in your browser · PII redacted.',
+      title: campus ? 'Résumé opened' : 'Masked résumé opened',
+      message: campus
+          ? 'Opened in your browser.'
+          : 'Opened in your browser · PII redacted.',
     );
   }
 
@@ -524,8 +548,18 @@ class _RealReveal extends StatelessWidget {
     // While rate-limited (XB-G 429) the row is NOT tappable — the card itself
     // must not stay a retry affordance against the harvest-velocity limiter.
     final bool limited = state.disclosure == DisclosureStatus.limited;
+    // #3119 item 5 — Campus has no link, and it is not retryable: re-asking
+    // would change nothing, so the row is not a tap target.
+    final bool deadEnd = state.disclosure == DisclosureStatus.notAvailable &&
+        !state.resumeRetryable;
+    // #3119 item 5 — a Campus-only job returns the student's own file, so the
+    // row is a plain "Résumé", not a "Masked résumé".
+    final bool campus = state.isCampusOwn ||
+        state.disclosure == DisclosureStatus.notAvailable;
     return BbCard(
-      onTap: (loading || limited) ? null : () => _downloadResume(context),
+      onTap: (loading || limited || deadEnd)
+          ? null
+          : () => _downloadResume(context),
       child: Row(
         children: <Widget>[
           Container(
@@ -545,7 +579,7 @@ class _RealReveal extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  'Masked résumé',
+                  campus ? 'Résumé' : 'Masked résumé',
                   style: AppTypography.body(
                     size: AppTypography.sizeSm,
                     weight: FontWeight.w700,
@@ -560,7 +594,14 @@ class _RealReveal extends StatelessWidget {
                       'Opened in your browser · tap to open again',
                     DisclosureStatus.limited =>
                       'Limit reached for now — try again later',
-                    _ => 'PII redacted · generated by BadaBhai',
+                    // #3119 item 5 — Campus gave no link; offer "try again"
+                    // only when Campus could not be reached.
+                    DisclosureStatus.notAvailable => state.resumeRetryable
+                        ? 'Résumé not available · try again later'
+                        : 'Résumé not available',
+                    _ => campus
+                        ? 'Uploaded on Campus · tap to open'
+                        : 'PII redacted · generated by BadaBhai',
                   },
                   style: AppTypography.body(
                     size: AppTypography.sizeXs,

@@ -279,6 +279,49 @@ void main() {
       expect(result.resumeUrl, isNull);
     });
 
+    test('#3119 — a Campus-only success carries source + content_type', () async {
+      final h = _harness(<String, http.Response>{
+        'POST /payer/resume-disclosures': _json(<String, dynamic>{
+          'ok': true,
+          'disclosure_id': 'disc-campus',
+          'status': 'disclosed',
+          'resume_url': 'https://campus.example/own.docx',
+          'expires_at': '2026-07-09T00:10:00Z',
+          'source': 'campus_own',
+          'content_type': 'application/vnd.openxmlformats-officedocument'
+              '.wordprocessingml.document',
+        }),
+      });
+
+      final DisclosureResult result =
+          await h.api.disclose(workerId: _workerId, jobPostingId: _jobId);
+
+      expect(result.disclosed, isTrue);
+      expect(result.isCampusOwn, isTrue);
+      expect(result.contentType, contains('wordprocessingml'));
+      expect(result.notAvailable, isFalse);
+    });
+
+    test('#3119 — resume_not_available is a typed answer, not the neutral deny',
+        () async {
+      final h = _harness(<String, http.Response>{
+        'POST /payer/resume-disclosures': _json(<String, dynamic>{
+          'ok': false,
+          'status': 'resume_not_available',
+          'source': 'campus_own',
+          'retryable': true,
+        }),
+      });
+
+      final DisclosureResult result =
+          await h.api.disclose(workerId: _workerId, jobPostingId: _jobId);
+
+      expect(result.disclosed, isFalse);
+      expect(result.notAvailable, isTrue);
+      expect(result.retryable, isTrue);
+      expect(result.resumeUrl, isNull);
+    });
+
     test('a non-2xx (outage) THROWS — never decoded as the neutral deny',
         () async {
       // The backend's neutral deny is HTTP 200 {status:'unavailable'}; a 500 is
@@ -355,6 +398,46 @@ void main() {
 
       expect(cubit.state.disclosure, DisclosureStatus.ready);
       expect(cubit.state.resumeUrl, 'https://signed.example/resume2.pdf');
+    });
+
+    test('#3119 — resume_not_available → notAvailable with retryable', () async {
+      final h = _harness(<String, http.Response>{
+        'POST /payer/resume-disclosures': _json(<String, dynamic>{
+          'ok': false,
+          'status': 'resume_not_available',
+          'source': 'campus_own',
+          'retryable': false,
+        }),
+      });
+      final RevealCubit cubit = RevealCubit(h.api);
+
+      final DisclosureResult result =
+          await cubit.discloseResume(workerId: _workerId);
+
+      expect(cubit.state.disclosure, DisclosureStatus.notAvailable);
+      expect(cubit.state.resumeRetryable, isFalse);
+      expect(result.notAvailable, isTrue);
+    });
+
+    test('#3119 — a Campus-only success is ready and marked campus_own',
+        () async {
+      final h = _harness(<String, http.Response>{
+        'POST /payer/resume-disclosures': _json(<String, dynamic>{
+          'ok': true,
+          'disclosure_id': 'disc-campus',
+          'status': 'disclosed',
+          'resume_url': 'https://campus.example/own.pdf',
+          'source': 'campus_own',
+          'content_type': 'application/pdf',
+        }),
+      });
+      final RevealCubit cubit = RevealCubit(h.api);
+
+      await cubit.discloseResume(workerId: _workerId);
+
+      expect(cubit.state.disclosure, DisclosureStatus.ready);
+      expect(cubit.state.isCampusOwn, isTrue);
+      expect(cubit.state.resumeUrl, 'https://campus.example/own.pdf');
     });
   });
 

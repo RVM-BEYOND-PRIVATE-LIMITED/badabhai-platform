@@ -32,6 +32,7 @@ import { EventsService } from "../events/events.service";
 import { readCampusStudentBundle } from "../student-import/campus-student-bundle";
 import {
   campusCandidateMoveEnabledFromEnv,
+  campusCreateWithoutRefEnabledFromEnv,
   studentResumeImportEnabledFromEnv,
 } from "../student-move/student-move.flag";
 import { StorageService } from "../storage/storage.service";
@@ -68,11 +69,11 @@ async function main(): Promise<void> {
   }
   const client = createDbClient(DATABASE_URL, { max: 4 });
   try {
+    // The pattern of the other ops CLIs: the envelope's environment from NODE_ENV.
+    const events = new EventsService(new EventsRepository(client.db), {
+      NODE_ENV: process.env.NODE_ENV ?? "development",
+    } as ServerConfig);
     if (args.kind === "rollback") {
-      // The pattern of the other ops CLIs: the envelope's environment from NODE_ENV.
-      const events = new EventsService(new EventsRepository(client.db), {
-        NODE_ENV: process.env.NODE_ENV ?? "development",
-      } as ServerConfig);
       const report = await rollbackStudentImport(client.db, args.batchId, events);
       console.log(JSON.stringify(report, null, 2));
       if (args.report) await writeFile(args.report, JSON.stringify(report, null, 2));
@@ -90,6 +91,10 @@ async function main(): Promise<void> {
       since: args.since,
       // #3127 — outside candidates move only with the switch on (off: held candidate_move_off).
       candidateMoveEnabled: campusCandidateMoveEnabledFromEnv(process.env),
+      // #3204 (Campus Q1) — a marked withdrawal revokes the imported consent with consent.revoked.
+      events,
+      // #3204 (Campus Q1) — off: a student without a student_ref is held student_ref_missing.
+      createWithoutRef: campusCreateWithoutRefEnabledFromEnv(process.env),
       ...(args.limit !== null ? { limit: args.limit } : {}),
     });
     // The summary on stdout; the per-student list (ids only) in the report file.

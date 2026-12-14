@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GSTIN_PATTERN, normalizeGstinInput } from "@badabhai/pricing";
 import {
   e164PhoneSchema,
   looksLikePii,
@@ -881,9 +882,22 @@ export type RevealResult = z.infer<typeof revealResultSchema>;
  *    see maskedResumeWireSchema below for the exact wire union). ────────────────── */
 
 /**
- * The masked employer-facing resume (resume-disclosure addendum B-G / XB-E):
- * masked initials like "R***** K.", NO phone, no raw name. `resumeUrl` is a
- * short-TTL signed URL to the masked PDF — never logged client-side.
+ * #3119 item 5 — where a disclosed résumé came from. `campus_own` is the student's
+ * own upload on Campus for a Campus-only job; absent means the usual BadaBhai
+ * masked PDF.
+ */
+export const resumeSourceSchema = z.enum(["campus_own"]);
+export type ResumeSource = z.infer<typeof resumeSourceSchema>;
+
+/**
+ * The employer-facing resume (resume-disclosure addendum B-G / XB-E): masked
+ * initials like "R***** K.", NO phone, no raw name. `resumeUrl` is a short-TTL
+ * signed URL — never logged client-side.
+ *
+ * #3119 item 5 — a Campus-only application returns the student's OWN résumé
+ * (`source: "campus_own"`) instead of a masked PDF. `contentType` then names the
+ * uploaded file (a PDF or a Word type), so it is opened/downloaded, never rendered
+ * as a masked PDF. The link lasts about 10 minutes and is never stored.
  */
 export const maskedResumeSchema = z.object({
   ok: z.literal(true),
@@ -895,14 +909,34 @@ export const maskedResumeSchema = z.object({
    * artifact itself); the card renders a neutral label when absent.
    */
   displayInitials: z.string().optional(),
-  /** Short-TTL signed URL to the MASKED PDF. No phone anywhere in the artifact. */
+  /** Short-TTL signed URL to the résumé. No phone anywhere in the artifact. */
   resumeUrl: z.string().url(),
   expiresAt: z.string(),
+  /** #3119 item 5 — present on a Campus-only application: the student's own file. */
+  source: resumeSourceSchema.optional(),
+  /** #3119 item 5 — the file type Campus named (e.g. `application/pdf`). */
+  contentType: z.string().optional(),
 });
 
 export const maskedResumeNeutralSchema = z.object({ status: z.literal("unavailable") });
 
-export const maskedResumeResultSchema = z.union([maskedResumeSchema, maskedResumeNeutralSchema]);
+/**
+ * #3119 item 5 — a Campus-only application whose student has no résumé link to
+ * give (withdrew, consent lapsed, no file, or never applied). `retryable` is true
+ * only when Campus could not be reached, so the screen can offer "Try again later".
+ */
+export const maskedResumeNotAvailableSchema = z.object({
+  ok: z.literal(false),
+  status: z.literal("resume_not_available"),
+  source: z.literal("campus_own"),
+  retryable: z.boolean(),
+});
+
+export const maskedResumeResultSchema = z.union([
+  maskedResumeSchema,
+  maskedResumeNeutralSchema,
+  maskedResumeNotAvailableSchema,
+]);
 export type MaskedResumeResult = z.infer<typeof maskedResumeResultSchema>;
 
 /**
@@ -910,6 +944,8 @@ export type MaskedResumeResult = z.infer<typeof maskedResumeResultSchema>;
  * only worker_id + job_posting_id, never a payer_id). EXACTLY the backend
  * `DisclosureGrantedResponse` | the byte-identical neutral body (B-C no-oracle): every
  * deny cause (no consent / capped / unknown / no resume) is the SAME `unavailable`.
+ * #3119 item 5 adds two keys to the success (a Campus-only application's
+ * `source`/`content_type`) and a typed `resume_not_available` answer — not a deny.
  * PII-free: an opaque id + a short-TTL signed URL — no name, no phone, no deny reason.
  */
 export const maskedResumeWireSchema = z.union([
@@ -927,8 +963,19 @@ export const maskedResumeWireSchema = z.union([
         message: "resume_url must be https (or localhost in dev)",
       }),
     expires_at: z.string(),
+    /** #3119 item 5 — `campus_own` on a Campus-only application; absent otherwise. */
+    source: z.literal("campus_own").optional(),
+    /** #3119 item 5 — the uploaded file type (PDF or Word). */
+    content_type: z.string().optional(),
   }),
   z.object({ status: z.literal("unavailable") }),
+  // #3119 item 5 — Campus could not give a link (HTTP 200).
+  z.object({
+    ok: z.literal(false),
+    status: z.literal("resume_not_available"),
+    source: z.literal("campus_own"),
+    retryable: z.boolean(),
+  }),
 ]);
 
 /* ── Credit top-up (MOCK ledger) ────────────────────────────────────────────── */
@@ -1188,8 +1235,28 @@ export const AGENCY_TYPES = [
 ] as const;
 export type AgencyType = (typeof AGENCY_TYPES)[number];
 
-/** GSTIN: 2-digit state code, PAN, entity digit, `Z`, check character (normalised first). */
-export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+/**
+ * GSTIN: 2-digit state code, PAN, entity digit, `Z`, check character (normalised first). The
+ * shared pattern (`@badabhai/pricing`), the same one the API's company record checks.
+ */
+export const GSTIN_RE = GSTIN_PATTERN;
+
+/** The one GSTIN format message (the browser and this contract say the same thing). */
+export const GSTIN_FORMAT_MESSAGE = "Enter a valid 15-character GSTIN, e.g. 22AAAAA0000A1Z5.";
+
+/**
+ * #3178 — GSTIN is OPTIONAL (owner, 9 Dec 2026): a company with no GST registration registers
+ * without one. A given GSTIN is normalised the API's way (upper case, every space removed) and
+ * format-checked; a blank one means "none given", never an invalid one.
+ */
+const gstinValueSchema = z
+  .string()
+  .transform(normalizeGstinInput)
+  .pipe(z.string().regex(GSTIN_RE, GSTIN_FORMAT_MESSAGE));
+const blankTo =
+  <T>(none: T) =>
+  (value: unknown): unknown =>
+    typeof value === "string" && value.trim() === "" ? none : value;
 
 /**
  * The company's OWN contact details (#3109). `GET /payer/company-profile` returns them so the
@@ -1261,12 +1328,8 @@ const companyWebsiteSchema = z
   .regex(/^https?:\/\//, "Website must start with http:// or https://.");
 const companyEmailSchema = z.string().trim().toLowerCase().email().max(254);
 const companyCommonShape = {
-  /** Compulsory, globally unique (409 on duplicate). Normalised to upper case. */
-  gst_number: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(GSTIN_RE, "Enter a valid 15-character GSTIN, e.g. 22AAAAA0000A1Z5."),
+  /** Optional (#3178); when given, globally unique (409 on duplicate). Blank = left out. */
+  gst_number: z.preprocess(blankTo(undefined), gstinValueSchema.optional()).optional(),
   address: z.string().trim().min(1).max(500).nullable().optional(),
   website: companyWebsiteSchema.nullable().optional(),
   /** The COMPANY's phone (distinct from the login phone on `payers`). */
@@ -1322,15 +1385,11 @@ export type CompanyProfileInput = EmployerCompanyProfileInput | AgencyCompanyPro
  * `PATCH /payer/company-profile` (#3109) — the EDIT path. Every field is optional and only the
  * ones sent are written, so changing the HQ city never re-types the GSTIN, phone or contact.
  * `terms_accepted` is deliberately absent: acceptance is the registration gate, not an edit.
+ * `gst_number: null` (or blank) removes the GSTIN on file (#3178: it is optional).
  */
 export const companyProfilePatchInputSchema = z
   .object({
-    gst_number: z
-      .string()
-      .trim()
-      .toUpperCase()
-      .regex(GSTIN_RE, "Enter a valid 15-character GSTIN, e.g. 22AAAAA0000A1Z5.")
-      .optional(),
+    gst_number: z.preprocess(blankTo(null), gstinValueSchema.nullable()).optional(),
     address: z.string().trim().min(1).max(500).nullable().optional(),
     website: companyWebsiteSchema.nullable().optional(),
     phone: e164PhoneSchema.optional(),

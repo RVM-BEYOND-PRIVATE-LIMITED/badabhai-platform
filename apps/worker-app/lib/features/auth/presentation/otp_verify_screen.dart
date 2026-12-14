@@ -11,6 +11,7 @@ import '../../../core/error/failure.dart';
 import '../../../core/error/failure_mapper.dart';
 import '../../../core/error/failure_reason.dart';
 import '../../../core/otp/sms_otp_autofill.dart';
+import '../../../core/security/secure_screen.dart';
 import '../../../core/referral/pending_referral_store.dart';
 import '../../../core/session/session_repository.dart';
 import '../../../core/theme/bb_palette.dart';
@@ -82,9 +83,11 @@ class OtpVerifyScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider<OtpVerifyCubit>(
-      create: (_) => locator<OtpVerifyCubit>(),
-      child: _OtpVerifyView(phone: phone ?? '', resendIn: resendIn),
+    return SecureScreen(
+      child: BlocProvider<OtpVerifyCubit>(
+        create: (_) => locator<OtpVerifyCubit>(),
+        child: _OtpVerifyView(phone: phone ?? '', resendIn: resendIn),
+      ),
     );
   }
 }

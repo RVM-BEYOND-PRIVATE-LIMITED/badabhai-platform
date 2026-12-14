@@ -55,8 +55,12 @@ const ALLOWED_CALLERS: Record<RepoWriter, Record<string, string>> = {
     "campus-link/institute-link.service.ts InstituteLinkService.linkInTransaction":
       "the Campus link (#2752): a `pending` row for an RVM student, behind CAMPUS_LINK_ENABLED; " +
       "only his own OTP sign-in activates it",
-    // #3125: the student import creates no worker any more. A student moves only after he signed
-    // in on his own phone and agreed, and is linked to that worker.
+    // #3125 removed the import's writer; #3204 B2 brings it back, by owner ruling.
+    "student-import/import-campus-students.ts createStudent":
+      "#3204 B2 (ADR-0067 amendment of 11 Dec 2026, confirmed by Akshit): an RVM student who " +
+      "consented ON CAMPUS (institute only, never a partner) gets a `pending` row from the import " +
+      "CLI; like the Campus link, only his own OTP sign-in activates it, and his first sign-in " +
+      "shows BadaBhai's own consent screen",
   },
   create: {},
 };

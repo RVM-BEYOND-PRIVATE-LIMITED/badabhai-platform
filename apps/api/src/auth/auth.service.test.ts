@@ -927,7 +927,7 @@ describe("AuthService — first sign-in of a Campus-linked worker (#2752)", () =
       makeDevices() as never,
       makePins() as never,
     );
-    return { svc, emit, workers, tx };
+    return { svc, emit, workers, tx, sessions };
   }
 
   it("activates a pending row and emits worker.created once, on the same transaction", async () => {
@@ -987,6 +987,19 @@ describe("AuthService — first sign-in of a Campus-linked worker (#2752)", () =
     expect(res.worker_id).toBe("w-fresh");
     const created = emit.mock.calls.filter(([p]) => p.event_name === "worker.created");
     expect(created.map(([p]) => p.payload.worker_id)).toEqual(["w-fresh"]);
+  });
+
+  it("#3215: the shared mint refuses a pending row outright, writing no session", async () => {
+    const { svc, emit, sessions } = build({ id: "w-pending", status: "pending" });
+    await expect(
+      svc.mintSessionForWorker(
+        { id: "w-pending", status: "pending", deletionScheduledAt: null },
+        ctx,
+      ),
+    ).rejects.toThrow("sign-in could not be completed");
+    expect(emit).not.toHaveBeenCalled();
+    expect(sessions.create).not.toHaveBeenCalled();
+    expect(sessions.createRestricted).not.toHaveBeenCalled();
   });
 
   it("refuses the sign-in when the row is still pending after a second read and a second miss", async () => {

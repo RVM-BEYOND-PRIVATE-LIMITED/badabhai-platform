@@ -144,6 +144,27 @@ export class PayerTenantScopeService {
   }
 
   /**
+   * #3178 — the TEAM a payer belongs to, decided as `on` decides it (R2/R3/R5/R6) but in EVERY
+   * mode: the tenant key of the org they are an active member of and do not anchor, or `null`
+   * when they are in no team (only their own org, or none) or `on` would refuse them. Read-only:
+   * never heals, never logs, never throws on a denial (a read error propagates).
+   *
+   * Its one use is the company-registration standing (`PayerCompanyProfileGuard`,
+   * `GET /payer/me`): an invited member who joined a registered company is never sent to register
+   * one of their own, in `off`/`shadow` too, where {@link resolve} keys them to their own login.
+   * It changes no tenant key — every data read keeps asking {@link resolve}.
+   */
+  async resolveTeamReadOnly(payerId: string): Promise<TenantKey | null> {
+    const choice = chooseActingOrg(
+      await this.orgs.listActiveMembershipsWithAnchor(payerId),
+      payerId,
+      "on",
+    );
+    if (choice.kind !== "resolved") return null;
+    return choice.scope.tenantKey === payerId ? null : choice.scope.tenantKey;
+  }
+
+  /**
    * LOGIN's entry point: the acting org, healing a payer who has NO membership at all with their
    * solo org — exactly once, in every mode (review L1). `on` already heals inside the decision
    * (R4) and never heals a payer who is merely denied (a heal cannot fix a denial). `off`/`shadow`

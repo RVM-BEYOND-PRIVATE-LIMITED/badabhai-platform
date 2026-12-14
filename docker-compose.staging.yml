@@ -737,6 +737,8 @@ services:
       # flag-OFF by design), or (b) deliberately arms it by also setting `MEMBER_INVITE_ACCEPT_URL`
       # in the same box change. Until then it stays undeclared here — exactly the pre-#859 state —
       # so the box's already-set `true` stays inert instead of crash-looping every deploy.
+      # #3178 RE-WIRED IT a third way (declared below, with its URL): bridged from the production
+      # variable, so a box-level value no longer survives a deploy.
       #
       # ALL 12 REMAINING ARE `booleanFromString`-TYPED (packages/config/src/server.ts), which is
       # why they are safe to pass through as `${VAR:-false}` in one mechanical batch:
@@ -793,7 +795,15 @@ services:
       MESSAGING_ENABLE_REAL: ${MESSAGING_ENABLE_REAL:-false}
       PUSH_ENABLE_REAL: ${PUSH_ENABLE_REAL:-false}
       AGENCY_PAYOUTS_ENABLED: ${AGENCY_PAYOUTS_ENABLED:-false}
-      # MEMBER_INVITES_ENABLE_REAL: deliberately NOT declared — see the #872 note above.
+      # #3178 — REAL TEAM-INVITE EMAIL, wired the way #872 asked: BOTH names at once, the URL
+      # converted to `optionalSecret()` first. Bridged from the `production` environment variables
+      # of the same names (ci.yml `env:` + `envs:`), so the box's stale `=true` no longer reaches
+      # the container: the deploy exports "" for an unset variable, and shell beats `.env`.
+      # Unset/empty = OFF (the mock mailer; the web says "no email was sent"). Armed without the
+      # URL, staging-deploy.sh refuses before a container moves (the api would refuse to boot).
+      # The real mailer also needs the email credentials above (the payer sign-in code set).
+      MEMBER_INVITES_ENABLE_REAL: ${MEMBER_INVITES_ENABLE_REAL:-false}
+      MEMBER_INVITE_ACCEPT_URL: ${MEMBER_INVITE_ACCEPT_URL:-}
       MATCH_V1_ENABLED: ${MATCH_V1_ENABLED:-false}
       # Engine view demo-worker allow-list (owner ruling 2026-10-06): extra E.164 handsets beyond
       # the reserved demo block +910000026xxx. `:-` so unset means "demo block only".
@@ -1163,6 +1173,11 @@ services:
       # this bearer. Unset keeps today's behaviour exactly; setting it arms the gate on both
       # sides (the api sends the header, the ai-service checks it).
       AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:-}
+      # DV-06: this box never serves the open posture. Hardcoded, not a `${VAR:-}` default, so
+      # no env value can relax it: without AI_INTERNAL_TOKEN the ai-service refuses to start
+      # (a failed deploy) rather than answering every caller. The interactive docs stay off.
+      AI_REQUIRE_INTERNAL_TOKEN: "true"
+      AI_API_DOCS_ENABLED: "false"
 
       # ---- V8 VOICE STORAGE — the change the previous revision of this block deferred.
       #
@@ -1439,17 +1454,13 @@ services:
       # AI_ENABLE_REAL_CALLS could not actually be thrown without a code change.
       AI_REAL_CALLS_KILL_SWITCH: ${AI_REAL_CALLS_KILL_SWITCH:-false}
 
-      # ---- TD67 service token. Inherited VALUELESS (compose pass-through form)
-      # from the base file for BOTH this service and the api, which is what makes
-      # the flip a pure env action on the box: export AI_INTERNAL_TOKEN (>= 16
-      # chars) there, re-run the deploy, and both containers pick it up together.
-      # It is deliberately NOT threaded through the CI deploy's env/envs
-      # passthrough: an UNSET GitHub secret expands to an EMPTY STRING, and empty
-      # is FATAL on both sides (Zod .min(16) / pydantic min_length=16 both reject
-      # ""), so a not-yet-created secret would crash-loop the api too. Add it to
-      # ci.yml in the SAME change that creates the secret, or arm it from the box.
-      # Half-flipping it (one side only) 401s every api→ai call and silently
-      # degrades the API to mock — TD81's own failure class, re-created.
+      # ---- TD67 service token. Bridged by the CI deploy from the `production`
+      # environment secret AI_INTERNAL_TOKEN (set 2026-12-11, DV-06) to BOTH this
+      # service and the api, so both containers pick it up together on every deploy.
+      # Empty means unset on both sides (#858), and the ai-service then refuses to
+      # start (AI_REQUIRE_INTERNAL_TOKEN above). Rotating it: set the secret, re-run
+      # the deploy. Half-flipping it (one side only) 401s every api→ai call and
+      # silently degrades the API to mock — TD81's own failure class.
 
   # ---- GAP-XC-06 (#920): apps/payer-web — the external payer/agency portal, ON THE BOX ----
   #
