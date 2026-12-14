@@ -1261,12 +1261,21 @@ services:
       # ---- AI_RAW_PII_ENABLED — the SAME switch as on the api above (owner decision 2026-09-30,
       # ADR-0047). On, every PROMPT-side masker passes the text through unchanged (the size
       # caps stay: they bound cost, not PII), the résumé routes take their raw path as if the D5
-      # flag above were armed, and Langfuse / ai_call_traces receive the text unmasked. Every
+      # flag above were armed, and our own ai_call_traces store receives the text unmasked
+      # (Langfuse stays masked in every mode since DV-06, owner ruling 2026-12-14). Every
       # OUTPUT wall (the certifiers, gate 6, the placeholder refusals, the G1 hard-identifier
       # floor) and every at-rest masked copy are untouched. Default off; armed only by the
       # production-environment secret plus a redeploy, exactly like the api copy. `:-false`
       # because pydantic rejects "" for a bool.
       AI_RAW_PII_ENABLED: ${AI_RAW_PII_ENABLED:-false}
+
+      # ---- AI_CALL_TRACE_TEXT_ENABLED — the WRITER of our own encrypted AI trace store (DV-06 /
+      # DEC-11 BBAI-LOG-001, owner ruling 2026-12-14: one deliberate trace store = this one, with
+      # Langfuse masked). On, each call's prompt and completion go back to the api, which
+      # encrypts them into ai_call_traces (super-admin read behind ADMIN_AI_TRACE_READ_ENABLED).
+      # Masked text unless AI_RAW_PII_ENABLED is also on. Bridged from the `production`
+      # environment variable of the same name; `:-false` because pydantic rejects "" for a bool.
+      AI_CALL_TRACE_TEXT_ENABLED: ${AI_CALL_TRACE_TEXT_ENABLED:-false}
 
       # ---- V8 SARVAM. The key is the arming credential and is empty until the owner sets it;
       # the per-task allowlist below still gates it (`tts_synthesis` / `stt_transcription` are

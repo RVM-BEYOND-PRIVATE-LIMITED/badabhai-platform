@@ -135,10 +135,11 @@ _COMPANY_SUFFIX = (
 #     copies (the growth queue, the training corpus, the job-posting draft), the embedding input
 #     (`app/ai/embeddings.py`, SG-2; ADR-0047 §4 keeps it masked), and the clean-or-withhold
 #     certifiers, which certified "TATA MOTORS LTD" as clean.
-#   - ONLY WITH `AI_RAW_PII_ENABLED` OFF — the prompt (through `llm_input_policy`) and the trace
-#     sinks. `trace_mask(raw=settings.ai_raw_pii_enabled)` FOLLOWS the flag: off, the Langfuse
-#     export and `ai_call_traces` re-mask through this function; on, they pass the raw text the
-#     provider was sent, so this rule does not reach them.
+#   - ALWAYS — the Langfuse export (DV-06: the tracer hands the SDK `_mask` in every mode).
+#   - ONLY WITH `AI_RAW_PII_ENABLED` OFF — the prompt (through `llm_input_policy`) and our own
+#     `ai_call_traces` store. `trace_mask(raw=settings.ai_raw_pii_enabled)` FOLLOWS the flag for
+#     that store: off, it re-masks through this function; on, it keeps the raw text the provider
+#     was sent, so this rule does not reach it.
 #
 # WHY NOT make `_COMPANY_SUFFIX` case-insensitive (the issue's first suggestion). Seventeen of its
 # twenty-eight words are trade vocabulary (Steel, Tools, Auto, Tech, Works, Engineering, Engineers,

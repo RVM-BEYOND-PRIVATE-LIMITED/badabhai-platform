@@ -46,10 +46,10 @@ PRIVACY (CLAUDE.md §3) — two independent guarantees, in this order:
    wholesale by :data:`REDACTED`: fail closed, because an unmaskable payload must
    not leave the process just to buy us a prettier trace.
 
-   BOTH GUARANTEES LAPSE TOGETHER while ``AI_RAW_PII_ENABLED`` is on (owner decision
-   2026-09-30): the endpoints send unmasked text and :func:`trace_mask` hands the SDK a
-   pass-through hook, so a trace records what the provider was actually sent. Off is the
-   default and is exactly the behaviour described above.
+   THE LANGFUSE EXPORT IS MASKED IN EVERY MODE (DV-06, owner ruling 2026-12-14 on DEC-01).
+   ``AI_RAW_PII_ENABLED`` lifts guarantee 1 for the provider prompt and moves our OWN encrypted
+   ``ai_call_traces`` store through :func:`trace_mask`, but the SDK is always handed
+   :func:`_mask`: Langfuse is an external processor and receives masked text only.
 
    The hook is ``mask=`` and not the newer ``mask_otel_spans=`` deliberately.
    ``mask`` runs synchronously as attributes are created, so raw text never enters
@@ -256,10 +256,9 @@ def _passthrough_mask(*, data: Any, **_kwargs: Any) -> Any:
 def trace_mask(*, raw: bool) -> Callable[..., Any]:
     """The hook both sinks — the Langfuse export and ``ai_call_traces`` — mask through.
 
-    ``raw`` is ``AI_RAW_PII_ENABLED``, read by whoever BUILDS a sink (the tracer's constructor,
-    the router's trace-text writer) and never read here. With it on the provider was handed
-    unmasked text, so masking only the trace would make the trace disagree with the call it
-    records; the flag therefore moves both, together. With it off this is :func:`_mask`, the
+    ``raw`` is ``AI_RAW_PII_ENABLED``, read by the router's trace-text writer for our own
+    encrypted ``ai_call_traces`` store. The Langfuse export no longer reads it (DV-06): the
+    tracer always hands the SDK :func:`_mask`. With ``raw`` off this is :func:`_mask`, the
     REDACTED-on-block behaviour unchanged.
     """
     return _passthrough_mask if raw else _mask
@@ -292,7 +291,8 @@ def masked_trace_text(value: Any, *, raw: bool = False) -> str:
     Total by construction: every path returns a ``str``, and a shape this function does
     not recognise yields ``""`` rather than a repr of an object nobody vetted.
 
-    ``raw`` selects the hook through :func:`trace_mask`, so this and the SDK still share one.
+    ``raw`` selects the hook through :func:`trace_mask`. Off, this is the same hook the SDK is
+    handed; on, only this first-party store is unmasked — Langfuse stays masked (DV-06).
     """
     masked = trace_mask(raw=raw)(data=value)
     if isinstance(masked, str):
@@ -370,7 +370,10 @@ class LangfuseTracer:
                 # Keeps staging/CI traces out of the production dashboards and
                 # evaluators instead of silently polluting them.
                 environment=settings.langfuse_tracing_environment,
-                mask=trace_mask(raw=settings.ai_raw_pii_enabled),
+                # DV-06 / DEC-01 (owner ruling 2026-12-14): Langfuse is an external
+                # processor, so its export is masked in EVERY mode — AI_RAW_PII_ENABLED moves
+                # the provider prompt and our own encrypted ai_call_traces store, never this.
+                mask=_mask,
             )
             self._propagate = propagate_attributes
             self._enabled = True

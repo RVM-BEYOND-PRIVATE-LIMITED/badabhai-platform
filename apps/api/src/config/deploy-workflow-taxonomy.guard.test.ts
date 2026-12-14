@@ -502,6 +502,13 @@ describe("the four Phase-9 flags, as they reach the box", () => {
       /ADMIN_AI_TRACE_READ_ENABLED:\s*\$\{\{\s*vars\.ADMIN_AI_TRACE_READ_ENABLED\s*\}\}/,
       /envs:[^\n]*\bADMIN_AI_TRACE_READ_ENABLED\b/,
     ],
+    // DV-06 — the writer of our own encrypted AI trace store. A plain boolean on the ai-service
+    // only, a production Variable (#3147). No migration.
+    [
+      "AI_CALL_TRACE_TEXT_ENABLED",
+      /AI_CALL_TRACE_TEXT_ENABLED:\s*\$\{\{\s*vars\.AI_CALL_TRACE_TEXT_ENABLED\s*\}\}/,
+      /envs:[^\n]*\bAI_CALL_TRACE_TEXT_ENABLED\b/,
+    ],
     // #2770 — the outbound signals' dead-letter view and replay. A plain boolean on the api only,
     // a production Variable (#3147). No migration.
     [
