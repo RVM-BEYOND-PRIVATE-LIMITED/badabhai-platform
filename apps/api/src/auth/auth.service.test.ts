@@ -989,6 +989,17 @@ describe("AuthService — first sign-in of a Campus-linked worker (#2752)", () =
     expect(created.map(([p]) => p.payload.worker_id)).toEqual(["w-fresh"]);
   });
 
+  it("#3215: the shared mint refuses a pending row outright, writing no session", async () => {
+    const { svc, emit } = build({ id: "w-pending", status: "pending" });
+    await expect(
+      svc.mintSessionForWorker(
+        { id: "w-pending", status: "pending", deletionScheduledAt: null },
+        ctx,
+      ),
+    ).rejects.toThrow("sign-in could not be completed");
+    expect(emit).not.toHaveBeenCalled();
+  });
+
   it("refuses the sign-in when the row is still pending after a second read and a second miss", async () => {
     const { svc, workers, emit } = build({ id: "w-churn", status: "pending" });
     workers.activatePending.mockResolvedValue(undefined);

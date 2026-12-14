@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from "@nestjs/common";
 import { InjectQueue } from "@nestjs/bullmq";
@@ -205,8 +206,13 @@ export class PinService {
     // suspended row and force the mint below to fail after the code was spent.
     if (worker.status === "suspended") throw new WorkerAccountSuspendedException();
 
+    // #3215 — a `pending` row (created by the Campus link or the student import, never signed in)
+    // is ACTIVATED first, exactly as the OTP sign-in does (with its one `worker.created`), and
+    // before any PIN is written: no pending row ever holds a PIN or a session.
+    const target = await this.activateIfPending(worker, phone, ctx);
+
     // (3) Write the new PIN + emit worker.pin_reset (the audit fact for this request).
-    await this.writePin(worker.id, newPin, "worker.pin_reset", ctx);
+    await this.writePin(target.id, newPin, "worker.pin_reset", ctx);
 
     // Mint through the SHARED seam /auth/otp/verify uses — same optional trusted-device
     // registration, same session shape, no forked mint logic. The worker row resolved above
@@ -226,16 +232,16 @@ export class PinService {
     try {
       login = await this.auth.mintSessionForWorker(
         {
-          id: worker.id,
-          status: worker.status,
-          deletionScheduledAt: worker.deletionScheduledAt ?? null,
+          id: target.id,
+          status: target.status,
+          deletionScheduledAt: target.deletionScheduledAt ?? null,
         },
         ctx,
         deviceInfo,
       );
     } catch (err) {
       this.logger.error(
-        `pin reset WROTE THE NEW PIN but could not mint a session worker=${worker.id}; the new PIN is live — the worker recovers with a plain OTP login (errorType: ${
+        `pin reset WROTE THE NEW PIN but could not mint a session worker=${target.id}; the new PIN is live — the worker recovers with a plain OTP login (errorType: ${
           err instanceof Error ? err.name : "unknown"
         })`,
       );
@@ -246,6 +252,29 @@ export class PinService {
     // already minted and the OTP already spent, so a consent-read blip OMITS the field
     // rather than 500-ing a reset that server-side succeeded.
     return withConsentAccepted(this.consents, login);
+  }
+
+  /**
+   * #3215 — the reset's activation of a `pending` row, the OTP sign-in's own
+   * (`AuthService.activatePending`). When the row changed in between (a concurrent sign-in
+   * activated it, the Campus link moved it to a new number or deleted it), THIS phone is resolved
+   * again, as the sign-in does: a moved row belongs to the new number. Twice pending is churn
+   * nothing legitimate causes: refused rather than guessed.
+   */
+  private async activateIfPending<
+    W extends { id: string; status: string; deletionScheduledAt?: Date | null },
+  >(worker: W, phone: string, ctx: RequestContext): Promise<W> {
+    if (worker.status !== "pending") return worker;
+    const phoneHash = this.pii.hashPhone(phone);
+    const activated = await this.auth.activatePending(worker.id, phoneHash, ctx);
+    if (activated) return { ...worker, status: activated.status };
+    const again = await this.workers.findByPhoneHash(phoneHash);
+    if (!again) throw new BadRequestException("PIN reset could not be completed");
+    if (again.status === "suspended") throw new WorkerAccountSuspendedException();
+    if (again.status === "pending") {
+      throw new ServiceUnavailableException("PIN reset could not be completed");
+    }
+    return again as unknown as W;
   }
 
   /**

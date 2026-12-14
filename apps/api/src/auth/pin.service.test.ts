@@ -226,6 +226,10 @@ interface BuildOpts {
   existsByIdThrows?: boolean;
   /** #2562 — the resolved worker's durable status is `suspended`. */
   workerSuspended?: boolean;
+  /** #3215 — the worker found by phone is `pending` (created by the Campus link or the import). */
+  workerPending?: boolean;
+  /** #3215 — the activation misses (the row changed in between). */
+  activateMisses?: boolean;
   /** #2113 — an erased-credential tombstone exists for the presented refresh token. */
   erased?: boolean;
   /** #2113 — the tombstone read REJECTS (a Redis blip) — must fail SAFE to the neutral 401. */
@@ -261,7 +265,7 @@ function build(opts: BuildOpts = {}) {
   const workers = {
     findByPhoneHash: vi.fn().mockResolvedValue({
       id: WORKER,
-      status: opts.workerSuspended ? "suspended" : "active",
+      status: opts.workerSuspended ? "suspended" : opts.workerPending ? "pending" : "active",
       deletionScheduledAt: null,
       phoneE164: `enc:${PHONE}`, // the at-rest ciphertext envelope
       phoneHash: "hmac:13",
@@ -294,6 +298,10 @@ function build(opts: BuildOpts = {}) {
   };
   const auth = {
     requestOtp: vi.fn().mockResolvedValue({ success: true }),
+    // #3215 — the OTP sign-in's own activation of a pending row.
+    activatePending: vi.fn(async (id: string) =>
+      opts.activateMisses ? undefined : { id, status: "active" },
+    ),
     // #994 — the shared post-verification mint seam. Deterministic login-shape payload; the
     // point of the double is that resetConfirm RETURNS it and passes the resolved worker +
     // device_info through, never a phone (a reset must not be able to create an account).
@@ -1159,6 +1167,52 @@ describe("PinService.resetRequest", () => {
 });
 
 describe("PinService.resetConfirm", () => {
+  it("#3215: a PENDING worker is activated first, before any PIN is written, and minted active", async () => {
+    const { svc, auth, pins } = build({ workerPending: true, cred: null });
+
+    await svc.resetConfirm(PHONE, "123456", "4826", ctx);
+
+    expect(auth.activatePending).toHaveBeenCalledWith(WORKER, "hmac:13", ctx);
+    const upsert = pins.repo.upsertPin as unknown as { mock: { invocationCallOrder: number[] } };
+    expect(auth.activatePending.mock.invocationCallOrder[0]!).toBeLessThan(
+      upsert.mock.invocationCallOrder[0]!,
+    );
+    expect(auth.mintSessionForWorker.mock.calls[0]![0]).toMatchObject({
+      id: WORKER,
+      status: "active",
+    });
+  });
+
+  it("#3215: an active worker is never activated again", async () => {
+    const { svc, auth } = build();
+    await svc.resetConfirm(PHONE, "123456", "4826", ctx);
+    expect(auth.activatePending).not.toHaveBeenCalled();
+  });
+
+  it("#3215: when the activation misses, the phone is read again; still pending is refused, no PIN written", async () => {
+    const raced = build({ workerPending: true, activateMisses: true });
+    raced.workers.findByPhoneHash.mockResolvedValueOnce({
+      id: WORKER,
+      status: "pending",
+      deletionScheduledAt: null,
+    });
+    raced.workers.findByPhoneHash.mockResolvedValueOnce({
+      id: WORKER,
+      status: "active",
+      deletionScheduledAt: null,
+    });
+    await raced.svc.resetConfirm(PHONE, "123456", "4826", ctx);
+    expect(raced.workers.findByPhoneHash).toHaveBeenCalledTimes(2);
+    expect(raced.auth.mintSessionForWorker).toHaveBeenCalledTimes(1);
+
+    const churn = build({ workerPending: true, activateMisses: true });
+    await expect(churn.svc.resetConfirm(PHONE, "123456", "4826", ctx)).rejects.toThrow(
+      "PIN reset could not be completed",
+    );
+    expect(churn.pins.repo.upsertPin).not.toHaveBeenCalled();
+    expect(churn.auth.mintSessionForWorker).not.toHaveBeenCalled();
+  });
+
   it("a valid OTP → format-gate+hash the new PIN, upsert (clears throttle+otp_cycle), emit worker.pin_reset", async () => {
     const { svc, otp, workers, pins, hasher, emit } = build({
       cred: makeCred({ otpCycleCount: 2, failedAttempts: 4 }),
