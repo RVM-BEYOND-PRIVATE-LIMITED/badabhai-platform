@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import {
+  GSTIN_FORMAT_MESSAGE,
   agencyCompanyProfileInputSchema,
   companyProfilePatchInputSchema,
   employerCompanyProfileInputSchema,
@@ -26,11 +27,34 @@ import {
  * The API's required fields are re-validated here (the client form validates first for inline
  * UX). A duplicate GSTIN (409) gets its own resend-friendly message — every other failure is
  * the same neutral retry message (no oracle, no PII echoed).
+ *
+ * #3178 — a refused GSTIN (here or by the API's 400) names its field (`field: "gst_number"`) so
+ * the form shows the message under the GSTIN, not only as a banner. GSTIN itself is optional.
  */
 
 export type SaveCompanyProfileResult =
   | { ok: true; profile: CompanyProfile }
-  | { ok: false; duplicateGstin: boolean; error: string };
+  | {
+      ok: false;
+      duplicateGstin: boolean;
+      error: string;
+      /** The one field the message belongs to, when the refusal named it (additive). */
+      field?: "gst_number";
+    };
+
+/** A refusal that names the GSTIN gets the one GSTIN format message, under that field. */
+const GSTIN_REFUSED: SaveCompanyProfileResult = {
+  ok: false,
+  duplicateGstin: false,
+  error: GSTIN_FORMAT_MESSAGE,
+  field: "gst_number",
+};
+
+/** Does a refusal's path (a Zod issue path, or the API's dotted `path`) name the GSTIN? */
+function namesGstin(path: readonly PropertyKey[] | string | undefined): boolean {
+  const first = typeof path === "string" ? path.split(".")[0] : path?.[0];
+  return first === "gst_number";
+}
 
 export async function saveCompanyProfileAction(input: unknown): Promise<SaveCompanyProfileResult> {
   const session = await requirePayer(); // identity FIRST — never a client payer id.
@@ -42,6 +66,7 @@ export async function saveCompanyProfileAction(input: unknown): Promise<SaveComp
   const parsed = schema.safeParse(input);
   if (!parsed.success) {
     const first = parsed.error.issues[0];
+    if (namesGstin(first?.path)) return GSTIN_REFUSED;
     return {
       ok: false,
       duplicateGstin: false,
@@ -75,6 +100,7 @@ export async function updateCompanyProfileAction(
   const parsed = companyProfilePatchInputSchema.safeParse(input);
   if (!parsed.success) {
     const first = parsed.error.issues[0];
+    if (namesGstin(first?.path)) return GSTIN_REFUSED;
     return {
       ok: false,
       duplicateGstin: false,
@@ -97,6 +123,7 @@ function profileFailure(e: unknown): SaveCompanyProfileResult {
     return { ok: false, duplicateGstin: true, error: COMPANY_PROFILE_DUPLICATE_GSTIN };
   }
   if (isPayerValidationError(e)) {
+    if (e.issues.some((issue) => namesGstin(issue.path))) return GSTIN_REFUSED;
     return {
       ok: false,
       duplicateGstin: false,

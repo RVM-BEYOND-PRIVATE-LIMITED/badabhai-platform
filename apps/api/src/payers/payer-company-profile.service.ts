@@ -36,9 +36,10 @@ const EMPLOYER_FIELDS = ["industry", "company_size", "hiring_locations"] as cons
  * writable here — it stays `pending` until an admin verifies via the Companies surface
  * (the campus-drive gate is unchanged: verified + GSTIN on file).
  *
- * GSTIN is compulsory at REGISTRATION and globally unique: the read check gives the 409
- * its message and the partial-unique `..._gst_number_hash_uq` index (migration 0200)
- * closes the race. On PATCH it is checked only when it is actually sent.
+ * GSTIN is OPTIONAL (owner, 9 Dec 2026, #3178) and, when given, globally unique: the read
+ * check gives the 409 its message and the partial-unique `..._gst_number_hash_uq` index
+ * (migration 0200) closes the race. Registration without one stores none; on PATCH it is
+ * checked only when it is actually sent, and `null` removes it.
  *
  * PII: contact fields are accepted here, encrypted at rest, and never echoed into an
  * event or a log. `GET` returns them to the OWNER of the record (`contact`, company phone
@@ -127,16 +128,22 @@ export class PayerCompanyProfileService {
       );
     }
 
-    const gstHash = this.pii.hashGstin(dto.gst_number);
-    if (await this.profiles.gstHashTaken(gstHash, payerId)) {
-      throw new ConflictException("This GSTIN is already registered");
+    // #3178 — GSTIN is optional. None given (absent, null or blank) writes no GSTIN column, so
+    // a new record has none and a re-registration never clears one already on file.
+    const gstNumber = dto.gst_number ?? null;
+    let gstColumns: { gstNumberEnc: string; gstNumberHash: string } | null = null;
+    if (gstNumber !== null) {
+      const gstHash = this.pii.hashGstin(gstNumber);
+      if (await this.profiles.gstHashTaken(gstHash, payerId)) {
+        throw new ConflictException("This GSTIN is already registered");
+      }
+      gstColumns = { gstNumberEnc: this.pii.encrypt(gstNumber), gstNumberHash: gstHash };
     }
 
     const enc = (v: string | null | undefined): string | null | undefined =>
       v === undefined ? undefined : v === null ? null : this.pii.encrypt(v);
     const columns = {
-      gstNumberEnc: this.pii.encrypt(dto.gst_number),
-      gstNumberHash: gstHash,
+      ...(gstColumns ?? {}),
       addressEnc: enc(dto.address),
       website: dto.website ?? null,
       hqCity: dto.hq_city,
@@ -157,7 +164,7 @@ export class PayerCompanyProfileService {
           }),
     };
     const changedFields = [
-      "gst_number",
+      ...(gstColumns !== null ? ["gst_number" as const] : []),
       ...(dto.address !== undefined ? ["address" as const] : []),
       ...(dto.website !== undefined ? ["website" as const] : []),
       "phone",
@@ -240,8 +247,9 @@ export class PayerCompanyProfileService {
       );
     }
 
-    let gstHash: string | undefined;
-    if (dto.gst_number !== undefined) {
+    // Undefined = not sent (kept); null = removed (#3178, GSTIN is optional); a value is checked.
+    let gstHash: string | null | undefined = dto.gst_number === null ? null : undefined;
+    if (typeof dto.gst_number === "string") {
       gstHash = this.pii.hashGstin(dto.gst_number);
       if (await this.profiles.gstHashTaken(gstHash, payerId)) {
         throw new ConflictException("This GSTIN is already registered");
@@ -252,7 +260,8 @@ export class PayerCompanyProfileService {
       v === undefined ? undefined : this.pii.encrypt(v);
     // Undefined = "not sent" = leave the stored value alone (the whole point of the edit).
     const columns = stripUndefined({
-      gstNumberEnc: dto.gst_number === undefined ? undefined : this.pii.encrypt(dto.gst_number),
+      gstNumberEnc:
+        typeof dto.gst_number === "string" ? this.pii.encrypt(dto.gst_number) : dto.gst_number,
       gstNumberHash: gstHash,
       addressEnc: dto.address === null ? null : enc(dto.address),
       website: dto.website,
