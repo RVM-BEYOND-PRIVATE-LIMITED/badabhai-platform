@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_MATCH_CONFIG } from "@badabhai/match-engine";
 import { relatedMatchSkills } from "@badabhai/taxonomy";
 import type { MatchConfigService } from "../match/match-config.service";
+import type { WorkerSkillsRepository } from "../match/worker-skills.repository";
 import { CampusRefusal } from "./campus-errors";
 import { CampusGroup1PageSchema } from "./campus-link.contract";
 import type {
@@ -91,7 +92,9 @@ describe("the cursor", () => {
 
 describe("CampusGroup1Service.list", () => {
   const POSTING_ID = "b2c4e6f8-1a3b-4c5d-8e7f-90a1b2c3d4e5";
-  const open: Group1Posting = {
+  /** The posting, and whether BadaBhai workers see it (the match module's answer, Q2). */
+  type TestPosting = Group1Posting & { reachesBadaBhai?: boolean };
+  const open: TestPosting = {
     status: "open",
     hidden: false,
     reachesRvm: true,
@@ -100,7 +103,7 @@ describe("CampusGroup1Service.list", () => {
     ...POSTING,
   };
 
-  function service(posting: Group1Posting | undefined, rows: Group1SkillRow[] = []) {
+  function service(posting: TestPosting | undefined, rows: Group1SkillRow[] = []) {
     const calls: unknown[] = [];
     // Like the statement: the first `maxStudents` students after `afterRef`, all their rows.
     const repo = {
@@ -112,8 +115,12 @@ describe("CampusGroup1Service.list", () => {
         return after.filter((r) => refs.includes(r.studentRef));
       },
     } as unknown as CampusGroup1Repository;
+    const skills = {
+      findPostingSkillSets: async () =>
+        posting ? { reachesBadaBhaiWorkers: posting.reachesBadaBhai ?? true } : undefined,
+    } as unknown as WorkerSkillsRepository;
     const config = { get: async () => DEFAULT_MATCH_CONFIG } as unknown as MatchConfigService;
-    return { svc: new CampusGroup1Service(repo, config), calls };
+    return { svc: new CampusGroup1Service(repo, skills, config), calls };
   }
 
   const refusal = async (p: Promise<unknown>) => {

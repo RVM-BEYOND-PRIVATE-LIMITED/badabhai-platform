@@ -5,6 +5,7 @@ import { createDbClient, postingReviewContentHash, type DbClient } from "@badabh
 import { DEFAULT_MATCH_CONFIG } from "@badabhai/match-engine";
 import { relatedMatchSkills } from "@badabhai/taxonomy";
 import type { MatchConfigService } from "../match/match-config.service";
+import { WorkerSkillsRepository } from "../match/worker-skills.repository";
 import { CampusRefusal } from "./campus-errors";
 import { CampusGroup1PageSchema } from "./campus-link.contract";
 import { CampusGroup1Repository } from "./campus-group-1.repository";
@@ -158,9 +159,13 @@ describe.skipIf(!RUN)("#3204 B5 — the Group 1 students for one job", () => {
   beforeAll(async () => {
     assertLocalDatabase(DATABASE_URL);
     client = createDbClient(DATABASE_URL, { max: 2 });
-    svc = new CampusGroup1Service(new CampusGroup1Repository(client.db), {
-      get: async () => DEFAULT_MATCH_CONFIG,
-    } as unknown as MatchConfigService);
+    svc = new CampusGroup1Service(
+      new CampusGroup1Repository(client.db),
+      new WorkerSkillsRepository(client.db),
+      {
+        get: async () => DEFAULT_MATCH_CONFIG,
+      } as unknown as MatchConfigService,
+    );
     const { sql } = client;
     for (const [skill, label] of [
       [TURNER, "CNC Turner"],

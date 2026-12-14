@@ -124,13 +124,17 @@ function poolQuery(over: Partial<CandidatePoolQuery> = {}): CandidatePoolQuery {
 }
 
 describe("company search pool — #2752's rule for moved students", () => {
-  it("off: today's statement exactly (the active-link exclusion, no visibility table)", () => {
+  it("off: the active-link exclusion and the unlinked import student (R91), no visibility table", () => {
     const off = render(candidateSearchStatement(poolQuery()));
     expect(render(candidateSearchStatement(poolQuery({ studentMove: false })))).toBe(off);
     expect(off).not.toContain("student_visibility");
     expect(off).toContain(
-      "          AND NOT EXISTS (\n            SELECT 1 FROM worker_institute_links il\n            WHERE il.worker_id = w.id AND il.status = 'active'\n          )\n        )",
+      "          AND NOT EXISTS (\n            SELECT 1 FROM worker_institute_links il\n            WHERE il.worker_id = w.id AND il.status = 'active'\n          )\n          AND NOT (",
     );
+    // #3204 R91 — a student the import created without a ref (institute origin, no link row).
+    expect(off).toContain("SELECT 1 FROM worker_origins o");
+    expect(off).toContain("o.kind = 'institute' AND o.ref = 'rvm'");
+    expect(off).toContain("SELECT 1 FROM worker_institute_links l WHERE l.worker_id = w.id");
   });
 
   it("on: a linked student is in only when visible, and a hidden one is out with or without a link", () => {

@@ -17,6 +17,7 @@ import {
   type InstituteCode,
   type InstituteStudentStatus,
   type WorkerOriginKind,
+  notUnlinkedInstituteStudent,
   studentVisibilityPresent,
 } from "@badabhai/db";
 import { eraseLoginKeyedRows } from "../common/login-keyed-rows";
@@ -147,6 +148,17 @@ export class InstituteLinkRepository {
     const row = rows[0];
     if (row === undefined) return null;
     return row.visible ? "visible" : "hidden";
+  }
+
+  /**
+   * #3204 R91 — is he a student the import created without a `student_ref` (origin
+   * `institute`/`rvm`, no link row at all)? Read whatever STUDENT_MOVE_ENABLED says.
+   */
+  async isUnlinkedInstituteStudent(workerId: string): Promise<boolean> {
+    const rows = (await this.db.execute(sql`
+      SELECT NOT ${notUnlinkedInstituteStudent(sql`${workerId}::uuid`)} AS unlinked
+    `)) as unknown as { unlinked?: unknown }[];
+    return rows[0]?.unlinked === true;
   }
 
   async findActiveByWorker(workerId: string): Promise<InstituteLinkRow | undefined> {

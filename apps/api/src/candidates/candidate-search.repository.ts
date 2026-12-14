@@ -1,6 +1,11 @@
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import { sql as dsql, type SQL } from "drizzle-orm";
-import { isVisibleStudent, notHiddenStudent, type Database } from "@badabhai/db";
+import {
+  isVisibleStudent,
+  notHiddenStudent,
+  notUnlinkedInstituteStudent,
+  type Database,
+} from "@badabhai/db";
 import { sqlStateOf } from "../common/db-error";
 import { SERVER_CONFIG } from "../config/config.module";
 import { DATABASE } from "../database/database.module";
@@ -193,9 +198,9 @@ function consentingWorkers(
   excludeSearchExits = false,
   studentMove = false,
 ): SQL {
-  // #2887 — off: the empty fragments, so the text is byte-identical to before. On: an active
-  // #2752 link hides a student only while he is not made visible, and a hidden moved student is out
-  // whether or not he has a link row.
+  // #2887 — On: an active #2752 link hides a student only while he is not made visible, and a
+  // hidden moved student is out whether or not he has a link row. Off: an active link hides him, and
+  // (#3204 R91) so does being a student the import created without a ref, who has no link yet.
   const linkHides = studentMove
     ? dsql`
           AND (
@@ -210,7 +215,8 @@ function consentingWorkers(
           AND NOT EXISTS (
             SELECT 1 FROM worker_institute_links il
             WHERE il.worker_id = w.id AND il.status = 'active'
-          )`;
+          )
+          AND ${notUnlinkedInstituteStudent(dsql`w.id`)}`;
   // #2753 item 6 — over the WHOLE pool (after the grant branch's OR), so a granted student who
   // left search is out of that company's pool too. Off: the empty fragment, so the text is unchanged.
   const exits = excludeSearchExits

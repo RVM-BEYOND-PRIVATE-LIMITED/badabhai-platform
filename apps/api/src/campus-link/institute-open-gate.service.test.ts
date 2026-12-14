@@ -19,12 +19,15 @@ function gate(opts: {
   linkRead?: Error;
   applied?: boolean;
   consent?: boolean | Error;
+  /** #3204 R91 — a student the import created without a ref (no link row at all). */
+  unlinkedStudent?: boolean;
 }) {
   const repo = {
     findActiveByWorker: vi.fn(async () => {
       if (opts.linkRead) throw opts.linkRead;
       return opts.link;
     }),
+    isUnlinkedInstituteStudent: vi.fn(async () => opts.unlinkedStudent ?? false),
     hasAppliedToTenant: vi.fn(async () => opts.applied ?? false),
     hasAppliedToUnlockHolder: vi.fn(async () => opts.applied ?? false),
   };
@@ -47,6 +50,15 @@ describe("InstituteOpenGate.decide", () => {
     expect(await subject.decide(WORKER, OPENER, CTX)).toBe("not_linked");
     expect(repo.hasAppliedToTenant).not.toHaveBeenCalled();
     expect(links.confirmConsent).not.toHaveBeenCalled();
+  });
+
+  it("#3204 R91: a student created without a ref is opened only by a company he applied to, switch off", async () => {
+    const closed = gate({ link: undefined, unlinkedStudent: true, applied: false });
+    expect(await closed.subject.decide(WORKER, OPENER, CTX)).toBe("closed");
+    const applied = gate({ link: undefined, unlinkedStudent: true, applied: true });
+    expect(await applied.subject.decide(WORKER, OPENER, CTX)).toBe("open");
+    // No link: no RVM consent call.
+    expect(applied.links.confirmConsent).not.toHaveBeenCalled();
   });
 
   it("is closed to a company he did not apply to, without re-reading his consent", async () => {
@@ -100,6 +112,7 @@ describe("InstituteOpenGate.decide — #2887 moved students (STUDENT_MOVE_ENABLE
     const repo = {
       studentVisibilityOf: vi.fn(async () => opts.moved),
       findActiveByWorker: vi.fn(async () => opts.link),
+      isUnlinkedInstituteStudent: vi.fn(async () => false),
       hasAppliedToTenant: vi.fn(async () => opts.applied ?? false),
       hasAppliedToUnlockHolder: vi.fn(async () => opts.applied ?? false),
       hasLiveGrantForTenant: vi.fn(async () => false),

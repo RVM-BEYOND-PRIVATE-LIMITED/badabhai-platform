@@ -3,7 +3,6 @@ import { sql } from "drizzle-orm";
 import {
   approvedForRvmStudents,
   notHiddenStudent,
-  reachesBadaBhaiWorkers,
   reachesRvmStudents,
   studentVisibilityPresent,
   type Database,
@@ -19,8 +18,6 @@ export interface Group1Posting {
   readonly hidden: boolean;
   /** The audience has an RVM part (`reachesRvmStudents`). */
   readonly reachesRvm: boolean;
-  /** BadaBhai workers see it (`reachesBadaBhaiWorkers`: the audience and no Campus hold). */
-  readonly reachesBadaBhai: boolean;
   /** Approved by the placement team for the content it has now (`approvedForRvmStudents`). */
   readonly approved: boolean;
   /** The posted skills: tier 1 is holding one of these. */
@@ -55,7 +52,6 @@ export class CampusGroup1Repository {
     const rows = (await this.db.execute(sql`
       SELECT jp.status, (jp.hidden_at IS NOT NULL) AS hidden,
              ${reachesRvmStudents(sql`jp.audience`)} AS reaches_rvm,
-             ${reachesBadaBhaiWorkers("jp")} AS reaches_badabhai,
              ${approvedForRvmStudents("jp")} AS approved,
              jp.match_skill_ids, jp.reach_skill_ids
       FROM job_postings jp
@@ -64,7 +60,6 @@ export class CampusGroup1Repository {
       status: string;
       hidden: boolean;
       reaches_rvm: boolean;
-      reaches_badabhai: boolean;
       approved: boolean;
       match_skill_ids: unknown;
       reach_skill_ids: unknown;
@@ -75,9 +70,6 @@ export class CampusGroup1Repository {
       status: row.status,
       hidden: row.hidden === true,
       reachesRvm: row.reaches_rvm === true,
-      // Only an explicit true reaches BadaBhai: anything else keeps hidden students listed only
-      // where the job is Campus-only, never the other way round.
-      reachesBadaBhai: row.reaches_badabhai !== false,
       approved: row.approved === true,
       matchSkillIds: stringList(row.match_skill_ids),
       reachSkillIds: stringList(row.reach_skill_ids),

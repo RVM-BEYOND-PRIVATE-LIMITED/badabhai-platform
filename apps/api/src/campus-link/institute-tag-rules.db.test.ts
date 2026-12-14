@@ -619,6 +619,52 @@ describe.skipIf(!RUN)("#2752 tag rules — against Postgres", () => {
       await links.unlinkStudent(ref, "campus_request", CTX);
       expect(await search.findCardRow(own.id)).not.toBeNull();
     });
+
+    it("#3204 R91: a student the import created without a ref is out of search and closed, switch off", async () => {
+      const SKILL = "mskill_cnc_turner";
+      const MFG = "ind_industrial_manufacturing";
+      await client.sql`
+        INSERT INTO skill (skill_id, label_en, domain_id, source, status, kind, industry_id)
+        VALUES (${SKILL}, 'CNC Turner', 'cnc-machining', 'rvm', 'active', 'match_skill', ${MFG})
+        ON CONFLICT (skill_id) DO NOTHING`;
+      const s = student();
+      const w = await ownWorker(s.phone);
+      await client.db.insert(workerConsents).values({
+        workerId: w.id,
+        consentVersion: "campus_import:badabhai_v2",
+        purposes: ["profiling", "employer_sharing"],
+        acceptedAt: new Date(),
+      });
+      await client.db.insert(workerSkills).values({
+        workerId: w.id,
+        skillId: SKILL,
+        industryId: MFG,
+        monthsBucketed: 12,
+        wants: true,
+        source: "campus_form",
+      });
+      // A searchable worker before the origin: proof the fixture is in the pool.
+      expect(await search.findCardRow(w.id)).not.toBeNull();
+
+      // What the import writes for a student with no ref yet: the institute origin, no link row.
+      await client.sql`
+        INSERT INTO worker_origins (worker_id, kind, ref) VALUES (${w.id}::uuid, 'institute', 'rvm')`;
+      expect(await search.findCardRow(w.id)).toBeNull();
+      expect(await gate.decide(w.id, { tenant: companyA.tenant }, CTX)).toBe("closed");
+      await applyTo(w.id, companyA.postingId);
+      expect(await gate.decide(w.id, { tenant: companyA.tenant }, CTX)).toBe("open");
+
+      // Any link row ends the rule: here one that already ended (an unlinked student is ordinary).
+      await client.db.insert(workerInstituteLinks).values({
+        workerId: w.id,
+        instituteCode: "rvm",
+        studentRef: randomUUID(),
+        status: "withdrawn",
+        withdrawnAt: new Date(),
+        syncedAt: new Date(),
+      });
+      expect(await search.findCardRow(w.id)).not.toBeNull();
+    });
   });
 
   /**

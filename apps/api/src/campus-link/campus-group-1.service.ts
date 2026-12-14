@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { effectiveTier, skillMonthsFor, type WorkerSkillRow } from "@badabhai/match-engine";
 import { MatchConfigService } from "../match/match-config.service";
+import { WorkerSkillsRepository } from "../match/worker-skills.repository";
 import { CampusRefusal } from "./campus-errors";
 import { StudentRefSchema } from "./campus-link.contract";
 import { CampusGroup1Repository, type Group1SkillRow } from "./campus-group-1.repository";
@@ -116,6 +117,7 @@ export function decodeGroup1Cursor(cursor: string): string {
 export class CampusGroup1Service {
   constructor(
     private readonly repo: CampusGroup1Repository,
+    private readonly skills: WorkerSkillsRepository,
     private readonly config: MatchConfigService,
   ) {}
 
@@ -131,6 +133,12 @@ export class CampusGroup1Service {
     }
     if (!posting.approved) throw new CampusRefusal("POSTING_NOT_APPROVED", 409);
 
+    // Q2 — does BadaBhai see this job (its audience, and no Campus hold)? Asked of the match
+    // module's posting read, which owns the worker-side fragment (a Campus read never spells it,
+    // job-visibility.static.test.ts). Anything but an explicit "no" leaves hidden students out.
+    const sets = await this.skills.findPostingSkillSets(postingId);
+    const includeHidden = sets?.reachesBadaBhaiWorkers === false;
+
     const computedAt = new Date();
     const { tierFloorMonths } = await this.config.get();
     // Candidates in batches of at least `limit + 1` students: nearly every candidate already reaches the
@@ -143,7 +151,7 @@ export class CampusGroup1Service {
       const rows = await this.repo.candidateSkillRows({
         reachSkillIds: posting.reachSkillIds,
         afterRef: after,
-        includeHidden: !posting.reachesBadaBhai,
+        includeHidden,
         maxStudents: batch,
       });
       refs.push(...group1Refs(rows, posting, tierFloorMonths));
