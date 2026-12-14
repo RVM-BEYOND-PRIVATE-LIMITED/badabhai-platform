@@ -1,6 +1,6 @@
 # ADR-0060: Admin password login, optional per-admin 2FA, forgot password, trusted devices and direct admin creation
 
-- **Status:** Accepted. Owner rulings by Prakash, 2026-11-03. **Amendment 2 (2026-11-18, #2924): two-step is REQUIRED for super_admin and ops_admin** — see §5.
+- **Status:** Accepted. Owner rulings by Prakash, 2026-11-03. **Amendment 2 (2026-11-18, #2924): two-step is REQUIRED for super_admin and ops_admin** — see §5. **Amendment 3 (2026-12-14, security-remediation DV-08): `support` is required too** — see §6.
 - **Date:** 2026-11-03
 - **Owner:** Prakash (Backend Platform, admin module)
 - **Needs:** migration `0144` applied to production BEFORE the build that reads it deploys. (Applied by the owner 2026-11-03 under its first number, `0142`; renumbered to `0144` after main gained its own `0142`/`0143`.)
@@ -91,3 +91,12 @@ Onboarding a second admin was also blocked. The invite accept link comes back as
 
 **Rollout.** No migration and no new secret. After the deploy, every super_admin and ops_admin who has not switched two-step on is asked to scan a QR code and enter one code at their next sign-in. An admin who loses the authenticator is recovered with the break-glass reset (`db:admin:reset-mfa`) or a super_admin's reset, as before.
 
+## 6. Amendment 3 — two-step required for support (owner, 2026-12-14, security-remediation DV-08)
+
+**Ruling.** Two-step verification is **required** for `support` as well as `super_admin` and `ops_admin`. `analyst` (read-only analytics) keeps ruling A2 (optional, per admin, starts off).
+
+**Why.** The 5 Dec security audit (BBC-AUTHZ-003) found that `support` holds `reveal_pii`, `manage_payer_credentials` (mints a company's temporary password) and `manage_worker_account` (sessions, PIN, suspension), yet could sign in with an e-mail code or a password alone.
+
+**What changes.** `ADMIN_MFA_REQUIRED_ROLES` in `apps/api/src/admin/admin-mfa-policy.ts` gains `support`. Everything in §5 now applies to support: the sign-in gate treats the role as two-step ON, an admin whose switch is off gets the enrolment step (fresh seed, QR, one code) before any session, and `POST /admin/me/mfa/disable` answers 403. `GET /admin/me` reports `mfa_required: true`, which the Account page already reads.
+
+**Rollout.** No migration, no new secret. After the deploy, each support admin without two-step scans a QR code and enters one code at the next sign-in. Recovery is unchanged (`db:admin:reset-mfa` or a super_admin reset).

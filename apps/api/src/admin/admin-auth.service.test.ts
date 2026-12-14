@@ -358,14 +358,14 @@ describe("AdminAuthService — PII-free, registry-valid admin events", () => {
 // ---------------------------------------------------------------------------
 describe("AdminAuthService — the per-admin two-step switch (Amendment 1)", () => {
   it("two-step OFF: the emailed code alone mints a session (no TOTP, no enrolment, no marker)", async () => {
-    // support: a role two-step is NOT required for (#2924 keeps Amendment 1 for support/analyst).
+    // analyst: the one role two-step is NOT required for (Amendment 3, DV-08, moved support out).
     const d = setup({
-      account: { id: ADMIN_ID, role: "support", status: "active", mfaEnrolled: false, mfaEnabled: false },
+      account: { id: ADMIN_ID, role: "analyst", status: "active", mfaEnrolled: false, mfaEnabled: false },
     });
     const res = await d.svc.verifyLogin({ email: EMAIL, code: "123456" }, CTX);
 
     expect(res).toMatchObject({ access_token: "admin-jwt", token_type: "Bearer", admin_id: ADMIN_ID });
-    expect(d.sessions.create).toHaveBeenCalledWith(ADMIN_ID, "support", 0);
+    expect(d.sessions.create).toHaveBeenCalledWith(ADMIN_ID, "analyst", 0);
     // No second-factor machinery runs for an admin who has it off.
     expect(d.mfaStore.markOtpPassed).not.toHaveBeenCalled();
     expect(d.mfaStore.save).not.toHaveBeenCalled();
@@ -402,7 +402,7 @@ describe("AdminAuthService — the per-admin two-step switch (Amendment 1)", () 
 
   it("two-step OFF ignores a presented device token (nothing to skip, no Redis read)", async () => {
     const d = setup({
-      account: { id: ADMIN_ID, role: "support", status: "active", mfaEnrolled: true, mfaEnabled: false },
+      account: { id: ADMIN_ID, role: "analyst", status: "active", mfaEnrolled: true, mfaEnabled: false },
     });
     await d.svc.verifyLogin({ email: EMAIL, code: "123456", device_token: "x".repeat(43) }, CTX);
     expect(d.devices.isTrusted).not.toHaveBeenCalled();
@@ -686,13 +686,13 @@ describe("AdminAuthService.accountFlags — the GET /admin/me additions (0144)",
     });
   });
 
-  it("mfa_required is true for super_admin and ops_admin only (#2924), and never under ADMIN_MFA_REQUIRED=false", async () => {
+  it("mfa_required is true for super_admin, ops_admin and support (#2924, DV-08), and never under ADMIN_MFA_REQUIRED=false", async () => {
     const live = (role: AdminRole) =>
       ({ id: ADMIN_ID, role, passwordHash: null, mustChangePassword: false, mfaEnabled: false }) as never;
     for (const [role, required] of [
       ["super_admin", true],
       ["ops_admin", true],
-      ["support", false],
+      ["support", true],
       ["analyst", false],
     ] as const) {
       const d = setup();
@@ -786,5 +786,19 @@ describe("AdminAuthService.verifyMfa — per-admin TOTP attempt cap (B1)", () =>
     const d = setup({ account: { ...ENROLLED_ON, passwordSetAt: setAt }, storedSecret: secret });
     await d.svc.verifyMfa({ email: EMAIL, code: currentTotpCode(secret) }, CTX);
     expect(d.sessions.create).toHaveBeenCalledWith(ADMIN_ID, "support", setAt.getTime());
+  });
+});
+
+// ---------------------------------------------------------------------------
+// ADR-0060 Amendment 3 (owner, 2026-12-14, security-remediation DV-08): support must use two-step.
+// ---------------------------------------------------------------------------
+describe("AdminAuthService — two-step required for support (Amendment 3)", () => {
+  it("support with its switch OFF and no seed gets the enrolment step, never a session", async () => {
+    const d = setup({
+      account: { id: ADMIN_ID, role: "support", status: "active", mfaEnrolled: false, mfaEnabled: false },
+    });
+    const res = await d.svc.verifyLogin({ email: EMAIL, code: "123456" }, CTX);
+    expect(res).toMatchObject({ status: "mfa_required", needs_enrollment: true });
+    expect(d.sessions.create).not.toHaveBeenCalled();
   });
 });

@@ -12,7 +12,9 @@ import type { AdminRole } from "@badabhai/db";
  *     switch is still off gets the enrolment step (a FRESH seed, a QR code and one valid code)
  *     before any session, and that first code switches two-step on for good;
  *   - the Account page cannot switch it off for them (`POST /admin/me/mfa/disable` → 403).
- * support and analyst keep the per-admin switch of Amendment 1.
+ * Amendment 3 (owner, 2026-12-14, security-remediation DV-08): `support` joins them. It can reveal a
+ * worker's contact details, mint a company's temporary password and suspend worker accounts, so one
+ * factor is not enough. `analyst` (read-only analytics) keeps the per-admin switch of Amendment 1.
  *
  * A seed already on file is NOT trusted for a required role whose switch is off. That seed may
  * never have been scanned (the bootstrap's `--with-totp` used to store one without switching
@@ -22,7 +24,7 @@ import type { AdminRole } from "@badabhai/db";
  * `ADMIN_MFA_REQUIRED=false` (config) still switches two-step off for EVERY admin, these roles
  * included. It exists for local development and tests; production leaves it unset (true).
  */
-export const ADMIN_MFA_REQUIRED_ROLES: readonly AdminRole[] = ["super_admin", "ops_admin"];
+export const ADMIN_MFA_REQUIRED_ROLES: readonly AdminRole[] = ["super_admin", "ops_admin", "support"];
 
 /** True when two-step sign-in is required for this role (deny-safe: an unknown role is not). */
 export function mfaRequiredForRole(role: AdminRole | null | undefined): boolean {
