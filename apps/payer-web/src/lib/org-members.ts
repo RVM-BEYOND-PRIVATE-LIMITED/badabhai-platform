@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { payerFetch } from "./payer-http";
-import { PayerConflictError } from "./payer-errors";
+import { PayerConflictError, isPayerStatus } from "./payer-errors";
 import { orgRoleWireSchema } from "./contracts";
 import type { OrgRole } from "./auth/org-roles";
 
@@ -29,6 +29,15 @@ const orgMemberWireSchema = z.object({
   invited_at: z.string(),
   is_self: z.boolean(),
 });
+/**
+ * #3178 — the invite response: the member view plus `delivery`, whether the invite email actually
+ * went (`sent`) or not (`not_sent`: real invite email is switched off). OPTIONAL — an older API
+ * does not send it — and an unknown value reads as absent, so neither can break the invite.
+ */
+const inviteDeliverySchema = z.enum(["sent", "not_sent"]);
+const orgMemberInviteWireSchema = orgMemberWireSchema.extend({
+  delivery: inviteDeliverySchema.optional().catch(undefined),
+});
 const orgMemberListWireSchema = z.array(orgMemberWireSchema);
 const removeResultWireSchema = z.object({
   member_id: z.string(),
@@ -49,10 +58,30 @@ export interface OrgMemberView {
   isSelf: boolean;
 }
 
-/** The neutral result of a member mutation. A union so the action code stays exhaustive. */
+/**
+ * The neutral result of a member mutation. A union so the action code stays exhaustive.
+ * `emailNotSent` (#3178, invite only): the invite was saved but NO email went out, so the page
+ * must say so instead of confirming a send.
+ */
 export type OrgMemberMutationResult =
-  | { ok: true; message: string }
+  | { ok: true; message: string; emailNotSent?: true }
   | { ok: false; error: string };
+
+/** #3178 — the invite copy. Each line says only what happened; none echoes the email (PII). */
+export const INVITE_COPY = {
+  /** The API handed the invite email to the email service. */
+  sent: "Invite sent. They will get an email with a link to join your team.",
+  /** Saved, and the API says no email went (real invite email is switched off). */
+  notSent:
+    "Invite saved, but no email was sent: invite emails are not switched on yet. Your teammate " +
+    "has no link to join until they are. Please send the invite again later.",
+  /** Saved; an older API does not say whether the email went, so this claims no send. */
+  saved: "Invite saved.",
+  /** The API saved the invite but the email failed (503). Sending again re-sends it. */
+  emailFailed: "Invite saved, but the email could not be sent. Please send the invite again.",
+  /** Any other refusal (already a member, team full, bad address) — neutral, no oracle. */
+  failed: "Could not send that invite. Check the email and try again.",
+} as const;
 
 function toView(w: z.infer<typeof orgMemberWireSchema>): OrgMemberView {
   return {
@@ -79,18 +108,28 @@ export async function listOrgMembers(): Promise<OrgMemberView[]> {
  * Invite a teammate as a RECRUITER (the only invitable role today — co-owner/transfer is a later
  * capability; the API rejects `owner`). Sends only the invitee email; the org + actor come from
  * the session. A failure is reported NEUTRALLY (no status code / body leaked — no-oracle, no PII).
+ *
+ * #3178 — HONEST ABOUT THE EMAIL. "Invite sent" only when the API says the email went
+ * (`delivery: "sent"`); `not_sent` says plainly that no email went and what to do; an older API
+ * that does not say gets "Invite saved", which claims no send. A 503 means the invite was saved
+ * but its email failed, and sending again re-sends it.
  */
 export async function inviteOrgMember(input: { email: string }): Promise<OrgMemberMutationResult> {
+  let delivery: z.infer<typeof inviteDeliverySchema> | undefined;
   try {
-    await payerFetch("/payer/org/members", {
+    ({ delivery } = await payerFetch("/payer/org/members", {
       method: "POST",
       body: { email: input.email, org_role: "recruiter" },
-      schema: orgMemberWireSchema,
-    });
-    return { ok: true, message: "Invite sent." };
-  } catch {
-    return { ok: false, error: "Could not send that invite. Check the email and try again." };
+      schema: orgMemberInviteWireSchema,
+    }));
+  } catch (err) {
+    if (isPayerStatus(err, 503)) return { ok: false, error: INVITE_COPY.emailFailed };
+    return { ok: false, error: INVITE_COPY.failed };
   }
+  if (delivery === "sent") return { ok: true, message: INVITE_COPY.sent };
+  if (delivery === "not_sent")
+    return { ok: true, message: INVITE_COPY.notSent, emailNotSent: true };
+  return { ok: true, message: INVITE_COPY.saved };
 }
 
 /**

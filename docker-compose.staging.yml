@@ -737,6 +737,8 @@ services:
       # flag-OFF by design), or (b) deliberately arms it by also setting `MEMBER_INVITE_ACCEPT_URL`
       # in the same box change. Until then it stays undeclared here — exactly the pre-#859 state —
       # so the box's already-set `true` stays inert instead of crash-looping every deploy.
+      # #3178 RE-WIRED IT a third way (declared below, with its URL): bridged from the production
+      # variable, so a box-level value no longer survives a deploy.
       #
       # ALL 12 REMAINING ARE `booleanFromString`-TYPED (packages/config/src/server.ts), which is
       # why they are safe to pass through as `${VAR:-false}` in one mechanical batch:
@@ -793,7 +795,15 @@ services:
       MESSAGING_ENABLE_REAL: ${MESSAGING_ENABLE_REAL:-false}
       PUSH_ENABLE_REAL: ${PUSH_ENABLE_REAL:-false}
       AGENCY_PAYOUTS_ENABLED: ${AGENCY_PAYOUTS_ENABLED:-false}
-      # MEMBER_INVITES_ENABLE_REAL: deliberately NOT declared — see the #872 note above.
+      # #3178 — REAL TEAM-INVITE EMAIL, wired the way #872 asked: BOTH names at once, the URL
+      # converted to `optionalSecret()` first. Bridged from the `production` environment variables
+      # of the same names (ci.yml `env:` + `envs:`), so the box's stale `=true` no longer reaches
+      # the container: the deploy exports "" for an unset variable, and shell beats `.env`.
+      # Unset/empty = OFF (the mock mailer; the web says "no email was sent"). Armed without the
+      # URL, staging-deploy.sh refuses before a container moves (the api would refuse to boot).
+      # The real mailer also needs the email credentials above (the payer sign-in code set).
+      MEMBER_INVITES_ENABLE_REAL: ${MEMBER_INVITES_ENABLE_REAL:-false}
+      MEMBER_INVITE_ACCEPT_URL: ${MEMBER_INVITE_ACCEPT_URL:-}
       MATCH_V1_ENABLED: ${MATCH_V1_ENABLED:-false}
       # Engine view demo-worker allow-list (owner ruling 2026-10-06): extra E.164 handsets beyond
       # the reserved demo block +910000026xxx. `:-` so unset means "demo block only".
