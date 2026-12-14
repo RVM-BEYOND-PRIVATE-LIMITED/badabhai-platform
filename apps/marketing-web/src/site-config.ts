@@ -49,6 +49,28 @@ export function inr(n: number): string {
   return `₹${n.toLocaleString("en-IN")}`;
 }
 
+/**
+ * #3226 — whether BadaBhai Labs is GST-registered. The API reads the same switch
+ * (`SELLER_GST_MODE`, #3223); while it is `unregistered` the price shown is the total and a
+ * payment receipt is issued instead of a GST invoice. Any other value keeps today's wording.
+ */
+export const SELLER_GST_MODE: "registered" | "unregistered" =
+  process.env.SELLER_GST_MODE === "unregistered" ? "unregistered" : "registered";
+export const GST_REGISTERED = SELLER_GST_MODE === "registered";
+
+/** "₹999 + GST (₹1,179)" (registered) or the total alone "₹999" (unregistered). */
+export function priceLine(priceInr: number): string {
+  return GST_REGISTERED ? priceWithGst(priceInr) : inr(priceInr);
+}
+
+/** "price + 18% GST (total)" (registered) or "the total you pay" (unregistered). */
+export const PRICE_NOTE = GST_REGISTERED ? "price + 18% GST (total)" : "the total you pay";
+
+/** What every purchase is issued: a GST invoice, or a payment receipt (#3226). */
+export const DOCUMENT_NOTE = GST_REGISTERED
+  ? "A GST invoice is issued for every purchase."
+  : "A payment receipt is issued for every purchase.";
+
 /** "₹999 + GST (₹1,179)" — how the Razorpay brief asks every price to read. */
 export function priceWithGst(priceInr: number): string {
   return `${inr(priceInr)} + GST (${inr(gstTotalInr(priceInr))})`;

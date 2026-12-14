@@ -1,6 +1,6 @@
 import { SiteHeader } from "../components/site-header";
 import { SiteFooter } from "../components/site-footer";
-import { CREDIT_RULES, PORTALS, PRICING, SITE, priceWithGst } from "../site-config";
+import { CREDIT_RULES, PORTALS, PRICE_NOTE, PRICING, SITE, priceLine } from "../site-config";
 
 /**
  * CTA DESTINATIONS — interim Lightsail testing.
@@ -148,14 +148,14 @@ export default function HomePage() {
               <p className="mkt-section__sub">
                 One credit opens one worker&rsquo;s phone number ({CREDIT_RULES.higherCost} credits
                 for a skilled worker with {CREDIT_RULES.higherCostMinYears} or more years&rsquo;
-                experience). Prices in rupees, shown as price + 18% GST (total).
+                experience). Prices in rupees, shown as {PRICE_NOTE}.
               </p>
             </div>
             <div className="mkt-price-grid">
               {PRICING.creditPacks.map((t) => (
                 <article key={t.code} className="mkt-price-card">
                   <h3 className="mkt-price-card__name">{t.name}</h3>
-                  <p className="mkt-price-card__amount">{priceWithGst(t.priceInr)}</p>
+                  <p className="mkt-price-card__amount">{priceLine(t.priceInr)}</p>
                   <p className="mkt-price-card__blurb">
                     {t.credits} credits · valid {t.validityDays} days
                   </p>

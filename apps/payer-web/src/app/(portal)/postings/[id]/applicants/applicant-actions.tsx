@@ -45,6 +45,7 @@ import {
   unlockAction,
   type StageActionResult,
 } from "./actions";
+import { OnlineInterview } from "./online-interview";
 import { rethrowNavigation } from "../../../../../lib/navigation-signal";
 
 /**
@@ -994,6 +995,12 @@ export function ApplicantActions(props: ApplicantActionsProps) {
                       </div>
                     ))}
                   </dl>
+                ) : null}
+
+                {/* #3227 — online interview (Google Meet) for a Campus student on a company
+                    posting. A 404 (rollout off / not the company's posting) hides it. */}
+                {board && props.postingId && a.instituteCode === "rvm" ? (
+                  <OnlineInterview jobPostingId={props.postingId} workerId={a.workerId} />
                 ) : null}
 
                 {/* INBOX ONLY — the posting this applicant applied to, and his rank on IT (the

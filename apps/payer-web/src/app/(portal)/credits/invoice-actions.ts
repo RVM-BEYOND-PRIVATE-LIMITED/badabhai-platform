@@ -5,6 +5,7 @@ import { isPayerStatus, isPayerValidationError } from "../../../lib/payer-errors
 import {
   downloadCreditNote,
   downloadInvoice,
+  downloadReceipt,
   putBillingDetails,
   type BillingDetails,
 } from "../../../lib/invoices";
@@ -59,18 +60,25 @@ export type DownloadResult =
   | { ok: true; url: string }
   | { ok: false; preparing: boolean; error: string };
 
+export type DocumentKind = "invoice" | "credit_note" | "receipt";
+
 export async function getInvoiceDownloadAction(
-  kind: "invoice" | "credit_note",
+  kind: DocumentKind,
   id: string,
 ): Promise<DownloadResult> {
   await requirePayer();
   try {
-    const link = kind === "invoice" ? await downloadInvoice(id) : await downloadCreditNote(id);
+    const link =
+      kind === "invoice"
+        ? await downloadInvoice(id)
+        : kind === "credit_note"
+          ? await downloadCreditNote(id)
+          : await downloadReceipt(id);
     return { ok: true, url: link.url };
   } catch (e) {
     rethrowNavigation(e);
     if (isPayerStatus(e, 503)) {
-      return { ok: false, preparing: true, error: "Invoice is being prepared, try again shortly" };
+      return { ok: false, preparing: true, error: "This document is being prepared, try again shortly" };
     }
     return { ok: false, preparing: false, error: "This document is unavailable right now." };
   }

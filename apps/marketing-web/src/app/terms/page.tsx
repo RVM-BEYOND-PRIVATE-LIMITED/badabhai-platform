@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { SiteHeader } from "../../components/site-header";
 import { SiteFooter } from "../../components/site-footer";
-import { CREDIT_RULES, SITE } from "../../site-config";
+import { CREDIT_RULES, DOCUMENT_NOTE, GST_REGISTERED, SITE } from "../../site-config";
 
 export const metadata: Metadata = {
   title: "Terms and Conditions — BadaBhai",
@@ -85,8 +85,8 @@ export default function TermsPage() {
 
             <h2>7. Payment</h2>
             <ul>
-              <li>Prices are in Indian rupees plus 18% GST. The payment screen charges the total shown on the <a href="/pricing">Pricing</a> page.</li>
-              <li>Payments are taken by Razorpay on behalf of {SITE.legalName}. A GST invoice is issued for every purchase.</li>
+              <li>{GST_REGISTERED ? "Prices are in Indian rupees plus 18% GST. The payment screen charges the total shown on the " : "Prices are in Indian rupees. The payment screen charges the total shown on the "}<a href="/pricing">Pricing</a> page.</li>
+              <li>Payments are taken by Razorpay on behalf of {SITE.legalName}. {DOCUMENT_NOTE}</li>
               <li>Packs are one-time purchases and never renew automatically.</li>
               <li>Payments are non-refundable, except a duplicate payment or a payment for which nothing was delivered, as our <a href="/refund-policy">Refund and Cancellation Policy</a> explains.</li>
             </ul>

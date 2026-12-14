@@ -519,6 +519,9 @@ describe("credits panel — #2085: the price shown is the price sent; a refused 
     expect(gstTail({ priceInr: 999, priceDisplay: "GST extra: ₹1,179 in all" })).toBe(
       "GST extra: ₹1,179 in all",
     );
+    // #3223 — sold at 0%: the price is the total, so no tax words at all.
+    expect(gstTail({ priceInr: 999, gstRateBps: 0, priceDisplay: "₹999" })).toBe("");
+    expect(gstTail({ priceInr: 999, gstRateBps: 0 })).toBe("");
   });
 
   it("PL-K20: a pack's validity shows when the catalogue sets one, and nothing when it does not", () => {

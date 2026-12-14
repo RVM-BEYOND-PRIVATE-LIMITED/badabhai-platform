@@ -575,6 +575,7 @@ function toWeightedApplicant(a: ReachApplicantWire): FacelessApplicant {
     levelFit: a.levelFit ?? undefined,
     ...savedStage(a),
     ...activityMark(a),
+    ...instituteRow(a),
     ...prePayRow(a),
   };
 }
@@ -610,6 +611,7 @@ function toMatchCandidate(a: MatchCandidateWire): FacelessApplicant {
     levelFit: a.levelFit ?? undefined,
     ...savedStage(a),
     ...activityMark(a),
+    ...instituteRow(a),
     ...prePayRow(a),
   };
 }
@@ -623,6 +625,16 @@ function activityMark(a: { notRecentlyActive?: boolean }): { notRecentlyActive?:
   return a.notRecentlyActive !== undefined
     ? { notRecentlyActive: a.notRecentlyActive }
     : {};
+}
+
+/**
+ * #3227 — the active Campus link ("rvm") when the wire row carries one. Carried only when the key
+ * is present: an older API sends none and the card offers no online interview.
+ */
+function instituteRow(a: { instituteCode?: string | null }): {
+  instituteCode?: string | null;
+} {
+  return a.instituteCode !== undefined ? { instituteCode: a.instituteCode } : {};
 }
 
 /**

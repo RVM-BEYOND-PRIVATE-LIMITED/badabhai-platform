@@ -714,6 +714,11 @@ export type ApplicantSource = z.infer<typeof applicantSourceSchema>;
  */
 const applicantFactsWireFields = {
   source: applicantSourceSchema.optional(),
+  /**
+   * #3227 — "rvm" for an active BadaBhai Campus student, else null (or absent on an older API).
+   * The one fact that says an online interview can be scheduled for this applicant.
+   */
+  instituteCode: z.string().nullable().optional(),
   firstName: z.string().nullable().optional(),
   tradeLine: z.string().nullable().optional(),
   expectedSalary: z.string().nullable().optional(),
@@ -1000,6 +1005,11 @@ export const creditPackSchema = z.object({
    * the total is what Razorpay charges. Absent when the catalogue did not send one.
    */
   priceDisplay: z.string().min(1).optional(),
+  /**
+   * #3223 — the rate the seller charges (`price.gstRateBps`): 0 while BadaBhai is not
+   * GST-registered. Absent on an older catalogue. `0` suppresses every GST word on the tile.
+   */
+  gstRateBps: z.number().int().nonnegative().optional(),
   /** How long the pack's credits last, in days (null: the catalogue sets none). */
   validityDays: z.number().int().positive().nullable().optional(),
 });

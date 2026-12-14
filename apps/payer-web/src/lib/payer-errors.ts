@@ -221,12 +221,23 @@ export function currentPasswordRefusalOf(e: unknown): "required" | "not_accepted
 export class PayerConflictError extends PayerHttpError {
   readonly detail: string | null;
   readonly reason: string | null;
+  /**
+   * #3227 — the API's machine-readable `code` when a 409 names one (`ONLINE_INTERVIEW_*`). The
+   * backend uses `code`, not `reason`, for the online-interview refusals; both are closed tokens.
+   */
+  readonly code: string | null;
 
-  constructor(path: string, detail: string | null, reason: string | null = null) {
+  constructor(
+    path: string,
+    detail: string | null,
+    reason: string | null = null,
+    code: string | null = null,
+  ) {
     super(path, 409);
     this.name = "PayerConflictError";
     this.detail = detail;
     this.reason = reason;
+    this.code = code;
   }
 }
 

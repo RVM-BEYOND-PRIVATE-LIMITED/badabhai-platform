@@ -41,7 +41,7 @@ export default function PrivacyPage() {
             <ul>
               <li>Company name, contact person, phone number and email: to create the account, sign in, and contact you about it.</li>
               <li>Jobs you post and your decisions on applicants: to show your jobs to the right workers.</li>
-              <li>Billing details (billing name, address, GSTIN) and payment records: to take payment and issue GST invoices.</li>
+              <li>Billing details (billing name, address, GSTIN) and payment records: to take payment and issue invoices or payment receipts.</li>
             </ul>
             <p>
               <strong>From everyone</strong>: device and session details and logs, to keep you signed
@@ -70,7 +70,7 @@ export default function PrivacyPage() {
             <h2>4. How long we keep data</h2>
             <p>
               We keep your data while your account is open. After you ask us to remove it, we delete
-              it, except records the law requires us to keep, such as payment and GST invoice records.
+              it, except records the law requires us to keep, such as payment and tax records.
             </p>
 
             <h2>5. Your rights, and how to remove your data</h2>

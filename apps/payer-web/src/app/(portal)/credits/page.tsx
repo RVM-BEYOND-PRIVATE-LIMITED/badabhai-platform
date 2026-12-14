@@ -23,7 +23,7 @@ import { BillingDetailsForm } from "./billing-details-form";
 import { BILLING_DETAILS_ANCHOR, BILLING_DETAILS_COPY } from "./billing-details-messages";
 import { billingPrefillFrom, type BillingPrefill } from "./billing-details-rules";
 import { InvoicesList } from "./invoices-list";
-import { getBillingDetails, listInvoices, type BillingDetails, type Invoice } from "../../../lib/invoices";
+import { getBillingDetails, listDocuments, type BillingDetails, type PayerDocuments } from "../../../lib/invoices";
 import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 export const dynamic = "force-dynamic";
@@ -105,12 +105,12 @@ export default async function CreditsPage() {
       }),
     );
   }
-  let invoices: Invoice[] = [];
+  let documents: PayerDocuments = { invoices: [], receipts: [] };
   try {
-    invoices = await listInvoices();
+    documents = await listDocuments();
   } catch (err) {
     rethrowNavigation(err);
-    invoices = [];
+    documents = { invoices: [], receipts: [] };
   }
 
   // The mock-ledger top-ups are a SEPARATE concern from the live balance — fetched in their
@@ -143,6 +143,9 @@ export default async function CreditsPage() {
   const balance = dashboard?.credits.balance ?? null;
   const mode = checkoutModeFor(dashboard?.credits.checkout, websiteReal);
   const realPayments = mode === "real";
+  // #3223 — while BadaBhai is not GST-registered every pack ships at 0% (`gstRateBps: 0`) and the
+  // price is the total. The GST wording drops out; registered mode reads exactly as before.
+  const gstOn = !(packs !== null && packs.length > 0 && packs.every((p) => p.gstRateBps === 0));
   // Out of credits outranks "running low" (the dashboard's rule too): one notice, never both. An
   // unread balance (null) is neither.
   const outOfCredits = balance !== null && balance <= 0;
@@ -151,7 +154,7 @@ export default async function CreditsPage() {
   // #3178 (P-19) — the billing details sit where the company pays: just above the packs (a
   // one-line summary with Edit once saved). A failed read is an honest error with a retry.
   const billingPanel = billingDetails ? (
-    <BillingDetailsForm initial={billingDetails} prefill={billingPrefill} />
+    <BillingDetailsForm initial={billingDetails} prefill={billingPrefill} gstCharged={gstOn} />
   ) : (
     <section className="cred-panel anchor-target" id={BILLING_DETAILS_ANCHOR}>
       <div className="cred-panel__head">
@@ -274,7 +277,9 @@ export default async function CreditsPage() {
                 <h2 className="cred-section__title">Buy Credits</h2>
                 <p className="cred-section__sub">
                   {realPayments
-                    ? "Pick a pack. Prices are before GST; you pay the total shown with GST. The credits are added to the balance above once the payment is confirmed, and can be spent on any contact unlock."
+                    ? gstOn
+                      ? "Pick a pack. Prices are before GST; you pay the total shown with GST. The credits are added to the balance above once the payment is confirmed, and can be spent on any contact unlock."
+                      : "Pick a pack. The price shown is the total you pay. The credits are added to the balance above once the payment is confirmed, and can be spent on any contact unlock."
                     : "Pick a pack — the credits are added to the balance above and can be spent on any contact unlock."}
                 </p>
               </div>
@@ -316,7 +321,7 @@ export default async function CreditsPage() {
 
       {/* With no balance there are no packs: the billing details still show, after the error. */}
       {dashboard ? null : billingPanel}
-      <InvoicesList invoices={invoices} />
+      <InvoicesList invoices={documents.invoices} receipts={documents.receipts} />
 
       <section className="cred-panel">
         <div className="cred-panel__head">

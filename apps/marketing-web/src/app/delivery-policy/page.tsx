@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { SiteHeader } from "../../components/site-header";
 import { SiteFooter } from "../../components/site-footer";
-import { SITE } from "../../site-config";
+import { DOCUMENT_NOTE, SITE } from "../../site-config";
 
 export const metadata: Metadata = {
   title: "Delivery Policy — BadaBhai",
@@ -31,7 +31,7 @@ export default function DeliveryPolicyPage() {
             </p>
             <h2>Invoices</h2>
             <p>
-              {SITE.legalName} issues a GST invoice for every payment. If you need a copy, email{" "}
+              {SITE.legalName}: {DOCUMENT_NOTE} If you need a copy, email{" "}
               <a href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a>.
             </p>
             <p>

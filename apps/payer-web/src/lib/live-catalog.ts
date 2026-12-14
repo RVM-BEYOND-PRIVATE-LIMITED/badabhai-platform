@@ -65,7 +65,9 @@ const packProductWireSchema = z.object({
 const packTierLineWireSchema = z.object({
   code: z.string().min(1),
   validityDays: z.number().int().positive().nullable().optional(),
-  price: z.object({ display: z.string().min(1) }).optional(),
+  price: z
+    .object({ display: z.string().min(1), gstRateBps: z.number().int().nonnegative().optional() })
+    .optional(),
 });
 
 /** The pack lines out of the raw catalogue answer; null when it carries none. */
@@ -83,6 +85,9 @@ export function readPackPriceLines(raw: unknown): ReadonlyMap<string, PackPriceL
       lines.set(tier.data.code, {
         ...(tier.data.price ? { display: tier.data.price.display } : {}),
         ...(tier.data.validityDays !== undefined ? { validityDays: tier.data.validityDays } : {}),
+        ...(tier.data.price?.gstRateBps !== undefined
+          ? { gstRateBps: tier.data.price.gstRateBps }
+          : {}),
       });
     }
   }

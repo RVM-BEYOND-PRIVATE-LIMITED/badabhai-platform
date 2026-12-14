@@ -27,6 +27,7 @@ import { Stat } from "../../../../components/stat";
 import { InfoPopover } from "../../../../components/info-popover";
 import { JobDetailHeader } from "./job-detail-header";
 import { JobAdminFields } from "./job-admin-fields";
+import { AdminOnlineInterview } from "./admin-online-interview";
 import { audienceLabel } from "../columns";
 import {
   employmentTypeLabel,
@@ -411,6 +412,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
                   <th scope="col">Skip reason</th>
                   <th scope="col">Match tier</th>
                   <th scope="col">Surface</th>
+                  <th scope="col">Online interview</th>
                 </tr>
               </thead>
               <tbody>
@@ -433,6 +435,13 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
                     <td className="table__meta">{a.reason?.replace(/_/g, " ") ?? "—"}</td>
                     <td className="table__meta">{matchTierLabel(a.match_tier)}</td>
                     <td className="table__meta">{a.source_surface}</td>
+                    <td>
+                      {a.action === "applied" ? (
+                        <AdminOnlineInterview jobId={job.id} workerId={a.worker_id} />
+                      ) : (
+                        <span className="table__meta">—</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

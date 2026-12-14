@@ -918,9 +918,11 @@ class _EditCompanyJobScreenState extends State<EditCompanyJobScreen> {
     return _sectionCard('Managed Hiring', <Widget>[
       if (quote.isOrder && quote.price != null) ...<Widget>[
         Text(
-          '₹${(quote.price!.totalPaise / 100).round()} '
-          '(₹${(quote.price!.taxablePaise / 100).round()} plus GST '
-          '₹${(quote.price!.gstPaise / 100).round()})',
+          quote.price!.noGst
+              ? '₹${(quote.price!.totalPaise / 100).round()}'
+              : '₹${(quote.price!.totalPaise / 100).round()} '
+                  '(₹${(quote.price!.taxablePaise / 100).round()} plus GST '
+                  '₹${(quote.price!.gstPaise / 100).round()})',
           style: AppTypography.header(
             size: AppTypography.sizeLg,
             weight: FontWeight.w800,
