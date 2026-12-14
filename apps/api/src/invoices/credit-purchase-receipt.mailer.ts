@@ -3,6 +3,7 @@ import type { PaymentOrder } from "@badabhai/db";
 import { PiiCryptoService } from "../common/pii-crypto.service";
 import { EmailNotificationService } from "../notifications/email-notification.service";
 import { PayersRepository } from "../payers/payers.repository";
+import { isReceiptOrder } from "../pricing/seller-gst";
 
 /** What one receipt says. Every field comes from the settled order row (and the settle's grant). */
 export interface CreditPurchaseReceipt {
@@ -10,8 +11,13 @@ export interface CreditPurchaseReceipt {
   readonly credits: number;
   /** Expired credits that came back with this pack (#2750 item 9); 0 when none. */
   readonly creditsReturned: number;
-  /** What the buyer paid, in paise, GST included (the order's `total_paise`). */
+  /** What the buyer paid, in paise (the order's `total_paise`), GST included when any was charged. */
   readonly totalPaise: number;
+  /**
+   * #3223 — false for an order sold at 0% GST while BadaBhai was not GST-registered: no GST was
+   * charged, and its document is a payment receipt, not a GST invoice.
+   */
+  readonly gstCharged: boolean;
   /** The provider's order id: the reference the company quotes to support. Opaque. */
   readonly orderRef: string;
 }
@@ -32,9 +38,13 @@ export function composeCreditPurchaseReceipt(r: CreditPurchaseReceipt): {
       "Thank you. We received your payment and added the credits to your company account.",
       `Credits added: ${credits}.`,
       r.creditsReturned > 0 ? `Expired credits returned with this pack: ${r.creditsReturned}.` : "",
-      `Amount paid: ${formatInr(r.totalPaise)} (GST included).`,
+      r.gstCharged
+        ? `Amount paid: ${formatInr(r.totalPaise)} (GST included).`
+        : `Amount paid: ${formatInr(r.totalPaise)}.`,
       `Order reference: ${r.orderRef}.`,
-      "Your GST invoice is on the Credits page when you sign in to your BadaBhai company account on the website.",
+      r.gstCharged
+        ? "Your GST invoice is on the Credits page when you sign in to your BadaBhai company account on the website."
+        : "Your payment receipt is on the Credits page when you sign in to your BadaBhai company account on the website.",
     ],
   };
 }
@@ -104,6 +114,7 @@ export class CreditPurchaseReceiptMailer {
         // `total_paise` is stamped on every order since #2749 PR 3; an older row has only the
         // whole-rupee amount.
         totalPaise: order.totalPaise ?? order.amountInr * 100,
+        gstCharged: !isReceiptOrder(order),
         orderRef: order.providerOrderId,
       });
       const body = lines.filter((l) => l.length > 0);

@@ -374,6 +374,12 @@ const LOCKED_TABLES = [
   // sha256, a batch id, times). RLS+FORCE+REVOKE in the hand-written tail of
   // `*_student_resume_imports`.
   "student_resume_imports",
+  // #3223: payment receipts while the seller is not GST-registered (the seller's name and
+  // address, the gap-free counter, each receipt with its encrypted buyer snapshot).
+  // RLS+FORCE+REVOKE in the hand-written tail of `*_payment_receipts`.
+  "seller_receipt_config",
+  "receipt_number_series",
+  "payment_receipts",
 ] as const;
 
 // The three network-reachable PostgREST roles Supabase ships.

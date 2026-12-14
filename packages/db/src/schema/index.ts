@@ -72,6 +72,7 @@ import {
   payerBillingDetails,
   sellerTaxConfig,
 } from "./invoices";
+import { paymentReceipts, receiptNumberSeries, sellerReceiptConfig } from "./receipts";
 import {
   managedHiringCallbackRequests,
   managedHiringInterest,
@@ -255,6 +256,8 @@ export * from "./launch-test";
 export * from "./company-import";
 // #2749 part 4 - GST invoices and credit notes: the seller row, billing details, the number series.
 export * from "./invoices";
+// #3223 - payment receipts while the seller is not GST-registered: the seller row, the series.
+export * from "./receipts";
 
 // ---------------------------------------------------------------------------
 // Inferred row types (select / insert) for use across services.
@@ -640,6 +643,10 @@ export const schema = {
   invoiceNumberSeries,
   invoices,
   creditNotes,
+  // #3223 - payment receipts while the seller is not GST-registered (the settle writes one in a savepoint).
+  sellerReceiptConfig,
+  receiptNumberSeries,
+  paymentReceipts,
   // #3115 - a company's logo key in the private COMPANY_LOGOS_BUCKET (written only while the bucket is set).
   payerLogos,
 };

@@ -14,7 +14,7 @@ const TENANT = "bbbbbbbb-0000-4000-8000-000000000002";
 const CTX = { correlationId: "cccccccc-0000-4000-8000-000000000003", requestId: "req-1" };
 const FAKE_GSTIN = "06AAAAA0000A1Z6";
 
-function make(key = "rzp_live_fake") {
+function make(key = "rzp_live_fake", mode?: "registered" | "unregistered") {
   const tx = { tx: true };
   const repo = {
     withTransaction: vi.fn(async (work: (t: unknown) => Promise<unknown>) => work(tx)),
@@ -34,6 +34,13 @@ function make(key = "rzp_live_fake") {
   const documents = {
     signInvoice: vi.fn(async () => ({ url: "https://signed", expires_in_seconds: 300 })),
     signCreditNote: vi.fn(async () => ({ url: "https://signed", expires_in_seconds: 300 })),
+    signReceipt: vi.fn(async () => ({ url: "https://signed", expires_in_seconds: 300 })),
+  };
+  // #3223 — the payment-receipt tables.
+  const receipts = {
+    activeSeller: vi.fn(async () => ({ id: "rc-seller" }) as unknown),
+    listForPayer: vi.fn(async () => [] as unknown[]),
+    findReceiptForPayer: vi.fn(async () => undefined as unknown),
   };
   const service = new InvoicesService(
     repo as never,
@@ -41,9 +48,10 @@ function make(key = "rzp_live_fake") {
     pii as never,
     events as never,
     documents as never,
-    { PAYMENTS_PROVIDER_KEY: key },
+    { PAYMENTS_PROVIDER_KEY: key, ...(mode ? { SELLER_GST_MODE: mode } : {}) },
+    receipts as never,
   );
-  return { service, repo, tenancy, pii, events, documents, tx };
+  return { service, repo, tenancy, pii, events, documents, tx, receipts };
 }
 
 describe("billing details", () => {
@@ -202,6 +210,7 @@ describe("list and downloads", () => {
           },
         },
       ],
+      receipts: [],
     });
     expect(t.repo.listForPayer).toHaveBeenCalledWith(TENANT);
   });
@@ -292,5 +301,92 @@ describe("InvoiceCreditNotes.prepare — refusals before any write", () => {
       invoiceId: "inv-1",
       prefix: "CN",
     });
+  });
+});
+
+describe("#3223 — selling before GST registration: receipts and the checkout gate", () => {
+  it("unregistered: the gate asks for the RECEIPT seller row, never the GST one, plus billing details", async () => {
+    const t = make("rzp_live_fake", "unregistered");
+    t.repo.billingDetails.mockResolvedValueOnce({ payerId: TENANT });
+    t.repo.activeSeller.mockResolvedValue(undefined); // no GST seller row: irrelevant here
+    await expect(t.service.assertCheckoutInvoiceable(ACTOR)).resolves.toBeUndefined();
+    expect(t.receipts.activeSeller).toHaveBeenCalled();
+    expect(t.repo.activeSeller).not.toHaveBeenCalled();
+  });
+
+  it("unregistered with no receipt seller row: 503 INVOICES_UNAVAILABLE (no order, no money)", async () => {
+    const t = make("rzp_live_fake", "unregistered");
+    t.receipts.activeSeller.mockResolvedValueOnce(undefined);
+    await expect(t.service.assertCheckoutInvoiceable(ACTOR)).rejects.toMatchObject({
+      status: 503,
+      response: { code: "INVOICES_UNAVAILABLE" },
+    });
+  });
+
+  it("unregistered still needs billing details (409), and missing receipt tables fail closed (503)", async () => {
+    const t = make("rzp_live_fake", "unregistered");
+    await expect(t.service.assertCheckoutInvoiceable(ACTOR)).rejects.toMatchObject({
+      status: 409,
+      response: { code: "BILLING_DETAILS_REQUIRED" },
+    });
+    t.receipts.activeSeller.mockRejectedValueOnce(Object.assign(new Error("x"), { code: "42P01" }));
+    await expect(t.service.assertCheckoutInvoiceable(ACTOR)).rejects.toMatchObject({
+      status: 503,
+      response: { code: "INVOICES_UNAVAILABLE" },
+    });
+  });
+
+  it("registered (the default): the receipt seller row is never read", async () => {
+    const t = make();
+    t.repo.billingDetails.mockResolvedValueOnce({ payerId: TENANT });
+    await expect(t.service.assertCheckoutInvoiceable(ACTOR)).resolves.toBeUndefined();
+    expect(t.receipts.activeSeller).not.toHaveBeenCalled();
+  });
+
+  it("lists the tenant's receipts beside its invoices, in the documented shape", async () => {
+    const t = make();
+    const issued = new Date("2026-12-14T07:00:00.000Z");
+    t.receipts.listForPayer.mockResolvedValueOnce([
+      {
+        id: "rc-1",
+        receiptNumber: "RC/2026-27/0001",
+        issuedAt: issued,
+        description: "Credit pack — Starter, 20 contact credits, valid 30 days",
+        totalPaise: 99_900,
+      },
+    ]);
+    expect(await t.service.listInvoices(ACTOR)).toEqual({
+      invoices: [],
+      receipts: [
+        {
+          id: "rc-1",
+          receipt_number: "RC/2026-27/0001",
+          issued_at: issued.toISOString(),
+          description: "Credit pack — Starter, 20 contact credits, valid 30 days",
+          total_paise: 99_900,
+        },
+      ],
+    });
+    expect(t.receipts.listForPayer).toHaveBeenCalledWith(TENANT);
+  });
+
+  it("receipt tables not there yet (0206 not applied): an empty receipt list, never a 500", async () => {
+    const t = make();
+    t.receipts.listForPayer.mockRejectedValueOnce(Object.assign(new Error("x"), { code: "42P01" }));
+    expect(await t.service.listInvoices(ACTOR)).toEqual({ invoices: [], receipts: [] });
+  });
+
+  it("a receipt download signs the tenant's own receipt; another company's is the neutral 404", async () => {
+    const t = make();
+    await expect(t.service.downloadReceipt(ACTOR, "rc-x")).rejects.toBeInstanceOf(NotFoundException);
+    expect(t.receipts.findReceiptForPayer).toHaveBeenCalledWith("rc-x", TENANT);
+    expect(t.documents.signReceipt).not.toHaveBeenCalled();
+    const row = { id: "rc-1" };
+    t.receipts.findReceiptForPayer.mockResolvedValueOnce(row);
+    expect(await t.service.downloadReceipt(ACTOR, "rc-1")).toEqual({
+      url: "https://signed",
+      expires_in_seconds: 300,
+    });
+    expect(t.documents.signReceipt).toHaveBeenCalledWith(row);
   });
 });

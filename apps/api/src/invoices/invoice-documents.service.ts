@@ -1,12 +1,14 @@
-import { Inject, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional, ServiceUnavailableException } from "@nestjs/common";
 import type { ServerConfig } from "@badabhai/config";
-import type { CreditNoteRow, InvoiceRow } from "@badabhai/db";
+import type { CreditNoteRow, InvoiceRow, PaymentReceiptRow } from "@badabhai/db";
 import { PdfRenderer } from "../common/pdf/pdf-renderer.service";
 import { PiiCryptoService } from "../common/pii-crypto.service";
 import { SERVER_CONFIG } from "../config/config.module";
 import { StorageService } from "../storage/storage.service";
 import { buildTaxDocumentHtml, type TaxDocumentView } from "./invoice-html";
 import { InvoicesRepository } from "./invoices.repository";
+import { buildReceiptHtml, type ReceiptView } from "./receipt-html";
+import { ReceiptsRepository } from "./receipts.repository";
 
 /** A short-lived link to a stored tax document. The URL is never logged or emitted. */
 export interface SignedDocument {
@@ -21,6 +23,11 @@ export function invoiceObjectKey(invoice: Pick<InvoiceRow, "financialYear" | "id
 
 export function creditNoteObjectKey(note: Pick<CreditNoteRow, "financialYear" | "id">): string {
   return `credit-notes/${note.financialYear}/${note.id}.pdf`;
+}
+
+/** #3223 — a payment receipt's object key: the financial year and our row id, nothing else. */
+export function receiptObjectKey(receipt: Pick<PaymentReceiptRow, "financialYear" | "id">): string {
+  return `receipts/${receipt.financialYear}/${receipt.id}.pdf`;
 }
 
 /** 503 with a typed code: the PDF cannot be produced or served right now. */
@@ -50,7 +57,67 @@ export class InvoiceDocumentsService {
     private readonly storage: StorageService,
     private readonly pii: PiiCryptoService,
     @Inject(SERVER_CONFIG) private readonly config: ServerConfig,
+    // #3223 — payment receipts. Bound in InvoicesModule; absent only in a hand-built test.
+    @Optional() private readonly receipts?: ReceiptsRepository,
   ) {}
+
+  /**
+   * #3223 — after a settle committed on a 0% order: render and store its payment receipt's PDF.
+   * BEST EFFORT, exactly like {@link renderInvoiceInBackground}: never throws, not awaited, and a
+   * failure leaves the key null so the first download renders it.
+   */
+  renderReceiptForOrderInBackground(paymentOrderId: string): void {
+    const receipts = this.receipts;
+    if (!receipts) return;
+    void (async () => {
+      try {
+        const receipt = await receipts.findReceiptForOrder(paymentOrderId);
+        if (!receipt || receipt.pdfStorageKey !== null) return;
+        await this.storeReceipt(receipt);
+      } catch (err) {
+        this.logger.warn(
+          `receipt PDF not rendered after settle order_row=${paymentOrderId} (${errorClass(err)}); the first download renders it`,
+        );
+      }
+    })();
+  }
+
+  /** #3223 — a signed link to a payment receipt's PDF, rendering and storing it first when needed. */
+  async signReceipt(receipt: PaymentReceiptRow): Promise<SignedDocument> {
+    try {
+      const key = receipt.pdfStorageKey ?? (await this.storeReceipt(receipt));
+      if (key === null) throw pdfUnavailable();
+      return await this.sign(key);
+    } catch (err) {
+      if (err instanceof ServiceUnavailableException && isTyped(err)) throw err;
+      this.logger.warn(`receipt PDF unavailable receipt=${receipt.id} (${errorClass(err)})`);
+      throw pdfUnavailable();
+    }
+  }
+
+  /** The receipt template's view. Decrypts the buyer's saved name and address, only to print them. */
+  receiptView(receipt: PaymentReceiptRow): ReceiptView {
+    const dec = (token: string | null): string | null => (token === null ? null : this.pii.decrypt(token));
+    return {
+      number: receipt.receiptNumber,
+      issuedAt: receipt.issuedAt,
+      seller: { legalName: receipt.sellerLegalName, address: receipt.sellerAddress },
+      buyer: { legalName: dec(receipt.buyerLegalNameEnc), address: dec(receipt.buyerAddressEnc) },
+      description: receipt.description,
+      totalPaise: receipt.totalPaise,
+    };
+  }
+
+  /** Render + upload + record. Null when the renderer is degraded (no PDF this run). */
+  private async storeReceipt(receipt: PaymentReceiptRow): Promise<string | null> {
+    if (!this.receipts) return null;
+    const bytes = await this.pdf.renderHtmlToPdf(buildReceiptHtml(this.receiptView(receipt)), "receipt");
+    if (bytes === null) return null;
+    const key = receiptObjectKey(receipt);
+    await this.storage.uploadPdf(key, bytes, this.config.INVOICES_BUCKET);
+    await this.receipts.markReceiptPdf(receipt.id, key);
+    return key;
+  }
 
   /**
    * After a settle committed: render and store the invoice's PDF. BEST EFFORT — never throws and is

@@ -2133,6 +2133,33 @@ export const INVOICE_NOT_ISSUED_REASONS = Object.freeze([
 ] as const);
 export type InvoiceNotIssuedReason = (typeof INVOICE_NOT_ISSUED_REASONS)[number];
 
+// ---- Selling before GST registration (#3223, migration 0206) ----
+//
+// HERE FOR THE SAME REASON: `packages/config` reads the mode, `packages/event-schema` puts the
+// receipt reasons on the spine (`payment.receipt_not_issued`) and the api returns them. FROZEN:
+// each event's v1 enum is taken from these lists.
+
+/**
+ * Whether BadaBhai, the seller, charges GST (`SELLER_GST_MODE`, owner ruling 2026-12-14):
+ * `registered` = every price carries 18% GST and every payment gets a GST tax invoice (the #2749
+ * behaviour); `unregistered` = the list price with no GST added and a payment receipt instead.
+ */
+export const SELLER_GST_MODES = Object.freeze(["registered", "unregistered"] as const);
+export type SellerGstMode = (typeof SELLER_GST_MODES)[number];
+
+/**
+ * Why a captured 0%-GST payment got no payment receipt (`payment.receipt_not_issued.reason`). The
+ * credits were granted anyway: money taken is never refused. `seller_not_configured` = no active
+ * `seller_receipt_config` row; `test_mode` = the api runs on a Razorpay TEST key (no money moved,
+ * so no receipt and no number); `issue_failed` = anything else (logged at ERROR, no PII).
+ */
+export const RECEIPT_NOT_ISSUED_REASONS = Object.freeze([
+  "seller_not_configured",
+  "test_mode",
+  "issue_failed",
+] as const);
+export type ReceiptNotIssuedReason = (typeof RECEIPT_NOT_ISSUED_REASONS)[number];
+
 /**
  * Why a captured payment was HELD instead of granted (`payment.held.reason`). `amount_mismatch` =
  * the captured paise are not the order's total; `amount_missing` = the capture carried no amount;

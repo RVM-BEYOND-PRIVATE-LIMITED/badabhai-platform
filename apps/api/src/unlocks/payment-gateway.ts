@@ -9,6 +9,7 @@ import { SERVER_CONFIG } from "../config/config.module";
 import type { TenantKey } from "../payers/payer-tenant-scope";
 import { PricingService } from "../pricing/pricing.service";
 import { creditPackSale, findCreditPackTier } from "../pricing/credit-pack-sale";
+import { chargeGstRateBps } from "../pricing/seller-gst";
 import { UnlocksRepository, type Tx } from "./unlocks.repository";
 import { PaidOrderSettlers, type SettleContext } from "./paid-order-settlers";
 import {
@@ -275,7 +276,8 @@ export class PaymentGateway {
     const active = await this.pricing.getActiveCatalog();
     const tier = findCreditPackTier(active.catalog, packCode);
     if (!tier) return null;
-    const sale = creditPackSale(active, tier, now);
+    // #3223 — charged at the seller's GST rate (0 while BadaBhai is not GST-registered).
+    const sale = creditPackSale(active, tier, now, chargeGstRateBps(this.config));
     if (!sale.sellable) {
       if (sale.reason === "gst_error") {
         this.logger.warn(

@@ -69,6 +69,19 @@ export class PayerInvoicesController {
     return this.invoices.downloadInvoice(payer.id, invoiceId);
   }
 
+  /**
+   * #3223 — a payment receipt's PDF: `{ url, expires_in_seconds }`. Another company's receipt
+   * is the same neutral 404 as an unknown one; 503 `INVOICE_PDF_UNAVAILABLE`.
+   */
+  @Get("receipts/:receiptId/download")
+  @Header("Cache-Control", "no-store")
+  downloadReceipt(
+    @Param("receiptId", new ParseUUIDPipe()) receiptId: string,
+    @CurrentPayer() payer: AuthenticatedPayer,
+  ) {
+    return this.invoices.downloadReceipt(payer.id, receiptId);
+  }
+
   /** `{ url, expires_in_seconds }`. 404 neutral; 503 `INVOICE_PDF_UNAVAILABLE`. */
   @Get("credit-notes/:creditNoteId/download")
   @Header("Cache-Control", "no-store")

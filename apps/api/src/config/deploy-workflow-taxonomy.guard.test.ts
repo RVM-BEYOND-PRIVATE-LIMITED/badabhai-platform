@@ -606,6 +606,13 @@ describe("the four Phase-9 flags, as they reach the box", () => {
       /SIGNUP_FREE_CREDITS_OFF:\s*\$\{\{\s*vars\.SIGNUP_FREE_CREDITS_OFF\s*\}\}/,
       /envs:[^\n]*\bSIGNUP_FREE_CREDITS_OFF\b/,
     ],
+    // #3223 — whether BadaBhai, the seller, charges GST (registered | unregistered). A production
+    // Variable; compose resolves an empty value to `registered`.
+    [
+      "SELLER_GST_MODE",
+      /SELLER_GST_MODE:\s*\$\{\{\s*vars\.SELLER_GST_MODE\s*\}\}/,
+      /envs:[^\n]*\bSELLER_GST_MODE\b/,
+    ],
     // #2749 part 5b — real payments' master gate. Before this it reached the container only from
     // the box shell; now the environment secret is its one arming path (api AND payer-web), and
     // the deploy preflight refuses it true without the three Razorpay secrets below.

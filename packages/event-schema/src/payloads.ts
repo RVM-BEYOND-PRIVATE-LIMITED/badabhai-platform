@@ -79,6 +79,7 @@ import {
   POSTING_SURFACES,
   INVOICE_SUPPLY_TYPES,
   INVOICE_NOT_ISSUED_REASONS,
+  RECEIPT_NOT_ISSUED_REASONS,
   MANAGED_HIRING_CALLBACK_REASONS,
   MANAGED_HIRING_TIERS,
 } from "@badabhai/types";
@@ -2219,6 +2220,42 @@ export const CreditNoteIssuedPayload = z
   })
   .strict();
 export type CreditNoteIssuedPayload = z.infer<typeof CreditNoteIssuedPayload>;
+
+/**
+ * #3223 — a payment receipt was issued for a captured real payment charged at 0% GST (the seller
+ * is not GST-registered), in the settle's transaction (one per order, idempotency key
+ * `receipt.issued:order:<order id>`). FACELESS: ids, the financial year (`2026-27`), the total in
+ * paise and the test flag. Never the receipt number, a name or an address.
+ */
+export const ReceiptIssuedPayload = z
+  .object({
+    receipt_id: uuidSchema,
+    payment_order_id: uuidSchema,
+    payer_id: uuidSchema,
+    financial_year: z.string().regex(/^[0-9]{4}-[0-9]{2}$/),
+    total_paise: z.number().int().positive(),
+    /** Copied from `payers.is_test_account` of the wallet at settle time. */
+    is_test: z.boolean(),
+  })
+  .strict();
+export type ReceiptIssuedPayload = z.infer<typeof ReceiptIssuedPayload>;
+
+/**
+ * #3223 — a captured real payment charged at 0% GST got no payment receipt (the credits were
+ * granted anyway), on the settle's transaction (one per order, idempotency key
+ * `payment.receipt_not_issued:order:<order id>`). `reason` is closed: `seller_not_configured` (no
+ * active `seller_receipt_config` row), `test_mode` (a Razorpay test key: no money moved) or
+ * `issue_failed` (anything else; the api logs the error class at ERROR). FACELESS: ids and a code.
+ */
+export const PaymentReceiptNotIssuedPayload = z
+  .object({
+    payment_order_id: uuidSchema,
+    /** The wallet the order was stamped with (the tenant key, ADR-0053). */
+    payer_id: uuidSchema,
+    reason: z.enum(RECEIPT_NOT_ISSUED_REASONS),
+  })
+  .strict();
+export type PaymentReceiptNotIssuedPayload = z.infer<typeof PaymentReceiptNotIssuedPayload>;
 
 /**
  * #2749 part 4 — a company saved its billing details (`PUT /payer/billing-details`), in the

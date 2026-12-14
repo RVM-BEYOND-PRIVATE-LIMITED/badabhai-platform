@@ -1019,6 +1019,8 @@ const CONTRACT: ControllerContract[] = [
       listInvoices: [P, PCG],
       downloadInvoice: [P, PCG],
       downloadCreditNote: [P, PCG],
+      // #3223 — a payment receipt's PDF: the same guards and the same tenant-scoped neutral 404.
+      downloadReceipt: [P, PCG],
     },
   },
 ];

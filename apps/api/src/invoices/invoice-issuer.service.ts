@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import type { ServerConfig } from "@badabhai/config";
 import type { Database, PaymentOrder, SellerTaxConfigRow } from "@badabhai/db";
 import {
@@ -14,6 +14,8 @@ import { EventsService } from "../events/events.service";
 import { invoiceDescription } from "./invoice-description";
 import { InvoicesRepository } from "./invoices.repository";
 import { isInvoiceTestMode } from "./test-mode";
+import { isReceiptOrder } from "../pricing/seller-gst";
+import { ReceiptIssuer } from "./receipt-issuer.service";
 
 /** The tracing ids an issuing transaction carries onto its events. */
 export interface IssueContext {
@@ -105,6 +107,11 @@ export function isRealPaidOrder(order: Pick<PaymentOrder, "provider" | "status" 
  *
  * A captured payment left without an invoice is repaired, one order at a time, by
  * `issue-missing-invoice.cli` ({@link issueWithinTx} in its own transaction).
+ *
+ * #3223 — A 0% ORDER GETS NO INVOICE. An order stamped at 0% GST was sold while BadaBhai was not
+ * GST-registered (`SELLER_GST_MODE = unregistered`): it is handed to the {@link ReceiptIssuer}
+ * (a payment receipt, its own series and its own events) and no invoice is issued for it, whatever
+ * the setting says at settle time.
  */
 @Injectable()
 export class InvoiceIssuer {
@@ -114,6 +121,8 @@ export class InvoiceIssuer {
     private readonly repo: InvoicesRepository,
     private readonly events: EventsService,
     @Inject(SERVER_CONFIG) private readonly config: Pick<ServerConfig, "PAYMENTS_PROVIDER_KEY">,
+    // #3223 — the receipt of a 0% order. Bound in InvoicesModule; absent only in a hand-built test.
+    @Optional() private readonly receipts?: ReceiptIssuer,
   ) {}
 
   /** True while the api runs on a Razorpay TEST key: no invoice is issued. */
@@ -135,6 +144,13 @@ export class InvoiceIssuer {
     // Only a real captured order: every payment order is a Razorpay order today (the mock route
     // writes none), and it carries the provider's payment id once claimed.
     if (order.provider !== RAZORPAY || order.providerPaymentRef === null) return null;
+    // #3223 — sold at 0% GST: a payment receipt, never an invoice (the receipt issuer applies the
+    // same test-mode, savepoint and one-per-order rules, and records its own events).
+    if (isReceiptOrder(order)) {
+      if (this.receipts) await this.receipts.issueForSettledOrderWithinTx(tx, order, ctx);
+      else this.logger.error(`0% order settled with no receipt issuer bound order_row=${order.id}`);
+      return null;
+    }
     if (this.testMode) {
       this.logger.warn(`test-mode payment: no GST invoice issued order_row=${order.id}`);
       await this.recordNotIssued(tx, order, "test_mode", ctx);

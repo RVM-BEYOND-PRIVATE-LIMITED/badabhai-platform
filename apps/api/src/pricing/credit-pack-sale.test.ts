@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   DEFAULT_CATALOG,
+  GST_RATE_BPS,
   parseCatalog,
   type Catalog,
   type CreditPackTier,
@@ -50,7 +51,7 @@ describe("isRejectedCatalogRow", () => {
 
 describe("creditPackSale", () => {
   it("a listed, on-sale tier is sellable, with its quote, credits and GST line", () => {
-    const sale = creditPackSale(active(withPackTiers([STARTER])), STARTER, NOW);
+    const sale = creditPackSale(active(withPackTiers([STARTER])), STARTER, NOW, GST_RATE_BPS);
     expect(sale).toMatchObject({
       sellable: true,
       pack: {
@@ -67,14 +68,25 @@ describe("creditPackSale", () => {
     });
   });
 
+  it("#3223: at 0% (the seller not GST-registered) the same tier costs its list price, nothing added", () => {
+    const sale = creditPackSale(active(withPackTiers([STARTER])), STARTER, NOW, 0);
+    expect(sale).toMatchObject({
+      sellable: true,
+      pack: {
+        quote: { finalInr: 999 },
+        priceLine: { taxablePaise: 99_900, gstPaise: 0, totalPaise: 99_900, gstRateBps: 0 },
+      },
+    });
+  });
+
   it("with NO row the default packs are sellable (nothing production sells changes)", () => {
     const tier = findCreditPackTier(DEFAULT_CATALOG, "pack_50")!;
-    expect(creditPackSale(active(DEFAULT_CATALOG, "default", 0), tier, NOW).sellable).toBe(true);
+    expect(creditPackSale(active(DEFAULT_CATALOG, "default", 0), tier, NOW, GST_RATE_BPS).sellable).toBe(true);
   });
 
   it("a REJECTED stored row sells nothing — not even the default packs it falls back to", () => {
     const tier = findCreditPackTier(DEFAULT_CATALOG, "pack_50")!;
-    expect(creditPackSale(active(DEFAULT_CATALOG, "default", 7), tier, NOW)).toEqual({
+    expect(creditPackSale(active(DEFAULT_CATALOG, "default", 7), tier, NOW, GST_RATE_BPS)).toEqual({
       sellable: false,
       reason: "rejected_row",
     });
@@ -82,12 +94,12 @@ describe("creditPackSale", () => {
 
   it("an off-sale tier is not sellable", () => {
     const hidden = { ...STARTER, onSaleFrom: "2999-01-01" };
-    expect(creditPackSale(active(withPackTiers([hidden])), hidden, NOW)).toEqual({
+    expect(creditPackSale(active(withPackTiers([hidden])), hidden, NOW, GST_RATE_BPS)).toEqual({
       sellable: false,
       reason: "off_sale",
     });
     const retired = { ...STARTER, offered: false };
-    expect(creditPackSale(active(withPackTiers([retired])), retired, NOW)).toEqual({
+    expect(creditPackSale(active(withPackTiers([retired])), retired, NOW, GST_RATE_BPS)).toEqual({
       sellable: false,
       reason: "off_sale",
     });
@@ -95,7 +107,7 @@ describe("creditPackSale", () => {
 
   it("a tier whose GST line cannot be computed is not sellable, with the error CLASS only", () => {
     const huge = { ...STARTER, priceInr: 9_999_999_999 }; // valid to the schema; too large to tax exactly
-    expect(creditPackSale(active(withPackTiers([huge])), huge, NOW)).toEqual({
+    expect(creditPackSale(active(withPackTiers([huge])), huge, NOW, GST_RATE_BPS)).toEqual({
       sellable: false,
       reason: "gst_error",
       errorClass: "RangeError",
@@ -104,7 +116,7 @@ describe("creditPackSale", () => {
 
   it("a tier the engine cannot price is not sellable (never an invented price)", () => {
     const notInCatalog = { ...STARTER, code: "pack_elsewhere" };
-    expect(creditPackSale(active(withPackTiers([STARTER])), notInCatalog, NOW)).toEqual({
+    expect(creditPackSale(active(withPackTiers([STARTER])), notInCatalog, NOW, GST_RATE_BPS)).toEqual({
       sellable: false,
       reason: "unpriced",
     });

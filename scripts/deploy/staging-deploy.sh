@@ -209,6 +209,13 @@ case "${POSTING_CHOICE_ROLLOUT-}" in
     exit 1
     ;;
 esac
+case "${SELLER_GST_MODE-}" in
+  "" | registered | unregistered) ;;
+  *)
+    echo "::error::SELLER_GST_MODE must be exactly registered, unregistered or empty (lowercase; empty means registered). Fix the production variable (gh variable set SELLER_GST_MODE --env production --body registered) and re-run. Nothing was deployed."
+    exit 1
+    ;;
+esac
 case "${MANAGED_HIRING_ROLLOUT-}" in
   "" | off | pilot | on) ;;
   *)

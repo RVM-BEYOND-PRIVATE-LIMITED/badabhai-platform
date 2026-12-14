@@ -56,9 +56,10 @@ export class FinancialYearMovedError extends Error {
 /**
  * The Indian financial year (`2026-27`) of `t.ist`, an IST wall-clock timestamp: from 1 April the
  * year that starts then, before it the year that started the April before. SQL twin of
- * `financialYearOf` (`@badabhai/pricing`); the DB test proves they agree.
+ * `financialYearOf` (`@badabhai/pricing`); the DB test proves they agree. Shared with the receipt
+ * series (#3223, `ReceiptsRepository`).
  */
-const FINANCIAL_YEAR_OF_IST = sql.raw(
+export const FINANCIAL_YEAR_OF_IST = sql.raw(
   `(CASE WHEN extract(month FROM t.ist) >= 4 ` +
     `THEN to_char(t.ist, 'YYYY') || '-' || to_char(t.ist + interval '1 year', 'YY') ` +
     `ELSE to_char(t.ist - interval '1 year', 'YYYY') || '-' || to_char(t.ist, 'YY') END)`,
