@@ -30,11 +30,17 @@ export function BillingDetailsForm({
   initial,
   open: initiallyOpen = false,
   prefill = null,
+  gstCharged = true,
 }: {
   initial: BillingDetails;
   open?: boolean;
   /** Used only while nothing is saved: the company profile's details (nothing saved until Save). */
   prefill?: BillingPrefill | null;
+  /**
+   * #3223 — false while BadaBhai is not GST-registered: the copy stops promising a GST invoice.
+   * The form and its fields are unchanged (billing details are still required before checkout).
+   */
+  gstCharged?: boolean;
 }) {
   const start = !initial.saved && prefill ? prefill : null;
   const [open, setOpen] = useState(initiallyOpen || !initial.saved);
@@ -93,7 +99,9 @@ export function BillingDetailsForm({
         <div>
           <h2 className="cred-panel__title">Billing details</h2>
           <p className="cred-panel__sub">
-            Saved once per company and used on every invoice. GST is charged by the place of supply.
+            {gstCharged
+              ? "Saved once per company and used on every invoice. GST is charged by the place of supply."
+              : "Saved once per company and used on every payment receipt."}
           </p>
         </div>
         <button className="bb-btn bb-btn--ghost bb-btn--sm" type="button" onClick={() => setOpen((v) => !v)}>

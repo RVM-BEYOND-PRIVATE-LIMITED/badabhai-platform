@@ -48,6 +48,8 @@ export interface PricedCatalog {
 export interface PackPriceLine {
   readonly display?: string;
   readonly validityDays?: number | null;
+  /** #3223 — the seller's rate (0 while unregistered). Absent on an older catalogue. */
+  readonly gstRateBps?: number;
 }
 
 /** A tier's price as the payer sees and confirms it. */
@@ -109,6 +111,7 @@ export function offeredCreditPacks(catalog: PricedCatalog): CreditPack[] {
         credits: t.credits,
         ...(line?.display ? { priceDisplay: line.display } : {}),
         ...(line?.validityDays !== undefined ? { validityDays: line.validityDays } : {}),
+        ...(line?.gstRateBps !== undefined ? { gstRateBps: line.gstRateBps } : {}),
       },
     ];
   });

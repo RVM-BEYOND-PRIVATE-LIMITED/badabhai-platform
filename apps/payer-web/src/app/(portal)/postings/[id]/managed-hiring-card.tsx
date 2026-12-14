@@ -93,10 +93,12 @@ export function ManagedHiringCard({
         {quote.offer === "order" ? (
           <>
             <p className="panel__sub">
-              <span className="bb-mono">{inr(quote.price.total_paise)}</span> ({inr(quote.price.taxable_paise)} plus
-              GST {inr(quote.price.gst_paise)}) · at least {quote.target_count} phone-confirmed
-              interested workers in {quote.working_days} working days, free extension to day{" "}
-              {quote.extension_days}.
+              <span className="bb-mono">{inr(quote.price.total_paise)}</span>
+              {quote.price.gst_rate_bps === 0
+                ? null
+                : ` (${inr(quote.price.taxable_paise)} plus GST ${inr(quote.price.gst_paise)})`}{" "}
+              · at least {quote.target_count} phone-confirmed interested workers in{" "}
+              {quote.working_days} working days, free extension to day {quote.extension_days}.
             </p>
             {order ? (
               <div className="kv">

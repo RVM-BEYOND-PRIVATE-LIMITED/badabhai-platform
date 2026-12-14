@@ -188,6 +188,7 @@ async function readConflict(path: string, res: Response): Promise<Error> {
     path,
     typeof fields.message === "string" ? fields.message : null,
     reasonOf(fields),
+    typeof fields.code === "string" && fields.code.length > 0 ? fields.code : null,
   );
 }
 

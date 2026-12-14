@@ -9,6 +9,7 @@ class ManagedHiringPrice {
     required this.taxablePaise,
     required this.gstPaise,
     required this.totalPaise,
+    this.gstRateBps,
   });
 
   final int priceInr;
@@ -16,12 +17,20 @@ class ManagedHiringPrice {
   final int gstPaise;
   final int totalPaise;
 
+  /// #3223/#3226 — the rate the seller charges (`gst_rate_bps`): 0 while BadaBhai is not
+  /// GST-registered. Null on an older API, where the price keeps today's wording.
+  final int? gstRateBps;
+
+  /// True when the price was sold at 0%: the total is the price and no GST is mentioned.
+  bool get noGst => gstRateBps == 0;
+
   factory ManagedHiringPrice.fromJson(Map<String, dynamic> json) =>
       ManagedHiringPrice(
         priceInr: (json['price_inr'] as num?)?.toInt() ?? 0,
         taxablePaise: (json['taxable_paise'] as num?)?.toInt() ?? 0,
         gstPaise: (json['gst_paise'] as num?)?.toInt() ?? 0,
         totalPaise: (json['total_paise'] as num?)?.toInt() ?? 0,
+        gstRateBps: (json['gst_rate_bps'] as num?)?.toInt(),
       );
 }
 

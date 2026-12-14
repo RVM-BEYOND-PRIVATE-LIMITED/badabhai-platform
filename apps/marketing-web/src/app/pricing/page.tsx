@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import { SiteHeader } from "../../components/site-header";
 import { SiteFooter } from "../../components/site-footer";
-import { CREDIT_RULES, PRICING, SITE, priceWithGst } from "../../site-config";
+import { CREDIT_RULES, DOCUMENT_NOTE, PRICE_NOTE, PRICING, SITE, priceLine } from "../../site-config";
 
 export const metadata: Metadata = {
   title: "Pricing — BadaBhai",
-  description:
-    "BadaBhai prices for companies: free job posting and search, credit packs to open workers' phone numbers, and Managed Hiring. Every price shown as price + GST (total). Workers never pay.",
+  description: `BadaBhai prices for companies: free job posting and search, credit packs to open workers' phone numbers, and Managed Hiring. Every price shown as ${PRICE_NOTE}. Workers never pay.`,
 };
 
 interface PriceRow {
@@ -28,12 +27,12 @@ const ROWS: PriceRow[] = [
   },
   ...PRICING.creditPacks.map((p) => ({
     item: `${p.name} credit pack`,
-    price: priceWithGst(p.priceInr),
+    price: priceLine(p.priceInr),
     detail: `${p.credits} credits, valid ${p.validityDays} days.`,
   })),
   ...PRICING.managedHiring.map((t) => ({
     item: t.name,
-    price: priceWithGst(t.priceInr),
+    price: priceLine(t.priceInr),
     detail: `${t.scope}.`,
   })),
 ];
@@ -51,7 +50,7 @@ export default function PricingPage() {
               Companies pay; workers never pay. Posting a job, searching for workers and seeing who
               applied are free. A company buys credits to open a worker&rsquo;s phone number, or
               pays for Managed Hiring, where our team finds workers for the job. Every price is in
-              Indian rupees and shown as <strong>price + 18% GST (total)</strong>. The total is
+              Indian rupees and shown as <strong>{PRICE_NOTE}</strong>. The total is
               what the payment screen charges.
             </p>
 
@@ -100,7 +99,7 @@ export default function PricingPage() {
             <h2>Paying</h2>
             <ul>
               <li>Payments are taken securely by Razorpay (UPI, cards, net banking) on behalf of {SITE.legalName}.</li>
-              <li>A GST invoice is issued for every purchase.</li>
+              <li>{DOCUMENT_NOTE}</li>
               <li>Packs are one-time purchases. Nothing renews automatically.</li>
               <li>
                 Questions? Write to <a href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a> or

@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import { SiteHeader } from "../../components/site-header";
 import { SiteFooter } from "../../components/site-footer";
-import { PORTALS, PRICING, priceWithGst } from "../../site-config";
+import { PORTALS, PRICING, priceLine } from "../../site-config";
 
 export const metadata: Metadata = {
   title: "For employers — BadaBhai",
   description: "Post jobs and search for skilled workers for free, see who applied, and open the phone numbers of the workers worth a call with credits.",
 };
 
-const STARTING_PACK_PRICE = priceWithGst(Math.min(...PRICING.creditPacks.map((p) => p.priceInr)));
+const STARTING_PACK_PRICE = priceLine(Math.min(...PRICING.creditPacks.map((p) => p.priceInr)));
 
 export default function EmployersPage() {
   return (

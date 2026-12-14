@@ -28,7 +28,9 @@ import { rethrowNavigation } from "../../../lib/navigation-signal";
  * (`price.display`, B4C-06) when it sent one, else the same rule from `@badabhai/pricing`, which is
  * what the API charges by. The price itself is already on the tile, so its lead is dropped.
  */
-export function gstTail(pack: Pick<CreditPack, "priceInr" | "priceDisplay">): string {
+export function gstTail(pack: Pick<CreditPack, "priceInr" | "priceDisplay" | "gstRateBps">): string {
+  // #3223 — sold at 0% (BadaBhai not GST-registered): the price is the total, no GST words.
+  if (pack.gstRateBps === 0) return "";
   const line = pack.priceDisplay ?? formatPackPriceLine(pack.priceInr);
   const head = formatInr(pack.priceInr);
   return line.startsWith(head) ? line.slice(head.length).trim() : line;
@@ -349,7 +351,7 @@ export function CreditsPanel({
                 </div>
                 <div className="cred-pack__price">
                   <strong className="bb-mono">{formatInr(p.priceInr)}</strong>
-                  <span className="cred-pack__tax">{gstTail(p)}</span>
+                  {gstTail(p) ? <span className="cred-pack__tax">{gstTail(p)}</span> : null}
                 </div>
                 <p className="cred-pack__line">
                   <Icon name="check" /> <span className="bb-mono">{p.credits}</span> unlock credits

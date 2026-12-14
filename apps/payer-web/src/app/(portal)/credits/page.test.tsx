@@ -54,12 +54,15 @@ vi.mock("../../../lib/server-config", () => ({ payerServerConfig: () => payerSer
 // #2749 part 4 / #3178 — the billing details + invoices seam. Default: details SAVED, no invoices.
 const getBillingDetails = vi.fn();
 const listInvoices = vi.fn();
+const listDocuments = vi.fn();
 vi.mock("../../../lib/invoices", () => ({
   getBillingDetails: () => getBillingDetails(),
   listInvoices: () => listInvoices(),
+  listDocuments: () => listDocuments(),
   putBillingDetails: vi.fn(),
   downloadInvoice: vi.fn(),
   downloadCreditNote: vi.fn(),
+  downloadReceipt: vi.fn(),
   paiseToInr: (p: number) => p / 100,
 }));
 const SAVED_BILLING = {
@@ -201,6 +204,7 @@ beforeEach(() => {
   getCreditTopUps.mockReset();
   getBillingDetails.mockReset().mockResolvedValue(SAVED_BILLING);
   listInvoices.mockReset().mockResolvedValue([]);
+  listDocuments.mockReset().mockResolvedValue({ invoices: [], receipts: [] });
   getCompanyProfile.mockReset().mockRejectedValue(new Error("not expected in this test"));
   // Default: the LIVE catalog resolved (D-6) with the default products.
   getLiveCatalog.mockReset().mockResolvedValue({ products: DEFAULT_CATALOG.products, live: true });
