@@ -1706,8 +1706,8 @@ jobs:
           #     stops reaching vitest, this step silently becomes a slow duplicate of the
           #     `node` job (and check (1) starts passing on unrelated tests). Update the
           #     expected count when adding a gate file to the command above.
-          if ! grep -qE 'Test Files +80 passed \(80\)' db-gates.log; then
-            echo "::error::Expected exactly the 80 gate files to run - the vitest file filter is not reaching vitest."
+          if ! grep -qE 'Test Files +81 passed \(81\)' db-gates.log; then
+            echo "::error::Expected exactly the 81 gate files to run - the vitest file filter is not reaching vitest."
             grep -E 'Test Files|      Tests ' db-gates.log || true
             exit 1
           fi

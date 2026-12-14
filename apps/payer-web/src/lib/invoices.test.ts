@@ -65,9 +65,10 @@ describe("the API still answers { invoices } (P-02 contract)", () => {
     );
     if (!existsSync(path)) throw new Error(`invoices.service.ts not found at ${path}`);
     const source = readFileSync(path, "utf8");
-    // If this changes, change invoiceListSchema in the same PR.
+    // If this changes, change invoiceListSchema in the same PR. #3223 added `receipts` beside
+    // `invoices` (additive: invoiceListSchema reads `invoices` and ignores the rest).
     expect(source).toMatch(
-      /async listInvoices\([^)]*\): Promise<\{ invoices: InvoiceListItem\[\] \}>/,
+      /async listInvoices\([^)]*\):\s*Promise<\{\s*invoices: InvoiceListItem\[\];\s*receipts: ReceiptListItem\[\]\s*\}>/,
     );
   });
 });
