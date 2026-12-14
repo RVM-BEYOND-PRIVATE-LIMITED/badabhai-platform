@@ -130,6 +130,8 @@ import { AdminReachDeskController } from "./reach-desk/admin-reach-desk.controll
 import { ReachDeskModule } from "../reach-desk/reach-desk.module";
 import { ManagedHiringModule } from "../managed-hiring/managed-hiring.module";
 import { AdminManagedHiringController } from "./managed-hiring/admin-managed-hiring.controller";
+import { OnlineInterviewsModule } from "../online-interviews/online-interviews.module";
+import { AdminOnlineInterviewsController } from "./online-interviews/admin-online-interviews.controller";
 import { PaymentRefundsModule } from "../payment-refunds/payment-refunds.module";
 import { AdminPaymentRefundsController } from "./payment-refunds/admin-payment-refunds.controller";
 import { UnlocksModule } from "../unlocks/unlocks.module";
@@ -269,6 +271,9 @@ import { WorkerQualificationsRepository } from "../profiles/worker-qualification
     // #2751 items 8 and 12 - the Managed Hiring desk (`/admin/managed-hiring/*`). ManagedHiringModule
     // does not import AdminModule, so no cycle.
     ManagedHiringModule,
+    // #3227 - online interviews with Campus students (`/admin/online-interviews/*`).
+    // OnlineInterviewsModule does not import AdminModule, so no cycle.
+    OnlineInterviewsModule,
     // #2750 items 10 and 12 - refunds of real paid packs (`/admin/payment-orders/:id/refund`,
     // `/admin/payment-refunds/*`). PaymentRefundsModule does not import AdminModule.
     PaymentRefundsModule,
@@ -340,6 +345,7 @@ import { WorkerQualificationsRepository } from "../profiles/worker-qualification
     AdminAppReleasePolicyController,
     AdminReachDeskController,
     AdminManagedHiringController,
+    AdminOnlineInterviewsController,
     AdminPaymentRefundsController,
     AdminPaymentSettleController,
     AdminStudentsController,

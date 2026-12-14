@@ -1,4 +1,5 @@
 import { randomInt, randomUUID } from "node:crypto";
+import { OnlineInterviewsRepository } from "../online-interviews/online-interviews.repository";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import {
@@ -684,7 +685,10 @@ describe.skipIf(!RUN)("#2752 tag rules — against Postgres", () => {
    * key in either class is not named in this file:
    *   excludes_linked: POST /payer/candidates/search, GET /payer/candidates/filters
    *   applicants_only: GET /payer/reach/jobs/:P/applicants, GET /payer/reach/applicants,
-   *                    PUT /payer/reach/jobs/:P/applicants/:P/stage
+   *                    PUT /payer/reach/jobs/:P/applicants/:P/stage,
+   *                    GET /payer/reach/jobs/:P/applicants/:P/online-interview,
+   *                    PUT /payer/reach/jobs/:P/applicants/:P/online-interview,
+   *                    DELETE /payer/reach/jobs/:P/applicants/:P/online-interview (#3227)
    */
   describe("#2772 the company lists", () => {
     it("a linked student is out of search and the city filter, and listed only by the company whose job he applied to", async () => {
@@ -741,6 +745,15 @@ describe.skipIf(!RUN)("#2752 tag rules — against Postgres", () => {
       expect(inboxA.map((r) => r.workerId)).toContain(own.id);
       const inboxB = await inbox.listPage(companyB.tenant, { limit: 100 });
       expect(inboxB.map((r) => r.workerId)).not.toContain(own.id);
+
+      // #3227 — GET / PUT / DELETE /payer/reach/jobs/:P/applicants/:P/online-interview resolve the
+      // posting through the same ownership chokepoint and then his APPLIED row: A reaches him on
+      // A's job; B cannot reach A's job at all, and finds no applied row of his on B's own job.
+      const interviews = new OnlineInterviewsRepository(client.db);
+      expect(await interviews.findOwnedPosting(companyA.postingId, companyA.tenant)).not.toBeNull();
+      expect(await interviews.findApplicationId(companyA.postingId, own.id)).not.toBeNull();
+      expect(await interviews.findOwnedPosting(companyA.postingId, companyB.tenant)).toBeNull();
+      expect(await interviews.findApplicationId(companyB.postingId, own.id)).toBeNull();
     });
   });
 });

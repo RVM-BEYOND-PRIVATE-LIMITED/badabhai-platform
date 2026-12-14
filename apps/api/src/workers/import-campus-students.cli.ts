@@ -27,6 +27,7 @@ import { writeFile } from "node:fs/promises";
 import { loadServerConfig, type ServerConfig } from "@badabhai/config";
 import { createDbClient, enforceOpsGuard } from "@badabhai/db";
 import { PiiCryptoService } from "../common/pii-crypto.service";
+import { isFeatureLiveInEnv } from "../feature-rollout/feature-rollout.keys";
 import { EventsRepository } from "../events/events.repository";
 import { EventsService } from "../events/events.service";
 import { readCampusStudentBundle } from "../student-import/campus-student-bundle";
@@ -95,6 +96,9 @@ async function main(): Promise<void> {
       events,
       // #3204 (Campus Q1) — off: a student without a student_ref is held student_ref_missing.
       createWithoutRef: campusCreateWithoutRefEnabledFromEnv(process.env),
+      // #3227 — keep each moved student's email for online interviews, only while that switch is
+      // pilot or on (ADR-0073).
+      recordStudentEmails: onlineInterviewsLiveFromEnv(process.env),
       ...(args.limit !== null ? { limit: args.limit } : {}),
     });
     // The summary on stdout; the per-student list (ids only) in the report file.
@@ -162,3 +166,11 @@ main().catch((err: unknown) => {
   );
   process.exitCode = 1;
 });
+
+/**
+ * #3227 — the online-interviews switch is `pilot` or `on` (empty or anything else: off). The
+ * variable's name comes from the keys file, its one place (`FEATURE_ROLLOUT_CONFIG`).
+ */
+export function onlineInterviewsLiveFromEnv(env: Record<string, string | undefined>): boolean {
+  return isFeatureLiveInEnv("online_interviews", env);
+}

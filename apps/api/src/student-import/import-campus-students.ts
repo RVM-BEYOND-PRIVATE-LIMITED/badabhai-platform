@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { OnlineInterviewsRepository } from "../online-interviews/online-interviews.repository";
+import { normalizeEmail } from "../online-interviews/student-email";
 import { and, eq, inArray, sql as dsql } from "drizzle-orm";
 import {
   studentImportBatches,
@@ -138,6 +140,8 @@ export type ImportFieldKey = (typeof IMPORT_FIELD_KEYS)[number];
 export interface ImportCrypto {
   encrypt(plaintext: string): string;
   hashPhone(phoneE164: string): string;
+  /** #3227 — the email's equality hash (`PiiCryptoService.hmac`); needed to keep emails. */
+  hmac?(value: string): string;
 }
 
 /**
@@ -261,6 +265,11 @@ export interface ImportOptions {
   readonly events?: Pick<EventsService, "emit">;
   /** See {@link DecideOptions.createWithoutRef}. */
   readonly createWithoutRef?: boolean;
+  /**
+   * #3227 — keep each moved student's email for online interviews (ADR-0073): on only while
+   * ONLINE_INTERVIEWS_ROLLOUT is pilot or on. Applying with it on needs migration 0207.
+   */
+  readonly recordStudentEmails?: boolean;
 }
 
 /** Refused before anything is read or written. */
@@ -514,6 +523,8 @@ interface WriteContext {
   readonly events: Pick<EventsService, "emit">;
   /** One correlation id for every event of the run. */
   readonly correlationId: string;
+  /** #3227 — keep the student's email (see {@link ImportOptions.recordStudentEmails}). */
+  readonly recordStudentEmails: boolean;
 }
 
 /** A real instant from an ISO string, or null. */
@@ -830,6 +841,44 @@ async function tablesPresent(db: Database): Promise<boolean> {
   return rows[0]?.present === true;
 }
 
+/** #3227 — is migration 0207's student email table there? */
+async function studentEmailsPresent(db: Database): Promise<boolean> {
+  const rows = (await db.execute(
+    dsql`SELECT to_regclass('public.worker_institute_emails') IS NOT NULL AS present`,
+  )) as unknown as { present: boolean }[];
+  return rows[0]?.present === true;
+}
+
+/**
+ * #3227 — keep a moved student's email for online interviews (ADR-0073), on his import
+ * transaction: encrypted, hashed, and `worker.institute_email_recorded` when it is new or changed.
+ * A line with no valid email writes nothing. The address is never logged.
+ */
+async function writeStudentEmail(
+  tx: Database,
+  ctx: WriteContext,
+  workerId: string,
+  raw: string | null | undefined,
+): Promise<void> {
+  const email = normalizeEmail(raw);
+  if (!email || !ctx.crypto.hmac) return;
+  const changed = await new OnlineInterviewsRepository(ctx.db).upsertStudentEmail(tx, {
+    workerId,
+    emailEnc: ctx.crypto.encrypt(email),
+    emailHash: ctx.crypto.hmac(email),
+    source: "student_import",
+  });
+  if (!changed) return;
+  await ctx.events.emit({
+    event_name: "worker.institute_email_recorded",
+    actor: { actor_type: "system", actor_id: null },
+    subject: { subject_type: "worker", subject_id: workerId },
+    payload: { worker_id: workerId, source: "student_import" },
+    correlationId: ctx.correlationId,
+    tx,
+  });
+}
+
 function bump(map: Record<string, number>, key: string): void {
   map[key] = (map[key] ?? 0) + 1;
 }
@@ -860,6 +909,14 @@ export async function importCampusStudents(
     }
     if (!opts.batchLabel) throw new StudentImportRefused("--apply needs --batch <label>");
     if (!opts.events) throw new StudentImportRefused("--apply needs the events service");
+    if (opts.recordStudentEmails && !(await studentEmailsPresent(db))) {
+      throw new StudentImportRefused(
+        "migration 0207 is not applied: the student email table for online interviews is missing",
+      );
+    }
+    if (opts.recordStudentEmails && typeof crypto.hmac !== "function") {
+      throw new StudentImportRefused("keeping student emails needs the PII hmac");
+    }
     if (!(await campusFormSourceAdmitted(db))) {
       throw new StudentImportRefused(
         "migration 0205 is not applied: worker_skill does not admit the campus_form source yet",
@@ -975,6 +1032,7 @@ export async function importCampusStudents(
         exportedAt,
         events: opts.events!,
         correlationId: randomUUID(),
+        recordStudentEmails: opts.recordStudentEmails === true,
       }
     : null;
 
@@ -1627,6 +1685,8 @@ async function applyOne(
             lastImportedAt: new Date(),
           },
         });
+      // #3227 — his email for online interview invites, on the same transaction.
+      if (ctx.recordStudentEmails) await writeStudentEmail(tx, ctx, workerId, line.student.email);
       const o: StudentOutcome = {
         sourceId,
         candidateType,

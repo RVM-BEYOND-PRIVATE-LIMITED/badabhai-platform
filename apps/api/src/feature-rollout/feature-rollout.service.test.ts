@@ -690,6 +690,11 @@ describe("isLiveForServiceCaller is a SERVICE-caller check, used only where it w
     // was bought by a company the switch was on for (the company routes ask per company, with
     // `stateFor` and the tenant key).
     "managed-hiring/managed-hiring.service.ts",
+    // #3227 — online interviews: the admin routes, the recording sweep and the student-email writer
+    // act for no company: `online_interviews` off everywhere → 404 / nothing read or written. The
+    // admin route then reads the posting OWNER's pilot place with `isEnabledFor` and its tenant
+    // key, and the company routes ask per company the same way.
+    "online-interviews/online-interviews.service.ts",
   ];
 
   it("its call sites are exactly the allow-list", () => {

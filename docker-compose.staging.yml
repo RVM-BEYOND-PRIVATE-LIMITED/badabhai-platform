@@ -577,6 +577,14 @@ services:
       # sha256). No migration. `:-false` because this bool rejects "".
       CAMPUS_RESUME_LINK_ENABLED: ${CAMPUS_RESUME_LINK_ENABLED:-false}
       CAMPUS_OUTBOUND_SERVICE_TOKEN: ${CAMPUS_OUTBOUND_SERVICE_TOKEN:-}
+      # #3227 — online interviews (Google Meet) with Campus students: the switch (`:-off`, the same
+      # grammar and preflight as the other rollouts) and the Campus Google service account.
+      ONLINE_INTERVIEWS_ROLLOUT: ${ONLINE_INTERVIEWS_ROLLOUT:-off}
+      GOOGLE_CLIENT_EMAIL: ${GOOGLE_CLIENT_EMAIL:-}
+      GOOGLE_PRIVATE_KEY: ${GOOGLE_PRIVATE_KEY:-}
+      GOOGLE_WORKSPACE_ORGANIZER_EMAIL: ${GOOGLE_WORKSPACE_ORGANIZER_EMAIL:-}
+      GOOGLE_MEET_ACCESS_TYPE: ${GOOGLE_MEET_ACCESS_TYPE:-TRUSTED}
+      ONLINE_INTERVIEW_CALENDAR_SYNC: ${ONLINE_INTERVIEW_CALENDAR_SYNC:-false}
       CAMPUS_OUTBOUND_TIMEOUT_MS: ${CAMPUS_OUTBOUND_TIMEOUT_MS:-}
 
       # ---- THE REFERRAL RESOLVER'S DESTINATION (#1800).

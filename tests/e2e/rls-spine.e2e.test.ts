@@ -380,6 +380,11 @@ const LOCKED_TABLES = [
   "seller_receipt_config",
   "receipt_number_series",
   "payment_receipts",
+  // #3227: online interviews for Campus students (a student's encrypted email; each interview's
+  // Meet link and recording link). RLS+FORCE+REVOKE in the hand-written tail of
+  // `*_online_interviews`.
+  "worker_institute_emails",
+  "online_interviews",
 ] as const;
 
 // The three network-reachable PostgREST roles Supabase ships.

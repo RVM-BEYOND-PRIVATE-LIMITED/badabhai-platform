@@ -48,7 +48,10 @@ export type EmailPurpose =
   | "payment_alert"
   // #2787 — the first sign-in message to a company moved from BadaBhai Campus. Its own purpose: a
   // burst of failures is moved companies not told how to sign in, not a credential signal.
-  | "move_notice";
+  | "move_notice"
+  // #3227 — an online interview (Google Meet) set, moved or cancelled, to the Campus student and to
+  // the company. Its own purpose: a burst of failures is people not told where their interview is.
+  | "online_interview";
 
 export interface EmailMessage {
   /** The recipient address. Used to send and to derive a log hash — never logged raw. */

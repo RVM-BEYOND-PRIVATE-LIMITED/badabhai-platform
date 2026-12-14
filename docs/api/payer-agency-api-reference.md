@@ -824,6 +824,22 @@ All five routes: **`PayerAuthGuard` (Bearer) only**, like the credit purchase (a
 - **Errors:** `400` bad query / cursor; `429` reach cap (or Redis down); a DB failure is a `5xx`. No `404` — a filter that matches nothing is an empty page.
 - **Mobile/web gotchas:** FREE (no credit debit). Pass `nextCursor` back verbatim; never build one. New applications arriving mid-scroll appear on the next first page, not mid-list. An agent account's older company postings are included, as on the per-posting route.
 
+#### `GET` / `PUT` / `DELETE /payer/reach/jobs/:jobId/applicants/:workerId/online-interview` — an online interview with a Campus student (#3227)
+
+Ported from the Campus job portal (ADR-0073). **Behind `ONLINE_INTERVIEWS_ROLLOUT` per company: while it is off for the company every method is a neutral `404`.**
+
+- **Auth:** `PayerAuthGuard` + `PayerCompanyProfileGuard`. The posting must be the company's own **company posting** (`findOwnedJobRef`); another company's, an agency job, an unknown id and a worker who did not apply are the same neutral `404`.
+- **`GET`** → `{ interview: OnlineInterview | null }`.
+- **`PUT`** body (strict): `{ interview_at: string /* ISO with offset, future, ≤ 90 days */, duration_minutes?: int /* 15–180, default 45 */ }` → `{ interview: OnlineInterview }`. Sets the interview, or moves it (the Meet link stays the same). BadaBhai creates the Google Meet space (auto-record and auto-transcript on), emails the student and the company the time and the link, and (with `ONLINE_INTERVIEW_CALENDAR_SYNC`) puts it on both calendars.
+  - **`409 ONLINE_INTERVIEW_NOT_CAMPUS_STUDENT`:** the applicant is not an active Campus (RVM) student.
+  - **`409 ONLINE_INTERVIEW_NO_STUDENT_EMAIL`:** BadaBhai has no email for him yet.
+  - **`503 ONLINE_INTERVIEW_MEET_UNAVAILABLE`:** Google could not make the link; nothing was saved. Retry.
+- **`DELETE`** → `{ interview }` with `status: 'cancelled'`; both are emailed. `404` when there is no scheduled interview.
+- **`OnlineInterview`:** `{ id, status: 'scheduled' | 'cancelled', interview_at, duration_minutes, meeting_url: string | null /* null once cancelled */, scheduled_by: 'company' | 'admin', recording_status: 'not_started' | 'live' | 'ended' | 'processing' | 'available' | 'not_recorded' | 'failed' | null, recording_url: string | null /* only when available: the Drive link */ }`.
+- **Events:** `online_interview.scheduled` `{ online_interview_id, application_id, job_posting_id, payer_id, worker_id, scheduled_by, interview_at, is_reschedule, has_meet_link }`, `online_interview.cancelled` `{ online_interview_id, application_id, payer_id, worker_id, cancelled_by }`, and later `online_interview.recording_ready` `{ online_interview_id, application_id, payer_id }`. Never a link or an email.
+- `Cache-Control: no-store` on all three. The company's email never names the student.
+- **Admin:** the same three at `/admin/online-interviews/jobs/:jobId/applicants/:workerId` (`manage_postings`), for any company, following the owner company's place on the switch.
+
 #### `PUT /payer/reach/jobs/:jobId/applicants/:workerId/stage` — move an applicant on the pipeline board
 
 Owner ruling 2026-10-07: payer-web's New / Shortlist / Passed board is saved server-side (it survives a reload and every session with access to the posting sees the same board). **`PAYER_APPLICANT_STAGES_ENABLED` is ON by default since #2737; off remains the kill switch: while off this route is a neutral `404` for every caller** (after the `401` for no session) and the feeds carry no `stage`.

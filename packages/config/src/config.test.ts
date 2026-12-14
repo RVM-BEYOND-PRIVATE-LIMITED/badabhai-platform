@@ -155,6 +155,19 @@ describe("payments config (ADR-0010 §D5 / F-6 — mock credits in alpha)", () =
     expect(() => loadServerConfig({ SELLER_GST_MODE: "false" })).toThrow();
   });
 
+  it("#3227: online interviews default off, TRUSTED and no calendar; the Google values are optional", () => {
+    const config = loadServerConfig({});
+    expect(config.ONLINE_INTERVIEWS_ROLLOUT).toBe("off");
+    expect(config.GOOGLE_MEET_ACCESS_TYPE).toBe("TRUSTED");
+    expect(config.ONLINE_INTERVIEW_CALENDAR_SYNC).toBe(false);
+    expect(config.GOOGLE_CLIENT_EMAIL).toBeUndefined();
+    expect(loadServerConfig({ GOOGLE_CLIENT_EMAIL: "" }).GOOGLE_CLIENT_EMAIL).toBeUndefined();
+    expect(loadServerConfig({ GOOGLE_MEET_ACCESS_TYPE: "" }).GOOGLE_MEET_ACCESS_TYPE).toBe("TRUSTED");
+    expect(loadServerConfig({ ONLINE_INTERVIEWS_ROLLOUT: "pilot" }).ONLINE_INTERVIEWS_ROLLOUT).toBe("pilot");
+    expect(() => loadServerConfig({ GOOGLE_MEET_ACCESS_TYPE: "trusted" })).toThrow();
+    expect(() => loadServerConfig({ GOOGLE_CLIENT_EMAIL: "not-an-email" })).toThrow();
+  });
+
   it("DV-04: PAYER_DAILY_OPEN_MAX defaults to 40 and must be a positive whole number", () => {
     expect(loadServerConfig({}).PAYER_DAILY_OPEN_MAX).toBe(40);
     expect(loadServerConfig({ PAYER_DAILY_OPEN_MAX: "25" }).PAYER_DAILY_OPEN_MAX).toBe(25);

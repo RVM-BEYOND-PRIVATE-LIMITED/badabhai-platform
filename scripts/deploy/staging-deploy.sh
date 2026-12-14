@@ -216,6 +216,28 @@ case "${SELLER_GST_MODE-}" in
     exit 1
     ;;
 esac
+case "${ONLINE_INTERVIEWS_ROLLOUT-}" in
+  "" | off | pilot | on) ;;
+  *)
+    echo "::error::ONLINE_INTERVIEWS_ROLLOUT must be exactly off, pilot, on or empty (lowercase; empty means off). Fix the production variable (gh variable set ONLINE_INTERVIEWS_ROLLOUT --env production --body off) and re-run. Nothing was deployed."
+    exit 1
+    ;;
+esac
+case "${GOOGLE_MEET_ACCESS_TYPE-}" in
+  "" | TRUSTED | OPEN | RESTRICTED) ;;
+  *)
+    echo "::error::GOOGLE_MEET_ACCESS_TYPE must be exactly TRUSTED, OPEN, RESTRICTED or empty (uppercase; empty means TRUSTED). Fix the production variable and re-run. Nothing was deployed."
+    exit 1
+    ;;
+esac
+if [ "${ONLINE_INTERVIEWS_ROLLOUT-}" = "pilot" ] || [ "${ONLINE_INTERVIEWS_ROLLOUT-}" = "on" ]; then
+  for name in GOOGLE_CLIENT_EMAIL GOOGLE_PRIVATE_KEY GOOGLE_WORKSPACE_ORGANIZER_EMAIL; do
+    if [ -z "$(printenv "$name" | tr -d '[:space:]')" ]; then
+      echo "::error::ONLINE_INTERVIEWS_ROLLOUT is ${ONLINE_INTERVIEWS_ROLLOUT} but $name is empty: no Meet link could be made. Set the production secret (gh secret set $name --env production) or turn the switch off, and re-run. Nothing was deployed."
+      exit 1
+    fi
+  done
+fi
 case "${MANAGED_HIRING_ROLLOUT-}" in
   "" | off | pilot | on) ;;
   *)
@@ -352,6 +374,7 @@ BRIDGED_BOOLEAN_FLAGS=(
   HIRE_RECORDS_ENABLED
   LEVEL_NEEDED_SORT_ENABLED
   MEMBER_INVITES_ENABLE_REAL
+  ONLINE_INTERVIEW_CALENDAR_SYNC
   PAYER_APPLICANT_STAGES_ENABLED
   PAYER_SMS_OTP_ENABLED
   PAYMENTS_ENABLE_REAL

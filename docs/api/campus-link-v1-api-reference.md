@@ -348,9 +348,12 @@ so the route never tells whether a phone is a BadaBhai company.
   "external_ref": "campus-app-000123",
   "posting_id": "b2c4e6f8-1a3b-4c5d-8e7f-90a1b2c3d4e5",
   "student_ref": "3c9e7b21-4f6a-4d8e-b1c2-a3d4e5f60718",
-  "applied_at": "2026-11-13T11:15:00.000+05:30"
+  "applied_at": "2026-11-13T11:15:00.000+05:30",
+  "student_email": "student@example.com"
 }
 ```
+
+**`student_email` (#3227, ADR-0073, optional, additive):** the student's email, so a company on BadaBhai can send him an online interview (Google Meet) invite. RVM's Student API returns no email. BadaBhai stores it encrypted, only while online interviews are switched on, uses it for nothing else, and never echoes it. Leave it out when you don't have one.
 
 Send the Campus application id as both `external_ref` and `Idempotency-Key`. Only the reference
 travels: BadaBhai reads the student's agreed fields from RVM's Student API itself, under the

@@ -12,6 +12,7 @@ import {
 import { decodeFeedCursor, encodeFeedCursor, feedChangedSince } from "./campus-postings.service";
 import { InstituteLinkService } from "./institute-link.service";
 import { WorkerActivityService } from "../worker-activity/worker-activity.service";
+import { OnlineInterviewsService } from "../online-interviews/online-interviews.service";
 
 const RVM: InstituteCode = "rvm";
 
@@ -54,10 +55,19 @@ export class CampusApplicationsService {
     // #2753 — a Campus application is activity. Optional so a hand-built unit instance compiles;
     // CampusJobsModule imports WorkerActivityModule, so Nest always injects it.
     @Optional() private readonly activity?: WorkerActivityService,
+    // #3227 — the student's email for online interviews. Optional so a hand-built unit instance
+    // compiles; CampusJobsModule imports OnlineInterviewsModule, so Nest always injects it.
+    @Optional() private readonly onlineInterviews?: OnlineInterviewsService,
   ) {}
 
   async apply(
-    body: { external_ref: string; posting_id: string; student_ref: string; applied_at?: string },
+    body: {
+      external_ref: string;
+      posting_id: string;
+      student_ref: string;
+      applied_at?: string;
+      student_email?: string;
+    },
     ctx: RequestContext,
   ): Promise<{ created: boolean; application: CampusApplicationAnswer }> {
     const studentRef = body.student_ref.toLowerCase();
@@ -112,6 +122,16 @@ export class CampusApplicationsService {
     // delays or fails Campus's answer, and with WORKER_ACTIVITY_ENABLED off it does nothing. This
     // is the one producer without a worker session, so the request interceptor never sees it.
     if (outcome.created) this.activity?.recordNow(linked.workerId);
+    // #3227 — keep his email for online interview invites (ADR-0073). After commit; it never throws
+    // and records nothing while ONLINE_INTERVIEWS_ROLLOUT is off, so Campus's answer is unchanged.
+    if (body.student_email !== undefined) {
+      await this.onlineInterviews?.recordStudentEmail(
+        linked.workerId,
+        body.student_email,
+        "campus_application",
+        ctx,
+      );
+    }
     return { created: outcome.created, application: answer(outcome.view) };
   }
 

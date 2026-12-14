@@ -417,3 +417,12 @@ export const FLOW_CHECK_SCHEDULER_ID = "flow-check";
  */
 export const FLOW_SYNTHETIC_RUN_QUEUE = "flow-synthetic-run";
 export const FLOW_SYNTHETIC_RUN_SCHEDULER_ID = "flow-synthetic-run";
+
+/**
+ * #3227 — the online-interview recording sweep (the Campus job portal's `sync-meet-recordings`
+ * cron): every 15 minutes it asks the Meet REST API about each interview whose recording is still
+ * in flight and stores the recording link once it is in the organizer's Drive. Inert while
+ * ONLINE_INTERVIEWS_ROLLOUT is off: a tick returns at once.
+ */
+export const ONLINE_INTERVIEW_RECORDING_QUEUE = "online-interview-recordings";
+export const ONLINE_INTERVIEW_RECORDING_SCHEDULER_ID = "online-interview-recordings";

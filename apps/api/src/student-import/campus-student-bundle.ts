@@ -129,6 +129,8 @@ export const CampusStudentLineSchema = z.looseObject({
   candidate_student_type: z.enum(CAMPUS_CANDIDATE_STUDENT_TYPES).nullish(),
   student_ref: MaybeString,
   name: MaybeString,
+  /** #3227 — kept only for online interview invites, and only while that switch is on. */
+  email: MaybeString,
   phone: z.looseObject({
     value: z
       .string()

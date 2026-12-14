@@ -80,6 +80,8 @@ import {
   INVOICE_SUPPLY_TYPES,
   INVOICE_NOT_ISSUED_REASONS,
   RECEIPT_NOT_ISSUED_REASONS,
+  ONLINE_INTERVIEW_SCHEDULERS,
+  STUDENT_EMAIL_SOURCES,
   MANAGED_HIRING_CALLBACK_REASONS,
   MANAGED_HIRING_TIERS,
 } from "@badabhai/types";
@@ -2256,6 +2258,70 @@ export const PaymentReceiptNotIssuedPayload = z
   })
   .strict();
 export type PaymentReceiptNotIssuedPayload = z.infer<typeof PaymentReceiptNotIssuedPayload>;
+
+/**
+ * #3227 — an online interview (Google Meet) was set, or moved, for a Campus student's application,
+ * in the transaction that wrote it. FACELESS: ids, who set it, the time and two booleans. Never the
+ * Meet link or an email.
+ */
+export const OnlineInterviewScheduledPayload = z
+  .object({
+    online_interview_id: uuidSchema,
+    application_id: uuidSchema,
+    job_posting_id: uuidSchema,
+    /** The posting's owner (the tenant key, ADR-0053). */
+    payer_id: uuidSchema,
+    worker_id: uuidSchema,
+    scheduled_by: z.enum(ONLINE_INTERVIEW_SCHEDULERS),
+    interview_at: isoDateTimeSchema,
+    /** True when an interview already existed for the application (a reschedule). */
+    is_reschedule: z.boolean(),
+    /** False when Google could not create the Meet space (the interview stands without a link). */
+    has_meet_link: z.boolean(),
+  })
+  .strict();
+export type OnlineInterviewScheduledPayload = z.infer<typeof OnlineInterviewScheduledPayload>;
+
+/** #3227 — an online interview was called off. FACELESS: ids and who did it. */
+export const OnlineInterviewCancelledPayload = z
+  .object({
+    online_interview_id: uuidSchema,
+    application_id: uuidSchema,
+    payer_id: uuidSchema,
+    worker_id: uuidSchema,
+    cancelled_by: z.enum(ONLINE_INTERVIEW_SCHEDULERS),
+  })
+  .strict();
+export type OnlineInterviewCancelledPayload = z.infer<typeof OnlineInterviewCancelledPayload>;
+
+/**
+ * #3227 — the recording sweep found the interview's Meet recording in the organizer's Drive. Once
+ * per interview. FACELESS: ids only; never the recording link.
+ */
+export const OnlineInterviewRecordingReadyPayload = z
+  .object({
+    online_interview_id: uuidSchema,
+    application_id: uuidSchema,
+    payer_id: uuidSchema,
+  })
+  .strict();
+export type OnlineInterviewRecordingReadyPayload = z.infer<
+  typeof OnlineInterviewRecordingReadyPayload
+>;
+
+/**
+ * #3227 — BadaBhai stored (or replaced) a Campus student's email for online interviews (ADR-0073).
+ * FACELESS: the worker and where it came from; never the address.
+ */
+export const WorkerInstituteEmailRecordedPayload = z
+  .object({
+    worker_id: uuidSchema,
+    source: z.enum(STUDENT_EMAIL_SOURCES),
+  })
+  .strict();
+export type WorkerInstituteEmailRecordedPayload = z.infer<
+  typeof WorkerInstituteEmailRecordedPayload
+>;
 
 /**
  * #2749 part 4 — a company saved its billing details (`PUT /payer/billing-details`), in the
