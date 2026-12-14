@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { BlockList, isIPv4, isIPv6 } from "node:net";
 import {
   type CanActivate,
@@ -6,10 +6,14 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from "@nestjs/common";
 import type { ServerConfig } from "@badabhai/config";
+import { auditLogs, type Database } from "@badabhai/db";
 import { SERVER_CONFIG } from "../../config/config.module";
+import { DATABASE } from "../../database/database.module";
 
 /** Header carrying the shared internal-service secret. */
 export const INTERNAL_SERVICE_TOKEN_HEADER = "x-internal-service-token";
@@ -44,6 +48,35 @@ export function isServerSideAddress(address: string | undefined): boolean {
 interface InternalRequest {
   headers: Record<string, unknown>;
   socket?: { remoteAddress?: string };
+  method?: string;
+  route?: { path?: string };
+}
+
+/** DV-08: the shortest token production accepts. */
+export const INTERNAL_TOKEN_MIN_LENGTH = 32;
+
+/** DV-08: values that are public (compose defaults, scripts, CI) and never a production secret. */
+export const PUBLIC_INTERNAL_TOKEN_VALUES: ReadonlySet<string> = new Set([
+  "dev-internal-token",
+  "local-internal-service-token",
+  "e2e-internal-service-token",
+]);
+
+/** The `audit_logs.action` of every internal-service call (one value, so a reader can filter). */
+export const INTERNAL_CALL_AUDIT_ACTION = "internal_service.call";
+
+/**
+ * DV-08 (BBC-SEC-002): in production the configured token must be at least
+ * {@link INTERNAL_TOKEN_MIN_LENGTH} characters and not one of the public development values.
+ * A weak token is treated as NO token (fail closed). Outside production any non-empty value works,
+ * so local dev, tests and the CI e2e job keep their literals.
+ */
+export function usableInternalToken(config: Pick<ServerConfig, "INTERNAL_SERVICE_TOKEN" | "NODE_ENV">): string | null {
+  const token = config.INTERNAL_SERVICE_TOKEN;
+  if (!token) return null;
+  if (config.NODE_ENV !== "production") return token;
+  if (token.length < INTERNAL_TOKEN_MIN_LENGTH || PUBLIC_INTERNAL_TOKEN_VALUES.has(token)) return null;
+  return token;
 }
 
 /**
@@ -64,16 +97,55 @@ interface InternalRequest {
  */
 @Injectable()
 export class InternalServiceGuard implements CanActivate {
-  constructor(@Inject(SERVER_CONFIG) private readonly config: ServerConfig) {}
+  private static readonly logger = new Logger(InternalServiceGuard.name);
+  private static weakTokenLogged = false;
 
-  canActivate(context: ExecutionContext): boolean {
+  constructor(
+    @Inject(SERVER_CONFIG) private readonly config: ServerConfig,
+    @Inject(DATABASE) private readonly db: Pick<Database, "insert">,
+  ) {
+    // DV-08: say it once, loudly, at boot — the name only, never the value.
+    if (config.INTERNAL_SERVICE_TOKEN && !usableInternalToken(config) && !InternalServiceGuard.weakTokenLogged) {
+      InternalServiceGuard.weakTokenLogged = true;
+      InternalServiceGuard.logger.error(
+        `INTERNAL_SERVICE_TOKEN is too weak for production (shorter than ${INTERNAL_TOKEN_MIN_LENGTH} ` +
+          `characters or a public development value): every internal route is refused until it is rotated.`,
+      );
+    }
+  }
+
+  /**
+   * DV-08: authorise, then write one `audit_logs` row for the call BEFORE the handler runs. An
+   * accepted call whose audit row cannot be written is refused (503): no unrecorded use. A wrong
+   * token is recorded best-effort. A call from outside the server (403) is not recorded: it never
+   * reached the token check.
+   */
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<InternalRequest>();
+    try {
+      this.authorize(req);
+    } catch (err) {
+      if (err instanceof UnauthorizedException && InternalServiceGuard.fromThisServer(req)) {
+        await this.audit(context, req, "refused_token").catch(() => undefined);
+      }
+      throw err;
+    }
+    try {
+      await this.audit(context, req, "accepted");
+    } catch {
+      throw new ServiceUnavailableException("the call could not be recorded; try again");
+    }
+    return true;
+  }
+
+  /** The checks alone, synchronous: on the server, a usable token configured, and a match. */
+  authorize(req: InternalRequest): true {
     if (!InternalServiceGuard.fromThisServer(req)) {
       throw new ForbiddenException("this route is available on the server only");
     }
 
-    const expected = this.config.INTERNAL_SERVICE_TOKEN;
-    // No secret configured => deny all (fail closed). These routes are ops-only.
+    const expected = usableInternalToken(this.config);
+    // No (usable) secret configured => deny all (fail closed). These routes are ops-only.
     if (!expected) {
       throw new UnauthorizedException("internal service auth is not configured");
     }
@@ -84,6 +156,27 @@ export class InternalServiceGuard implements CanActivate {
       throw new UnauthorizedException("invalid or missing internal service token");
     }
     return true;
+  }
+
+  /** One row per call: route template and handler only — never the body, token or address. */
+  private async audit(
+    context: ExecutionContext,
+    req: InternalRequest,
+    outcome: "accepted" | "refused_token",
+  ): Promise<void> {
+    await this.db.insert(auditLogs).values({
+      actorType: "internal_service",
+      actorId: null,
+      action: INTERNAL_CALL_AUDIT_ACTION,
+      entityType: "internal_service_call",
+      entityId: randomUUID(),
+      metadata: {
+        outcome,
+        method: req.method ?? null,
+        path: req.route?.path ?? null,
+        handler: `${context.getClass?.()?.name ?? "?"}.${context.getHandler?.()?.name ?? "?"}`,
+      },
+    });
   }
 
   /** No proxy header, and the peer is the server itself or a container beside it. */
