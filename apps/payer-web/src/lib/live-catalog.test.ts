@@ -176,7 +176,17 @@ describe("getLiveCatalog — #2085 effective prices (prices[] + priced_at)", () 
     );
     const { getLiveCatalog } = await import("./live-catalog");
     const res = await getLiveCatalog();
-    expect(res).toEqual({ products: DEFAULT_CATALOG.products, prices: null, live: true });
+    // The default packs carry validityDays, so the tier lines are read too.
+    expect(res).toEqual({
+      packPrices: new Map([
+        ["pack_starter", { validityDays: 30 }],
+        ["pack_standard", { validityDays: 60 }],
+        ["pack_big", { validityDays: 90 }],
+      ]),
+      products: DEFAULT_CATALOG.products,
+      prices: null,
+      live: true,
+    });
   });
 
   it("explicit nulls parse the same way (nullable, not just optional)", async () => {
@@ -190,7 +200,13 @@ describe("getLiveCatalog — #2085 effective prices (prices[] + priced_at)", () 
       }),
     );
     const { getLiveCatalog } = await import("./live-catalog");
+    // The default packs carry validityDays, so the tier lines are read too.
     expect(await getLiveCatalog()).toEqual({
+      packPrices: new Map([
+        ["pack_starter", { validityDays: 30 }],
+        ["pack_standard", { validityDays: 60 }],
+        ["pack_big", { validityDays: 90 }],
+      ]),
       products: DEFAULT_CATALOG.products,
       prices: null,
       live: true,

@@ -315,7 +315,7 @@ export class PaymentGateway {
    * no money taken, and is retired when real payments switch on (hardening 1); restamping it at
    * the total now would only mix two conventions into the company's payment history for credits
    * nobody paid for. The pack lot DOES expire `validityDays` after this grant when the pack sets
-   * one (database clock), else never; production's default packs set no validity.
+   * one (database clock), else never; the default packs set 30 / 60 / 90 days.
    */
   async purchasePackMock(
     tenant: TenantKey,

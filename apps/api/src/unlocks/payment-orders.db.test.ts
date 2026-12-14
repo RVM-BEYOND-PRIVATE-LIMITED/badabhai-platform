@@ -53,7 +53,10 @@ const DATABASE_URL =
 /** Fake, test-only credential values (the gate never talks to Razorpay). */
 const KEY_SECRET = "rzp_dbgate_key_secret";
 
-/** DEFAULT_CATALOG plus a brief-style pack with a validity, as a published row would hold it. */
+/**
+ * DEFAULT_CATALOG (whose pack_starter carries a 30-day validity) plus pack_50 with NO validity, as a
+ * catalogue row written before #2749 would hold it.
+ */
 const CATALOG = {
   ...DEFAULT_CATALOG,
   products: DEFAULT_CATALOG.products.map((p) =>
@@ -62,7 +65,7 @@ const CATALOG = {
           ...p,
           tiers: [
             ...p.tiers,
-            { code: "pack_starter", priceInr: 999, credits: 20, windowDays: 14, validityDays: 30 },
+            { code: "pack_50", priceInr: 2000, credits: 50, windowDays: 14 },
           ],
         }
       : p,
@@ -491,7 +494,7 @@ describe.skipIf(!RUN)("payment orders (#2749 PR 3) — against real Postgres", (
     expect(Number(captured!.n)).toBe(1);
   });
 
-  it("(c) an order stamped with NO validity (a default pack, or a pre-0176 row) grants a lot that never expires", async () => {
+  it("(c) an order stamped with NO validity (a pack that sets none, or a pre-0176 row) grants a lot that never expires", async () => {
     const w = wallet();
     const order = await svc.createCreditOrder(w, "pack_50", CTX);
     expect(order).toMatchObject({ amountInr: 2360, validityDays: null });

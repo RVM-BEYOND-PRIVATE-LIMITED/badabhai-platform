@@ -79,13 +79,13 @@ describe("creditPackSale", () => {
     });
   });
 
-  it("with NO row the default packs are sellable (nothing production sells changes)", () => {
-    const tier = findCreditPackTier(DEFAULT_CATALOG, "pack_50")!;
+  it("with NO row the default packs are sellable", () => {
+    const tier = findCreditPackTier(DEFAULT_CATALOG, "pack_big")!;
     expect(creditPackSale(active(DEFAULT_CATALOG, "default", 0), tier, NOW, GST_RATE_BPS).sellable).toBe(true);
   });
 
   it("a REJECTED stored row sells nothing — not even the default packs it falls back to", () => {
-    const tier = findCreditPackTier(DEFAULT_CATALOG, "pack_50")!;
+    const tier = findCreditPackTier(DEFAULT_CATALOG, "pack_big")!;
     expect(creditPackSale(active(DEFAULT_CATALOG, "default", 7), tier, NOW, GST_RATE_BPS)).toEqual({
       sellable: false,
       reason: "rejected_row",
@@ -133,7 +133,7 @@ describe("findCreditPackTier", () => {
       ],
     });
     expect(CREDIT_PACK_PRODUCT).toBe("contact_unlock");
-    expect(findCreditPackTier(catalog, "pack_50")).toMatchObject({ code: "pack_50" });
+    expect(findCreditPackTier(catalog, "pack_big")).toMatchObject({ code: "pack_big" });
     expect(findCreditPackTier(catalog, "pack_bulk")).toBeUndefined();
     expect(findCreditPackTier(catalog, "pack_10")).toBeUndefined();
   });

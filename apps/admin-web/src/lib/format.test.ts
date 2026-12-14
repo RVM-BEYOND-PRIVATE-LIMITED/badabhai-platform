@@ -409,7 +409,13 @@ describe("creditReasonLabel", () => {
 });
 
 describe("packCodeLabel", () => {
-  it("labels the five known pack codes", () => {
+  it("labels the packs on sale (#2749)", () => {
+    expect(packCodeLabel("pack_starter")).toBe("Starter pack (20 credits)");
+    expect(packCodeLabel("pack_standard")).toBe("Standard pack (40 credits)");
+    expect(packCodeLabel("pack_big")).toBe("Big pack (100 credits)");
+  });
+
+  it("labels the five earlier pack codes kept for history", () => {
     expect(packCodeLabel("pack_10")).toBe("10-credit pack");
     expect(packCodeLabel("pack_25")).toBe("25-credit pack");
     expect(packCodeLabel("pack_50")).toBe("50-credit pack");

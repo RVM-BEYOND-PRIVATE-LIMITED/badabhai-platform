@@ -218,14 +218,14 @@ describe("/credits — no mock wording, in either payment posture", () => {
  * under an offer the catalogue reports. The fence names the page's old wording, never a figure.
  */
 describe("/credits — no value framing and no per-unlock price (#2744)", () => {
-  /** pack_50 charged below its list price under a named offer (synthetic figures). */
+  /** pack_starter charged below its list price under a named offer (synthetic figures). */
   const OFFER_PRICES = [
     {
       productCode: "contact_unlock",
-      tierCode: "pack_50",
-      basePriceInr: 1500,
-      priceInr: 1234,
-      discountInr: 266,
+      tierCode: "pack_starter",
+      basePriceInr: 999,
+      priceInr: 899,
+      discountInr: 100,
       offer: { code: "SYNTHETIC", endsAt: "2030-01-01T00:00:00.000Z" },
     },
   ];

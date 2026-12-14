@@ -707,25 +707,25 @@ describe("credits page — #2085: the panel's packs are priced from prices[]", (
     getLiveCatalog.mockResolvedValue({
       products: DEFAULT_CATALOG.products,
       prices: [
-        packRow("pack_50", 2000, 2000),
-        packRow("pack_200", 8000, 6000),
-        packRow("pack_1000", 32000, 32000),
+        packRow("pack_starter", 999, 999),
+        packRow("pack_standard", 1599, 1200),
+        packRow("pack_big", 2999, 2999),
       ],
       live: true,
     });
     const { panelPacks } = await render({ balance: 50 });
     expect(panelPacks).toEqual([
-      { code: "pack_50", priceInr: 2000, credits: 50 },
+      { code: "pack_starter", priceInr: 999, credits: 20 },
       // #2102 — the offered pack carries its deadline too, so its tile can state when the
       // struck price comes back.
       {
-        code: "pack_200",
-        priceInr: 6000,
-        listPriceInr: 8000,
+        code: "pack_standard",
+        priceInr: 1200,
+        listPriceInr: 1599,
         offerEndsAt: "2026-11-01T00:00:00.000Z",
-        credits: 200,
+        credits: 40,
       },
-      { code: "pack_1000", priceInr: 32000, credits: 1000 },
+      { code: "pack_big", priceInr: 2999, credits: 100 },
     ]);
   });
 
@@ -733,9 +733,9 @@ describe("credits page — #2085: the panel's packs are priced from prices[]", (
     getLiveCatalog.mockResolvedValue({ products: DEFAULT_CATALOG.products, prices: null, live: true });
     const { panelPacks } = await render({ balance: 50 });
     expect(panelPacks).toEqual([
-      { code: "pack_50", priceInr: 2000, credits: 50 },
-      { code: "pack_200", priceInr: 8000, credits: 200 },
-      { code: "pack_1000", priceInr: 32000, credits: 1000 },
+      { code: "pack_starter", priceInr: 999, credits: 20 },
+      { code: "pack_standard", priceInr: 1599, credits: 40 },
+      { code: "pack_big", priceInr: 2999, credits: 100 },
     ]);
   });
 });

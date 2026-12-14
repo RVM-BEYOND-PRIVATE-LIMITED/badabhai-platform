@@ -16,8 +16,8 @@ import { PostingChoiceRepository } from "./posting-choice.repository";
 
 /**
  * The pack the paid button offers (owner ruling 2026-11-18, #2751): the brief's Starter, and only
- * it. Until the go-live catalogue puts `pack_starter` on sale (docs/runbooks/
- * 2749-publish-brief-credit-packs.md), the paid button is not offered; no other pack stands in.
+ * it. `DEFAULT_CATALOG` sells it since #2749 go-live; while the live catalogue does not have it on
+ * sale, the paid button is not offered; no other pack stands in.
  */
 export const POSTING_CHOICE_PACK_CODE = "pack_starter";
 

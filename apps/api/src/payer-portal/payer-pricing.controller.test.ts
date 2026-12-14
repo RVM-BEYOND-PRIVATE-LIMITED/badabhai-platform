@@ -87,16 +87,17 @@ describe("PayerPricingController — GET /payer/pricing/catalog (D-6 + #2085)", 
     expect(res.products.filter((p) => p.kind !== "credit_pack")).toEqual(
       DEFAULT_CATALOG.products.filter((p) => p.kind !== "credit_pack" && p.kind !== "managed_hiring"),
     );
-    // Credit packs are projected (#2749): same codes, prices, credits and window, in order.
+    // Credit packs are projected (#2749): same codes, prices, credits, window and validity, in order.
     const packs = creditPackOf(res.products)!;
     const source = DEFAULT_CATALOG.products.find((p) => p.kind === "credit_pack")!;
     expect(packs.code).toBe(source.code);
     expect(
-      packs.tiers.map(({ code, priceInr, credits, windowDays }) => ({
+      packs.tiers.map(({ code, priceInr, credits, windowDays, validityDays }) => ({
         code,
         priceInr,
         credits,
         windowDays,
+        validityDays,
       })),
     ).toEqual(source.tiers);
   });
@@ -193,8 +194,8 @@ describe("PayerPricingController — GET /payer/pricing/catalog (D-6 + #2085)", 
       },
     ]);
     const { ctrl, pricing } = makeCtrl({ catalog, revision: 6 });
-    const shown = (await ctrl.getCatalog()).prices.find((p) => p.tier_code === "pack_50")!;
-    expect(shown).toMatchObject({ price_inr: 2000, offer: null });
+    const shown = (await ctrl.getCatalog()).prices.find((p) => p.tier_code === "pack_starter")!;
+    expect(shown).toMatchObject({ price_inr: 999, offer: null });
 
     // ...and shown == charged on the credit-pack path, through the same function.
     const gw = new PaymentGateway(
@@ -203,7 +204,7 @@ describe("PayerPricingController — GET /payer/pricing/catalog (D-6 + #2085)", 
       pricing,
       { isLive: false, keyId: null } as never,
     );
-    expect((await gw.resolvePack("pack_50"))!.priceInr).toBe(shown.price_inr);
+    expect((await gw.resolvePack("pack_starter"))!.priceInr).toBe(shown.price_inr);
   });
 
   it("NEVER leaks coupons, coupon caps or floorPriceInr", async () => {
@@ -408,9 +409,9 @@ describe("GET /payer/pricing/catalog — credit packs on sale only, with GST (#2
     expect(byCode.get("pack_big")!.validityDays).toBe(90);
   });
 
-  it("validityDays is null for a pack that sets none (every DEFAULT_CATALOG pack today)", async () => {
-    const defaultPacks = DEFAULT_CATALOG.products.find((p) => p.kind === "credit_pack")!;
-    const res = await makeCtrl(defaultPacks.tiers).ctrl.getCatalog();
+  it("validityDays is null for a pack that sets none (a stored row written before #2749)", async () => {
+    const noValidity = BRIEF_TIERS.slice(0, 3).map(({ validityDays: _unset, ...tier }) => tier);
+    const res = await makeCtrl(noValidity).ctrl.getCatalog();
     for (const tier of creditPackOf(res.products)!.tiers) {
       expect(tier.validityDays).toBeNull();
       expect(tier.windowDays).toBe(14); // the old access window, kept for older readers
@@ -457,13 +458,13 @@ describe("GET /payer/pricing/catalog — credit packs on sale only, with GST (#2
       ],
     });
 
-  it("#2749: with NO stored row (production today) the DEFAULT packs are listed as before", async () => {
+  it("#2749: with NO stored row the DEFAULT packs (Starter, Standard, Big) are listed", async () => {
     const view = await serviceOver(undefined).getPayerCatalog();
     expect(view).toMatchObject({ source: "default", revision: 0 });
     expect(creditPackOf(view.products)!.tiers.map((t) => t.code)).toEqual([
-      "pack_50",
-      "pack_200",
-      "pack_1000",
+      "pack_starter",
+      "pack_standard",
+      "pack_big",
     ]);
   });
 

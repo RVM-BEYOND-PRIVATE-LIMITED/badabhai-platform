@@ -180,9 +180,9 @@ describe("chargedPrice + the price readers — #2085 effective prices", () => {
   it("hiringCapacityTiers / offeredCreditPacks / postingPaidTiers read the charge price too", () => {
     const prices = [
       ...withOffer("hiring_capacity", "cap_15", 9000).filter((r) => r.productCode !== "contact_unlock"),
-      row("contact_unlock", "pack_50", 2000, 2000),
-      row("contact_unlock", "pack_200", 8000, 8000),
-      // pack_1000 left unpriced → not on offer
+      row("contact_unlock", "pack_starter", 999, 999),
+      row("contact_unlock", "pack_standard", 1599, 1599),
+      // pack_big left unpriced → not on offer
     ];
     const catalog = { products: DEFAULT_CATALOG.products, prices };
     expect(hiringCapacityTiers(catalog)).toEqual([
@@ -195,7 +195,7 @@ describe("chargedPrice + the price readers — #2085 effective prices", () => {
         maxActiveVacancies: expect.any(Number),
       },
     ]);
-    expect(offeredCreditPacks(catalog).map((p) => p.code)).toEqual(["pack_50", "pack_200"]);
+    expect(offeredCreditPacks(catalog).map((p) => p.code)).toEqual(["pack_starter", "pack_standard"]);
     expect(postingPaidTiers(catalog).map((t) => [t.code, t.priceInr])).toEqual([
       ["standard", 1000],
       ["pro", 2500],

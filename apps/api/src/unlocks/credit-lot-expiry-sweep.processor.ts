@@ -52,9 +52,9 @@ export interface CreditLotExpirySweepResult {
  *
  * ARMED, WITH NO DRY RUN AND NO FLAG, deliberately: only a `pack` lot whose pack sets
  * `validityDays` carries an `expires_at` (#2749 PR 3, stamped at the grant; legacy lots get their
- * date at the switch-over), and production's default packs set none, so until the data carries a
- * date every tick finds nothing. The restriction lives in the data, not in a switch someone must
- * remember to flip.
+ * date at the switch-over). The default packs set 30 / 60 / 90 days (owner pricing, 2 Dec 2026); a
+ * lot from a pack that sets none never expires. The restriction lives in the data, not in a switch
+ * someone must remember to flip.
  *
  * EVENTS: one `payer.credits_expired` (trigger `sweep`, actor `system`) per lot, written INSIDE
  * that wallet's transaction (`EventsService.emit({ tx })`), so the expiry and its event commit
