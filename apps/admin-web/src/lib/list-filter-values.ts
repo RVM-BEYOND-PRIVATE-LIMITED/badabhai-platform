@@ -106,4 +106,6 @@ export const EVENT_SUBJECT_TYPES = [
   "credit_rules_config",
   // #2751 — a Managed Hiring order (the target of the `managed_hiring.*` order and tracker events).
   "managed_hiring_order",
+  // #3227 — an online interview with a Campus student (the target of the `online_interview.*` events).
+  "online_interview",
 ] as const;
