@@ -273,6 +273,13 @@ export class AuthService {
     isNew = false,
     restrictedOnSuspended = false,
   ): Promise<Omit<LoginResponse, "consent_accepted">> {
+    // #3215 — NEVER A SESSION FOR A PENDING ROW. Every caller activates a pending worker before it
+    // mints ({@link activatePending}); one that did not is a bug, refused here before any device
+    // or session is written, so "pending" keeps meaning "never had a session".
+    if (worker.status === "pending") {
+      this.logger.error(`refused to mint a session for a pending worker=${worker.id}`);
+      throw new ServiceUnavailableException("sign-in could not be completed");
+    }
     // #2562 — THE SIGN-IN GATE. A suspended worker must not receive a normal session, however
     // they proved the phone (OTP verify, test login, or PIN-reset confirm all funnel through
     // this method). Checked before device registration and before `sessions.create`, so a
@@ -398,8 +405,13 @@ export class AuthService {
   /**
    * Activates a `pending` row that still holds this phone and emits its `worker.created`, in one
    * transaction (#2752). Undefined when the row is no longer pending on this phone.
+   *
+   * #3215 — every door that proves the phone and mints a session activates first: the OTP verify
+   * and test-login here ({@link mintLoginForPhone}), and the PIN-reset confirm
+   * (`PinService.resetConfirm`). So "pending" always means "never had a session", which the
+   * student import's consent restore relies on (#3204, R92). Inside AuthModule only (#994).
    */
-  private async activatePending(
+  async activatePending(
     pendingId: string,
     phoneHash: string,
     ctx: RequestContext,
