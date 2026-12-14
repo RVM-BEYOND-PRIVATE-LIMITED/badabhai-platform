@@ -2,9 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { ACTION_ICON, Icon } from "@badabhai/icons";
-import { Button } from "../../../../components/ds";
-import { PortalLink } from "../../../../components/portal-link";
-import { acceptInviteAction } from "../actions";
+import { Button } from "../../../components/ds";
+import { PortalLink } from "../../../components/portal-link";
+import { acceptInviteAction } from "../../(portal)/team/actions";
 
 /**
  * Client ACCEPT affordance (ADR-0027 / B5.5). Runs in the BROWSER and sees NO secret; it calls the
@@ -16,6 +16,8 @@ import { acceptInviteAction } from "../actions";
  * UI-1: the three outcomes now speak the shared language — a missing code is an error `state` with
  * a way out, and the accepted / rejected results are `alert` bands. The failure copy is still the
  * server's neutral message, rendered verbatim.
+ *
+ * #3178 — moved with its page out of the `(portal)` group (see ./page.tsx), unchanged otherwise.
  */
 export function AcceptInvite({ token }: { token: string }) {
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
@@ -30,24 +32,7 @@ export function AcceptInvite({ token }: { token: string }) {
   }
 
   if (!hasToken) {
-    return (
-      <div className="state state--error">
-        <span className="state__icon">
-          <Icon name="link-break" />
-        </span>
-        <h2 className="state__title">This invite link is missing its code</h2>
-        <p className="state__body">Ask your team owner to resend the invite.</p>
-        <div className="state__actions">
-          <PortalLink
-            className="bb-btn bb-btn--secondary bb-btn--sm"
-            href="/dashboard"
-            pendingLabel="Dashboard"
-          >
-            Go to your dashboard
-          </PortalLink>
-        </div>
-      </div>
-    );
+    return <MissingInviteCode />;
   }
 
   if (result?.ok) {
@@ -87,5 +72,27 @@ export function AcceptInvite({ token }: { token: string }) {
         ) : null}
       </div>
     </>
+  );
+}
+
+/** An accept link with no code: nothing to accept, and a way out. */
+export function MissingInviteCode() {
+  return (
+    <div className="state state--error">
+      <span className="state__icon">
+        <Icon name="link-break" />
+      </span>
+      <h2 className="state__title">This invite link is missing its code</h2>
+      <p className="state__body">Ask your team owner to resend the invite.</p>
+      <div className="state__actions">
+        <PortalLink
+          className="bb-btn bb-btn--secondary bb-btn--sm"
+          href="/dashboard"
+          pendingLabel="Dashboard"
+        >
+          Go to your dashboard
+        </PortalLink>
+      </div>
+    </div>
   );
 }

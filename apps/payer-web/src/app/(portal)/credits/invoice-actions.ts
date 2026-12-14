@@ -1,43 +1,55 @@
 "use server";
 
 import { requirePayer } from "../../../lib/auth";
-import { isPayerStatus } from "../../../lib/payer-errors";
+import { isPayerStatus, isPayerValidationError } from "../../../lib/payer-errors";
 import {
   downloadCreditNote,
   downloadInvoice,
   putBillingDetails,
   type BillingDetails,
 } from "../../../lib/invoices";
+import { BILLING_DETAILS_COPY } from "./billing-details-messages";
+import {
+  billingDetailsErrors,
+  billingErrorsFromIssues,
+  normalizedBillingDetails,
+  type BillingDetailsInput,
+  type BillingFieldErrors,
+} from "./billing-details-rules";
 
-export type BillingDetailsResult = { ok: true; details: BillingDetails } | { ok: false; error: string };
+/**
+ * `fieldErrors` names each refused field with its own message (#3178, P-19); `error` is the line
+ * beside them, or the whole answer when nothing names a field (network, server).
+ */
+export type BillingDetailsResult =
+  | { ok: true; details: BillingDetails }
+  | { ok: false; error: string; fieldErrors?: BillingFieldErrors };
 
-function fieldError(e: unknown): string | null {
-  if (!(e instanceof Error)) return null;
-  const msg = e.message.toLowerCase();
-  if (msg.includes("gstin")) return "Check the GSTIN — its format, check digit and state code.";
-  if (msg.includes("legal_name") || msg.includes("legal name"))
-    return "Enter the legal name printed on the GSTIN.";
-  if (msg.includes("address")) return "Enter the billing address.";
-  if (msg.includes("state_code") || msg.includes("state"))
-    return "Choose the GST state or UT.";
-  return null;
-}
-
-export async function saveBillingDetailsAction(input: {
-  stateCode: string;
-  gstin?: string | null;
-  legalName?: string | null;
-  address?: string | null;
-}): Promise<BillingDetailsResult> {
+/**
+ * Save the company's GST billing details (`PUT /payer/billing-details`).
+ *
+ * The rules are checked here first (the form checks the same ones in the browser), so a refusal
+ * never needs a round trip. A 400 the API still answers is read from its per-field `issues`; any
+ * other failure is the one retry line. No message ever echoes the value typed.
+ */
+export async function saveBillingDetailsAction(
+  input: BillingDetailsInput,
+): Promise<BillingDetailsResult> {
   await requirePayer();
-  if (!input.stateCode) return { ok: false, error: "Choose the GST state or UT." };
+  const fieldErrors = billingDetailsErrors(input);
+  if (Object.keys(fieldErrors).length > 0) {
+    return { ok: false, error: BILLING_DETAILS_COPY.checkFields, fieldErrors };
+  }
   try {
-    return { ok: true, details: await putBillingDetails(input) };
+    return { ok: true, details: await putBillingDetails(normalizedBillingDetails(input)) };
   } catch (e) {
-    return {
-      ok: false,
-      error: fieldError(e) ?? "Could not save the billing details. Please retry.",
-    };
+    if (isPayerValidationError(e)) {
+      const refused = billingErrorsFromIssues(e.issues);
+      if (Object.keys(refused).length > 0) {
+        return { ok: false, error: BILLING_DETAILS_COPY.checkFields, fieldErrors: refused };
+      }
+    }
+    return { ok: false, error: BILLING_DETAILS_COPY.saveFailed };
   }
 }
 

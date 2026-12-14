@@ -75,10 +75,29 @@ export class PayerCompanyProfileGuard implements CanActivate {
     // #3121 — a company moved from Campus is never held, even with no record (the import matched
     // it onto an account that never registered). It is reminded instead (`GET /payer/me`).
     if (tenantKey && (await this.profiles.isMovedFromCampus(tenantKey))) return true;
+    if (tenantKey && (await this.joinedRegisteredTeam(payer.id))) return true;
     throw new ForbiddenException({
       code: "COMPANY_PROFILE_INCOMPLETE",
       message: "Complete your company profile to continue",
     });
+  }
+
+  /**
+   * #3178 — an invited member who joined a REGISTERED company (a record, or moved from Campus) is
+   * never held to register a company of their own. Under tenancy `on` the tenant key above is
+   * already that company; under `off`/`shadow` it is the member's own login, which has no record,
+   * so the team is read here (the resolver's one team decision, read-only). Fails closed: a read
+   * error is "not in a registered team", and the hold stands.
+   */
+  private async joinedRegisteredTeam(payerId: string): Promise<boolean> {
+    try {
+      const team = await this.tenancy.resolveTeamReadOnly(payerId);
+      if (team === null) return false;
+      if (await this.profiles.hasProfileFor(team)) return true;
+      return await this.profiles.isMovedFromCampus(team);
+    } catch {
+      return false;
+    }
   }
 }
 

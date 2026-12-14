@@ -722,6 +722,24 @@ describe("member-invite config (ADR-0027 B5.4 — mock mailer in alpha, fail-clo
     expect(areRealMemberInvitesEnabled(config)).toBe(true);
     expect(() => assertMemberInvitesConfig(config)).not.toThrow();
   });
+
+  // #3178 — the compose pass-through hands an unset variable over as "". That must boot (as
+  // unset), and with real invites on it must still fail closed on the missing URL.
+  it("an EMPTY accept URL reads as unset: the mock default boots, and real still fails closed", () => {
+    const empty = loadServerConfig({
+      MEMBER_INVITE_ACCEPT_URL: "",
+      MEMBER_INVITES_ENABLE_REAL: "",
+    });
+    expect(empty.MEMBER_INVITE_ACCEPT_URL).toBeUndefined();
+    expect(empty.MEMBER_INVITES_ENABLE_REAL).toBe(false);
+    expect(() => assertMemberInvitesConfig(empty)).not.toThrow();
+    const armed = loadServerConfig({ ...REAL_ENV, MEMBER_INVITE_ACCEPT_URL: "" });
+    expect(() => assertMemberInvitesConfig(armed)).toThrow(/MEMBER_INVITE_ACCEPT_URL/);
+  });
+
+  it("a non-empty accept URL that is not a URL is still refused", () => {
+    expect(() => loadServerConfig({ MEMBER_INVITE_ACCEPT_URL: "not a url" })).toThrow();
+  });
 });
 
 describe("OTP per-caller send/verify budgets (#1306)", () => {

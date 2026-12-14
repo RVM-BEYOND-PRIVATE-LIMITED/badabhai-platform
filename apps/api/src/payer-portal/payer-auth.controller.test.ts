@@ -61,7 +61,28 @@ describe("PayerAuthController — XB-H per-IP rate limit on the public endpoints
     await expect(
       d.ctrl.setPassword(PAYER, { password: "CorrectHorse9" } as never, CTX),
     ).resolves.toBeUndefined();
-    expect(d.auth.setPassword).toHaveBeenCalledWith(PAYER.id, "CorrectHorse9", PAYER.sid, CTX);
+    expect(d.auth.setPassword).toHaveBeenCalledWith(
+      PAYER.id,
+      "CorrectHorse9",
+      PAYER.sid,
+      CTX,
+      undefined,
+    );
+  });
+
+  it("P-24: password/set hands the optional current password to the service, untouched", async () => {
+    await d.ctrl.setPassword(
+      PAYER,
+      { password: "CorrectHorse9", current_password: "OldHorse8" } as never,
+      CTX,
+    );
+    expect(d.auth.setPassword).toHaveBeenCalledWith(
+      PAYER.id,
+      "CorrectHorse9",
+      PAYER.sid,
+      CTX,
+      "OldHorse8",
+    );
   });
 
   it("login/password delegates identifier + password and skips nothing (public + IP-capped)", async () => {

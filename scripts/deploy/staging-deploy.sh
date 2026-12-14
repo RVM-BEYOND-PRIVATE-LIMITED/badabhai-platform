@@ -344,6 +344,7 @@ BRIDGED_BOOLEAN_FLAGS=(
   FREE_CREDIT_PACKS_OFF
   HIRE_RECORDS_ENABLED
   LEVEL_NEEDED_SORT_ENABLED
+  MEMBER_INVITES_ENABLE_REAL
   PAYER_APPLICANT_STAGES_ENABLED
   PAYER_SMS_OTP_ENABLED
   PAYMENTS_ENABLE_REAL
@@ -468,6 +469,35 @@ if [ -n "${_payments_key//[[:space:]]/}" ]; then
   fi
 fi
 _payments_key=""
+# #3178 — REAL TEAM-INVITE EMAIL, armed: the accept page's URL must be set. The api refuses to boot
+# with MEMBER_INVITES_ENABLE_REAL on and MEMBER_INVITE_ACCEPT_URL unset (assertMemberInvitesConfig),
+# and a refused boot is an outage the deploy gate does not roll back, so stop here, before a
+# container moves. It sends through the same email set as the payer sign-in code; on ZeptoMail
+# (EMAIL_PROVIDER unset counts as zeptomail) those four values are checked here too, whatever
+# PAYER_LOGIN_METHOD says. Blank or whitespace-only counts as unset. Only NAMES are printed.
+case "${MEMBER_INVITES_ENABLE_REAL-}" in
+  true | 1)
+    _missing_list=""
+    _invite_url="${MEMBER_INVITE_ACCEPT_URL-}"
+    if [ -z "${_invite_url//[[:space:]]/}" ]; then
+      _missing_list="MEMBER_INVITE_ACCEPT_URL"
+    fi
+    _invite_url=""
+    if [ -z "${EMAIL_PROVIDER-}" ] || [ "${EMAIL_PROVIDER}" = "zeptomail" ]; then
+      for _name in ZEPTOMAIL_API_URL ZEPTOMAIL_API_TOKEN ZEPTOMAIL_MAIL_AGENT EMAIL_FROM_ADDRESS; do
+        _value="${!_name-}"
+        if [ -z "${_value//[[:space:]]/}" ]; then
+          _missing_list="${_missing_list:+${_missing_list},}${_name}"
+        fi
+      done
+      _value=""
+    fi
+    if [ -n "${_missing_list}" ]; then
+      echo "::error::MEMBER_INVITES_ENABLE_REAL is armed but these are empty: ${_missing_list}. The api would refuse to boot. MEMBER_INVITE_ACCEPT_URL is the company website's /team/accept address (gh variable set MEMBER_INVITE_ACCEPT_URL --env production); the email values are the payer sign-in set. Set them, or set MEMBER_INVITES_ENABLE_REAL to false, and re-run. Nothing was deployed."
+      _bad_flags=1
+    fi
+    ;;
+esac
 # #2890: FLOW_CHECK_THRESHOLDS — the daily flow check's thresholds, comma-separated key=value pairs
 # (packages/config/src/flow-check.ts). The api parses it at boot and refuses a malformed pair, an
 # unknown key, a key given twice or an out-of-range value, which would crash-loop it with no

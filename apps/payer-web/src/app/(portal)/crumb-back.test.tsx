@@ -322,7 +322,6 @@ const PAGE = {
   credits: (await import("./credits/page")) as PageModule,
   account: (await import("./account/page")) as PageModule,
   team: (await import("./team/page")) as PageModule,
-  teamAccept: (await import("./team/accept/page")) as PageModule,
   agencyJobs: (await import("./agency/jobs/page")) as PageModule,
   agencyJobsNew: (await import("./agency/jobs/new/page")) as PageModule,
   agencyJob: (await import("./agency/jobs/[jobId]/page")) as PageModule,
@@ -378,7 +377,7 @@ const ROUTES: Route[] = [
   { persona: "company", path: "/credits", file: "credits/page.tsx", mod: PAGE.credits },
   { persona: "company", path: "/account", file: "account/page.tsx", mod: PAGE.account },
   { persona: "company", path: "/team", file: "team/page.tsx", mod: PAGE.team },
-  { persona: "company", path: "/team/accept", file: "team/accept/page.tsx", mod: PAGE.teamAccept, props: { searchParams: Promise.resolve({ token: "tok" }) } },
+  // /team/accept is outside the portal (#3178: app/team/accept) — no shell, no trail.
   // ── an agency ──
   { persona: "agency", path: "/dashboard", file: "dashboard/page.tsx", mod: PAGE.dashboard },
   { persona: "agency", path: "/agency/jobs", file: "agency/jobs/page.tsx", mod: PAGE.agencyJobs },

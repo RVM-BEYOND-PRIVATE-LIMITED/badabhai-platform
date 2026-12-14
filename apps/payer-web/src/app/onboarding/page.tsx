@@ -7,6 +7,8 @@ import { needsPassword, SET_PASSWORD_PATH } from "../../lib/password-gate";
 import { BadaBhaiLogo } from "../../components/ds";
 import { RetryButton } from "../../components/retry-button";
 import { CompanyProfileForm } from "../(portal)/account/company-profile-form";
+// The same sign-out the set-password step uses (one exit, one behaviour).
+import { SetPasswordSignOut as OnboardingSignOut } from "../set-password/set-password-signout";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +19,10 @@ export const dynamic = "force-dynamic";
  * account menu. The step is compulsory, so there is no skip — the only way on is a successful
  * `POST /payer/company-profile`, after which the form continues to the dashboard and the portal
  * layout's session read (`registration_complete: true`) lets the payer in.
+ *
+ * #3178 (P-34) — the one exit is signing out, shown under the form AND under the read-failure
+ * state, so nobody is ever stuck here (a company with no GST registration, a team invitee who
+ * signed in before accepting their invite). GSTIN is optional on the form itself.
  *
  * It reuses the SAME {@link CompanyProfileForm} as the /account edit surface (#3098/#3100): only
  * the route and the continue target differ, so onboarding and editing can never drift.
@@ -78,6 +84,9 @@ export default async function CompanyProfileOnboardingPage() {
               </div>
             </div>
           )}
+
+          {/* The only exit: signing out (there is deliberately no "skip"). */}
+          <OnboardingSignOut />
         </main>
       </div>
     </div>

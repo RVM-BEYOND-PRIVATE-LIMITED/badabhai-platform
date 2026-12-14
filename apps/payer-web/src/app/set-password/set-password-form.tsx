@@ -5,7 +5,7 @@ import type { FormEvent } from "react";
 import { Icon } from "@badabhai/icons";
 import { Button, Toast } from "../../components/ds";
 import { usePortalNavigation } from "../../components/portal-navigation";
-import { focusControl } from "../../lib/form-focus";
+import { focusControl, focusControlOnNextFrame } from "../../lib/form-focus";
 import { PasswordField } from "../login/password-field";
 import {
   CONFIRM_MISMATCH,
@@ -17,6 +17,10 @@ import {
 import { shakeClass } from "../login/shake";
 import { setPasswordAction } from "./actions";
 import {
+  CURRENT_PASSWORD_EMPTY,
+  CURRENT_PASSWORD_LABEL,
+  FORGOT_CURRENT_PASSWORD_HINT,
+  NEW_PASSWORD_LABEL,
   SET_PASSWORD_CONFIRM_EMPTY,
   SET_PASSWORD_COPY,
   SET_PASSWORD_EMPTY,
@@ -24,6 +28,7 @@ import {
   type SetPasswordMode,
 } from "./messages";
 
+export const CURRENT_FIELD_ID = "set-password-current";
 const PASSWORD_FIELD_ID = "set-password";
 const CONFIRM_FIELD_ID = "set-password-confirm";
 const RULES_ID = "set-password-rules";
@@ -45,11 +50,17 @@ export interface SetPasswordFormProps {
  * On success the payer CONTINUES to the dashboard; they are not signed out (the API keeps the
  * caller's session and revokes every other one server-side). The dashboard's server render
  * re-reads `has_password`, which is now true, so the gate lets them in.
+ *
+ * P-24 (#3178) — the CURRENT password. "Change" asks for it up front. "Reset" (forgot password,
+ * just after a code sign-in) does not, and shows the field only if the API asks for it (the few
+ * minutes after the code have passed). It is sent whenever it was typed, and lives in this
+ * component's state like the new one. The API's answer about it lands on that field.
  */
 export function SetPasswordForm({ mode, identifier }: SetPasswordFormProps) {
   const { navigate } = usePortalNavigation();
   const copy = SET_PASSWORD_COPY[mode];
-  // useState call order: password, confirm, passwordError, confirmError, error, shake, succeeded.
+  // useState call order: password, confirm, passwordError, confirmError, error, shake, succeeded,
+  // then (P-24) current, currentError, askCurrent.
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [passwordError, setPasswordError] = useState<string | null>(null);
@@ -57,6 +68,10 @@ export function SetPasswordForm({ mode, identifier }: SetPasswordFormProps) {
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
   const [succeeded, setSucceeded] = useState(false);
+  const [current, setCurrent] = useState("");
+  const [currentError, setCurrentError] = useState<string | null>(null);
+  // Shown up front only to CHANGE an existing password; any mode shows it once the API asks.
+  const [askCurrent, setAskCurrent] = useState(mode === "change");
   const [pending, startTransition] = useTransition();
 
   const checks = passwordPolicyChecks(password, confirm);
@@ -70,6 +85,12 @@ export function SetPasswordForm({ mode, identifier }: SetPasswordFormProps) {
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    if (askCurrent && !current) {
+      setCurrentError(CURRENT_PASSWORD_EMPTY);
+      focusControl(CURRENT_FIELD_ID);
+      return;
+    }
+    setCurrentError(null);
     if (!password) {
       setPasswordError(SET_PASSWORD_EMPTY);
       focusControl(PASSWORD_FIELD_ID);
@@ -95,24 +116,39 @@ export function SetPasswordForm({ mode, identifier }: SetPasswordFormProps) {
     setConfirmError(null);
 
     const chosen = password;
+    // Sent whenever it was typed (the field is on screen only when it is asked for).
+    const presented = askCurrent ? current : "";
     startTransition(async () => {
       let res: Awaited<ReturnType<typeof setPasswordAction>>;
       try {
-        res = await setPasswordAction({ password: chosen });
+        res = await setPasswordAction(
+          presented ? { password: chosen, currentPassword: presented } : { password: chosen },
+        );
       } catch {
         refuse(SET_PASSWORD_ERROR);
         return;
       }
       if (res.ok) {
-        // Drop the value; the server now holds it.
+        // Drop the values; the server now holds the new one.
         setPassword("");
         setConfirm("");
+        setCurrent("");
         setSucceeded(true);
         navigate("/dashboard", {
           pendingLabel: "Dashboard",
           replace: true,
           refresh: true,
         });
+        return;
+      }
+      if (res.currentPassword) {
+        // About the CURRENT password: on that field (shown now if it was not), emptied for a
+        // fresh try. The new password the payer chose stays typed.
+        setAskCurrent(true);
+        setCurrent("");
+        setCurrentError(res.error);
+        setShake((n) => n + 1);
+        focusControlOnNextFrame(CURRENT_FIELD_ID);
         return;
       }
       refuse(res.error);
@@ -139,9 +175,23 @@ export function SetPasswordForm({ mode, identifier }: SetPasswordFormProps) {
 
       {succeeded ? null : (
         <>
+          {askCurrent ? (
+            <PasswordField
+              id={CURRENT_FIELD_ID}
+              label={CURRENT_PASSWORD_LABEL}
+              autoComplete="current-password"
+              value={current}
+              error={currentError ?? undefined}
+              hint={FORGOT_CURRENT_PASSWORD_HINT}
+              onChange={(value) => {
+                setCurrent(value);
+                if (currentError) setCurrentError(null);
+              }}
+            />
+          ) : null}
           <PasswordField
             id={PASSWORD_FIELD_ID}
-            label="Password"
+            label={askCurrent || mode === "reset" ? NEW_PASSWORD_LABEL : "Password"}
             autoComplete="new-password"
             value={password}
             error={passwordError ?? undefined}

@@ -1,5 +1,5 @@
 import { ACTION_ICON, Icon } from "@badabhai/icons";
-import { getCreditTopUps, getDashboard } from "../../../lib/payer-api";
+import { getCompanyProfile, getCreditTopUps, getDashboard } from "../../../lib/payer-api";
 import { requirePayer } from "../../../lib/auth";
 import { lowBalanceThreshold, offeredCreditPacks } from "../../../lib/pricing-config";
 import {
@@ -20,6 +20,8 @@ import { PageHeader } from "../../../components/page-header";
 import { RetryButton } from "../../../components/retry-button";
 import { CreditsPanel } from "./credits-panel";
 import { BillingDetailsForm } from "./billing-details-form";
+import { BILLING_DETAILS_ANCHOR, BILLING_DETAILS_COPY } from "./billing-details-messages";
+import { billingPrefillFrom, type BillingPrefill } from "./billing-details-rules";
 import { InvoicesList } from "./invoices-list";
 import { getBillingDetails, listInvoices, type BillingDetails, type Invoice } from "../../../lib/invoices";
 
@@ -81,12 +83,19 @@ export default async function CreditsPage() {
   }
 
   // #2749 part 4 — billing details + invoices, each their own read so a tax-service hiccup never
-  // blanks the balance or packs.
+  // blanks the balance or packs. #3178 (P-19): a failed billing read is SAID (with a retry), never
+  // a missing panel — a real checkout cannot start without saved billing details.
   let billingDetails: BillingDetails | null = null;
   try {
     billingDetails = await getBillingDetails();
   } catch {
     billingDetails = null;
+  }
+  // Nothing saved yet: start the form from the company profile (never ask twice for the GSTIN
+  // given at registration). Best effort — a failed read just means an empty form.
+  let billingPrefill: BillingPrefill | null = null;
+  if (billingDetails && !billingDetails.saved) {
+    billingPrefill = billingPrefillFrom(await getCompanyProfile().catch(() => null));
   }
   let invoices: Invoice[] = [];
   try {
@@ -128,6 +137,32 @@ export default async function CreditsPage() {
   // unread balance (null) is neither.
   const outOfCredits = balance !== null && balance <= 0;
   const lowBalance = balance !== null && balance < threshold;
+
+  // #3178 (P-19) — the billing details sit where the company pays: just above the packs (a
+  // one-line summary with Edit once saved). A failed read is an honest error with a retry.
+  const billingPanel = billingDetails ? (
+    <BillingDetailsForm initial={billingDetails} prefill={billingPrefill} />
+  ) : (
+    <section className="cred-panel anchor-target" id={BILLING_DETAILS_ANCHOR}>
+      <div className="cred-panel__head">
+        <div>
+          <h2 className="cred-panel__title">Billing details</h2>
+        </div>
+      </div>
+      <div className="cred-panel__body">
+        <div className="state state--error">
+          <span className="state__icon">
+            <Icon name="warning-circle" />
+          </span>
+          <h3 className="state__title">{BILLING_DETAILS_COPY.readFailedTitle}</h3>
+          <p className="state__body">{BILLING_DETAILS_COPY.readFailedBody}</p>
+          <div className="state__actions">
+            <RetryButton />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
 
   return (
     <>
@@ -220,6 +255,8 @@ export default async function CreditsPage() {
             </div>
           </section>
 
+          {billingPanel}
+
           {/* `anchor-target`: the notice's link lands this below the sticky header. */}
           <section className="cred-buy anchor-target" id={PACKS_ANCHOR}>
             <div className="cred-buy__head">
@@ -267,7 +304,8 @@ export default async function CreditsPage() {
         </>
       ) : null}
 
-      {billingDetails ? <BillingDetailsForm initial={billingDetails} /> : null}
+      {/* With no balance there are no packs: the billing details still show, after the error. */}
+      {dashboard ? null : billingPanel}
       <InvoicesList invoices={invoices} />
 
       <section className="cred-panel">

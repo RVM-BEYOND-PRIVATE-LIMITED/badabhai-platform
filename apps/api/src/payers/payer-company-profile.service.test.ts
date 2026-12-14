@@ -156,6 +156,32 @@ describe("PayerCompanyProfileService", () => {
     expect(upsertProfile).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["absent", undefined],
+    ["null", null],
+  ] as const)(
+    "#3178 — no GSTIN (%s): registers, writes no GSTIN column, checks no duplicate, names none",
+    async (_label, gst) => {
+      const { svc, upsertProfile, gstHashTaken, emitted } = setup();
+      const { gst_number: _g, ...noGst } = BODY;
+      const body = gst === undefined ? noGst : { ...noGst, gst_number: gst };
+      const res = await svc.completeOwnProfile(PAYER, body, CTX);
+
+      expect(res.has_profile).toBe(true);
+      expect(gstHashTaken).not.toHaveBeenCalled();
+      const columns = (upsertProfile.mock.calls[0] as unknown[])[2] as Record<string, unknown>;
+      // Not even a null: a re-registration without a GSTIN never clears one already on file.
+      expect(columns).not.toHaveProperty("gstNumberEnc");
+      expect(columns).not.toHaveProperty("gstNumberHash");
+      expect(columns).toMatchObject({ companyPhoneEnc: "enc:+919876543210", hqCity: "Pune" });
+      const event = emitted[0] as { payload: { changed_fields: string[] } };
+      expect(event.payload.changed_fields).not.toContain("gst_number");
+      expect(event.payload.changed_fields).toContain("phone");
+      // The terms are still recorded: registration without a GSTIN is a full registration.
+      expect(emitted[1]).toMatchObject({ event_name: "payer.terms_accepted" });
+    },
+  );
+
   it("a GSTIN on another company is a 409 (no write, no event)", async () => {
     const { svc, upsertProfile, emitted } = setup({ gstTaken: true });
     await expect(svc.completeOwnProfile(PAYER, BODY, CTX)).rejects.toMatchObject({
@@ -256,6 +282,27 @@ describe("PayerCompanyProfileService — PATCH (partial edit)", () => {
       }),
       {},
     );
+  });
+
+  it("#3178 — gst_number null REMOVES the GSTIN (both columns), with no duplicate check", async () => {
+    const { svc, upsertProfile, gstHashTaken, emitted } = setup({ hasProfile: true });
+    await svc.updateOwnProfile(PAYER, { gst_number: null }, CTX);
+    expect(gstHashTaken).not.toHaveBeenCalled();
+    expect(upsertProfile).toHaveBeenCalledExactlyOnceWith(
+      "employer",
+      PAYER,
+      { gstNumberEnc: null, gstNumberHash: null },
+      {},
+    );
+    const event = emitted[0] as { payload: Record<string, unknown> };
+    expect(event.payload).toEqual({ payer_id: PAYER, changed_fields: ["gst_number"] });
+  });
+
+  it("#3178 — an edit that does not send a GSTIN leaves it alone", async () => {
+    const { svc, upsertProfile } = setup({ hasProfile: true });
+    await svc.updateOwnProfile(PAYER, { hq_state: "Gujarat" }, CTX);
+    const columns = (upsertProfile.mock.calls[0] as unknown[])[2] as Record<string, unknown>;
+    expect(columns).toEqual({ hqState: "Gujarat" });
   });
 
   it("refuses the other kind's fields (400) and a taken GSTIN (409) with no write", async () => {

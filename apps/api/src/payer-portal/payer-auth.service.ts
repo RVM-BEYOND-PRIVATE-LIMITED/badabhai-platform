@@ -33,6 +33,7 @@ import { PayerOrgsRepository, type ResolvedOrg } from "../payers/payer-orgs.repo
 import { PayerSessionService } from "../payers/payer-session.service";
 import { barredPayerMessage, isBarredPayerStatus } from "../payers/payer-barred-status";
 import { payerPasswordAttemptsKey } from "../payers/payer-password-lockout";
+import { hasUsablePassword } from "../payers/payer-usable-password";
 import { PayerSecurityNoticeService } from "../payers/payer-security-notice.service";
 import { resolveSessionOrgClaim } from "../payers/payer-session-org-claim";
 import { PayerTenantScopeService } from "../payers/payer-tenant-scope.service";
@@ -52,6 +53,14 @@ import type {
   PayerRefreshResponse,
   PayerPasswordChangeRequiredResponse,
 } from "./payer-auth.dto";
+import { currentPasswordNotAccepted, currentPasswordRequired } from "./current-password-refusal";
+
+/**
+ * P-24 (#3178) — how long after a one-time-code sign-in the payer may choose a new password
+ * WITHOUT the current one (the website's "Forgot password?": sign in with a code, then set a new
+ * password). Past it, a change needs the current password like any other session.
+ */
+export const CODE_SIGN_IN_PASSWORD_RESET_WINDOW_MS = 15 * 60 * 1000;
 
 /**
  * The supplied OTP contact (#2497 — email and/or phone; at least one, enforced by the
@@ -363,7 +372,9 @@ export class PayerAuthService {
     // #2079 — the member's `org_id`/`org_role` (just resolved from `payer_members`, never a
     // client value) rides the session as a display hint. The authority stays server-side:
     // PayerOrgRoleGuard re-reads the CURRENT role on every owner-only request.
-    const session = await this.sessions.create(account.id, account.role, org);
+    // P-24 — the session records that a code opened it (server-side only), which lets the payer
+    // choose a new password without the current one for a few minutes (forgot password).
+    const session = await this.sessions.create(account.id, account.role, org, "code");
     await this.recordLogin(account.id);
     const sessionEvent = {
       actor: { actor_type: "payer" as const, actor_id: account.id },
@@ -682,14 +693,23 @@ export class PayerAuthService {
    * value-free `payer.password_set` event commit in ONE transaction; the caller's session is
    * kept and every OTHER session is ended after that commit (a password change is how a payer
    * reacts to a leaked credential, so every other device must be signed out).
+   *
+   * P-24 (#3178) — replacing a password the account ALREADY has needs `currentPassword`, unless a
+   * one-time code opened this session within {@link CODE_SIGN_IN_PASSWORD_RESET_WINDOW_MS} (forgot
+   * password); see {@link assertMayReplacePassword}. A first password (#3110) is unchanged. After
+   * the change the attempt counter is cleared: it counted guesses at the credential just replaced,
+   * and a payer who reset after a paused sign-in can use the new password at once.
    */
   async setPassword(
     payerId: string,
     password: string,
     currentSid: string,
     ctx: RequestContext,
+    currentPassword?: string,
   ): Promise<void> {
+    await this.assertMayReplacePassword(payerId, currentSid, currentPassword);
     await this.storeOwnPassword(payerId, password, ctx);
+    await this.clearPasswordFailures(payerId);
     // After the commit: Redis is not transactional with Postgres. A failure THROWS (see
     // revokeAllForPayerExcept) rather than reporting a completed change that left other
     // devices signed in — the retry is the same idempotent write plus a fresh revoke.
@@ -700,6 +720,60 @@ export class PayerAuthService {
     } finally {
       await this.notice.notify(payerId, "changed");
     }
+  }
+
+  /**
+   * P-24 (#3178) — may this session replace the account's password? Throws the 400 refusal when
+   * not; every refusal comes before any write, and nothing here logs or events the value.
+   *
+   * - No usable password yet (#3110's first set, or a revoked one): yes, exactly as before.
+   * - A current password was sent: it must match. The check shares the sign-in door's per-account
+   *   attempt counter (PAYER_PASSWORD_MAX_ATTEMPTS wrong → paused for the lockout window), and a
+   *   paused account gets the SAME answer as a wrong password, after the same KDF work.
+   * - None was sent: only a session a one-time code opened within the window may go ahead.
+   */
+  private async assertMayReplacePassword(
+    payerId: string,
+    sid: string,
+    currentPassword: string | undefined,
+  ): Promise<void> {
+    const account = await this.payers.findById(payerId);
+    // No row: storeOwnPassword answers its 404, as before.
+    if (!account || !hasUsablePassword(account)) return;
+
+    if (currentPassword === undefined) {
+      if (await this.openedByCodeJustNow(payerId, sid)) return;
+      throw currentPasswordRequired();
+    }
+
+    if (await this.isPasswordLockedOut(payerId)) {
+      this.pii.verifyPassword(currentPassword, DUMMY_PASSWORD_HASH);
+      throw currentPasswordNotAccepted();
+    }
+    // Fail CLOSED on an unknown pepper version, exactly as the sign-in door does.
+    const hash = account.passwordHash;
+    const verified =
+      hash !== null &&
+      account.passwordPepperVersion === CURRENT_PASSWORD_PEPPER_VERSION &&
+      this.pii.verifyPassword(currentPassword, hash);
+    if (!verified) {
+      await this.recordPasswordFailure(payerId);
+      this.logger.warn(
+        `payer password change refused: current password not accepted payer=${payerId.slice(0, 8)}…`,
+      );
+      throw currentPasswordNotAccepted();
+    }
+  }
+
+  /**
+   * P-24 — was this session opened by a one-time code within the reset window? Any doubt (another
+   * origin, a legacy record, Redis unavailable, a clock that reads the stamp as future) is "no".
+   */
+  private async openedByCodeJustNow(payerId: string, sid: string): Promise<boolean> {
+    const openedAtMs = await this.sessions.codeSignInAtMs(payerId, sid);
+    if (openedAtMs === null) return false;
+    const ageMs = Date.now() - openedAtMs;
+    return ageMs >= 0 && ageMs <= CODE_SIGN_IN_PASSWORD_RESET_WINDOW_MS;
   }
 
   /**

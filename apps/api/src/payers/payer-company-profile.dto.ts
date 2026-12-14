@@ -26,10 +26,22 @@ import {
  * `has_company_contact`). `terms_accepted` must be `true` and is a gate, not a stored
  * column: this event's existence IS the proof of acceptance (the route refuses otherwise).
  *
- * UNIQUENESS: GSTIN is compulsory and globally unique (409 on a duplicate — GSTINs are
- * public registry data, so no oracle is created). The partial-unique index is the race
- * backstop; the read check first gives the 409 its message.
+ * GSTIN is OPTIONAL (owner, 9 Dec 2026, #3178): a company with no GST registration registers
+ * without one, and its invoices are issued without a buyer GSTIN. A GSTIN that IS given is
+ * format-checked and globally unique (409 on a duplicate — GSTINs are public registry data, so
+ * no oracle is created). The partial-unique index is the race backstop; the read check first
+ * gives the 409 its message.
  */
+
+/** A blank GSTIN (empty or whitespace only) means "none given", never an invalid one. */
+const blankToNull = (value: unknown): unknown =>
+  typeof value === "string" && value.trim() === "" ? null : value;
+
+/**
+ * #3178 — an optional GSTIN: absent, `null` or blank is "no GSTIN"; anything else must be a
+ * well-formed GSTIN (normalised by `GstinSchema`).
+ */
+const OptionalGstinSchema = z.preprocess(blankToNull, GstinSchema.nullable()).optional();
 
 const citySchema = z.string().trim().min(1).max(80);
 const cityListSchema = z.array(citySchema).max(50);
@@ -49,8 +61,12 @@ const websiteSchema = z
 const contactEmailSchema = z.string().trim().toLowerCase().email().max(254).nullable().optional();
 
 const commonShape = {
-  /** Compulsory, globally unique (409 on duplicate). Normalised by `GstinSchema`. */
-  gst_number: GstinSchema,
+  /**
+   * Optional (#3178). When given: globally unique (409 on duplicate), normalised by
+   * `GstinSchema`. Absent, null or blank registers the company without a GSTIN and never
+   * clears one already on file.
+   */
+  gst_number: OptionalGstinSchema,
   /** Street address / premises. HQ city/state ride separately below. */
   address: z.string().trim().min(1).max(500).nullable().optional(),
   website: websiteSchema,
@@ -159,11 +175,12 @@ export interface PayerCompanyProfileResponse {
  * A field belonging to the OTHER kind (an agency's `agency_type` on an employer account) is
  * a 400 from the service, exactly like the admin Companies edit. `gst_number` is validated
  * and uniqueness-checked only when it is sent — the existing one stays untouched otherwise,
- * which is what makes "fix the city" a one-field edit.
+ * which is what makes "fix the city" a one-field edit. `null` (or blank) REMOVES the GSTIN on
+ * file (#3178: GSTIN is optional, so a company can take a wrong one off).
  */
 export const PayerCompanyProfilePatchSchema = z
   .object({
-    gst_number: GstinSchema.optional(),
+    gst_number: OptionalGstinSchema,
     address: z.string().trim().min(1).max(500).nullable().optional(),
     website: websiteSchema,
     phone: e164PhoneSchema.optional(),

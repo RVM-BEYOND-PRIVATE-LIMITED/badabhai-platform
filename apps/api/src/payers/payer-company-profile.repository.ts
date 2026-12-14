@@ -309,9 +309,9 @@ export class PayerCompanyProfileRepository {
    * Create-or-update the caller's company record on the caller's transaction. An
    * employer writes `employer_profiles`, an agency `agency_profiles`.
    *
-   * The GSTIN is always written here (compulsory on this route), so the drive-request
-   * re-stamp runs unconditionally on the same `tx` — a new GSTIN is a standing change
-   * Campus must see (the static standing-writers test pins this call).
+   * The drive-request re-stamp runs unconditionally on the same `tx` — a new or removed
+   * GSTIN (optional since #3178) is a standing change Campus must see (the static
+   * standing-writers test pins this call).
    */
   async upsertProfile(
     role: PayerRole,

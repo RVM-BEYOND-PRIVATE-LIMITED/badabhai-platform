@@ -51,6 +51,7 @@ vi.mock("./company-profile-actions", () => ({
 const { CompanyProfileForm } = await import("./company-profile-form");
 const { COMPANY_PROFILE_DUPLICATE_GSTIN, COMPANY_PROFILE_SAVED, COMPANY_PROFILE_UPDATED } =
   await import("./company-profile-messages");
+const { GSTIN_FORMAT_MESSAGE } = await import("../../../lib/contracts");
 
 const PROFILE: CompanyProfile = {
   has_profile: true,
@@ -285,6 +286,54 @@ describe("CompanyProfileForm — validation + submit body", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("#3178 — GSTIN is OPTIONAL: blank registers without one (no field error, no key sent)", async () => {
+    submit(render({ gstNumber: "   " }));
+    await flush();
+    expect(saveCompanyProfileAction).toHaveBeenCalledTimes(1);
+    const body = saveCompanyProfileAction.mock.calls[0]![0] as Record<string, unknown>;
+    expect(body).not.toHaveProperty("gst_number");
+    expect(body).toMatchObject({ phone: "+919876543210", terms_accepted: true });
+  });
+
+  it("#3178 — a typed GSTIN is checked in the browser, with its message under the field", async () => {
+    submit(render({ gstNumber: "22AAAAA0000A1Z" }));
+    await flush();
+    expect(saveCompanyProfileAction).not.toHaveBeenCalled();
+    // Slot 1 is the field errors (values, fieldErrors, error).
+    const setFieldErrors = useState.mock.results[1]!.value[1] as ReturnType<typeof vi.fn>;
+    expect(setFieldErrors).toHaveBeenCalledWith(
+      expect.objectContaining({ gstNumber: GSTIN_FORMAT_MESSAGE }),
+    );
+  });
+
+  it("#3178 — spaces and lower case are read the API's way", async () => {
+    submit(render({ gstNumber: " 22aa aaa0000a1z5 " }));
+    await flush();
+    expect(saveCompanyProfileAction).toHaveBeenCalledWith(
+      expect.objectContaining({ gst_number: "22AAAAA0000A1Z5" }),
+    );
+  });
+
+  it("#3178 — the GSTIN field says it is optional", () => {
+    const gstin = findAll(render({}), Input).find((el) => p(el).id === "company-profile-gstin")!;
+    expect(p(gstin).optional).toBe(true);
+    expect(String(p(gstin).hint)).toMatch(/no GST registration/);
+  });
+
+  it("#3178 — a server refusal that names the GSTIN lands under the GSTIN field", async () => {
+    saveCompanyProfileAction.mockResolvedValueOnce({
+      ok: false,
+      duplicateGstin: false,
+      error: GSTIN_FORMAT_MESSAGE,
+      field: "gst_number",
+    });
+    submit(render({}));
+    await flush();
+    const setFieldErrors = useState.mock.results[1]!.value[1] as ReturnType<typeof vi.fn>;
+    const update = setFieldErrors.mock.calls.at(-1)![0] as (prev: object) => object;
+    expect(update({})).toEqual({ gstNumber: GSTIN_FORMAT_MESSAGE });
+  });
+
   it("#3103 — successes with a successHref continue through the cued navigation, not a bare refresh", async () => {
     submit(
       render({}, { kind: "employer", profile: PROFILE, successHref: "/dashboard" }),
@@ -361,6 +410,25 @@ describe("CompanyProfileForm — edit mode (#3109)", () => {
     const body = updateCompanyProfileAction.mock.calls[0]![0] as Record<string, unknown>;
     expect(body.phone).toBeUndefined();
     expect(body).toEqual({ hq_state: "Gujarat" });
+  });
+
+  it("#3178 — clearing the GSTIN removes it (PATCH gst_number: null)", async () => {
+    submit(
+      render({ ...EDIT_VALUES, gstNumber: "" }, { kind: "employer", profile: PROFILE, mode: "edit" }),
+    );
+    await flush();
+    expect(updateCompanyProfileAction).toHaveBeenCalledWith({ gst_number: null });
+  });
+
+  it("#3178 — the same GSTIN re-typed with spaces is not a change", async () => {
+    submit(
+      render(
+        { ...EDIT_VALUES, gstNumber: "22aaaaa0000a1z5 ", hqCity: "Mumbai" },
+        { kind: "employer", profile: PROFILE, mode: "edit" },
+      ),
+    );
+    await flush();
+    expect(updateCompanyProfileAction).toHaveBeenCalledWith({ hq_city: "Mumbai" });
   });
 
   it("on success shows the updated toast, re-reads the profile and refreshes", async () => {
