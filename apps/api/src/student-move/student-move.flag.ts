@@ -48,8 +48,9 @@ export function campusCandidateMoveEnabledFromEnv(env: NodeJS.ProcessEnv): boole
  * `CAMPUS_CREATE_WITHOUT_REF_ENABLED` (#3204, Campus Q1 option b) — the import CLI's switch, read
  * from its environment only (no API route depends on it). On: a consented RVM student without a
  * `student_ref` is created on his Campus id and linked when a ref arrives. Off (unset): he is held
- * `student_ref_missing`. Turn it on only once Campus's `withdrawn_at` marker is live in production,
- * and with the API's `STUDENT_MOVE_ENABLED` on (it hides him from companies while he has no link).
+ * `student_ref_missing`. Turn it on only once Campus's `withdrawn_at` marker is live in production.
+ * Company search and the open gate keep such a student from companies whatever STUDENT_MOVE_ENABLED
+ * says (`notUnlinkedInstituteStudent`, R91).
  */
 export function campusCreateWithoutRefEnabledFromEnv(env: NodeJS.ProcessEnv): boolean {
   const v = env.CAMPUS_CREATE_WITHOUT_REF_ENABLED;

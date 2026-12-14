@@ -714,9 +714,9 @@ NestJS boot assertion).
     deploy. On: a consented RVM student whose bundle line has no `student_ref` yet is created on his
     Campus id and linked when a later export carries the ref. Off: he is held
     `student_ref_missing`. Turn it on only once Campus's `withdrawn_at` marker is live in
-    production (without it nothing could withdraw such a student), and only with the API's
-    `STUDENT_MOVE_ENABLED` on (with no institute link, `student_visibility` alone hides him from
-    companies). See `docs/api/student-import-cli.md`.
+    production (without it nothing could withdraw such a student). Company search and the open
+    gate keep such a student from companies whatever `STUDENT_MOVE_ENABLED` says (R91). See
+    `docs/api/student-import-cli.md`.
   - `STUDENT_RESUME_IMPORT_ENABLED` (#3125 item 4, `booleanFromString`, default off). A moved
     student's own Campus résumé (bundle v2) becomes his résumé import, once, unless he has one of
     his own; ADR-0041's parse then runs on it unchanged. Off: the import CLI counts every résumé

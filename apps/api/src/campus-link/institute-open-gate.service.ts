@@ -68,12 +68,20 @@ export class InstituteOpenGate {
       if (moved === "visible") return "not_linked";
       const link = await this.repo.findActiveByWorker(workerId);
       if (!link) {
-        if (moved !== "hidden") return "not_linked";
+        // #3204 R91 — a student the import created without a ref is gated like a hidden one,
+        // whatever the switch says: with it off there is no visibility read to hide him.
+        if (moved !== "hidden" && !(await this.repo.isUnlinkedInstituteStudent(workerId))) {
+          return "not_linked";
+        }
         const applied =
           "tenant" in opener
             ? await this.repo.hasAppliedToTenant(workerId, opener.tenant)
             : await this.repo.hasAppliedToUnlockHolder(workerId, opener.unlockId);
-        return applied ? "open" : "closed";
+        if (!applied) return "closed";
+        // An application outlives a withdrawal: only while his latest consent still shares with
+        // employers (a Campus withdrawal, his own, or an under-18 answer revokes it). No link means
+        // no RVM consent to re-read, so this is the consent read (security review of R91, 1).
+        return (await this.repo.hasLiveEmployerSharingConsent(workerId)) ? "open" : "closed";
       }
       // Cheap and local first: a company he never applied to is refused without asking RVM.
       // "A company he applied to, or that holds his grant" (#2752 items 9 and 10).
