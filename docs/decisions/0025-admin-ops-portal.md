@@ -613,6 +613,8 @@ not a live-data dependency, and it never relaxes the PII or spine-RO rules.
   `pending`)? *Recommendation: invite-then-activate.*
 - **OQ-3 [owner/security-engineer] — SSO.** Defer SSO/OIDC (e.g. Google Workspace) to a later
   phase, or require it for v1? *Recommendation: defer; email-OTP + TOTP for v1.*
+  **RESOLVED 15 Dec 2026 by [ADR-0074](0074-campus-admin-sso.md):** Campus (jobs.rvmcad.org) is the
+  identity provider for Campus admins, behind the same session layer and the unchanged two-step gate.
 - **OQ-4 [security-engineer] — reveal reason rigor.** Should the PII-reveal reason require a
   **linked ticket/case id** (not just a reason code + note), to make every reveal traceable to a
   worker request? *Recommendation: require a ticket id once a ticketing system exists; reason code

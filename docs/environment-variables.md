@@ -886,6 +886,25 @@ NestJS boot assertion).
     the caller's address against `SERVICE_INBOUND_BADABHAI_ALLOWED_IPS` (BadaBhai's live server,
     `52.66.102.53`). Unset: every Campus call fails closed as "not available".
     `CAMPUS_OUTBOUND_TIMEOUT_MS` (default 5000): a slower answer counts as Campus being down.
+  - `CAMPUS_ADMIN_SSO_ENABLED` (#3240, ADR-0074, `booleanFromString`, default off). Off is today
+    exactly: the Campus sign-in routes (`/admin/sso/campus/*`, `/admin/me/campus-link*`,
+    `/admin/campus-sso/*`) answer 404 and no admin session is Campus-born; switching it off also
+    ends every Campus-born session at once. On: Campus (jobs.rvmcad.org) admins sign in to the admin
+    portal through Campus (OAuth 2.1 code + PKCE, ES256 id_token). **Needs migration 0208 applied and
+    `CAMPUS_SSO_CLIENT_SECRET` set first.** The Campus admin-events receiver, the local-door
+    refusals and the session checks run whatever it says. A production **Variable** (#3147),
+    compose `${CAMPUS_ADMIN_SSO_ENABLED:-false}`, `ci.yml` `env:` + `envs:`, preflighted in
+    `scripts/deploy/staging-deploy.sh`.
+  - `CAMPUS_SSO_CLIENT_SECRET` (`optionalSecret`, at least 32 characters): sent to Campus in
+    `X-Service-Token` on the token call only. Its own credential, never
+    `CAMPUS_OUTBOUND_SERVICE_TOKEN`. A production **secret**; Campus stores only its sha256 hex in
+    `SERVICE_INBOUND_BADABHAI_SSO_TOKEN_SHA256` and allows the call from `52.66.102.53`. Unset:
+    SSO counts as disabled.
+  - Code defaults, not bridged (override only for a local Campus test stack):
+    `CAMPUS_SSO_ISSUER` (`https://jobs.rvmcad.org`; https, or http on loopback),
+    `CAMPUS_SSO_CLIENT_ID` (`badabhai-admin`), `CAMPUS_SSO_REDIRECT_URI`
+    (`https://admin.badabhai.ai/auth/campus/callback`), `ADMIN_SSO_SESSION_MAX_HOURS` (12, 1-24),
+    `ADMIN_SSO_MAX_PER_IP_PER_HOUR` (120).
   - `RVM_CONSENT_RECHECK_SECONDS` (default 300, at most 86400): how long a confirmed RVM consent
     stands before a company's open (unlock, reveal, résumé disclosure) of a linked student re-reads
     it. RVM's refusal on that read withdraws the link and erases the copied facts (it never deletes
