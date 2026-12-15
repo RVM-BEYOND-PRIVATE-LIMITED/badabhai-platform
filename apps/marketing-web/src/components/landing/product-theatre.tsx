@@ -3,6 +3,7 @@ import { Icon } from "@badabhai/icons";
 import { BadaBhaiLogo } from "../logo";
 import { MicGlyph } from "./mic-glyph";
 import { VoiceWave } from "./voice-wave";
+import { LandingPhoto } from "./landing-photo";
 
 const PHONE_WAVE = [38, 64, 46, 92, 58, 100, 52, 80, 44, 70, 34, 56];
 const CHAT_CHIPS = ["CNC Operator", "6 yrs", "Fanuc", "Pune"];
@@ -20,69 +21,28 @@ const CANDIDATE_REASONS = [
 ] as const;
 
 /**
- * Code-drawn poster portrait for the worker card. Flat geometric shapes in the
- * brand palette (no stock photography, no fake documentary image, no PII): a
- * CNC operator in a safety helmet and goggles on a hi-vis jacket.
- */
-function WorkerPortrait() {
-  return (
-    <svg
-      className="mkt-portrait__art"
-      viewBox="0 0 160 200"
-      preserveAspectRatio="xMidYMid slice"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <defs>
-        <pattern id="mkt-portrait-dots" width="8" height="8" patternUnits="userSpaceOnUse">
-          <circle cx="2" cy="2" r="1" fill="var(--on-ink-overlay-12)" />
-        </pattern>
-      </defs>
-      <rect width="160" height="200" fill="url(#mkt-portrait-dots)" />
-      <circle cx="80" cy="88" r="56" fill="none" stroke="var(--on-ink-overlay-14)" strokeWidth="1" strokeDasharray="3 5" />
-      <circle cx="80" cy="88" r="46" fill="var(--vermilion-100)" />
-      {/* Hi-vis jacket / shoulders */}
-      <path d="M10 200 C12 166 34 148 62 140 L98 140 C126 148 148 166 150 200 Z" fill="var(--navy-950)" />
-      <rect x="22" y="168" width="34" height="9" rx="4.5" fill="var(--vermilion-500)" />
-      <rect x="104" y="168" width="34" height="9" rx="4.5" fill="var(--vermilion-500)" />
-      <path d="M62 140 L80 158 L98 140" fill="none" stroke="var(--on-ink-overlay-20)" strokeWidth="3" strokeLinejoin="round" />
-      <rect x="78" y="158" width="4" height="42" rx="2" fill="var(--on-ink-overlay-20)" />
-      {/* Neck + head */}
-      <rect x="68" y="120" width="24" height="28" rx="10" fill="var(--navy-200)" />
-      <circle cx="54" cy="101" r="6" fill="var(--navy-300)" />
-      <circle cx="106" cy="101" r="6" fill="var(--navy-300)" />
-      <ellipse cx="80" cy="99" rx="27" ry="31" fill="var(--navy-200)" />
-      {/* Goggles */}
-      <rect x="55" y="88" width="50" height="17" rx="8.5" fill="var(--navy-900)" />
-      <rect x="60" y="92" width="17" height="9" rx="4.5" fill="var(--navy-300)" />
-      <rect x="83" y="92" width="17" height="9" rx="4.5" fill="var(--navy-300)" />
-      <rect x="76" y="94" width="8" height="4" rx="2" fill="var(--navy-700)" />
-      {/* Smile */}
-      <path d="M70 116 Q80 125 90 116" fill="none" stroke="var(--navy-800)" strokeWidth="3" strokeLinecap="round" />
-      {/* Safety helmet */}
-      <path d="M51 86 C51 52 109 52 109 86 Z" fill="var(--vermilion-500)" />
-      <path d="M77 58 h6 v24 h-6 z" fill="var(--vermilion-600)" />
-      <rect x="42" y="82" width="76" height="11" rx="5.5" fill="var(--vermilion-600)" />
-    </svg>
-  );
-}
-
-/**
- * Hero "product theatre": layered, code-drawn BadaBhai product mockups on the
- * Shift Blue panel — worker poster card + "Profile ready" sticker, phone voice
- * profile chat, masked candidate card with match reasons, and a shortlist
- * strip. One role="img" so the whole collage is announced as one graphic;
- * the inner mockup text is illustrative, never a claim.
+ * Hero "product theatre": layered BadaBhai product mockups and one licensed
+ * workshop photograph on the Shift Blue panel — photo card + "Profile ready"
+ * sticker, phone voice profile chat, masked candidate card with match reasons,
+ * and a shortlist strip. One role="img" so the whole collage is announced as
+ * one graphic; the inner mockup text is illustrative, never a claim.
  */
 export function ProductTheatre() {
   return (
     <div
       className="mkt-theatre"
       role="img"
-      aria-label="BadaBhai product preview: a worker describes his CNC experience by voice in the app, his profile is ready, and an employer sees a faceless candidate card with match reasons and a shortlist."
+      aria-label="BadaBhai product preview: beside a photo of a CNC machine operator's hand setting a digital readout, a worker describes his CNC experience by voice in the app, his profile is ready, and an employer sees a faceless candidate card with match reasons and a shortlist."
     >
       <div className="mkt-theatre__float mkt-theatre__portrait">
-        <WorkerPortrait />
+        <LandingPhoto
+          photo="heroCncOperator"
+          sizes="(min-width: 60em) 10rem, 32vw"
+          className="mkt-portrait__photo"
+          eager
+          alt="CNC machine operator's hand setting a digital readout"
+        />
+        <span className="mkt-portrait__shade" aria-hidden="true" />
       </div>
 
       <div className="mkt-theatre__phone">

@@ -10,6 +10,8 @@ import {
 import { JourneyLanes } from "../components/landing/journey-lanes";
 import { TrustCards } from "../components/landing/trust-cards";
 import { ClosingCta } from "../components/landing/closing-cta";
+import { LandingPhotoFigure } from "../components/landing/landing-photo";
+import { LANDING_PHOTOS, photoSrcSet } from "../lib/landing-photos";
 import { CREDIT_RULES, PORTALS, PRICE_NOTE, PRICING, SITE, priceLine } from "../site-config";
 
 /**
@@ -25,6 +27,8 @@ import { CREDIT_RULES, PORTALS, PRICE_NOTE, PRICING, SITE, priceLine } from "../
 const WORKER_CTA_HREF = "/workers";
 const EMPLOYER_CTA_HREF = PORTALS.payerUrl;
 
+const HERO_PHOTO = LANDING_PHOTOS.heroCncOperator;
+
 /** Additive hero proof chips — each restates a promise already in the copy. */
 const HERO_PROOF = [
   { icon: "currency-inr", label: "Free for workers" },
@@ -35,6 +39,14 @@ const HERO_PROOF = [
 export default function HomePage() {
   return (
     <>
+      <link
+        rel="preload"
+        as="image"
+        type="image/avif"
+        href="/images/landing/hero-cnc-operator-480.avif"
+        imageSrcSet={photoSrcSet(HERO_PHOTO, "avif")}
+        imageSizes="(min-width: 60em) 10rem, 32vw"
+      />
       <SiteHeader />
 
       <main id="main-content">
@@ -203,6 +215,23 @@ export default function HomePage() {
           </div>
         </section>
 
+        <section className="mkt-photo-band" aria-label="Workshop photography">
+          <div className="mkt-container mkt-photo-band__grid">
+            <LandingPhotoFigure
+              photo="welderSparks"
+              sizes="(min-width: 56.25em) 46vw, calc(100vw - 2 * var(--space-5))"
+              ratio="4 / 3"
+              position="center 42%"
+            />
+            <LandingPhotoFigure
+              photo="factoryFloor"
+              sizes="(min-width: 56.25em) 46vw, calc(100vw - 2 * var(--space-5))"
+              ratio="4 / 3"
+              position="center 55%"
+            />
+          </div>
+        </section>
+
         <JourneyLanes />
 
         <TrustCards />
@@ -296,6 +325,28 @@ export default function HomePage() {
         </section>
 
         <ClosingCta employerHref={EMPLOYER_CTA_HREF} workerHref={WORKER_CTA_HREF} />
+
+        <section className="mkt-photo-credits" aria-label="Photography credits">
+          <div className="mkt-container">
+            <p>
+              <strong>Photography:</strong> CNC setup by{" "}
+              <a href={LANDING_PHOTOS.heroCncOperator.credit.sourceUrl} target="_blank" rel="noreferrer">
+                {LANDING_PHOTOS.heroCncOperator.credit.author}
+              </a>{" "}
+              ({LANDING_PHOTOS.heroCncOperator.credit.license}, via{" "}
+              {LANDING_PHOTOS.heroCncOperator.credit.sourceLabel}); welding by{" "}
+              <a href={LANDING_PHOTOS.welderSparks.credit.sourceUrl} target="_blank" rel="noreferrer">
+                {LANDING_PHOTOS.welderSparks.credit.author}
+              </a>{" "}
+              ({LANDING_PHOTOS.welderSparks.credit.license}); factory floor by{" "}
+              <a href={LANDING_PHOTOS.factoryFloor.credit.sourceUrl} target="_blank" rel="noreferrer">
+                {LANDING_PHOTOS.factoryFloor.credit.author}
+              </a>{" "}
+              ({LANDING_PHOTOS.factoryFloor.credit.license}, via{" "}
+              {LANDING_PHOTOS.factoryFloor.credit.sourceLabel}).
+            </p>
+          </div>
+        </section>
       </main>
 
       <SiteFooter />

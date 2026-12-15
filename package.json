@@ -13,6 +13,9 @@
     "dev": "turbo run dev",
     "build": "turbo run build",
     "test": "turbo run test",
+    "e2e:browser": "playwright test",
+    "e2e:browser:marketing": "playwright test --project=marketing-desktop --project=marketing-mobile",
+    "e2e:browser:admin": "playwright test --project=admin",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "lint:oxlint": "oxlint --config apps/payer-web/.oxlintrc.json apps/payer-web/src",
@@ -63,7 +66,9 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",
+    "@playwright/test": "1.65.0",
     "@types/node": "^22.10.5",
+    "@vitest/coverage-v8": "^4.1.12",
     "concurrently": "^9.1.2",
     "eslint": "^9.18.0",
     "oxlint": "^1.71.0",
@@ -73,7 +78,6 @@
     "turbo": "^2.3.3",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.20.0",
-    "@vitest/coverage-v8": "^4.1.12",
     "vitest": "^4.1.12"
   }
 }

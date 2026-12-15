@@ -113,3 +113,9 @@ skills-lock.json
 
 # Vitest JSON report written by the CI union E2E step (#1823)
 tests/e2e/e2e-union.json
+
+# Playwright browser smoke artifacts
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/

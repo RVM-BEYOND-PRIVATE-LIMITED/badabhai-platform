@@ -818,3 +818,51 @@ describe("the response carries no identity at all", () => {
     expect(out.generated_at).toBeInstanceOf(Date);
   });
 });
+
+describe("windowed dashboard overview", () => {
+  it("asks the repository for exactly the requested window and returns its payload unchanged", async () => {
+    const overviewResult = {
+      generated_at: "2026-12-15T06:00:00.000Z",
+      window_days: 7,
+      comparison_days: 7,
+      candidates: { total: 3, new_in_window: 1, previous_new: 0, by_status: [] },
+      companies: {
+        total: 2,
+        new_in_window: 1,
+        previous_new: 0,
+        by_kind: [],
+        by_status: [],
+        by_verification: [],
+      },
+      activity: {
+        applications_applied: 4,
+        previous_applications_applied: 1,
+        unlocks_issued: 2,
+        previous_unlocks_issued: 0,
+        postings_published: 1,
+        previous_postings_published: 0,
+        postings_open: 1,
+        postings_total: 2,
+      },
+      series: [
+        {
+          day: "2026-12-14",
+          new_candidates: 1,
+          new_companies: 1,
+          postings_published: 1,
+          applications_applied: 4,
+          unlocks_issued: 2,
+        },
+      ],
+    };
+    const overview = async (windowDays: number) => {
+      expect(windowDays).toBe(7);
+      return overviewResult;
+    };
+    const svc = new AdminDashboardService(
+      { overview } as unknown as AdminDashboardRepository,
+      {} as AdminEventsRepository,
+    );
+    expect(await svc.overview({ windowDays: 7 })).toBe(overviewResult);
+  });
+});

@@ -507,10 +507,26 @@ section[id],
   border: var(--border-hairline) solid var(--on-ink-overlay-14);
   box-shadow: var(--shadow-lg);
 }
-.mkt-portrait__art {
+.mkt-portrait__photo {
   display: block;
   width: 100%;
   height: 100%;
+}
+.mkt-portrait__photo .mkt-photo__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 58% center;
+  filter: saturate(0.82) contrast(1.04);
+}
+.mkt-portrait__shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, transparent 42%, color-mix(in srgb, var(--navy-950) 62%, transparent) 100%),
+    linear-gradient(135deg, color-mix(in srgb, var(--surface-ink) 22%, transparent), transparent 55%);
 }
 
 .mkt-theatre__phone {
@@ -1167,6 +1183,85 @@ section[id],
 }
 .mkt-story__visual {
   min-width: 0;
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* ---- licensed story photography + credits ---- */
+
+.mkt-photo-band {
+  padding-block: 0 var(--space-10);
+}
+.mkt-photo-band__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+@media (min-width: 900px) {
+  .mkt-photo-band__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-6);
+  }
+}
+.mkt-story-photo {
+  margin: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.mkt-story-photo__frame {
+  overflow: hidden;
+  border-radius: var(--radius-2xl);
+  border: var(--border-hairline) solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+  background: var(--surface-ink);
+}
+.mkt-story-photo__frame picture {
+  display: block;
+  width: 100%;
+  aspect-ratio: var(--mkt-photo-ratio, 3 / 2);
+}
+.mkt-story-photo .mkt-photo__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--mkt-photo-pos, center);
+  filter: saturate(0.86) contrast(1.03);
+  transition: transform var(--duration-slow) var(--ease-out);
+}
+.mkt-story-photo:hover .mkt-photo__img {
+  transform: scale(1.02);
+}
+.mkt-story-photo__caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+}
+.mkt-story-photo__credit {
+  color: var(--text-muted);
+}
+.mkt-photo-credits {
+  padding-block: 0 var(--space-8);
+  background: var(--surface-page);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+.mkt-photo-credits p {
+  margin: 0;
+  max-width: 92ch;
+}
+.mkt-photo-credits a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.mkt-photo-credits a:hover {
+  color: var(--text-heading);
 }
 
 /* ---- story flow panels (shared by both visuals) ---- */

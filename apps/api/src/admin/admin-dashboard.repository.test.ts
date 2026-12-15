@@ -191,6 +191,35 @@ describe("volume reads", () => {
   });
 });
 
+describe("windowed overview read", () => {
+  it("aggregates the indexed tables with IST-day buckets and root-organisation company scope", async () => {
+    const c = captureQueries();
+    const out = await new AdminDashboardRepository(c.db).overview(7);
+    const sql = c.sql();
+    // The sources: indexed candidate projection, applications, unlocks, postings and the
+    // root-organisation company CTE (team-member logins excluded by the NOT EXISTS guard).
+    expect(sql).toContain("admin_candidate_index");
+    expect(sql).toContain("applications");
+    expect(sql).toContain("unlocks");
+    expect(sql).toContain("job_postings");
+    expect(sql).toContain("WITH root AS");
+    expect(sql).toContain("payer_members");
+    expect(sql).toContain("payer_orgs");
+    expect(sql).toContain("'granted', 'revealed'");
+    // Daily series are grouped by IST calendar day, not UTC.
+    expect(sql).toContain("AT TIME ZONE 'Asia/Kolkata'");
+    // Counts only: no name/phone/organisation PII column reaches this read.
+    expect(sql).not.toMatch(/full_name|phone|org_name_enc|email_enc/i);
+    // Empty capture rows => zeroed, well-formed payload with the echoed window.
+    expect(out.window_days).toBe(7);
+    expect(out.comparison_days).toBe(7);
+    expect(out.candidates.new_in_window).toBe(0);
+    expect(out.companies.total).toBe(0);
+    expect(out.activity.postings_total).toBe(0);
+    expect(out.series).toEqual([]);
+  });
+});
+
 describe("the dashboard repository is SELECT-ONLY and id-free", () => {
   it("issues no insert/update/delete against any table", () => {
     expect(REPO_CODE).not.toMatch(/\.(insert|update|delete)\s*\(/);

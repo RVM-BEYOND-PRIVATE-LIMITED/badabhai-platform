@@ -13,6 +13,8 @@ export default tseslint.config(
       "**/coverage/**",
       "**/node_modules/**",
       "**/*.d.ts",
+      // Local Python virtualenv (ai-service tooling) - not JS/TS workspace source.
+      ".venv/**",
       // Non-pnpm workspaces have their own toolchains:
       "apps/ai-service/**",
       "apps/worker-app/**",
@@ -63,7 +65,7 @@ export default tseslint.config(
     // The leading `**/` is load-bearing. Without it the pattern anchors to the repo root
     // and matches ONLY `scripts/`, so an identical script inside a package gets no Node
     // globals and fails `no-undef` on its first `console.log`.
-    files: ["**/scripts/**/*.{mjs,js}"],
+    files: ["**/scripts/**/*.{mjs,js}", "tests/browser/**/*.mjs"],
     languageOptions: {
       sourceType: "module",
       globals: {

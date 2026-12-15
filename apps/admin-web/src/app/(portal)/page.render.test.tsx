@@ -16,6 +16,7 @@ const stub = vi.hoisted(() => ({
   /** The window each read was asked for, in call order (#2572). */
   metricsWindows: [] as (number | undefined)[],
   summaryWindows: [] as (number | undefined)[],
+  overviewWindows: [] as number[],
 }));
 
 vi.mock("../../lib/auth", () => ({
@@ -49,6 +50,55 @@ vi.mock("../../lib/dashboard", () => ({
   },
 }));
 
+vi.mock("../../lib/dashboard-overview", () => ({
+  getDashboardOverview: async (windowDays: number) => {
+    stub.overviewWindows.push(windowDays);
+    return {
+      generated_at: "2026-12-15T06:00:00.000Z",
+      window_days: windowDays,
+      comparison_days: windowDays,
+      candidates: {
+        total: 120,
+        new_in_window: windowDays,
+        previous_new: 10,
+        by_status: [
+          { key: "active", count: 110 },
+          { key: "pending", count: 8 },
+          { key: "suspended", count: 2 },
+        ],
+      },
+      companies: {
+        total: 40,
+        new_in_window: 4,
+        previous_new: 2,
+        by_kind: [{ key: "employer", count: 33 }],
+        by_status: [{ key: "active", count: 36 }],
+        by_verification: [{ key: "verified", count: 30 }],
+      },
+      activity: {
+        applications_applied: 12,
+        previous_applications_applied: 8,
+        unlocks_issued: 5,
+        previous_unlocks_issued: 4,
+        postings_published: 3,
+        previous_postings_published: 2,
+        postings_open: 4,
+        postings_total: 10,
+      },
+      series: [
+        {
+          day: "2026-12-14",
+          new_candidates: 2,
+          new_companies: 1,
+          postings_published: 1,
+          applications_applied: 3,
+          unlocks_issued: 1,
+        },
+      ],
+    };
+  },
+}));
+
 const { default: DashboardPage } = await import("./page");
 
 const metrics = (breaches: { key: string; count: number }[]) => ({
@@ -65,6 +115,7 @@ beforeEach(() => {
   stub.metrics = metrics([]);
   stub.metricsWindows = [];
   stub.summaryWindows = [];
+  stub.overviewWindows = [];
 });
 
 const render = async (searchParams: Record<string, string | undefined> = {}) =>
@@ -124,18 +175,38 @@ describe("the 7 / 30 / 90-day window (#2572)", () => {
     expect(current(out)).toBe("30 days");
     expect(stub.metricsWindows).toEqual([30]);
     expect(stub.summaryWindows).toEqual([30]);
+    expect(stub.overviewWindows).toEqual([30]);
   });
 
-  it("sends the chosen window to BOTH reads", async () => {
+  it("sends the chosen window to ALL reads", async () => {
     const out = await render({ window: "90" });
     expect(current(out)).toBe("90 days");
     expect(stub.metricsWindows).toEqual([90]);
     expect(stub.summaryWindows).toEqual([90]);
+    expect(stub.overviewWindows).toEqual([90]);
   });
 
   it("ignores a window it does not offer, rather than forwarding it", async () => {
     await render({ window: "13" });
     expect(stub.metricsWindows).toEqual([30]);
+    expect(stub.overviewWindows).toEqual([30]);
+  });
+
+  it("renders the windowed overview beside the existing panels", async () => {
+    const out = await render({ window: "30" });
+    expect(out).toContain("Marketplace momentum");
+    expect(out).toContain("New candidates per IST day over the last 30 days.");
+    expect(out).toContain("This window: 3 postings published");
+    // All four momentum metric switches are present as real buttons.
+    for (const label of [
+      "New candidates",
+      "New companies",
+      "Postings published",
+      "Applications",
+      "Unlocks",
+    ]) {
+      expect(out).toContain(`>${label}</button>`);
+    }
   });
 
   it("replaces the 'Window' tile — the period is a choice, not a figure", async () => {

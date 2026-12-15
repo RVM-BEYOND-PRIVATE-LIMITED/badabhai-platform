@@ -22,6 +22,7 @@ const query: CandidateSearchQuery = {
   filters: {
     status: ["active", "pending"],
     city: ["Pune"],
+    skills: ["CNC turning", "TIG welding"],
     min_experience_years: 3,
     has_resume: true,
     flagged: false,
@@ -101,6 +102,8 @@ describe("filters as chips", () => {
       "Status: Active",
       "Status: Pending",
       "City: Pune",
+      "Skill: CNC turning",
+      "Skill: TIG welding",
       "Form level: Easy",
       "Form level: Hard",
       "Experience at least 3 yrs",
@@ -117,6 +120,14 @@ describe("filters as chips", () => {
     const next = withoutFilterChip(query.filters, chip);
     expect(next.status).toEqual(["pending"]);
     expect(next.city).toEqual(["Pune"]);
+  });
+
+  it("removes one skill without touching the other selected skills", () => {
+    const chip = candidateFilterChips(query.filters).find(
+      (c) => c.key === "skills" && c.value === "CNC turning",
+    )!;
+    const next = withoutFilterChip(query.filters, chip);
+    expect(next.skills).toEqual(["TIG welding"]);
   });
 
   it("removes a scalar filter entirely", () => {

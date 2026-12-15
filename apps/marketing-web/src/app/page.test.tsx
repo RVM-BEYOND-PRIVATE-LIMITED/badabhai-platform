@@ -102,6 +102,38 @@ describe("HomePage", () => {
     expect(labels.filter((label) => label.startsWith("Product preview:")).length).toBeGreaterThanOrEqual(2);
   });
 
+
+  it("ships licensed workshop photography with alt text, responsive sources and credits", () => {
+    const html = renderToStaticMarkup(<HomePage />);
+    // Three photographs: hero (eager) + two below-fold lazy story photos.
+    const images = [...html.matchAll(/<img[^>]*>/g)].map((m) => m[0]);
+    expect(images).toHaveLength(3);
+    for (const img of images) {
+      expect(img).toMatch(/alt="[^"]{15,}"/);
+      expect(img).toContain('width="');
+      expect(img).toContain('height="');
+    }
+    expect(images.filter((img) => img.includes('loading="lazy"'))).toHaveLength(2);
+    const heroImg = images.find((img) => img.includes("CNC machine operator"))!;
+    expect(heroImg).toContain('loading="eager"');
+    expect(heroImg.toLowerCase()).toContain('fetchpriority="high"');
+    // AVIF + WebP sources for every photo; JPEG fallback on the img.
+    expect((html.match(/<source type="image\/avif"/g) ?? []).length).toBe(3);
+    expect((html.match(/<source type="image\/webp"/g) ?? []).length).toBe(3);
+    expect(html).toContain("/images/landing/hero-cnc-operator-");
+    expect(html).toContain("/images/landing/welder-sparks-");
+    expect(html).toContain("/images/landing/factory-floor-");
+    // Hero photograph is preloaded, and attribution names every licence + source.
+    expect(html).toContain('rel="preload"');
+    expect(html).toContain('as="image"');
+    expect(html).toContain("Shixart1985");
+    expect(html).toContain("CC BY 2.0");
+    expect(html).toContain("CC BY 4.0");
+    expect(html).toContain("CC0 1.0");
+    expect(html).toContain("commons.wikimedia.org/wiki/File:Man_working_at_programmable_cnc_machine_clseup.jpg");
+    expect(html).toContain("Photography credits");
+  });
+
   it("ships an accessible mobile menu disclosure, closed by default", () => {
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('aria-controls="mkt-mobile-menu"');

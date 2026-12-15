@@ -55,6 +55,23 @@ describe("AdminCandidateSearchSchema (boundary: strict, bounded, defaulted)", ()
       AdminCandidateSearchSchema.parse({ filters: { form_level: ["easy", "nope"] } }),
     ).toThrow();
   });
+
+  it("accepts a bounded skills filter (any-overlap labels) and rejects blank/oversized entries", () => {
+    expect(
+      AdminCandidateSearchSchema.parse({ filters: { skills: ["CNC turning", "TIG welding"] } })
+        .filters?.skills,
+    ).toEqual(["CNC turning", "TIG welding"]);
+    expect(AdminCandidateSearchSchema.parse({ filters: { skills: ["  CNC turning  "] } }).filters?.skills).toEqual([
+      "CNC turning",
+    ]);
+    expect(() => AdminCandidateSearchSchema.parse({ filters: { skills: [""] } })).toThrow();
+    expect(() =>
+      AdminCandidateSearchSchema.parse({ filters: { skills: ["x".repeat(121)] } }),
+    ).toThrow();
+    expect(() =>
+      AdminCandidateSearchSchema.parse({ filters: { skills: Array(21).fill("CNC turning") } }),
+    ).toThrow();
+  });
 });
 
 describe("the search term NEVER reaches a log line (ADR-0062 §3.6)", () => {
