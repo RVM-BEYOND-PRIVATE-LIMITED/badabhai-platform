@@ -30,6 +30,20 @@ vi.mock("../../../lib/account", () => ({
   },
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+// #3241 — Campus sign-in is off here unless a case turns it on.
+const campus = vi.hoisted(() => ({ enabled: false, link: null as null | Record<string, unknown> }));
+vi.mock("../../../lib/campus-sso", () => ({
+  readCampusSsoStatus: vi.fn(async () => ({
+    enabled: campus.enabled,
+    campus_admin_url: "https://jobs.rvmcad.org/admin/dashboard",
+    campus_logout_url: "https://jobs.rvmcad.org/admin/logout",
+  })),
+  readCampusLink: vi.fn(async () => campus.link),
+}));
+vi.mock("../../auth/campus/actions", () => ({
+  startCampusLinkAction: vi.fn(),
+  unlinkCampusAction: vi.fn(),
+}));
 vi.mock("./actions", () => ({
   setOwnPasswordAction: vi.fn(),
   enableMfaAction: vi.fn(),
@@ -157,5 +171,43 @@ describe("what the server did not say", () => {
     expect(html).toContain('href="/account"');
     expect(html).not.toContain('role="switch"');
     expect(html).not.toMatch(/type="password"/);
+  });
+});
+
+describe("the Campus sign-in panel (#3241)", () => {
+  beforeEach(() => {
+    campus.enabled = false;
+    campus.link = null;
+  });
+
+  it("is not drawn while Campus sign-in is off", async () => {
+    expect(await render()).not.toContain("Campus sign-in");
+  });
+
+  it("asks for two-step first when it is off on this account", async () => {
+    campus.enabled = true;
+    campus.link = { linked: false };
+    const html = await render();
+    expect(html).toContain("Campus sign-in");
+    expect(html).toContain("Turn on two-step verification above before linking Campus.");
+    expect(html).not.toContain("Link Campus account");
+  });
+
+  it("offers the link once two-step is on", async () => {
+    campus.enabled = true;
+    campus.link = { linked: false };
+    stub.security = { hasPassword: true, mustChangePassword: false, mfaEnabled: true };
+    expect(await render()).toContain("Link Campus account");
+  });
+
+  it("a BadaBhai-owned link can be removed; a Campus-owned one cannot", async () => {
+    campus.enabled = true;
+    stub.security = { hasPassword: true, mustChangePassword: false, mfaEnabled: true };
+    campus.link = { linked: true, role_source: "badabhai", linked_at: "2026-12-15T10:00:00.000Z" };
+    expect(await render()).toContain("Remove the Campus link");
+    campus.link = { linked: true, role_source: "campus", linked_at: "2026-12-15T10:00:00.000Z" };
+    const html = await render();
+    expect(html).not.toContain("Remove the Campus link");
+    expect(html).toContain("you sign in with Campus only");
   });
 });

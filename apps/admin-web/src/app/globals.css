@@ -434,6 +434,58 @@ span.btn {
   margin: 0;
 }
 
+/* #3241 — "or Sign in with Campus" under the sign-in card, and the one-line note shown when Campus
+   sent the admin back. Same width as the card; the note uses the card's muted register. */
+.auth-alt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: stretch;
+}
+.auth-alt__or {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.auth-campus-note {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  border: var(--border-hairline) solid var(--border-default);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+/* #3241 — the "Campus admin | BadaBhai admin" switch in the topbar. The current site is the
+   selected half; the other half is a plain link to Campus. */
+.site-switch {
+  display: inline-flex;
+  align-items: stretch;
+  border: var(--border-hairline) solid var(--border-default);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+.site-switch__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--icon-gap);
+  padding: var(--space-1) var(--space-3);
+  color: var(--text-muted);
+  text-decoration: none;
+}
+.site-switch__item[aria-current="true"] {
+  background: var(--color-brand-primary);
+  color: var(--text-on-brand);
+}
+a.site-switch__item:hover,
+a.site-switch__item:focus-visible {
+  color: var(--text-primary);
+}
+
 .enroll {
   display: flex;
   flex-direction: column;

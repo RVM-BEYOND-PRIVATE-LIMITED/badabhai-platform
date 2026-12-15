@@ -10,6 +10,8 @@ import { NAV } from "../../components/nav-model";
 import { allowedJumpKinds } from "../../components/quick-jump-model";
 import { Shell } from "../../components/shell";
 import { SignOutButton } from "../../components/sign-out-button";
+import { SiteSwitch } from "../../components/site-switch";
+import { readCampusSsoStatus } from "../../lib/campus-sso";
 import { ToastProvider } from "../../components/toast";
 import { OfflineBanner } from "../../components/offline-banner";
 import { AiAlertBanner } from "../../components/ai-alert-banner";
@@ -32,7 +34,12 @@ export const dynamic = "force-dynamic";
  * after it (`lib/environment.ts` caches it, and never throws: a failed probe is "unknown").
  */
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
-  const [session, environment] = await Promise.all([requireSession(), getApiEnvironment()]);
+  const [session, environment, campus] = await Promise.all([
+    requireSession(),
+    getApiEnvironment(),
+    // #3241 — Campus sign-in on? A failed read is "off": the switch is simply not drawn.
+    readCampusSsoStatus(),
+  ]);
   // #2821: the server-saved choice decides whether the theme control exists at all. A failed or
   // closed read is `theme_open: false` → the shell renders no toggle and stays Light.
   const displayPrefs = await getDisplayPrefsCached();
@@ -80,7 +87,8 @@ export default async function PortalLayout({ children }: { children: React.React
         adminId={session.adminId}
         environment={environment}
         jumpKinds={allowedJumpKinds(may)}
-        onSignOut={<SignOutButton />}
+        onSignOut={<SignOutButton campusLogoutUrl={campus.enabled ? campus.campus_logout_url : undefined} />}
+        siteSwitch={campus.enabled ? <SiteSwitch campusAdminUrl={campus.campus_admin_url} /> : undefined}
         theme={{
           open: themeOpen,
           initialPreference: themePreference,
