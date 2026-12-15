@@ -408,6 +408,51 @@ export const AdminDashboardSummaryQuerySchema = z
 export type AdminDashboardSummaryQueryDto = z.infer<typeof AdminDashboardSummaryQuerySchema>;
 
 // ---------------------------------------------------------------------------
+// GET /admin/dashboard/overview — windowed cards + daily series (no names, no ids)
+// ---------------------------------------------------------------------------
+
+export interface AdminDashboardOverviewSeriesPoint {
+  /** IST calendar day (`YYYY-MM-DD`). Days with no activity are omitted; the portal zero-fills. */
+  day: string;
+  new_candidates: number;
+  new_companies: number;
+  postings_published: number;
+  applications_applied: number;
+  unlocks_issued: number;
+}
+
+export interface AdminDashboardOverview {
+  generated_at: string;
+  window_days: number;
+  comparison_days: number;
+  candidates: {
+    total: number;
+    new_in_window: number;
+    previous_new: number;
+    by_status: { key: string; count: number }[];
+  };
+  companies: {
+    total: number;
+    new_in_window: number;
+    previous_new: number;
+    by_kind: { key: string; count: number }[];
+    by_status: { key: string; count: number }[];
+    by_verification: { key: string; count: number }[];
+  };
+  activity: {
+    applications_applied: number;
+    previous_applications_applied: number;
+    unlocks_issued: number;
+    previous_unlocks_issued: number;
+    postings_published: number;
+    previous_postings_published: number;
+    postings_open: number;
+    postings_total: number;
+  };
+  series: AdminDashboardOverviewSeriesPoint[];
+}
+
+// ---------------------------------------------------------------------------
 // Projections — AI cost
 // ---------------------------------------------------------------------------
 

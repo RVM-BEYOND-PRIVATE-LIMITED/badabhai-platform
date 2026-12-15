@@ -73,6 +73,8 @@ export const AdminCandidateSearchFiltersSchema = z
     availability_status: z.array(z.string().min(1)).max(20).optional(),
     shift_preference: z.array(z.string().min(1)).max(20).optional(),
     education_level: z.array(z.string().min(1)).max(20).optional(),
+    /** Any-overlap match on the index's effective skill labels. */
+    skills: z.array(z.string().trim().min(1).max(120)).max(20).optional(),
   })
   .strict();
 

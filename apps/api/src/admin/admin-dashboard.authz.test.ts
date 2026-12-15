@@ -145,3 +145,17 @@ describe("BP-5 — reading the numbers confers nothing else", () => {
     ).toThrow(ForbiddenException);
   });
 });
+
+describe("BP-5 dashboard overview route", () => {
+  it("declares read_entities and allows all four roles, like summary", () => {
+    expect(declaredCapability(AdminDashboardController, "overview")).toBe("read_entities");
+    for (const role of ROLES) {
+      expect(guard.canActivate(ctxFor(AdminDashboardController, "overview", admin(role))), role).toBe(
+        true,
+      );
+    }
+    expect(() => guard.canActivate(ctxFor(AdminDashboardController, "overview", undefined))).toThrow(
+      UnauthorizedException,
+    );
+  });
+});

@@ -269,6 +269,12 @@ export function CandidateFilters({
                 "Education",
                 (summary?.facets.education ?? []).map((f) => ({ value: f.value, label: f.value.replace(/_/g, " "), count: f.count })),
               )}
+              {picker(
+                "skills",
+                "Skill",
+                (summary?.facets.skills ?? []).map((f) => ({ value: f.value, label: f.value, count: f.count })),
+                { placeholder: "e.g. TIG welding" },
+              )}
               {field("role_experience_months_min", "Role experience min (months)", {
                 type: "number",
                 min: 0,

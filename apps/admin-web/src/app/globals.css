@@ -6812,3 +6812,7 @@ button.summary-card {
 @media (max-width: 600px) {
   .call-menu__panel { right: auto; left: 0; }
 }
+
+.dash-windowed { transition: opacity var(--duration-fast) var(--ease-out); }
+.dash-windowed--busy { opacity: 0.6; }
+.dash-windowed .dash-grid { margin-top: var(--space-5); }

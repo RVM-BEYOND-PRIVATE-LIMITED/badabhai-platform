@@ -197,6 +197,7 @@ export class AdminCandidatesRepository {
       parts.push(inArray(adminCandidateIndex.shiftPreference, f.shift_preference));
     if (f.education_level?.length)
       parts.push(inArray(adminCandidateIndex.educationLevel, f.education_level));
+    if (f.skills?.length) parts.push(dsql`${adminCandidateIndex.skills} && ${textArray(f.skills)}`);
     return parts.length > 0 ? and(...parts) : undefined;
   }
 

@@ -175,15 +175,15 @@ describe("the grid", () => {
     ]);
   });
 
-  it("renders the API's metrics rather than zeros", async () => {
+  it("renders the rows immediately and defers row metrics to the batched client read", async () => {
     const out = await render();
-    expect(out).toContain("2 / 5");
-    expect(out).toContain("42");
-    expect(out).toContain("2 Oct 2026");
-    expect(out).toContain("₹2,000");
+    // Row metrics are no longer awaited during the server render: three placeholders, never zeros.
+    expect(out.split('aria-label="Loading company metric"').length - 1).toBe(3);
+    expect(out).not.toContain("0 / 0");
+    expect(out).toContain("Acme Fabrication Pvt Ltd");
   });
 
-  it("renders an honest dash when a metrics read failed", async () => {
+  it("never blocks the list when the deferred metrics are slow or fail", async () => {
     stub.metrics = new Map([
       [
         ID,
@@ -199,8 +199,9 @@ describe("the grid", () => {
       ],
     ]);
     const out = await render();
-    expect(out).toContain("could not be loaded");
-    expect(out).not.toContain("0 / 0");
+    expect(out).toContain("pager--numbered");
+    expect(out).toContain("Showing 1–1 of 1");
+    expect(out).not.toContain("could not be loaded");
   });
 
   it("uses numbered pages with the exact total", async () => {

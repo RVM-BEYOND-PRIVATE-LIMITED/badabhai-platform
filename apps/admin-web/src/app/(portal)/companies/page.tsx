@@ -13,12 +13,8 @@ import {
   type CompanyStatus,
   type CompanyVerificationStatus,
 } from "../../../lib/company-vocabulary";
-import {
-  getCompanyMetricsFor,
-  listCompanies,
-  type CompanyListItem,
-  type CompanyMetrics,
-} from "../../../lib/companies";
+import { listCompanies, type CompanyListItem } from "../../../lib/companies";
+import { CompanyMetricCell, CompanyMetricsProvider } from "./company-metrics";
 import {
   bucketCount,
   getCompaniesSummary,
@@ -32,7 +28,7 @@ import {
 } from "../../../lib/admin-http";
 import { displayName, identityPosture, NAME_UNREADABLE } from "../../../lib/identity";
 import { customerHref } from "../../../lib/customer";
-import { formatCount, formatDate, formatRupees, shortId, timestampTitle } from "../../../lib/format";
+import { formatCount, formatDate, shortId, timestampTitle } from "../../../lib/format";
 import { queryHref } from "../../../lib/query-href";
 import { readRefusal, type ReadRefusal } from "../../../lib/read-refusal";
 import { PageHeader } from "../../../components/page-header";
@@ -110,7 +106,6 @@ export default async function CompaniesPage({
 
   let data: Awaited<ReturnType<typeof listCompanies>> | null = null;
   let summary: CompaniesSummary | null = null;
-  let metrics = new Map<string, CompanyMetrics>();
   let failed = false;
   let nameSearchUnavailable = false;
   let notAllowed = false;
@@ -138,9 +133,6 @@ export default async function CompaniesPage({
     ]);
     data = pageData;
     summary = summaryData;
-    metrics = await getCompanyMetricsFor(data.items.map((item) => item.id)).catch(
-      () => new Map<string, CompanyMetrics>(),
-    );
   } catch (err) {
     failed = true;
     if (isAdminForbidden(err)) notAllowed = true;
@@ -215,50 +207,20 @@ export default async function CompaniesPage({
       header: "Postings",
       width: "short",
       className: "table__meta",
-      cell: (row) => postingsCell(metrics.get(row.id)),
-      title: (row) => {
-        const m = metrics.get(row.id);
-        return m?.countsLoaded
-          ? `${formatCount(m.openPostings ?? 0)} open of ${formatCount(m.totalPostings ?? 0)} in all`
-          : "The postings count could not be loaded.";
-      },
+      cell: (row) => <CompanyMetricCell id={row.id} field="postings" />,
     },
     {
       id: "balance",
       header: "Credit balance",
       width: "number",
       className: "ui-num",
-      cell: (row) => {
-        const m = metrics.get(row.id);
-        return m?.balance === null || m?.balance === undefined ? (
-          <span className="table__meta" title="The balance could not be loaded.">
-            —
-          </span>
-        ) : (
-          formatCount(m.balance)
-        );
-      },
+      cell: (row) => <CompanyMetricCell id={row.id} field="balance" />,
     },
     {
       id: "last-payment",
       header: "Last payment",
       width: "money",
-      cell: (row) => {
-        const m = metrics.get(row.id);
-        if (!m?.paymentsLoaded)
-          return (
-            <span className="table__meta" title="The payment timeline could not be loaded.">
-              —
-            </span>
-          );
-        if (!m.lastPaymentAt) return <span className="table__meta">No payment yet</span>;
-        return (
-          <span title={timestampTitle(m.lastPaymentAt)}>
-            {formatDate(m.lastPaymentAt)}
-            {m.lastPaymentInr !== null ? ` · ${formatRupees(m.lastPaymentInr)}` : ""}
-          </span>
-        );
-      },
+      cell: (row) => <CompanyMetricCell id={row.id} field="last-payment" />,
     },
     {
       id: "registered",
@@ -446,6 +408,7 @@ export default async function CompaniesPage({
         </IdentityCapNotice>
       )}
 
+      <CompanyMetricsProvider ids={data?.items.map((item) => item.id) ?? []}>
       <section className="panel" aria-labelledby="company-results" aria-live="polite">
         <div className="panel__head panel__head--row">
           <div>
@@ -554,6 +517,7 @@ export default async function CompaniesPage({
           </div>
         )}
       </section>
+      </CompanyMetricsProvider>
     </div>
   );
 
@@ -580,13 +544,4 @@ export default async function CompaniesPage({
   }
 }
 
-function postingsCell(metrics: CompanyMetrics | undefined) {
-  if (!metrics?.countsLoaded) {
-    return (
-      <span className="table__meta" title="The postings count could not be loaded.">
-        —
-      </span>
-    );
-  }
-  return `${formatCount(metrics.openPostings ?? 0)} / ${formatCount(metrics.totalPostings ?? 0)}`;
-}
+

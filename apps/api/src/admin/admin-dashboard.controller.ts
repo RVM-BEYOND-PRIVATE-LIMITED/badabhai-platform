@@ -57,4 +57,18 @@ export class AdminDashboardController {
   ) {
     return this.service.summary(query);
   }
+
+  /**
+   * Windowed marketplace cards and daily series: new candidates, new companies, postings
+   * published, applications and unlocks, with the immediately preceding window for comparison.
+   * All-time totals for AI spend and volume continue to come from `/summary`.
+   */
+  @Get("overview")
+  @RequireAdminRole("read_entities")
+  overview(
+    @Query(new ZodValidationPipe(AdminDashboardSummaryQuerySchema))
+    query: AdminDashboardSummaryQueryDto,
+  ) {
+    return this.service.overview(query);
+  }
 }

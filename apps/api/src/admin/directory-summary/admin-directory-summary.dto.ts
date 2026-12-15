@@ -47,6 +47,7 @@ export interface AdminCandidatesSummary {
     availability: FacetBucket[];
     shifts: FacetBucket[];
     education: FacetBucket[];
+    skills: FacetBucket[];
   };
 }
 

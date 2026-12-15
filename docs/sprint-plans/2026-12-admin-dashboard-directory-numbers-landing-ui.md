@@ -548,7 +548,7 @@ All components consume shared tokens only; no raw hex/px in TSX; CSS additions g
 - **Candidates:** unfiltered summary strip; quick filter chips; human-labelled searchable multi-select pickers with counts for trade, role, state, city, language, domain, availability, shift, education; boolean filters for sharing consent and moved students; institute-linked move count; Moved students sub-view link. IST date bounds fixed. Added API filters for `employer_sharing_consent`, `institute_linked`, `domain_id`, `availability_status`, `shift_preference`, `education_level`.
 - **Moved students:** rebuilt on `DataGrid` with summary cards, visibility chips, summary-powered select filters, active chips, clear filters, results line, keyset pager and a collapsible bulk group action.
 - **Numbers:** dedicated tab navigation on all four views; weekly Numbers now has KPI cards, a large interactive trend chart with keyboard focus/table alternative, grouped metric explorer with diagnostic toggle, and collapsible “About these numbers” definitions; out-of-credits has summary cards and a single “Log call” menu; Launch test A has summary cards and a collapsed “Record a factory” form; Launch test B has KPI cards, tab bar and collapsible contact details.
-- **Tests:** 249 admin-web files / 3,612 tests pass; typecheck and lint pass; production build compiles (the local Windows standalone symlink copy step fails with EPERM, unrelated to app code). Marketing: 60 tests pass. API: typecheck + targeted admin route/service tests pass (directory summary, numbers, launch tests, companies, candidates).
+- **Tests:** 249 admin-web files / 3,613 tests pass; typecheck and lint pass; production build compiles (the local Windows standalone symlink copy step fails with EPERM, unrelated to app code). Marketing: 60 tests pass. API: typecheck + targeted admin route/service tests pass (dashboard, directory summary, numbers, launch tests, companies, candidates).
 
 ### Shipped in `api`
 
@@ -569,9 +569,14 @@ All components consume shared tokens only; no raw hex/px in TSX; CSS additions g
 - **API verification:** workspace dependency packages were built so API typecheck and the numbers/launch-tests/companies/candidates service tests run clean; added authz tests for the directory-summary controller and updated launch-tests/numbers authz route inventories.
 - **Dashboard alignment with origin/main:** Recent activity panel removal (#3233) kept; the slot now carries an “Events by actor” panel (no whole-log `/events` link, matching the updated fence). Landing pricing copy follows the new no-GST/`priceLine` wording from origin (#3226).
 
-### Not yet shipped from the full plan
+### Final follow-up batch shipped
 
-- Dashboard window switch remains a server navigation (not the optional same-origin BFF in-place update) and the trend/overview endpoint (new counts/series/deltas) was not added; the shipped dashboard uses the existing events metrics + dashboard summary + new directory summaries.
-- Candidate skills filter; per-row company metrics batch/deferred read.
-- Real photography/commissioned shoot (landing ships with code-drawn product mockups/illustrations; photos can be added later as assets without copy changes).
-- New Playwright/browser automation harness.
+- **Dashboard:** new `GET /admin/dashboard/overview` (windowed new candidates/companies, postings published, applies, unlocks, current vs previous window, IST-day series), same-origin `GET /dashboard/data` BFF, and a client `DashboardView` whose 7/30/90-day control updates attention, KPI cards, “Marketplace momentum” (switchable metric), event activity, funnel, AI cap breaches, composition and actor bars in place while updating the URL with `history.replaceState`. No Suspense/loading boundary; initial HTML is still server-rendered from the same data.
+- **Candidate skills filter:** `skills[]` filter (any overlap) in the search API and repo, skill facets in the candidate summary, and a Skill picker in More filters.
+- **Company row metrics:** batched, deferred client read via same-origin `GET /companies/metrics?ids=…`; rows paint immediately with loading placeholders, all page rows’ postings/balance/last-payment hydrate in one request after hydration, and failures render honest dashes.
+- **Tests:** authz coverage for the dashboard overview route; updated Companies render tests for deferred metrics; API workspace typecheck restored locally by building workspace dependency packages.
+
+### Blocked / not shipped in this environment
+
+- **Real photography:** image generation credentials are invalid here (`Invalid credential` for every generated image job), and no licensed photo assets exist in the repo. The landing page keeps its code-drawn product theatre/illustrations; drop licensed AVIF/WebP photos into `apps/marketing-web/public/images/landing/` and swap them into the hero/story panels when available.
+- **Browser automation harness:** no Playwright/Chromium dependency is installed in the repo and installing browser binaries in CI is an infrastructure change. Existing Vitest render/behaviour tests plus manual headless Chrome checks remain the coverage; add Playwright as a separate CI task when approved.

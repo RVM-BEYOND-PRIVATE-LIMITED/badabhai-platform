@@ -27,6 +27,7 @@ import {
   type AdminEnumBuckets,
 } from "./admin-dashboard.dto";
 import type { AdminProfilingCostSubtotal } from "./admin-dashboard.repository";
+import type { AdminDashboardOverview } from "./admin-dashboard.dto";
 
 /**
  * The admin DASHBOARD summary service (BP-5) — "what have we spent on AI, and how big are we".
@@ -93,6 +94,11 @@ export class AdminDashboardService {
      */
     private readonly events: AdminEventsRepository,
   ) {}
+
+  /** Windowed cards + daily series (IST days), counts only. */
+  async overview(query: { windowDays: number }): Promise<AdminDashboardOverview> {
+    return this.repo.overview(query.windowDays);
+  }
 
   /**
    * Densify a `GROUP BY` result over a CLOSED enum: every declared member, in declared order,

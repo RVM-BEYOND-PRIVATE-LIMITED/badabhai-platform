@@ -43,6 +43,7 @@ const filtersSchema = z
     availability_status: z.array(z.string().min(1)).max(20).optional(),
     shift_preference: z.array(z.string().min(1)).max(20).optional(),
     education_level: z.array(z.string().min(1)).max(20).optional(),
+    skills: z.array(z.string().min(1)).max(20).optional(),
     language: z.array(z.string().min(1)).max(20).optional(),
     profile_status: z.array(z.string().min(1)).max(20).optional(),
     has_resume: z.boolean().optional(),

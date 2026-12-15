@@ -58,6 +58,7 @@ export interface CandidateSearchFilters {
   availability_status?: string[];
   shift_preference?: string[];
   education_level?: string[];
+  skills?: string[];
   language?: string[];
   profile_status?: string[];
   has_resume?: boolean;
@@ -160,6 +161,7 @@ const ARRAY_FILTERS = [
   "availability_status",
   "shift_preference",
   "education_level",
+  "skills",
   "language",
   "profile_status",
   "form_level",
@@ -385,6 +387,7 @@ const FILTER_LABELS: Readonly<Record<string, string>> = {
   availability_status: "Availability",
   shift_preference: "Shift",
   education_level: "Education",
+  skills: "Skill",
   language: "Language",
   profile_status: "Profile",
   form_level: "Form level",

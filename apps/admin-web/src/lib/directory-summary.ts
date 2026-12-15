@@ -50,6 +50,7 @@ export const candidatesSummarySchema = z.object({
     availability: z.array(facetBucket),
     shifts: z.array(facetBucket),
     education: z.array(facetBucket),
+    skills: z.array(facetBucket),
   }),
 });
 export type CandidatesSummary = z.infer<typeof candidatesSummarySchema>;

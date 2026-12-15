@@ -82,6 +82,7 @@ export class AdminDirectorySummaryRepository {
       availabilityRows,
       shiftRows,
       educationRows,
+      skillRows,
     ] = await Promise.all([
       this.db.execute(dsql`
         WITH idx AS (
@@ -173,6 +174,12 @@ export class AdminDirectorySummaryRepository {
         WHERE education_level IS NOT NULL AND education_level <> ''
         GROUP BY education_level ORDER BY count(*) DESC, education_level LIMIT 20
       `),
+      this.db.execute(dsql`
+        SELECT skill AS value, count(*)::int AS count
+        FROM admin_candidate_index, unnest(skills) AS skill
+        WHERE skill IS NOT NULL AND skill <> ''
+        GROUP BY skill ORDER BY count(*) DESC, skill LIMIT 40
+      `),
     ]);
 
     const totals = ((summaryRows as unknown as Row[])[0] ?? {}) as Row;
@@ -220,6 +227,7 @@ export class AdminDirectorySummaryRepository {
         availability: plain(availabilityRows),
         shifts: plain(shiftRows),
         education: plain(educationRows),
+        skills: plain(skillRows),
       },
     };
   }

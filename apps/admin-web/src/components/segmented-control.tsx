@@ -24,10 +24,13 @@ export function SegmentedControl({
   label,
   options,
   selectedIndex,
+  onSelect,
 }: {
   label: string;
   options: readonly SegmentedOption[];
   selectedIndex: number;
+  /** Optional client-side handler; unmodified clicks call it instead of navigating to `href`. */
+  onSelect?: (index: number) => void;
 }) {
   const style = {
     "--seg-count": options.length,
@@ -43,6 +46,12 @@ export function SegmentedControl({
           className="seg__option"
           aria-current={i === selectedIndex ? "page" : undefined}
           scroll={false}
+          onClick={(e) => {
+            if (!onSelect) return;
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+            e.preventDefault();
+            onSelect(i);
+          }}
         >
           {o.label}
         </Link>

@@ -13,7 +13,12 @@ import {
   type Database,
 } from "@badabhai/db";
 import { DATABASE } from "../database/database.module";
-import type { AdminProviderCostBucket, AdminTaskCostBucket } from "./admin-dashboard.dto";
+import type {
+  AdminDashboardOverview,
+  AdminDashboardOverviewSeriesPoint,
+  AdminProviderCostBucket,
+  AdminTaskCostBucket,
+} from "./admin-dashboard.dto";
 import { signedUpWorker } from "./admin-worker-scope";
 
 /** The all-time platform spend roll-up. `since` is null when nothing has ever accrued. */
@@ -365,5 +370,158 @@ export class AdminDashboardRepository {
   async countGeneratedResumes(): Promise<number> {
     const rows = await this.db.select({ n: count() }).from(generatedResumes);
     return rows[0]?.n ?? 0;
+  }
+
+  /**
+   * Windowed marketplace overview: current window, immediately preceding window, and IST-day
+   * series. Counts only; company scope matches `/companies` (root organisations only).
+   */
+  async overview(windowDays: number): Promise<AdminDashboardOverview> {
+    const now = new Date();
+    const since = new Date(now.getTime() - windowDays * 86_400_000);
+    const previousSince = new Date(since.getTime() - windowDays * 86_400_000);
+    const sinceIso = since.toISOString();
+    const previousIso = previousSince.toISOString();
+
+    const companiesCte = sql`
+      WITH root AS (
+        SELECT p.id, p.role, p.status,
+               COALESCE(ep.verification_status, ap.verification_status, 'pending') AS verification_status,
+               p.created_at
+        FROM payers p
+        LEFT JOIN employer_profiles ep ON ep.payer_id = p.id
+        LEFT JOIN agency_profiles ap ON ap.payer_id = p.id
+        WHERE NOT EXISTS (
+          SELECT 1 FROM payer_members pm
+          INNER JOIN payer_orgs mo ON mo.id = pm.org_id
+          WHERE pm.member_payer_id = p.id AND pm.status = 'active' AND mo.root_payer_id <> p.id
+        )
+      )`;
+
+    const companiesQuery = this.db.execute(sql`
+      ${companiesCte}
+      SELECT 'kind' AS dim, role::text AS key, count(*)::int AS count, 0::int AS current_n, 0::int AS previous_n
+      FROM root GROUP BY role
+      UNION ALL
+      SELECT 'status', status::text, count(*)::int, 0, 0 FROM root GROUP BY status
+      UNION ALL
+      SELECT 'verification', verification_status::text, count(*)::int, 0, 0 FROM root GROUP BY verification_status
+      UNION ALL
+      SELECT 'new', 'count', 0,
+             count(*) FILTER (WHERE created_at >= ${sinceIso}::timestamptz)::int,
+             count(*) FILTER (WHERE created_at >= ${previousIso}::timestamptz AND created_at < ${sinceIso}::timestamptz)::int
+      FROM root
+    `);
+
+    const candidatesQuery = this.db.execute(sql`
+      SELECT 'status' AS dim, COALESCE(status, 'unknown')::text AS key, count(*)::int AS count, 0::int AS current_n, 0::int AS previous_n
+      FROM admin_candidate_index GROUP BY 2
+      UNION ALL
+      SELECT 'new', 'count', 0,
+             count(*) FILTER (WHERE created_at >= ${sinceIso}::timestamptz)::int,
+             count(*) FILTER (WHERE created_at >= ${previousIso}::timestamptz AND created_at < ${sinceIso}::timestamptz)::int
+      FROM admin_candidate_index
+    `);
+
+    const activityQuery = this.db.execute(sql`
+      SELECT
+        (SELECT count(*)::int FROM applications WHERE action = 'applied' AND created_at >= ${sinceIso}::timestamptz) AS applications_current,
+        (SELECT count(*)::int FROM applications WHERE action = 'applied' AND created_at >= ${previousIso}::timestamptz AND created_at < ${sinceIso}::timestamptz) AS applications_previous,
+        (SELECT count(*)::int FROM unlocks WHERE status IN ('granted', 'revealed') AND granted_at >= ${sinceIso}::timestamptz) AS unlocks_current,
+        (SELECT count(*)::int FROM unlocks WHERE status IN ('granted', 'revealed') AND granted_at >= ${previousIso}::timestamptz AND granted_at < ${sinceIso}::timestamptz) AS unlocks_previous,
+        (SELECT count(*)::int FROM job_postings WHERE published_at >= ${sinceIso}::timestamptz) AS postings_current,
+        (SELECT count(*)::int FROM job_postings WHERE published_at >= ${previousIso}::timestamptz AND published_at < ${sinceIso}::timestamptz) AS postings_previous,
+        (SELECT count(*)::int FROM job_postings WHERE status = 'open') AS postings_open,
+        (SELECT count(*)::int FROM job_postings) AS postings_total
+    `);
+
+    const seriesQuery = this.db.execute(sql`
+      ${companiesCte}
+      SELECT day, metric, sum(n)::int AS n FROM (
+        SELECT to_char(created_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS day, 'new_candidates' AS metric, count(*)::int AS n
+        FROM admin_candidate_index WHERE created_at >= ${sinceIso}::timestamptz GROUP BY 1
+        UNION ALL
+        SELECT to_char(created_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD'), 'new_companies', count(*)::int
+        FROM root WHERE created_at >= ${sinceIso}::timestamptz GROUP BY 1
+        UNION ALL
+        SELECT to_char(published_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD'), 'postings_published', count(*)::int
+        FROM job_postings WHERE published_at >= ${sinceIso}::timestamptz GROUP BY 1
+        UNION ALL
+        SELECT to_char(created_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD'), 'applications_applied', count(*)::int
+        FROM applications WHERE action = 'applied' AND created_at >= ${sinceIso}::timestamptz GROUP BY 1
+        UNION ALL
+        SELECT to_char(granted_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD'), 'unlocks_issued', count(*)::int
+        FROM unlocks WHERE status IN ('granted', 'revealed') AND granted_at >= ${sinceIso}::timestamptz GROUP BY 1
+      ) per_day
+      GROUP BY day, metric ORDER BY day
+    `);
+
+    const [companyRows, candidateRows, activityRows, seriesRows] = (await Promise.all([
+      companiesQuery,
+      candidatesQuery,
+      activityQuery,
+      seriesQuery,
+    ])) as unknown as [Record<string, unknown>[], Record<string, unknown>[], Record<string, unknown>[], Record<string, unknown>[]];
+
+    const buckets = (rows: Record<string, unknown>[], dim: string) =>
+      rows.filter((r) => r.dim === dim).map((r) => ({ key: String(r.key), count: Number(r.count ?? 0) }));
+    const companyByKind = buckets(companyRows, "kind");
+    const companyByStatus = buckets(companyRows, "status");
+    const companyByVerification = buckets(companyRows, "verification");
+    const companyNewRow = companyRows.find((r) => r.dim === "new");
+    const candidateByStatus = buckets(candidateRows, "status");
+    const candidateNewRow = candidateRows.find((r) => r.dim === "new");
+
+    const seriesMap = new Map<string, AdminDashboardOverviewSeriesPoint>();
+    for (const row of seriesRows) {
+      const day = String(row.day);
+      const point = seriesMap.get(day) ?? {
+        day,
+        new_candidates: 0,
+        new_companies: 0,
+        postings_published: 0,
+        applications_applied: 0,
+        unlocks_issued: 0,
+      };
+      const n = Number(row.n ?? 0);
+      if (row.metric === "new_candidates") point.new_candidates = n;
+      if (row.metric === "new_companies") point.new_companies = n;
+      if (row.metric === "postings_published") point.postings_published = n;
+      if (row.metric === "applications_applied") point.applications_applied = n;
+      if (row.metric === "unlocks_issued") point.unlocks_issued = n;
+      seriesMap.set(day, point);
+    }
+
+    const a = activityRows[0] ?? {};
+    return {
+      generated_at: now.toISOString(),
+      window_days: windowDays,
+      comparison_days: windowDays,
+      candidates: {
+        total: candidateByStatus.reduce((n, b) => n + b.count, 0),
+        new_in_window: Number(candidateNewRow?.current_n ?? 0),
+        previous_new: Number(candidateNewRow?.previous_n ?? 0),
+        by_status: candidateByStatus,
+      },
+      companies: {
+        total: companyByKind.reduce((n, b) => n + b.count, 0),
+        new_in_window: Number(companyNewRow?.current_n ?? 0),
+        previous_new: Number(companyNewRow?.previous_n ?? 0),
+        by_kind: companyByKind,
+        by_status: companyByStatus,
+        by_verification: companyByVerification,
+      },
+      activity: {
+        applications_applied: Number(a.applications_current ?? 0),
+        previous_applications_applied: Number(a.applications_previous ?? 0),
+        unlocks_issued: Number(a.unlocks_current ?? 0),
+        previous_unlocks_issued: Number(a.unlocks_previous ?? 0),
+        postings_published: Number(a.postings_current ?? 0),
+        previous_postings_published: Number(a.postings_previous ?? 0),
+        postings_open: Number(a.postings_open ?? 0),
+        postings_total: Number(a.postings_total ?? 0),
+      },
+      series: [...seriesMap.values()].sort((x, y) => x.day.localeCompare(y.day)),
+    };
   }
 }
