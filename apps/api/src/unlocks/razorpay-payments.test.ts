@@ -1504,7 +1504,7 @@ describe("#2749 PR 3 — an order's amount equals the catalogue's price.totalPai
     });
   }
 
-  it("the default packs: ₹999 / ₹1,599 / ₹2,999 / ₹1 charge ₹1,179 / ₹1,887 / ₹3,539 / ₹1", async () => {
+  it("the default packs: ₹999 / ₹1,599 / ₹2,999 charge ₹1,179 / ₹1,887 / ₹3,539; the ₹1 TEST pack is off sale", async () => {
     const view = await realPricing(null).getPayerCatalog();
     const product = view.products.find((p) => p.kind === "credit_pack");
     const tiers = product?.kind === "credit_pack" ? product.tiers : [];
@@ -1512,9 +1512,19 @@ describe("#2749 PR 3 — an order's amount equals the catalogue's price.totalPai
       ["pack_starter", 999, 117900, 30],
       ["pack_standard", 1599, 188700, 60],
       ["pack_big", 2999, 353900, 90],
-      // ₹1 GST rounds to the rupee (₹0.18 → ₹0): total stays ₹1 (100 paise).
-      ["pack_test", 1, 100, 30],
     ]);
+  });
+
+  it("the ₹1 TEST pack cannot be ordered from the default catalog (offered: false)", async () => {
+    const fake = makeFakeRepo();
+    const gateway = new PaymentGateway(
+      fake.repo as unknown as UnlocksRepository,
+      LIVE_CONFIG,
+      realPricing(null),
+      {} as never,
+    );
+    expect(await gateway.resolvePack("pack_test")).toBeNull();
+    expect(await gateway.resolvePack("pack_starter")).not.toBeNull();
   });
 
   it("the brief's packs charge ₹1,179 / ₹1,887 / ₹3,539, and Annual is not orderable before its date", async () => {
