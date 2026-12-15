@@ -11,6 +11,8 @@ import { StatusPill, statusLabel } from "../../../components/status-pill";
 import { NameCell } from "../../../components/name-cell";
 import { CopyId } from "../../../components/copy-id";
 import { IdentityCapNotice } from "../../../components/identity-notice";
+import { SummaryCard, SummaryStrip } from "../../../components/summary-cards";
+import type { CandidatesSummary } from "../../../lib/directory-summary";
 import { displayName, identityPosture } from "../../../lib/identity";
 import {
   formatCount,
@@ -66,6 +68,8 @@ import { CandidateSavedViews } from "./candidate-saved-views";
 export function CandidatesBank({
   initialParams,
   initialRecord,
+  summary = null,
+  canViewStudents = false,
   entitled,
   canReveal,
   canEdit,
@@ -76,6 +80,10 @@ export function CandidatesBank({
   initialParams: Record<string, string>;
   /** The record the page read for `?c=` (a reload, a shared drawer link). */
   initialRecord: InitialCandidateRecord | null;
+  /** Unfiltered counts and facets; null when the summary read failed. */
+  summary?: CandidatesSummary | null;
+  /** The session holds `manage_student_visibility`; offers the Students sub-view. */
+  canViewStudents?: boolean;
   /** The session holds `read_identity`. */
   entitled: boolean;
   /** The session holds `reveal_pii`. */
@@ -242,20 +250,114 @@ export function CandidatesBank({
           </p>
         }
         secondaryActions={
-          <CandidateSavedViews
-            query={query}
-            views={views}
-            onApply={applyView}
-            onSave={saveView}
-            onRemove={(id) => persistViews(removeSavedView(views, id))}
-          />
+          <>
+            {canViewStudents ? (
+              <Link className="btn btn--ghost" href="/students">
+                <Icon name="users-three" />
+                Moved students
+              </Link>
+            ) : null}
+            <CandidateSavedViews
+              query={query}
+              views={views}
+              onApply={applyView}
+              onSave={saveView}
+              onRemove={(id) => persistViews(removeSavedView(views, id))}
+            />
+          </>
         }
         filters={
           <>
+            <SummaryStrip label="Candidates at a glance">
+              <SummaryCard
+                label="Total candidates"
+                value={summary ? formatCount(summary.total) : "—"}
+                countUpTo={summary?.total}
+                hint={
+                  summary
+                    ? `${formatCount(summary.new_30d)} new in last 30 days`
+                    : "Summary unavailable"
+                }
+                onClick={clearAll}
+                active={!filtered}
+              />
+              <SummaryCard
+                label="Active"
+                value={summary ? formatCount(bucketCount(summary.by_status, "active")) : "—"}
+                countUpTo={summary ? bucketCount(summary.by_status, "active") : undefined}
+                hint="Status is active"
+                onClick={() => applyFilters({ status: ["active"] })}
+                active={isExactFilter(query.filters, { status: ["active"] })}
+                tone="ok"
+              />
+              <SummaryCard
+                label="Profile ready"
+                value={summary ? formatCount(summary.quick.profile_ready) : "—"}
+                countUpTo={summary?.quick.profile_ready}
+                hint="Confirmed or complete profile"
+                onClick={() => applyFilters({ profile_status: ["confirmed", "complete"] })}
+                active={isExactFilter(query.filters, { profile_status: ["confirmed", "complete"] })}
+              />
+              <SummaryCard
+                label="Resume ready"
+                value={summary ? formatCount(summary.quick.with_resume) : "—"}
+                countUpTo={summary?.quick.with_resume}
+                hint="At least one resume"
+                onClick={() => applyFilters({ has_resume: true })}
+                active={isExactFilter(query.filters, { has_resume: true })}
+              />
+              <SummaryCard
+                label="Sharing with employers"
+                value={summary ? formatCount(summary.quick.sharing_consent) : "—"}
+                countUpTo={summary?.quick.sharing_consent}
+                hint="Employer-sharing consent on"
+                onClick={() => applyFilters({ employer_sharing_consent: true })}
+                active={isExactFilter(query.filters, { employer_sharing_consent: true })}
+              />
+              <SummaryCard
+                label="Needs review"
+                value={summary ? formatCount(summary.quick.flagged) : "—"}
+                countUpTo={summary?.quick.flagged}
+                hint={
+                  summary
+                    ? `Flagged · ${formatCount(summary.quick.deletion_scheduled)} deletion due`
+                    : "Flagged candidates"
+                }
+                onClick={() => applyFilters({ flagged: true })}
+                active={isExactFilter(query.filters, { flagged: true })}
+                tone={summary && summary.quick.flagged > 0 ? "warn" : undefined}
+              />
+            </SummaryStrip>
             <CandidateSearchBar value={query.q ?? ""} onSearch={applySearch} />
+            <div className="chiprow bank-quick" role="group" aria-label="Quick filters">
+              {(
+                [
+                  { key: "active", label: "Active", patch: { status: ["active"] } },
+                  { key: "ready", label: "Profile ready", patch: { profile_status: ["confirmed", "complete"] } },
+                  { key: "resume", label: "Has resume", patch: { has_resume: true } },
+                  { key: "consent", label: "Sharing with employers", patch: { employer_sharing_consent: true } },
+                  { key: "students", label: "Moved students", patch: { institute_linked: true } },
+                  { key: "flagged", label: "Flagged", patch: { flagged: true } },
+                ] as { key: string; label: string; patch: CandidateSearchQuery["filters"] }[]
+              ).map((quick) => {
+                const active = isExactFilter(query.filters, quick.patch);
+                return (
+                  <button
+                    key={quick.key}
+                    type="button"
+                    className={`chip chip--action${active ? " chip--selected" : ""}`}
+                    aria-pressed={active}
+                    onClick={() => applyFilters(active ? {} : quick.patch)}
+                  >
+                    {quick.label}
+                  </button>
+                );
+              })}
+            </div>
             <CandidateFilters
               filters={query.filters}
               counts={result?.counts}
+              summary={summary}
               onApply={applyFilters}
             />
           </>
@@ -385,6 +487,19 @@ export function CandidatesBank({
       />
     </div>
   );
+}
+
+/** Sum one unfiltered summary bucket; a missing key is zero, never "unknown". */
+function bucketCount(buckets: readonly { key: string; count: number }[], key: string): number {
+  return buckets.find((b) => b.key === key)?.count ?? 0;
+}
+
+/** Is the current filter set exactly this one-card shortcut? */
+function isExactFilter(filters: CandidateSearchQuery["filters"], patch: CandidateSearchQuery["filters"]): boolean {
+  const a = Object.keys(filters).sort();
+  const b = Object.keys(patch).sort();
+  if (a.length !== b.length || a.some((key, i) => key !== b[i])) return false;
+  return a.every((key) => JSON.stringify(filters[key as keyof typeof filters]) === JSON.stringify(patch[key as keyof typeof patch]));
 }
 
 /** Do two views describe the same list? The term is NOT part of the address, so it is not here. */

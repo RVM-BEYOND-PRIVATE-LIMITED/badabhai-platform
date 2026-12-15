@@ -3,7 +3,7 @@ import { requireSession } from "../../../lib/auth";
 import { can } from "../../../lib/auth/capabilities";
 import { getHealth } from "../../../lib/events";
 import { getKillSwitchStatus } from "../../../lib/entities";
-import { healthTone } from "../../../lib/format";
+import { healthGroups } from "../../../lib/health";
 import { StatusPill } from "../../../components/status-pill";
 import { PageHeader } from "../../../components/page-header";
 import { InfoPopover } from "../../../components/info-popover";
@@ -47,11 +47,18 @@ export default async function SystemPage() {
     getHealth(),
     maySeeSwitches ? getKillSwitchStatus() : Promise.reject(new Error("no capability")),
   ]);
-  const health = healthRes.status === "fulfilled" ? healthRes.value : null;
+  const probe = healthRes.status === "fulfilled" ? healthRes.value : null;
+  const health = probe?.health ?? null;
+  const groups = health ? healthGroups(health.checks) : [];
   const switches = switchesRes.status === "fulfilled" ? switchesRes.value : null;
 
-  const mocked = health
-    ? Object.entries(health.checks).filter(([, v]) => healthTone(v) === "warn")
+  const mocked: [string, string][] = health
+    ? [
+        ...(health.checks.ai_posture !== "real" ? [["ai posture", health.checks.ai_posture] as [string, string]] : []),
+        ...health.checks.ai_tasks
+          .filter((task) => task.breaching)
+          .map((task) => [`${task.task_type} fallback`, "breaching"] as [string, string]),
+      ]
     : [];
 
   return (
@@ -80,20 +87,27 @@ export default async function SystemPage() {
       )}
 
       <section className="panel" aria-labelledby="sy-health">
-        <div className="panel__head">
-          <h2 className="panel__title" id="sy-health">
-            System health
-          </h2>
-          <p className="panel__sub">Live from the API health probe.</p>
+        <div className="panel__head panel__head--row">
+          <div>
+            <h2 className="panel__title" id="sy-health">
+              System health
+            </h2>
+            <p className="panel__sub">Live from the API health probe.</p>
+          </div>
+          {probe ? (
+            <span className={`pill pill--${probe.state === "ok" ? "ok" : probe.state === "degraded" ? "warn" : "bad"}`}>
+              {probe.state === "ok" ? "Healthy" : probe.state === "degraded" ? "Degraded" : "Unreachable"}
+            </span>
+          ) : null}
         </div>
 
         {health === null ? (
           <div className="state state--error">
             <h3 className="state__title">The health probe is unreachable</h3>
             <p className="state__body">
-              No dependency status could be read at all. That is itself a finding: either
-              the API is down, or this portal cannot reach it — and in both cases the
-              platform&apos;s real health is unknown from here rather than fine.
+              No dependency status could be read at all. The API is down, this portal cannot
+              reach it, or its health response did not match the contract — the platform&apos;s
+              real health is unknown from here rather than fine.
             </p>
             <div className="state__actions">
               <Link className="btn btn--ghost" href="/system">
@@ -104,21 +118,39 @@ export default async function SystemPage() {
           </div>
         ) : (
           <>
-            <ul className="health">
-              {Object.entries(health.checks).map(([name, value]) => {
-                const tone = healthTone(value);
-                return (
-                  <li className="health__row" key={name}>
-                    <span className={`dot dot--${tone}`} aria-hidden="true" />
-                    <span className="health__name">{name.replace(/_/g, " ")}</span>
-                    <span className={`health__value health__value--${tone}`}>{value}</span>
-                  </li>
-                );
-              })}
-            </ul>
+            {probe?.state === "degraded" ? (
+              <div className="alert alert--warn" role="status">
+                <p className="alert__body">
+                  The API answered HTTP {probe.httpStatus}: a hard dependency is down. The checks
+                  below come from that same response.
+                </p>
+              </div>
+            ) : null}
+            {groups.map((group) => (
+              <div className="panel-section" key={group.id}>
+                <h3 className="panel__section-title">{group.title}</h3>
+                <ul className="health">
+                  {group.rows.map((row) => (
+                    <li className="health__row health__row--rich" key={row.key}>
+                      <span className={`dot dot--${row.tone}`} aria-hidden="true" />
+                      <span className="health__name">
+                        {row.label}
+                        {row.note ? <span className="health__note">{row.note}</span> : null}
+                      </span>
+                      <span className={`health__value health__value--${row.tone}`}>{row.value}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
             <p className="field__help">
-              Environment <strong>{health.environment}</strong>. A check reading{" "}
-              <code>mock</code> is deliberately amber, never green.
+              Environment <strong>{health.environment}</strong>
+              {health.build ? (
+                <>
+                  {" "}· build <code className="code">{health.build}</code>
+                </>
+              ) : null}
+              . A check reading <code>mock</code> is deliberately amber, never green.
             </p>
           </>
         )}

@@ -224,6 +224,9 @@ importers:
       '@badabhai/design-tokens':
         specifier: workspace:*
         version: link:../../packages/design-tokens
+      '@badabhai/icons':
+        specifier: workspace:*
+        version: link:../../packages/icons
       next:
         specifier: ^15.5.29
         version: 15.5.29(@types/node@22.19.20)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)

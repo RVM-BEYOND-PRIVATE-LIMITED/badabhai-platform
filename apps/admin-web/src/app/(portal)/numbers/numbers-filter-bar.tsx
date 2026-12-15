@@ -69,7 +69,7 @@ export function NumbersFilterBar({
       </label>
 
       <label className="field">
-        <span className="field__label">Weeks</span>
+        <span className="field__label">Weeks (1–26)</span>
         <input
           className="field__input"
           type="number"
@@ -86,6 +86,11 @@ export function NumbersFilterBar({
           Apply
           <SubmitPendingCue pending={pending} message="Applying the filters…" />
         </button>
+        {city !== "all" || trade !== "all" || weeks !== "12" ? (
+          <a className="btn btn--ghost" href="/numbers">
+            Reset
+          </a>
+        ) : null}
       </div>
     </form>
   );

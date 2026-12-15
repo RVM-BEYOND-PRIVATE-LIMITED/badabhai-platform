@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildAdminAttention } from "./attention";
 import type { AttentionInput } from "./attention";
+import type { HealthChecks, HealthResult } from "../../lib/health";
 
 /**
  * The console's "needs attention" rules.
@@ -10,9 +11,44 @@ import type { AttentionInput } from "./attention";
  * noise: a healthy platform must produce an empty list.
  */
 
+function healthResult(
+  checks: Partial<HealthChecks> = {},
+  options: { environment?: string; state?: HealthResult["state"] } = {},
+): HealthResult {
+  const state = options.state ?? "ok";
+  const base: HealthChecks = {
+    database: "up",
+    redis: "up",
+    deletion_sweep: "up",
+    candidate_index: "up",
+    ai_service: "up",
+    ai_posture: "real",
+    ai_tasks: [],
+    ai_tasks_window_hours: 24,
+    storage_config: {
+      supabase: "configured",
+      buckets: {},
+      resume_render_enabled: false,
+      armed_without_credentials: false,
+    },
+    ...checks,
+  };
+  return {
+    state,
+    httpStatus: state === "degraded" ? 503 : 200,
+    health: {
+      status: state === "ok" ? "ok" : "error",
+      service: "api",
+      environment: options.environment ?? "production",
+      timestamp: "2026-10-01T09:00:00.000Z",
+      checks: base,
+    },
+  };
+}
+
 const HEALTHY: AttentionInput = {
   metrics: { breaches: [], by_event_name: [], window_days: 7 },
-  health: { environment: "production", checks: { db: "up", redis: "up", sms: "real" } },
+  health: healthResult(),
   mayReadEvents: true,
   mayReadFeedback: true,
   metricsFailed: false,
@@ -26,7 +62,7 @@ describe("buildAdminAttention", () => {
   it("raises a CRITICAL item for a dependency that is down, and names it", () => {
     const out = buildAdminAttention({
       ...HEALTHY,
-      health: { environment: "production", checks: { db: "up", redis: "down" } },
+      health: healthResult({ redis: "down" }, { state: "degraded" }),
     });
     expect(out).toHaveLength(1);
     expect(out[0]!.tone).toBe("critical");
@@ -42,7 +78,7 @@ describe("buildAdminAttention", () => {
         by_event_name: [],
         window_days: 7,
       },
-      health: { environment: "staging", checks: { db: "down", sms: "mock" } },
+      health: healthResult({ database: "down", ai_posture: "mock" }, { environment: "staging", state: "degraded" }),
     });
     // down → breaches → mock. An outage outranks a tripped cap outranks a simulated provider.
     expect(out.map((i) => i.id)).toEqual(["health-down", "breaches", "health-mock"]);
@@ -121,17 +157,20 @@ describe("buildAdminAttention", () => {
   it("surfaces a SIMULATED dependency — a green console quietly running on mocks is how a staging config reaches production unnoticed", () => {
     const out = buildAdminAttention({
       ...HEALTHY,
-      health: { environment: "production", checks: { db: "up", sms: "mock" } },
+      health: healthResult({ ai_posture: "mock" }),
     });
     expect(out).toHaveLength(1);
     expect(out[0]!.id).toBe("health-mock");
     expect(out[0]!.tone).toBe("info");
-    expect(out[0]!.body).toContain("sms");
+    expect(out[0]!.body).toContain("AI");
     expect(out[0]!.body).toContain("production");
   });
 
   it("distinguishes an unreachable probe from an all-clear", () => {
-    const out = buildAdminAttention({ ...HEALTHY, health: null });
+    const out = buildAdminAttention({
+      ...HEALTHY,
+      health: { state: "unreachable", health: null, httpStatus: null },
+    });
     expect(out.map((i) => i.id)).toContain("health-unreachable");
     expect(out.find((i) => i.id === "health-unreachable")!.body).toContain("not an all-clear");
   });
@@ -156,7 +195,7 @@ describe("buildAdminAttention", () => {
   it("treats 'real' and 'up' as healthy, and never flags them", () => {
     const out = buildAdminAttention({
       ...HEALTHY,
-      health: { environment: "production", checks: { sms: "real", db: "up", cache: "ok" } },
+      health: healthResult(),
     });
     expect(out).toEqual([]);
   });
@@ -257,7 +296,7 @@ describe("feedback waiting to be read", () => {
         by_event_name: [{ key: "feedback.submitted", count: 2 }],
         window_days: 7,
       },
-      health: { environment: "staging", checks: { db: "down", sms: "mock" } },
+      health: healthResult({ database: "down", ai_posture: "mock" }, { environment: "staging", state: "degraded" }),
     });
     expect(out.map((i) => i.id)).toEqual([
       "health-down",

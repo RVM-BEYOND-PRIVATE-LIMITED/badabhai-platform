@@ -109,6 +109,9 @@ import { NameTokenService } from "./candidate-index/name-token.service";
 import { AdminCompaniesRepository } from "./companies/admin-companies.repository";
 import { AdminCompaniesService } from "./companies/admin-companies.service";
 import { AdminCompaniesController } from "./companies/admin-companies.controller";
+import { AdminDirectorySummaryController } from "./directory-summary/admin-directory-summary.controller";
+import { AdminDirectorySummaryService } from "./directory-summary/admin-directory-summary.service";
+import { AdminDirectorySummaryRepository } from "./directory-summary/admin-directory-summary.repository";
 import {
   AdminCompanyImportController,
   AdminCompanyImportRepository,
@@ -331,6 +334,8 @@ import { WorkerQualificationsRepository } from "../profiles/worker-qualification
     // B5 (#2559) — the Candidates data-bank search list (POST: the term travels
     // in the body, never the URL — ADR-0062 §3.6).
     AdminCandidatesController,
+    // Counts-only directory summaries (cards/dashboard); each route carries its own gate.
+    AdminDirectorySummaryController,
     // #2564 (B10) — the company record (create / edit / archive / restore / list / detail).
     AdminCompaniesController,
     // #3121 - the never-registered Campus payments, read from the company move's ledger.
@@ -353,6 +358,8 @@ import { WorkerQualificationsRepository } from "../profiles/worker-qualification
     AdminCorrectionsController,
   ],
   providers: [
+    AdminDirectorySummaryRepository,
+    AdminDirectorySummaryService,
     AdminCompanyImportRepository,
     AdminCampusHeldRolesService,
     AdminCampusDriveContactRepository,

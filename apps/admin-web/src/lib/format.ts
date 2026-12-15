@@ -157,7 +157,7 @@ export function formatSuppressible(
 /** Map a health check value to a severity the UI can colour. */
 export function healthTone(value: string): "ok" | "warn" | "bad" {
   const v = value.toLowerCase();
-  if (v === "up" || v === "ok" || v === "real") return "ok";
+  if (v === "up" || v === "ok" || v === "real" || v === "configured") return "ok";
   if (v === "down" || v === "error" || v === "fail") return "bad";
   // `mock`, `degraded`, `unknown` — not broken, but not the real thing either, and
   // saying so plainly is the entire point of TD81.

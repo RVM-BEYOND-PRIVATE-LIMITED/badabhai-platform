@@ -39,6 +39,10 @@ const filtersSchema = z
     role_experience_months_max: z.coerce.number().int().nonnegative().max(1200).optional(),
     state: z.array(z.string().min(1)).max(20).optional(),
     city: z.array(z.string().min(1)).max(20).optional(),
+    domain_id: z.array(z.string().uuid()).max(20).optional(),
+    availability_status: z.array(z.string().min(1)).max(20).optional(),
+    shift_preference: z.array(z.string().min(1)).max(20).optional(),
+    education_level: z.array(z.string().min(1)).max(20).optional(),
     language: z.array(z.string().min(1)).max(20).optional(),
     profile_status: z.array(z.string().min(1)).max(20).optional(),
     has_resume: z.boolean().optional(),
@@ -49,6 +53,8 @@ const filtersSchema = z
     deletion_scheduled: z.boolean().optional(),
     flagged: z.boolean().optional(),
     is_test_account: z.boolean().optional(),
+    institute_linked: z.boolean().optional(),
+    employer_sharing_consent: z.boolean().optional(),
     form_level: z
       .array(z.enum(["easy", "medium", "hard"]))
       .max(3)

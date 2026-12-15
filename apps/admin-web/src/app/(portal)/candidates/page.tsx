@@ -1,6 +1,7 @@
 import { requireCapability } from "../../../lib/auth";
 import { can } from "../../../lib/auth/capabilities";
 import { readCandidateRecord } from "../../../lib/candidate-detail";
+import { getCandidatesSummary } from "../../../lib/directory-summary";
 import { CANDIDATE_PARAM } from "./candidate-drawer-model";
 import { CandidatesBank } from "./candidates-bank";
 import type { InitialCandidateRecord } from "./candidate-drawer";
@@ -37,8 +38,12 @@ export default async function CandidatesPage({
   // separate client read), never after it.
   const openId = one(sp[CANDIDATE_PARAM]);
   const openRead = openId ? readCandidateRecord(openId) : null;
+  const [openResult, summary] = await Promise.all([
+    openId && openRead ? openRead : Promise.resolve(null),
+    Promise.resolve().then(getCandidatesSummary).catch(() => null),
+  ]);
   const initialRecord: InitialCandidateRecord | null =
-    openId && openRead ? { id: openId, result: await openRead } : null;
+    openId && openResult ? { id: openId, result: openResult } : null;
 
   // The address as plain strings for the first client render. `c` is ignored by the list parser.
   const initialParams: Record<string, string> = {};
@@ -52,6 +57,8 @@ export default async function CandidatesPage({
       <CandidatesBank
         initialParams={initialParams}
         initialRecord={initialRecord}
+        summary={summary}
+        canViewStudents={can(session.capabilities, "manage_student_visibility")}
         entitled={can(session.capabilities, "read_identity")}
         canReveal={can(session.capabilities, "reveal_pii")}
         canEdit={can(session.capabilities, "edit_candidates")}

@@ -18,6 +18,12 @@ import {
   type CompanyMetrics,
 } from "../../../lib/companies";
 import {
+  bucketCount,
+  getCompaniesSummary,
+  type CompaniesSummary,
+} from "../../../lib/directory-summary";
+import { SummaryCard, SummaryStrip } from "../../../components/summary-cards";
+import {
   isAdminRequestError,
   isAdminUnauthorized,
   isAdminForbidden,
@@ -95,6 +101,7 @@ export default async function CompaniesPage({
   const filtered = Boolean(kind || status || verification || name || city || gst);
 
   let data: Awaited<ReturnType<typeof listCompanies>> | null = null;
+  let summary: CompaniesSummary | null = null;
   let metrics = new Map<string, CompanyMetrics>();
   let failed = false;
   let nameSearchUnavailable = false;
@@ -105,17 +112,22 @@ export default async function CompaniesPage({
   // refuse. The page forwards it (so the refusal is the server's own answer); `filtered` tells
   // `readRefusal` that a 400 is the operator's filter rather than an outage.
   try {
-    data = await listCompanies({
-      kind: kind ? COMPANY_KIND_FILTER_ROLES[kind] : undefined,
-      status: status as CompanyStatus | undefined,
-      verification: verification as CompanyVerificationStatus | undefined,
-      name,
-      city,
-      gst,
-      sort,
-      page,
-      pageSize: size,
-    });
+    const [pageData, summaryData] = await Promise.all([
+      listCompanies({
+        kind: kind ? COMPANY_KIND_FILTER_ROLES[kind] : undefined,
+        status: status as CompanyStatus | undefined,
+        verification: verification as CompanyVerificationStatus | undefined,
+        name,
+        city,
+        gst,
+        sort,
+        page,
+        pageSize: size,
+      }),
+      Promise.resolve().then(getCompaniesSummary).catch(() => null),
+    ]);
+    data = pageData;
+    summary = summaryData;
     metrics = await getCompanyMetricsFor(data.items.map((item) => item.id)).catch(
       () => new Map<string, CompanyMetrics>(),
     );
@@ -308,19 +320,78 @@ export default async function CompaniesPage({
         }
         filters={
           <>
+            <SummaryStrip label="Companies at a glance">
+              <SummaryCard
+                label="Total customers"
+                value={summary ? formatCount(summary.total) : "—"}
+                countUpTo={summary?.total}
+                hint={
+                  summary
+                    ? `${formatCount(bucketCount(summary.by_kind, "employer"))} companies · ${formatCount(bucketCount(summary.by_kind, "agent"))} agencies`
+                    : "Summary unavailable"
+                }
+                href="/companies"
+                active={!kind && !status && !verification}
+                info="One row per root organisation; team-member logins are listed under their company."
+              />
+              <SummaryCard
+                label="Active"
+                value={summary ? formatCount(bucketCount(summary.by_status, "active")) : "—"}
+                countUpTo={summary ? bucketCount(summary.by_status, "active") : undefined}
+                hint="Status is active"
+                href={summaryHref({ status: "active" })}
+                active={status === "active"}
+                tone="ok"
+              />
+              <SummaryCard
+                label="Verified"
+                value={summary ? formatCount(bucketCount(summary.by_verification, "verified")) : "—"}
+                countUpTo={summary ? bucketCount(summary.by_verification, "verified") : undefined}
+                hint="Profile verification passed"
+                href={summaryHref({ verification: "verified" })}
+                active={verification === "verified"}
+              />
+              <SummaryCard
+                label="Awaiting verification"
+                value={summary ? formatCount(bucketCount(summary.by_verification, "pending")) : "—"}
+                countUpTo={summary ? bucketCount(summary.by_verification, "pending") : undefined}
+                hint="Verification pending"
+                href={summaryHref({ verification: "pending" })}
+                active={verification === "pending"}
+                tone={summary && bucketCount(summary.by_verification, "pending") > 0 ? "warn" : undefined}
+              />
+              <SummaryCard
+                label="Suspended or archived"
+                value={
+                  summary
+                    ? `${formatCount(bucketCount(summary.by_status, "suspended"))} / ${formatCount(bucketCount(summary.by_status, "archived"))}`
+                    : "—"
+                }
+                hint="Suspended / archived"
+                href={summaryHref({ status: "suspended" })}
+                active={status === "suspended" || status === "archived"}
+                tone={summary && bucketCount(summary.by_status, "suspended") > 0 ? "bad" : undefined}
+              />
+              <SummaryCard
+                label="New in 30 days"
+                value={summary ? formatCount(summary.new_30d) : "—"}
+                countUpTo={summary?.new_30d}
+                hint="Registered in the last 30 days"
+              />
+            </SummaryStrip>
             <div className="segmented" role="group" aria-label="Kind">
               <FilterChip selected={!kind} href={kindHref(undefined)} cursor={undefined}>
-                All
+                {summary ? `All · ${formatCount(summary.total)}` : "All"}
               </FilterChip>
               <FilterChip
                 selected={kind === "company"}
                 href={kindHref("company")}
                 cursor={undefined}
               >
-                Companies
+                {summary ? `Companies · ${formatCount(bucketCount(summary.by_kind, "employer"))}` : "Companies"}
               </FilterChip>
               <FilterChip selected={kind === "agency"} href={kindHref("agency")} cursor={undefined}>
-                Agencies
+                {summary ? `Agencies · ${formatCount(bucketCount(summary.by_kind, "agent"))}` : "Agencies"}
               </FilterChip>
             </div>
             <FilterPanel
@@ -370,7 +441,11 @@ export default async function CompaniesPage({
                 ? filtersRefused
                   ? "That filter combination was rejected."
                   : "Nothing was fetched."
-                : `${data?.items.length ?? 0} compan${data?.items.length === 1 ? "y" : "ies"} on this page.`}
+                : data
+                  ? `Showing ${formatCount(Math.min((page - 1) * size + 1, data.total))}–${formatCount(
+                      Math.min(page * size, data.total),
+                    )} of ${formatCount(data.total)}${filtered ? ` · ${formatCount(data.items.length)} on this page` : ""}.`
+                  : "Nothing was fetched."}
             </p>
           </div>
           {filtersRefused ? null : clearFilters}
@@ -468,6 +543,19 @@ export default async function CompaniesPage({
     return queryHref("/companies", {
       ...filters,
       kind: next,
+    });
+  }
+
+  function summaryHref(patch: { status?: CompanyStatus; verification?: CompanyVerificationStatus }) {
+    return queryHref("/companies", {
+      kind,
+      verification: patch.status ? undefined : (patch.verification ?? verification),
+      status: patch.status ?? (patch.verification ? undefined : status),
+      name,
+      city,
+      gst,
+      sort: sort === "oldest" ? "oldest" : undefined,
+      size: size === 25 ? undefined : String(size),
     });
   }
 }

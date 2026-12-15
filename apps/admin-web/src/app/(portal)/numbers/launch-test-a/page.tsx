@@ -8,11 +8,13 @@ import {
 import { isAdminRequestError, isAdminUnauthorized } from "../../../../lib/admin-http";
 import { displayName } from "../../../../lib/identity";
 import {
+  formatCount,
   formatDate,
   formatRelative,
   shortId,
   timestampTitle,
 } from "../../../../lib/format";
+import { SummaryCard, SummaryStrip } from "../../../../components/summary-cards";
 import {
   LAUNCH_TEST_RESULT_LABELS,
   NUMBERS_CITY_LABELS,
@@ -87,20 +89,36 @@ export default async function LaunchTestAPage({
             </p>
           </>
         }
-        filters={<NumbersTabs active="launch-test-a" />}
       />
+      <NumbersTabs active="launch-test-a" />
 
-      <section className="panel" aria-labelledby="lta-add">
-        <div className="panel__head">
-          <h2 className="panel__title" id="lta-add">
-            Add factory
-          </h2>
-          <p className="panel__sub">
-            Record one factory and the 1–5 workers whose profiles were sent to it.
-          </p>
-        </div>
-        <RecordFactoryForm />
-      </section>
+      {page ? (
+        <SummaryStrip label="Launch test A at a glance (this page)">
+          <SummaryCard label="Factories recorded" value={formatCount(page.rows.length)} countUpTo={page.rows.length} hint={page.next_cursor ? "On this page · more pages follow" : "On this page"} />
+          <SummaryCard label="Paid" value={formatCount(page.rows.filter((r) => r.result === "paid").length)} countUpTo={page.rows.filter((r) => r.result === "paid").length} hint="Payment link paid" tone="ok" />
+          <SummaryCard label="Pending" value={formatCount(page.rows.filter((r) => r.result === "pending").length)} countUpTo={page.rows.filter((r) => r.result === "pending").length} hint="Result still pending" />
+          <SummaryCard label="Declined / no response" value={formatCount(page.rows.filter((r) => r.result === "declined" || r.result === "no_response").length)} countUpTo={page.rows.filter((r) => r.result === "declined" || r.result === "no_response").length} hint="Closed without a payment" />
+          <SummaryCard label="Profiles sent" value={formatCount(page.rows.reduce((n, r) => n + r.share_count, 0))} countUpTo={page.rows.reduce((n, r) => n + r.share_count, 0)} hint="Workers sent with those factories" />
+        </SummaryStrip>
+      ) : null}
+
+      <details className="dash-more" style={{ marginBottom: "var(--space-5)" }}>
+        <summary className="btn btn--primary">
+          <Icon name={ACTION_ICON.disclosure} className="disclosure__caret" />
+          Record a factory
+        </summary>
+        <section className="panel" aria-labelledby="lta-add" style={{ marginTop: "var(--space-4)" }}>
+          <div className="panel__head">
+            <h2 className="panel__title" id="lta-add">
+              Add factory
+            </h2>
+            <p className="panel__sub">
+              Record one factory and the 1–5 workers whose profiles were sent to it.
+            </p>
+          </div>
+          <RecordFactoryForm />
+        </section>
+      </details>
 
       <section className="panel" aria-labelledby="lta-list" aria-live="polite">
         <div className="panel__head">
@@ -109,7 +127,7 @@ export default async function LaunchTestAPage({
           </h2>
           <p className="panel__sub">
             {page
-              ? `${page.rows.length} factor${page.rows.length === 1 ? "y" : "ies"} on this page.`
+              ? `${formatCount(page.rows.length)} factor${page.rows.length === 1 ? "y" : "ies"} on this page.`
               : "Nothing was fetched."}
           </p>
         </div>

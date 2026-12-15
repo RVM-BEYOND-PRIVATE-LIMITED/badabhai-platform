@@ -188,6 +188,15 @@ export class AdminCandidatesRepository {
           ? dsql`${activeInstituteCode} IS NOT NULL`
           : dsql`${activeInstituteCode} IS NULL`,
       );
+    if (f.employer_sharing_consent !== undefined)
+      parts.push(eq(adminCandidateIndex.employerSharingConsent, f.employer_sharing_consent));
+    if (f.domain_id?.length) parts.push(inArray(adminCandidateIndex.jobDomainId, f.domain_id));
+    if (f.availability_status?.length)
+      parts.push(inArray(adminCandidateIndex.availabilityStatus, f.availability_status));
+    if (f.shift_preference?.length)
+      parts.push(inArray(adminCandidateIndex.shiftPreference, f.shift_preference));
+    if (f.education_level?.length)
+      parts.push(inArray(adminCandidateIndex.educationLevel, f.education_level));
     return parts.length > 0 ? and(...parts) : undefined;
   }
 

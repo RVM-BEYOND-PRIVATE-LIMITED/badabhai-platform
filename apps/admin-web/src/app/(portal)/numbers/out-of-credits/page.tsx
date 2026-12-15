@@ -9,11 +9,13 @@ import { isAdminRequestError, isAdminUnauthorized } from "../../../../lib/admin-
 import { displayName } from "../../../../lib/identity";
 import { customerHref } from "../../../../lib/customer";
 import {
+  formatCount,
   formatRelative,
   packCodeLabel,
   shortId,
   timestampTitle,
 } from "../../../../lib/format";
+import { SummaryCard, SummaryStrip } from "../../../../components/summary-cards";
 import { CREDIT_CALL_RESULT_LABELS } from "../../../../lib/numbers-vocabulary";
 import { PageHeader } from "../../../../components/page-header";
 import { DataGrid, type GridColumn } from "../../../../components/data-grid";
@@ -61,6 +63,12 @@ export default async function OutOfCreditsPage({
     }
   }
 
+  const rows = page?.rows ?? [];
+  const noCall = rows.filter((r) => r.last_call === null).length;
+  const willBuy = rows.filter((r) => r.last_call?.result === "reached_will_buy").length;
+  const reached = rows.filter((r) => r.last_call !== null).length;
+  const notReached = reached - willBuy;
+
   return (
     <div className="page page--list">
       <PageHeader
@@ -76,8 +84,17 @@ export default async function OutOfCreditsPage({
             <p>Logging a call records the result only — a closed code, never free text.</p>
           </>
         }
-        filters={<NumbersTabs active="out-of-credits" />}
       />
+      <NumbersTabs active="out-of-credits" />
+
+      {page ? (
+        <SummaryStrip label="Call list at a glance (this page)">
+          <SummaryCard label="Out of credits" value={formatCount(rows.length)} countUpTo={rows.length} hint={page.next_cursor ? "On this page · more pages follow" : "On this page"} />
+          <SummaryCard label="No call yet" value={formatCount(noCall)} countUpTo={noCall} hint="Awaiting a first call" tone={noCall > 0 ? "warn" : undefined} />
+          <SummaryCard label="Reached — will buy" value={formatCount(willBuy)} countUpTo={willBuy} hint="Latest call result" tone="ok" />
+          <SummaryCard label="Called — other result" value={formatCount(notReached)} countUpTo={notReached} hint="Not now, declined, no answer or wrong number" />
+        </SummaryStrip>
+      ) : null}
 
       <section className="panel" aria-labelledby="ooc-results" aria-live="polite">
         <div className="panel__head">
@@ -86,7 +103,7 @@ export default async function OutOfCreditsPage({
           </h2>
           <p className="panel__sub">
             {page
-              ? `${page.rows.length} compan${page.rows.length === 1 ? "y" : "ies"} on this page.`
+              ? `${formatCount(page.rows.length)} compan${page.rows.length === 1 ? "y" : "ies"} on this page${page.next_cursor ? " · more pages follow" : ""}.`
               : "Nothing was fetched."}
           </p>
         </div>

@@ -66,6 +66,13 @@ export const AdminCandidateSearchFiltersSchema = z
     form_level: z.array(z.enum(["easy", "medium", "hard"])).max(3).optional(),
     /** #2752 — true: only actively linked institute students; false: everyone else. */
     institute_linked: z.boolean().optional(),
+    /** Employer-sharing consent recorded on the worker profile. */
+    employer_sharing_consent: z.boolean().optional(),
+    /** Job domain UUID(s) from the candidate index. */
+    domain_id: z.array(z.string().uuid()).max(20).optional(),
+    availability_status: z.array(z.string().min(1)).max(20).optional(),
+    shift_preference: z.array(z.string().min(1)).max(20).optional(),
+    education_level: z.array(z.string().min(1)).max(20).optional(),
   })
   .strict();
 

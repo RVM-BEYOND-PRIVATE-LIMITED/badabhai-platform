@@ -274,24 +274,8 @@ export async function listAuditEntries(
 }
 
 /**
- * Platform health. `/health` is the API's own public probe — the portal reads it
- * server-side so the browser never learns the internal origin.
- *
- * `ai_posture` matters more than `ai_service`: TD81 is the case where the service is
- * absent but `/health` still 200s, and the posture field is what makes "we are silently
- * running mocked AI" visible instead of looking healthy.
+ * Platform health lives in `lib/health.ts`: the probe carries nested checks and can answer
+ * 503 with a structured diagnostic body, which `adminFetch` would throw away.
  */
-const healthSchema = z.object({
-  status: z.string(),
-  service: z.string(),
-  environment: z.string(),
-  timestamp: z.string(),
-  checks: z.record(z.string(), z.string()),
-});
-export type PlatformHealth = z.infer<typeof healthSchema>;
-
-export async function getHealth(): Promise<PlatformHealth> {
-  // `public: true` — /health takes no admin token, and sending one would be pointless
-  // credential exposure on a route that does not read it.
-  return adminFetch("/health", { schema: healthSchema, public: true });
-}
+export { getHealth } from "./health";
+export type { HealthResult, PlatformHealth } from "./health";

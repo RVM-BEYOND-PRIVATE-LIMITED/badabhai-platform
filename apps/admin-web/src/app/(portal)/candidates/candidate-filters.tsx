@@ -3,6 +3,7 @@
 import { ACTION_ICON, Icon } from "@badabhai/icons";
 import { FilterPanel } from "../../../components/filter-panel";
 import { useUrlState } from "../../../components/use-url-state";
+import type { CandidatesSummary } from "../../../lib/directory-summary";
 import {
   candidateFilterChips,
   candidateFiltersToForm,
@@ -14,16 +15,21 @@ import {
 } from "../../../lib/candidate-search-model";
 
 /**
- * The Candidates filter panel (A7, #2577): every filter `POST /admin/candidates/search` accepts,
- * in one disclosure that folds on a phone (`FilterPanel`). The common fields show; the rest sit
- * under "More filters" so the first row of results stays within reach (the A4/AW-08 rule).
- *
- * The form is a DRAFT: changing a field changes nothing until Apply, so a half-typed trade id
- * never spends a search cap. Apply commits the filters to the list (which resets to page 1).
+ * The Candidates filter panel (A7, #2577): every filter the search API accepts, with
+ * human-labelled pickers built from the unfiltered summary facets. The common fields show;
+ * the rest sit under "More filters" so the first row stays within reach.
  */
+
+interface PickerOption {
+  value: string;
+  label: string;
+  count: number;
+}
+
 export function CandidateFilters({
   filters,
   counts,
+  summary,
   onApply,
 }: {
   filters: CandidateSearchFilters;
@@ -33,12 +39,24 @@ export function CandidateFilters({
     by_city: CandidateFacet[];
     by_profile_status: CandidateFacet[];
   };
+  summary?: CandidatesSummary | null;
   onApply: (filters: CandidateSearchFilters) => void;
 }) {
   const [form, setForm] = useUrlState(candidateFiltersToForm(filters), JSON.stringify(filters));
 
   function set(key: string, value: string) {
     setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  function toggle(key: string, value: string) {
+    setForm((current) => {
+      const values = (current[key] ?? "")
+        .split(",")
+        .map((v) => v.trim())
+        .filter(Boolean);
+      const next = values.includes(value) ? values.filter((v) => v !== value) : [...values, value];
+      return { ...current, [key]: next.join(",") };
+    });
   }
 
   function submit(event: React.FormEvent) {
@@ -78,6 +96,86 @@ export function CandidateFilters({
     </label>
   );
 
+  const select = (key: string, label: string, options: string[], labelize = (s: string) => s.replace(/_/g, " ")) => {
+    const selected = form[key] ?? "";
+    const selectedValues = selected.split(",").filter(Boolean);
+    const known = new Set(options);
+    const activeLabel = selectedValues.length > 0 ? selectedValues.map(labelize).join(" + ") : "";
+    return (
+      <label className="field">
+        <span className="field__label">{label}</span>
+        <select
+          className="field__input"
+          value={selected.includes(",") ? "" : selected}
+          onChange={(e) => set(key, e.target.value)}
+        >
+          <option value="">{selectedValues.length > 0 ? `Any (${activeLabel} selected above)` : "Any"}</option>
+          {selectedValues.length > 1 ? (
+            <option value={selected}>{labelize(selectedValues.join(" + "))}</option>
+          ) : null}
+          {options.map((s) => (
+            <option key={s} value={s}>
+              {labelize(s)}
+            </option>
+          ))}
+          {selectedValues
+            .filter((v) => !known.has(v))
+            .map((v) => (
+              <option key={v} value={v}>
+                {labelize(v)}
+              </option>
+            ))}
+        </select>
+      </label>
+    );
+  };
+
+  const picker = (
+    key: string,
+    label: string,
+    options: PickerOption[],
+    fallback: React.InputHTMLAttributes<HTMLInputElement> = {},
+  ) => {
+    if (options.length === 0) return field(key, label, fallback);
+    const selected = (form[key] ?? "")
+      .split(",")
+      .map((v) => v.trim())
+      .filter(Boolean);
+    const selectedLabels = options.filter((o) => selected.includes(o.value)).map((o) => o.label);
+    return (
+      <div className="field">
+        <span className="field__label" id={`cf-${key}-label`}>{label}</span>
+        <details className="facet-picker">
+          <summary className="field__input facet-picker__summary" aria-labelledby={`cf-${key}-label`}>
+            <Icon name={ACTION_ICON.disclosure} className="disclosure__caret" />
+            {selected.length > 0
+              ? `${selectedLabels.length > 0 ? selectedLabels.join(", ") : `${selected.length} selected`}`
+              : "Any"}
+          </summary>
+          <div className="facet-picker__panel">
+            {options.map((option) => (
+              <label key={option.value} className="facet-picker__option">
+                <input
+                  type="checkbox"
+                  checked={selected.includes(option.value)}
+                  onChange={() => toggle(key, option.value)}
+                />
+                <span>{option.label}</span>
+                <span className="facet-picker__count">{option.count.toLocaleString("en-IN")}</span>
+              </label>
+            ))}
+          </div>
+        </details>
+      </div>
+    );
+  };
+
+  const chips = candidateFilterChips(filters);
+  const labelledChips = chips.map((chip) => ({
+    ...chip,
+    label: chipLabel(chip, summary),
+  }));
+
   return (
     <div className="bank-filters">
       <FilterPanel
@@ -86,32 +184,22 @@ export function CandidateFilters({
         filters={candidateFiltersToForm(filters)}
       >
         <form className="filters" onSubmit={submit} role="search">
-          <label className="field">
-            <span className="field__label">Status</span>
-            <select
-              className="field__input"
-              value={form.status ?? ""}
-              onChange={(e) => set("status", e.target.value)}
-            >
-              <option value="">Any</option>
-              {statusOptions(counts?.by_status).map((s) => (
-                <option key={s} value={s}>
-                  {s.charAt(0).toUpperCase() + s.slice(1)}
-                </option>
-              ))}
-            </select>
-          </label>
+          {select("status", "Status", ["pending", "active", "suspended"], (s) => s.charAt(0).toUpperCase() + s.slice(1))}
 
-          {field("trade_id", "Trade id", { placeholder: "dom_welder", list: "cf-trades" })}
-          <datalist id="cf-trades">
-            {(counts?.by_trade ?? []).map((facet) => (
-              <option key={facet.value} value={facet.value}>
-                {facet.count} candidates
-              </option>
-            ))}
-          </datalist>
+          {picker(
+            "trade_id",
+            "Trade",
+            (summary?.facets.trades ?? []).map((f) => ({ value: f.id, label: f.label, count: f.count })),
+            { placeholder: "e.g. dom_welder" },
+          )}
 
-          {field("role_id", "Role id", { placeholder: "role_tig_welder" })}
+          {picker(
+            "role_id",
+            "Role",
+            (summary?.facets.roles ?? []).map((f) => ({ value: f.id, label: f.label, count: f.count })),
+            { placeholder: "e.g. role_tig_welder" },
+          )}
+
           {field("min_experience_years", "Min experience (yrs)", {
             type: "number",
             min: 0,
@@ -124,33 +212,30 @@ export function CandidateFilters({
             max: 60,
             step: 0.5,
           })}
-          {field("state", "State", { placeholder: "Maharashtra" })}
-          {field("city", "City", { placeholder: "Pune", list: "cf-cities" })}
-          <datalist id="cf-cities">
-            {(counts?.by_city ?? []).map((facet) => (
-              <option key={facet.value} value={facet.value}>
-                {facet.count} candidates
-              </option>
-            ))}
-          </datalist>
 
-          <label className="field">
-            <span className="field__label">Profile</span>
-            <select
-              className="field__input"
-              value={form.profile_status ?? ""}
-              onChange={(e) => set("profile_status", e.target.value)}
-            >
-              <option value="">Any</option>
-              {profileOptions(counts?.by_profile_status).map((s) => (
-                <option key={s} value={s}>
-                  {s.replace(/_/g, " ")}
-                </option>
-              ))}
-            </select>
-          </label>
+          {picker(
+            "state",
+            "State",
+            (summary?.facets.states ?? []).map((f) => ({ value: f.value, label: f.value, count: f.count })),
+            { placeholder: "e.g. Maharashtra" },
+          )}
+          {picker(
+            "city",
+            "City",
+            (summary?.facets.cities ?? []).map((f) => ({ value: f.value, label: f.value, count: f.count })),
+            { placeholder: "e.g. Pune" },
+          )}
+
+          {select(
+            "profile_status",
+            "Profile",
+            profileOptions(counts?.by_profile_status),
+            (s) => s.replace(/_/g, " "),
+          )}
 
           {tri("has_resume", "Has a resume")}
+          {tri("employer_sharing_consent", "Sharing with employers")}
+          {tri("institute_linked", "Moved student")}
 
           <details className="bank-filters__more">
             <summary className="btn btn--ghost btn--sm">
@@ -158,7 +243,32 @@ export function CandidateFilters({
               More filters
             </summary>
             <div className="filters bank-filters__more-grid">
-              {field("language", "Language", { placeholder: "hindi" })}
+              {picker(
+                "language",
+                "Language",
+                (summary?.facets.languages ?? []).map((f) => ({ value: f.value, label: f.value, count: f.count })),
+                { placeholder: "e.g. hindi" },
+              )}
+              {picker(
+                "domain_id",
+                "Domain",
+                (summary?.facets.domains ?? []).map((f) => ({ value: f.id, label: f.label, count: f.count })),
+              )}
+              {picker(
+                "availability_status",
+                "Availability",
+                (summary?.facets.availability ?? []).map((f) => ({ value: f.value, label: f.value.replace(/_/g, " "), count: f.count })),
+              )}
+              {picker(
+                "shift_preference",
+                "Shift",
+                (summary?.facets.shifts ?? []).map((f) => ({ value: f.value, label: f.value.replace(/_/g, " "), count: f.count })),
+              )}
+              {picker(
+                "education_level",
+                "Education",
+                (summary?.facets.education ?? []).map((f) => ({ value: f.value, label: f.value.replace(/_/g, " "), count: f.count })),
+              )}
               {field("role_experience_months_min", "Role experience min (months)", {
                 type: "number",
                 min: 0,
@@ -171,23 +281,11 @@ export function CandidateFilters({
                 max: 1200,
                 step: 1,
               })}
-              <label className="field">
-                <span className="field__label">Form level</span>
-                <select
-                  className="field__input"
-                  value={form.form_level ?? ""}
-                  onChange={(e) => set("form_level", e.target.value)}
-                >
-                  <option value="">Any</option>
-                  <option value="easy">Easy</option>
-                  <option value="medium">Medium</option>
-                  <option value="hard">Hard</option>
-                </select>
-              </label>
-              {field("last_active_from", "Active from", { type: "date" })}
-              {field("last_active_to", "Active before", { type: "date" })}
-              {field("registered_from", "Registered from", { type: "date" })}
-              {field("registered_to", "Registered before", { type: "date" })}
+              {select("form_level", "Form level", ["easy", "medium", "hard"], (s) => s.charAt(0).toUpperCase() + s.slice(1))}
+              {field("last_active_from", "Active on or after (IST)", { type: "date" })}
+              {field("last_active_to", "Active on or before (IST)", { type: "date" })}
+              {field("registered_from", "Registered on or after (IST)", { type: "date" })}
+              {field("registered_to", "Registered on or before (IST)", { type: "date" })}
               {tri("deletion_scheduled", "Deletion scheduled")}
               {tri("flagged", "Flagged")}
               {tri("is_test_account", "Test account")}
@@ -204,7 +302,7 @@ export function CandidateFilters({
       </FilterPanel>
 
       <CandidateFilterChips
-        chips={candidateFilterChips(filters)}
+        chips={labelledChips}
         onRemove={(chip) => {
           const next = withoutFilterChip(filters, chip);
           setForm(candidateFiltersToForm(next));
@@ -215,16 +313,25 @@ export function CandidateFilters({
   );
 }
 
-/** The status values the API knows, plus any facet value it returned this time. */
-function statusOptions(facets: CandidateFacet[] | undefined): string[] {
-  const fixed = ["pending", "active", "suspended"];
-  const extra = (facets ?? []).map((f) => f.value).filter((v) => !fixed.includes(v));
-  return [...fixed, ...extra];
+function chipLabel(chip: CandidateFilterChip, summary?: CandidatesSummary | null): string {
+  if (chip.key === "trade_id" && chip.value) {
+    const match = summary?.facets.trades.find((t) => t.id === chip.value);
+    if (match) return `Trade: ${match.label}`;
+  }
+  if (chip.key === "role_id" && chip.value) {
+    const match = summary?.facets.roles.find((r) => r.id === chip.value);
+    if (match) return `Role: ${match.label}`;
+  }
+  if (chip.key === "domain_id" && chip.value) {
+    const match = summary?.facets.domains.find((d) => d.id === chip.value);
+    if (match) return `Domain: ${match.label}`;
+  }
+  return chip.label.replace(/_/g, " ");
 }
 
 /** The profile states known to the drawer, plus any facet value returned. */
 function profileOptions(facets: CandidateFacet[] | undefined): string[] {
-  const fixed = ["draft", "in_progress", "confirmed", "complete"];
+  const fixed = ["draft", "in_progress", "confirmed", "complete", "extracted"];
   const extra = (facets ?? []).map((f) => f.value).filter((v) => !fixed.includes(v));
   return [...fixed, ...extra];
 }

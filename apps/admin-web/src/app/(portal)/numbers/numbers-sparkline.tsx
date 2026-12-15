@@ -78,7 +78,7 @@ export function NumbersSparkline({
             key={`run-${index}`}
             points={run.map((p) => `${x(p.i)},${y(p.value)}`).join(" ")}
             fill="none"
-            stroke="var(--brand)"
+            stroke="var(--navy-700)"
             strokeWidth={2}
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -104,7 +104,7 @@ export function NumbersSparkline({
               cx={x(i)}
               cy={y(point.value)}
               r={point.before_real_payments ? 2 : 2.5}
-              fill={point.before_real_payments ? "var(--text-muted)" : "var(--brand)"}
+              fill={point.before_real_payments ? "var(--text-muted)" : "var(--navy-700)"}
             >
               <title>{`${point.week_start}: ${describePoint(point, unit)}${
                 point.before_real_payments ? " (before real payments)" : ""

@@ -25,7 +25,7 @@ const query: CandidateSearchQuery = {
     min_experience_years: 3,
     has_resume: true,
     flagged: false,
-    last_active_from: "2026-10-01T00:00:00.000Z",
+    last_active_from: "2026-09-30T18:30:00.000Z",
     form_level: ["easy", "hard"],
   },
   sort: "total_experience_years",

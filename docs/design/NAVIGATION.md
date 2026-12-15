@@ -85,6 +85,8 @@ itself. The topbar crumb reads "Group › Page" (see the header rules).
 | `/skills/discovery/[id]`                      | the candidate phrase   | Skill discovery → `/skills/discovery`                                                | `read_entities`                              |
 | `/login`, `/invite/accept`                    | Sign in, Accept invite | none (outside the portal shell)                                                      | none                                         |
 
+**Numbers views.** The four Numbers surfaces are one workspace: a dedicated tab bar (`Weekly numbers · Out-of-credits calls · Launch test A · Launch test B`) sits directly below the Numbers header on every route. The three sub-routes keep their back link to `/numbers` for the header fence and crumb, while the tab bar is the primary peer navigation.
+
 **Agency postings are not rows of Postings.** An agency posting is a `jobs` row, not a
 `job_postings` one: `/admin/job-postings/:id` answers 404 for its id, its only admin read is
 `/admin/agency-jobs/:jobId/match-skills`, and the ADR-0050 system twin in `job_postings` is not
@@ -98,6 +100,12 @@ filter panel, so it stays in view on a phone. `?kind=company|agency` sets the `r
 chip keeps the status (and drops the page cursor), and Clear filters clears both. The All view's
 grid carries a Kind column (Company · Agency, off each row's own role); a filtered view has one
 kind, which its header says, so it has none. All three views share one set of column choices.
+
+### Directory summaries and Moved students
+
+Each Directory page (`Companies`, `Candidates`, `Moved students`) opens with a row of clickable summary cards sourced from a counts-only summary read (`GET /admin/directory/{companies|candidates|students}/summary`). Card totals are global for the page (scoped only by the page's top-level Kind/visibility scope) and do not collapse when list filters change; the results line reports the filtered match count. Cards are shortcuts into the same filters the list already serves.
+
+`/students` (Moved students) is reachable from the Candidates header's **Moved students** action when the session holds `manage_student_visibility`, and from the Dashboard's Moved students card. It keeps its own capability gate, uses `DataGrid`, takes its filter options from the summary facets, and remains a peer view of Candidates rather than a 22nd sidebar row.
 
 ### The candidate drawer (A7, #2577)
 

@@ -1,17 +1,11 @@
 import { ACTION_ICON, type CanonicalIconName } from "@badabhai/icons";
-import { healthTone } from "../../lib/format";
+import type { HealthResult } from "../../lib/health";
 
 /**
  * "What needs an operator right now?" — derived from the reads the dashboard already makes.
  *
- * An operations console that opens on four counters answers "how much happened?" but never
- * "is anything wrong?", which is the only question worth asking first. This module is that
- * rule set, kept pure and separate from the page so each item is unit-testable and so it is
- * obvious that nothing is invented: every item is a statement about a value that is actually
- * in the metrics or health payload.
- *
- * An empty list is a good outcome and the band does not render. A console that always shows
- * a banner teaches its operators to stop reading banners.
+ * The health input is the typed probe result from `lib/health.ts`, so nested checks and a
+ * degraded 503 body are both read instead of being mistaken for "unreachable".
  */
 
 export type AttentionTone = "critical" | "warning" | "info";
@@ -28,66 +22,96 @@ export interface AttentionItem {
 }
 
 export interface AttentionInput {
-  /**
-   * null when the metrics read failed or the operator lacks read_events.
-   *
-   * `by_event_name` is the COMPLETE set of event names in the window — the server groups by
-   * name with no limit and no k-anonymity floor (the floor applies to the funnel's distinct
-   * subjects, not to these raw counts). That is what makes an ABSENT key readable as zero
-   * rather than as "not in the top N", which is the only reason a rule below may reason from
-   * one not being there.
-   */
   metrics: {
     /** One bucket per breach EVENT NAME — the key is the name `/events` filters by. */
     breaches: { key: string; count: number }[];
     by_event_name: { key: string; count: number }[];
     window_days: number;
   } | null;
-  /** null when the health probe is unreachable. */
-  health: { environment: string; checks: Record<string, string> } | null;
-  /** false when the operator has no read_events capability. */
+  /** Null when the health read was not attempted; `unreachable` when it failed. */
+  health: HealthResult | null;
+  /** Payload-level reasons behind AI spend cap breaches, when the summary read carried them. */
+  breachReasons?: { reason: string; count: number }[];
   mayReadEvents: boolean;
-  /** false when the operator has no read_identity capability — i.e. cannot open /feedback (#2926). */
   mayReadFeedback: boolean;
-  /** true when the metrics read was attempted and rejected (as opposed to not attempted). */
   metricsFailed: boolean;
 }
 
+const BUCKET_LABELS: Record<string, string> = {
+  ai_service: "AI service",
+  deletion_sweep: "deletion sweep",
+  candidate_index: "candidate index",
+  database: "database",
+  redis: "redis",
+};
+
 export function buildAdminAttention(input: AttentionInput): AttentionItem[] {
   const items: AttentionItem[] = [];
+  const health = input.health?.health ?? null;
 
-  // 1. A dependency that is actually DOWN outranks everything else on the screen.
-  const down = Object.entries(input.health?.checks ?? {})
-    .filter(([, v]) => healthTone(v) === "bad")
-    .map(([name]) => name.replace(/_/g, " "));
-  if (down.length > 0) {
-    items.push({
-      id: "health-down",
-      tone: "critical",
-      title: `${down.length === 1 ? "A dependency is" : `${down.length} dependencies are`} down`,
-      body: `${down.join(", ")} — platform paths that rely on ${down.length === 1 ? "it" : "them"} will be failing.`,
-      href: "/system",
-      linkLabel: "View system health",
-      linkIcon: "gauge",
-    });
+  // 1. Hard dependencies and clocks / AI reachability.
+  if (health) {
+    const critical = (
+      [
+        ["database", health.checks.database],
+        ["redis", health.checks.redis],
+      ] as const
+    )
+      .filter(([, value]) => value.toLowerCase() === "down")
+      .map(([name]) => BUCKET_LABELS[name] ?? name);
+    if (health.checks.storage_config.armed_without_credentials) critical.push("storage credentials");
+    if (critical.length > 0) {
+      items.push({
+        id: "health-down",
+        tone: "critical",
+        title: `${critical.length === 1 ? "A dependency is" : `${critical.length} dependencies are`} down`,
+        body: `${critical.join(", ")} — platform paths that rely on ${critical.length === 1 ? "it" : "them"} will be failing.`,
+        href: "/system",
+        linkLabel: "View system health",
+        linkIcon: "gauge",
+      });
+    }
+
+    const degraded = (
+      [
+        ["deletion_sweep", health.checks.deletion_sweep],
+        ["candidate_index", health.checks.candidate_index],
+        ["ai_service", health.checks.ai_service],
+      ] as const
+    )
+      .filter(([, value]) => value.toLowerCase() === "down")
+      .map(([name]) => BUCKET_LABELS[name] ?? name);
+    if (degraded.length > 0) {
+      items.push({
+        id: "health-degraded",
+        tone: "warning",
+        title: `${degraded.length === 1 ? "A background check is" : `${degraded.length} background checks are`} down`,
+        body: `${degraded.join(", ")} — serving paths may continue, but ${degraded.length === 1 ? "that clock or provider is" : "those clocks or providers are"} not doing their job.`,
+        href: "/system",
+        linkLabel: "View system health",
+        linkIcon: "gauge",
+      });
+    }
   }
 
   // 2. Spend/rate caps that actually tripped in the window.
-  //
-  // When ONE kind of cap tripped, the item links straight to that event, which is the
-  // more specific answer to "which caps tripped"; when several did, `/events` filters by
-  // one name at a time, so there is no single narrower target and the item carries no
-  // link of its own. The link is named for what it opens — "View events" is the whole
-  // log (docs/design/NAVIGATION.md), and this is one event's slice.
   const tripped = (input.metrics?.breaches ?? []).filter((b) => b.count > 0);
   const breachTotal = tripped.reduce((sum, b) => sum + b.count, 0);
   if (breachTotal > 0) {
     const only = tripped.length === 1 ? tripped[0]! : null;
+    const reasons = (input.breachReasons ?? [])
+      .filter((r) => r.count > 0)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 3);
+    const reasonText =
+      reasons.length > 0
+        ? ` Top reasons: ${reasons.map((r) => `${r.reason.replace(/^ai_spend_cap_/, "").replace(/_/g, " ")} (${r.count})`).join(", ")}.`
+        : "";
     items.push({
       id: "breaches",
       tone: "warning",
       title: `${breachTotal} cap ${breachTotal === 1 ? "breach" : "breaches"} in the last ${input.metrics?.window_days ?? "—"} days`,
-      body: "A spend or rate ceiling was hit. Check which caps tripped before raising one.",
+      body: `A spend or rate ceiling was hit.${reasonText}${reasons.length > 0 ? "" : " Check which caps tripped before raising one."}`,
       ...(only
         ? {
             href: `/events?eventName=${encodeURIComponent(only.key)}`,
@@ -98,27 +122,39 @@ export function buildAdminAttention(input: AttentionInput): AttentionItem[] {
     });
   }
 
-  // 3. A dependency that is UP but simulated. Not broken — but a green console that is
-  //    quietly running on mocks is exactly how a staging config reaches production
-  //    unnoticed, so it is stated rather than left to a reader to spot in a list.
-  const mocked = Object.entries(input.health?.checks ?? {})
-    .filter(([, v]) => v.toLowerCase() === "mock")
-    .map(([name]) => name.replace(/_/g, " "));
-  if (mocked.length > 0) {
-    items.push({
-      id: "health-mock",
-      tone: "info",
-      title: `${mocked.length} ${mocked.length === 1 ? "dependency is" : "dependencies are"} simulated`,
-      body: `${mocked.join(", ")} — up, but not exercising the real provider in ${input.health?.environment ?? "this environment"}.`,
-      href: "/system",
-      linkLabel: "View system health",
-      linkIcon: "gauge",
-    });
+  // 3. A dependency that is UP but simulated.
+  if (health) {
+    const mocked: string[] = [];
+    if (health.checks.ai_posture.toLowerCase() === "mock") mocked.push("AI");
+    if (health.checks.ai_posture.toLowerCase() === "unknown") mocked.push("AI posture");
+    if (mocked.length > 0) {
+      items.push({
+        id: "health-mock",
+        tone: "info",
+        title: `${mocked.join(", ")} ${mocked.length === 1 ? "is" : "are"} not running real calls`,
+        body: `${mocked.join(", ")} — up, but not exercising the real provider in ${health.environment}.`,
+        href: "/system",
+        linkLabel: "View system health",
+        linkIcon: "gauge",
+      });
+    }
+    const breachingTasks = health.checks.ai_tasks.filter((t) => t.breaching);
+    if (breachingTasks.length > 0) {
+      items.push({
+        id: "health-ai-fallback",
+        tone: "warning",
+        title: `${breachingTasks.length} AI ${breachingTasks.length === 1 ? "task is" : "tasks are"} falling back`,
+        body: `${breachingTasks.map((t) => t.task_type.replace(/_/g, " ")).join(", ")} exceeded the fallback threshold in the last ${health.checks.ai_tasks_window_hours} hours.`,
+        href: "/system",
+        linkLabel: "View system health",
+        linkIcon: "gauge",
+      });
+    }
   }
 
-  // 4. The console itself is partly blind. Distinguished from "nothing happened", which is
-  //    what an empty panel would otherwise imply.
-  if (input.health === null) {
+  // 4. The console itself is partly blind.
+  const unreachable = input.health === null || input.health.state === "unreachable";
+  if (unreachable) {
     items.push({
       id: "health-unreachable",
       tone: "warning",
@@ -135,37 +171,10 @@ export function buildAdminAttention(input: AttentionInput): AttentionItem[] {
     });
   }
 
-  /**
-   * 5. WORKERS WROTE IN AND NOBODY WENT TO LOOK.
-   *
-   * The Feedback screen is the only place a worker can say anything to us in their own words,
-   * and nothing on this console ever mentioned it — an operator had to remember it existed.
-   * Messages therefore sat unread for exactly as long as nobody thought of them.
-   *
-   * ── WHY THIS NUMBER IS REAL, AND WHY IT IS THE ONLY ONE ON OFFER ────────────────────────
-   * Both figures come out of `by_event_name`, which the dashboard already fetches; no read is
-   * added for this item. `feedback.submitted` is emitted inside the insert's transaction, so
-   * its count is the number of messages that arrived in the window — not an estimate. The
-   * server sends every name it grouped, so `admin.feedback_viewed` being absent means it did
-   * not happen in the window rather than that it fell off a list.
-   *
-   * There is no "unread count" endpoint and this does not invent one: a message can only be
-   * read after it arrives, so if the spine records no read of the list at all in the window,
-   * no message that ARRIVED in that window has been read. That is the strongest claim this
-   * data supports, and it is the one made. A read that happened before the read-audit event
-   * shipped left no record, which is why the copy says what the spine RECORDS rather than
-   * what an admin did.
-   *
-   * ── AND WHY IT IS `info` AND LAST ───────────────────────────────────────────────────────
-   * Nothing is broken. This is a queue nobody is standing at, which must never outrank an
-   * outage, a tripped cap or a console that has gone blind — so it is stated quietly, at the
-   * bottom, and it disappears the moment someone opens the screen.
-   */
+  // 5. Worker feedback nobody has opened.
   const eventCount = (name: string) =>
     (input.metrics?.by_event_name ?? []).find((b) => b.key === name)?.count ?? 0;
   const arrived = eventCount("feedback.submitted");
-  // Gated on the capability the Feedback screen itself declares: an item whose entire content
-  // is "go and read this" is noise to an operator the route would turn away.
   if (input.mayReadFeedback && arrived > 0 && eventCount("admin.feedback_viewed") === 0) {
     items.push({
       id: "feedback-unread",

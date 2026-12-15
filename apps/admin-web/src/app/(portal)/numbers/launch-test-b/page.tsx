@@ -71,8 +71,8 @@ export default async function LaunchTestBPage() {
             </p>
           </>
         }
-        filters={<NumbersTabs active="launch-test-b" />}
       />
+      <NumbersTabs active="launch-test-b" />
 
       {problem ? (
         <Problem problem={problem} />
@@ -262,36 +262,48 @@ function ContactsCell({ hire }: { hire: ContactsPerHireHire }) {
   if (hire.contacts.length === 0) {
     return <span className="table__meta">No contacts opened before the hire.</span>;
   }
+  const counts = new Map<string, number>();
+  for (const contact of hire.contacts) {
+    const label = contact.outcome ? UNLOCK_OUTCOME_LABELS[contact.outcome.outcome] : "No outcome yet";
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
   return (
-    <ul className="list">
-      {hire.contacts.map((contact) => (
-        <li key={contact.unlock_id}>
-          <span className="mono" title={contact.unlock_id}>
-            {shortId(contact.unlock_id)}
-          </span>{" "}
-          ·{" "}
-          {contact.worker_id ? (
-            <span className="mono" title={contact.worker_id}>
-              {shortId(contact.worker_id)}
-            </span>
-          ) : (
-            "worker erased"
-          )}{" "}
-          · opened{" "}
-          <time dateTime={contact.granted_at} title={timestampTitle(contact.granted_at)}>
-            {formatRelative(contact.granted_at)}
-          </time>{" "}
-          ·{" "}
-          {contact.outcome ? (
-            <span title={timestampTitle(contact.outcome.answered_at)}>
-              {UNLOCK_OUTCOME_LABELS[contact.outcome.outcome]} (
-              {contact.outcome.answered_by === "company" ? "company" : "desk"})
-            </span>
-          ) : (
-            <span className="table__meta">No outcome yet</span>
-          )}
-        </li>
-      ))}
-    </ul>
+    <details className="chart-table contacts-detail">
+      <summary>
+        <Icon name={ACTION_ICON.disclosure} className="disclosure__caret" />
+        {hire.contacts.length} contact{hire.contacts.length === 1 ? "" : "s"} ·{" "}
+        {[...counts.entries()].map(([label, n]) => `${label} ${n}`).join(" · ")}
+      </summary>
+      <ul className="list">
+        {hire.contacts.map((contact) => (
+          <li key={contact.unlock_id}>
+            <span className="mono" title={contact.unlock_id}>
+              {shortId(contact.unlock_id)}
+            </span>{" "}
+            ·{" "}
+            {contact.worker_id ? (
+              <span className="mono" title={contact.worker_id}>
+                {shortId(contact.worker_id)}
+              </span>
+            ) : (
+              "worker erased"
+            )}{" "}
+            · opened{" "}
+            <time dateTime={contact.granted_at} title={timestampTitle(contact.granted_at)}>
+              {formatRelative(contact.granted_at)}
+            </time>{" "}
+            ·{" "}
+            {contact.outcome ? (
+              <span title={timestampTitle(contact.outcome.answered_at)}>
+                {UNLOCK_OUTCOME_LABELS[contact.outcome.outcome]} (
+                {contact.outcome.answered_by === "company" ? "company" : "desk"})
+              </span>
+            ) : (
+              <span className="table__meta">No outcome yet</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

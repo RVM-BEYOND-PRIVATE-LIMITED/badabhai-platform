@@ -19,6 +19,7 @@ const LISTS: Array<[list: string, rows: string]> = [
   ["app/(portal)/events/page.tsx", "components/event-table.tsx"],
   ["components/entity-timeline.tsx", "components/event-table.tsx"],
   ["app/(portal)/candidates/page.tsx", "app/(portal)/candidates/candidates-bank.tsx"],
+  ["app/(portal)/students/page.tsx", "app/(portal)/students/page.tsx"],
   /* Every customer — Companies and Agencies are one list since A6 (#2576), with a Kind filter.
      A9 (#2579) moved Companies' rows onto the grid in the page itself. */
   ["app/(portal)/companies/page.tsx", "app/(portal)/companies/page.tsx"],

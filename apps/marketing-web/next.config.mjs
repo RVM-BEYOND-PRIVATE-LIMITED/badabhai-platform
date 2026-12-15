@@ -20,6 +20,10 @@ const nextConfig = {
   distDir: process.env.NODE_ENV === "production" ? ".next-build" : ".next",
   output: "standalone",
   outputFileTracingRoot: path.join(__dirname, "../.."),
+  // @badabhai/icons ships TypeScript SOURCE (no build step, no dist), so Next compiles it with
+  // this app's compiler. Same setup as payer-web and admin-web; the icons stylesheet is imported
+  // first in globals.css so the self-hosted Phosphor FILL subset is emitted from this origin.
+  transpilePackages: ["@badabhai/icons"],
   eslint: {
     // The monorepo lints via the root flat ESLint config (`pnpm lint`), so we
     // don't run Next's own ESLint during `next build`.

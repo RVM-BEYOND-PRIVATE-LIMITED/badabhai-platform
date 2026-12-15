@@ -54,6 +54,10 @@ export interface CandidateSearchFilters {
   role_experience_months_max?: number;
   state?: string[];
   city?: string[];
+  domain_id?: string[];
+  availability_status?: string[];
+  shift_preference?: string[];
+  education_level?: string[];
   language?: string[];
   profile_status?: string[];
   has_resume?: boolean;
@@ -64,6 +68,8 @@ export interface CandidateSearchFilters {
   deletion_scheduled?: boolean;
   flagged?: boolean;
   is_test_account?: boolean;
+  institute_linked?: boolean;
+  employer_sharing_consent?: boolean;
   form_level?: Array<"easy" | "medium" | "hard">;
 }
 
@@ -150,6 +156,10 @@ const ARRAY_FILTERS = [
   "role_id",
   "state",
   "city",
+  "domain_id",
+  "availability_status",
+  "shift_preference",
+  "education_level",
   "language",
   "profile_status",
   "form_level",
@@ -162,7 +172,14 @@ const NUMBER_FILTERS = [
   "role_experience_months_max",
 ] as const;
 
-const BOOLEAN_FILTERS = ["has_resume", "deletion_scheduled", "flagged", "is_test_account"] as const;
+const BOOLEAN_FILTERS = [
+  "has_resume",
+  "deletion_scheduled",
+  "flagged",
+  "is_test_account",
+  "institute_linked",
+  "employer_sharing_consent",
+] as const;
 
 const DATE_FILTERS = [
   "last_active_from",
@@ -179,16 +196,26 @@ export const CANDIDATE_FILTER_KEYS = [
   ...DATE_FILTERS,
 ] as const;
 
-/** A date input's `YYYY-MM-DD` becomes the API's ISO instant at UTC midnight; an ISO string passes. */
-function parseDate(value: string): string | undefined {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return `${value}T00:00:00.000Z`;
+/**
+ * A date input's `YYYY-MM-DD` is an IST calendar day: `_from` starts at 00:00 IST and `_to`
+ * ends at 23:59:59.999 IST. Sending UTC midnight made "on or before 15 Dec" exclude almost
+ * all of 15 December in India.
+ */
+function parseDate(value: string, endOfDay: boolean): string | undefined {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const ist = endOfDay ? `${value}T23:59:59.999+05:30` : `${value}T00:00:00.000+05:30`;
+    const at = new Date(ist);
+    return Number.isNaN(at.getTime()) ? undefined : at.toISOString();
+  }
   const at = new Date(value);
   return Number.isNaN(at.getTime()) ? undefined : at.toISOString();
 }
 
-/** A view URL's date part, for a date input: the ISO instant's first ten characters. */
+/** A view URL's date part, for a date input: the instant's IST calendar day. */
 function dateInputValue(value: string): string {
-  return value.slice(0, 10);
+  const t = new Date(value).getTime();
+  if (Number.isNaN(t)) return value.slice(0, 10);
+  return new Date(t + 330 * 60 * 1000).toISOString().slice(0, 10);
 }
 
 /**
@@ -238,7 +265,7 @@ export function parseCandidateQuery(input: URLSearchParams | string): CandidateS
   for (const key of DATE_FILTERS) {
     const raw = params.get(key);
     if (raw === null) continue;
-    const value = parseDate(raw);
+    const value = parseDate(raw, key.endsWith("_to"));
     if (value !== undefined) filters[key] = value;
   }
 
@@ -354,6 +381,10 @@ const FILTER_LABELS: Readonly<Record<string, string>> = {
   role_id: "Role",
   state: "State",
   city: "City",
+  domain_id: "Domain",
+  availability_status: "Availability",
+  shift_preference: "Shift",
+  education_level: "Education",
   language: "Language",
   profile_status: "Profile",
   form_level: "Form level",
@@ -415,6 +446,18 @@ export function candidateFilterChips(filters: CandidateSearchFilters): Candidate
     out.push({
       key: "is_test_account",
       label: filters.is_test_account ? "Test accounts" : "Real accounts",
+    });
+  }
+  if (filters.institute_linked !== undefined) {
+    out.push({
+      key: "institute_linked",
+      label: filters.institute_linked ? "Moved students" : "Not moved students",
+    });
+  }
+  if (filters.employer_sharing_consent !== undefined) {
+    out.push({
+      key: "employer_sharing_consent",
+      label: filters.employer_sharing_consent ? "Sharing with employers" : "Not sharing with employers",
     });
   }
   return out;

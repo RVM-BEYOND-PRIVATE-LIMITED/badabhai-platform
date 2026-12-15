@@ -215,7 +215,8 @@ describe("the weekly numbers page", () => {
     expect(out).toContain("fewer than 5");
     expect(out).toContain("Not available yet");
     expect(out).toContain("waits on #2749");
-    expect(out).not.toContain(">0<");
+    // A suppressed/unavailable metric never renders a numeric zero as its value.
+    expect(out).not.toContain('class="metric-row__value">0<');
   });
 
   it("headlines the newest complete cohort and groups revenue by pack", async () => {

@@ -83,4 +83,38 @@ describe("HomePage", () => {
     const h1Count = (html.match(/<h1[ >]/g) ?? []).length;
     expect(h1Count).toBe(1);
   });
+
+  it("renders the refreshed landing sections and campaign copy", () => {
+    for (const copy of [
+      "Sahi kaam. Sahi banda.",
+      "Built for the people who build India",
+      "Teen kadam, kaam shuru",
+      "Bharosa by design",
+      "Awaaz se profile. Skill se match.",
+    ]) {
+      expect(html).toContain(copy);
+    }
+  });
+
+  it("gives every code-drawn product visual an accessible name", () => {
+    const labels = [...html.matchAll(/role="img"[^>]*aria-label="([^"]+)"/g)].map((m) => m[1] ?? "");
+    expect(labels.some((label) => label.startsWith("BadaBhai product preview"))).toBe(true);
+    expect(labels.filter((label) => label.startsWith("Product preview:")).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("ships an accessible mobile menu disclosure, closed by default", () => {
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('aria-controls="mkt-mobile-menu"');
+    expect(html).toContain('aria-label="Open menu"');
+    expect(html).toMatch(/<div[^>]*id="mkt-mobile-menu"[^>]*hidden=""/);
+    // The sheet carries the same five links as the desktop nav.
+    for (const label of ["For workers", "For employers", "Pricing", "Contact", "Company login"]) {
+      expect(html).toContain(label);
+    }
+  });
+
+  it("never hides page content in markup (reveals are CSS motion-safe only)", () => {
+    expect(html).not.toMatch(/<(section|article|li)[^>]*\shidden/);
+    expect(html).not.toMatch(/style="[^"]*opacity:\s*0/);
+  });
 });
