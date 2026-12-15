@@ -63,10 +63,16 @@ const walk = (dir: string): string[] =>
 // ── the API side ────────────────────────────────────────────────────────────────────────────
 
 /**
- * GET routes that are authenticated but deliberately carry no capability: the session itself, and
- * the signed-in admin's own theme (#2819), which every admin reads whatever their role.
+ * GET routes that deliberately carry no capability: the session itself, the signed-in admin's own
+ * theme (#2819) and own Campus link (#3241), which every admin reads whatever their role, and
+ * whether Campus sign-in is on (#3241), which the sign-in page reads before any session exists.
  */
-const SESSION_ONLY_ROUTES = ["admin/me", "admin/me/display-prefs"];
+const SESSION_ONLY_ROUTES = [
+  "admin/me",
+  "admin/me/display-prefs",
+  "admin/me/campus-link",
+  "admin/sso/campus/status",
+];
 
 /**
  * Routes whose API half is FINAL but not on this branch yet (#2884).
