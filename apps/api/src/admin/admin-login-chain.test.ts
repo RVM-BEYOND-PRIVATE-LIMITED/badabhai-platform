@@ -43,6 +43,9 @@ function setup(account: { status: string } | undefined) {
     {} as never,
     {} as never,
     {} as never,
+    // #3240 — no admin is Campus-linked here; no Campus ticket is issued.
+    { isCampusOwned: async () => false, findByAdminId: async () => undefined } as never,
+    {} as never,
   );
   return { svc, otp };
 }

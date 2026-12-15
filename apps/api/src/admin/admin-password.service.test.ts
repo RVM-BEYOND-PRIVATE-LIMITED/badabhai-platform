@@ -134,6 +134,8 @@ function setup(over: { account?: Row | undefined; redisDown?: boolean } = {}) {
     sessions as never,
     auth as never,
     events as never,
+    // #3240 — no admin is Campus-linked in these tests.
+    { isCampusOwned: async () => false, findByAdminId: async () => undefined } as never,
   );
   return { svc, admins, otp, sessions, auth, events, redis, kdf, TX, session };
 }

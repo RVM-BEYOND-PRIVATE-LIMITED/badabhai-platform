@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   HttpException,
   HttpStatus,
   Inject,
@@ -25,7 +26,8 @@ import { AdminAuthService } from "./admin-auth.service";
 import { AdminAttemptLockoutService } from "./admin-attempt-lockout.service";
 import { ADMIN_ACTION_CODES, type AdminActionCode } from "./admin-actions.service";
 import { emitAdminAccountAction } from "./admin-account-event";
-import type { AuthenticatedAdmin } from "./admin-auth.guard";
+import { AdminCampusLinkRepository } from "./campus-sso/admin-campus-link.repository";
+import type { AuthenticatedAdminSession } from "./admin-auth.guard";
 import type {
   AdminAuthCodeResponse,
   AdminChangePasswordDto,
@@ -78,6 +80,8 @@ export class AdminPasswordService {
     private readonly sessions: AdminSessionService,
     private readonly auth: AdminAuthService,
     private readonly events: EventsService,
+    // #3240 C7 — a Campus-owned admin has no local door: no password sign-in, no reset.
+    private readonly campusLinks: AdminCampusLinkRepository,
   ) {}
 
   /** POST /admin/login/password — password first factor, then the shared MFA gate. */
@@ -111,7 +115,7 @@ export class AdminPasswordService {
   async requestReset(dto: AdminPasswordForgotDto): Promise<AdminAuthCodeResponse> {
     const emailHash = this.admins.emailHash(dto.email);
     const account = await this.admins.findByEmailHash(emailHash);
-    if (account?.status === "active") {
+    if (account?.status === "active" && !(await this.campusLinks.isCampusOwned(account.id))) {
       // The RAW address goes to the sender only — never stored, never logged. DISPATCHED, not
       // awaited: only a real account reaches delivery, so waiting on the provider (its latency
       // or its failure) would tell a prober which emails are admins. The response waits for the
@@ -139,6 +143,9 @@ export class AdminPasswordService {
 
     const account = await this.admins.findByEmailHash(emailHash);
     if (!account || account.status !== "active") throw new UnauthorizedException(RESET_CODE_FAILED);
+    if (await this.campusLinks.isCampusOwned(account.id)) {
+      throw new UnauthorizedException(RESET_CODE_FAILED);
+    }
 
     const updated = await this.storePassword(
       account.id,
@@ -159,13 +166,18 @@ export class AdminPasswordService {
    * and the caller's old session id is revoked outright.
    */
   async changeOwnPassword(
-    admin: Pick<AuthenticatedAdmin, "id" | "sid">,
+    admin: Pick<AuthenticatedAdminSession, "id" | "sid" | "campus">,
     dto: AdminChangePasswordDto,
     ctx: RequestContext,
   ): Promise<AdminSessionResponse> {
     const row = await this.admins.findById(admin.id);
     if (!row || row.status !== "active") {
       throw new UnauthorizedException("Invalid or expired admin session");
+    }
+    // #3240 (security review B2): a Campus-owned admin has no BadaBhai password at all; it signs in
+    // through Campus only, so there is nothing to set (and a local session would be refused anyway).
+    if (await this.campusLinks.isCampusOwned(row.id)) {
+      throw new ConflictException("This account signs in through Campus and has no BadaBhai password");
     }
     if (row.passwordHash !== null) {
       await this.verifyCurrentPassword(row, dto.current_password);
@@ -177,7 +189,11 @@ export class AdminPasswordService {
     const updated = await this.storePassword(admin.id, dto.new_password, "admin_password_set", ctx);
     if (!updated) throw new UnauthorizedException("Invalid or expired admin session");
     await this.sessions.revoke(admin.sid);
-    return this.auth.mintSession(updated, ctx);
+    // A Campus-born session stays Campus-born (same epoch, same absolute end): a password change is
+    // not a way out of the 12-hour cap (#3240, review B2).
+    return admin.campus
+      ? this.auth.mintSession(updated, ctx, admin.campus)
+      : this.auth.mintSession(updated, ctx);
   }
 
   // ---------------------------------------------------------------------------
@@ -202,8 +218,9 @@ export class AdminPasswordService {
       await this.lockout.recordFailure("password", account.id);
       throw new UnauthorizedException(SIGN_IN_FAILED);
     }
-    if (account.status !== "active") {
-      // A pending/suspended admin authenticates to NOTHING, correct password or not.
+    if (account.status !== "active" || (await this.campusLinks.isCampusOwned(account.id))) {
+      // A pending/suspended admin authenticates to NOTHING, correct password or not; nor does a
+      // Campus-owned one (#3240 C7: it signs in through Campus only).
       this.logger.warn(
         `admin password sign-in refused for non-active account admin=${account.id.slice(0, 8)}…`,
       );

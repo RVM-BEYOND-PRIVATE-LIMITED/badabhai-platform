@@ -7,7 +7,9 @@ import { EventsService } from "../events/events.service";
 import { AdminRepository } from "./admin.repository";
 import { AdminOtpService } from "./admin-otp.service";
 import { AdminInviteService } from "./admin-invite.service";
-import { AdminSessionService } from "./admin-session.service";
+import { AdminSessionService, type CampusSessionOrigin } from "./admin-session.service";
+import { AdminCampusLinkRepository } from "./campus-sso/admin-campus-link.repository";
+import { AdminSsoStore } from "./campus-sso/admin-sso.store";
 import { AdminMfaSecretStore } from "./admin-mfa.store";
 import { AdminTrustedDeviceService } from "./admin-trusted-device.service";
 import { AdminAttemptLockoutService } from "./admin-attempt-lockout.service";
@@ -80,6 +82,10 @@ export class AdminAuthService {
     private readonly devices: AdminTrustedDeviceService,
     // Security review B1 — the per-admin TOTP attempt cap on POST /admin/mfa/verify.
     private readonly lockout: AdminAttemptLockoutService,
+    // #3240 (ADR-0074) — C7: a Campus-owned admin is invisible to every local door; and the
+    // two-step ticket that replaces the email-keyed marker after a Campus sign-in.
+    private readonly campusLinks: AdminCampusLinkRepository,
+    private readonly ssoStore: AdminSsoStore,
   ) {}
 
   /** POST /admin/login/request — issue a code; NO-ENUMERATION across known/unknown emails. */
@@ -90,7 +96,7 @@ export class AdminAuthService {
     // Reserve a code identically for BOTH branches so the timing/response + 429s match. A code
     // is reserved even for an inactive/unknown account; it is simply never delivered, and verify
     // mints nothing for it (no oracle).
-    if (account && account.status === "active") {
+    if (account && account.status === "active" && !(await this.campusLinks.isCampusOwned(account.id))) {
       // ADR-0038 — the RAW address is passed for delivery only. It is never logged and never
       // stored: the DTO already normalized it, and `emailHash` remains the lookup key
       // everywhere else. A `pending` or `suspended` admin deliberately falls to the
@@ -167,9 +173,73 @@ export class AdminAuthService {
     if (!otpPassed) throw new UnauthorizedException("Incorrect or expired code");
 
     // No stored secret → cannot verify a second factor → fail closed (same 401 as a wrong code),
-    // and it COUNTS: from the outside it is a guess that did not land.
+    // and it COUNTS: from the outside it is a guess that did not land (completeSecondFactor).
+    return this.completeSecondFactor(account, dto.code, dto.trust_device === true, ctx);
+  }
+
+  /**
+   * #3240 (ADR-0074 §5) — the two-step step after a CAMPUS sign-in. The single-use ticket replaces
+   * the email (admin-web never learns it) AND the OTP-pending marker (the ticket is the proof of a
+   * fresh first factor in this flow). A wrong code burns the ticket: one guess per Campus sign-in,
+   * under the same per-admin lockout as the email-keyed step. Every failure is the same 401.
+   */
+  async verifyMfaTicket(
+    ticket: string,
+    code: string,
+    trustDevice: boolean,
+    ctx: RequestContext,
+  ): Promise<{ session: AdminSessionResponse; returnTo: string }> {
+    // Lockout BEFORE the ticket is spent, ticket spent BEFORE the code is checked (review S8).
+    const peeked = await this.ssoStore.peekMfaTicket(ticket);
+    if (!peeked) throw new UnauthorizedException("Incorrect or expired code");
+    if (await this.lockout.isLockedOut("mfa_login", peeked.admin_id)) {
+      throw new UnauthorizedException("Incorrect or expired code");
+    }
+    const record = await this.ssoStore.takeMfaTicket(ticket);
+    if (!record || record.admin_id !== peeked.admin_id) {
+      throw new UnauthorizedException("Incorrect or expired code");
+    }
+    const account = await this.admins.findById(record.admin_id);
+    if (!account || account.status !== "active") {
+      throw new UnauthorizedException("Incorrect or expired code");
+    }
+    // The ticket was issued against this credential epoch and link epoch; either moving since
+    // (a password reset, a Campus deactivation, an unlink) kills it.
+    if (passwordEpochOf(account.passwordSetAt) !== record.pwe) {
+      throw new UnauthorizedException("Incorrect or expired code");
+    }
+    const link = await this.campusLinks.findByAdminId(account.id);
+    if (
+      !link ||
+      link.linkedAt.getTime() !== record.csl ||
+      link.sessionEpoch !== record.cse ||
+      link.campusDeactivated ||
+      link.badabhaiSuspendedAt !== null
+    ) {
+      throw new UnauthorizedException("Incorrect or expired code");
+    }
+    const session = await this.completeSecondFactor(account, code, trustDevice, ctx, {
+      sessionEpoch: record.cse,
+      absoluteExpiresAtSeconds: record.sxp,
+      linkedAtMs: record.csl,
+    });
+    return { session, returnTo: record.return_to };
+  }
+
+  /**
+   * The second factor proper, shared by the email-keyed step and the Campus ticket step: the TOTP
+   * check (counted against the per-admin lockout), the first-enrolment switch, the session, and
+   * the optional trusted device. The caller has already proven a fresh first factor.
+   */
+  private async completeSecondFactor(
+    account: AdminUser,
+    code: string,
+    trustDevice: boolean,
+    ctx: RequestContext,
+    campus?: CampusSessionOrigin,
+  ): Promise<AdminSessionResponse> {
     const secret = await this.mfaStore.load(account.id);
-    if (!secret || !verifyTotp(secret, dto.code)) {
+    if (!secret || !verifyTotp(secret, code)) {
       await this.lockout.recordFailure("mfa_login", account.id);
       throw new UnauthorizedException("Incorrect or expired code");
     }
@@ -185,8 +255,8 @@ export class AdminAuthService {
       await this.admins.setMfaEnrolled(account.id, true);
     }
 
-    const session = await this.mintSession(account, ctx);
-    if (!dto.trust_device) return session;
+    const session = await this.mintSession(account, ctx, campus);
+    if (!trustDevice) return session;
     return { ...session, ...(await this.trustThisDevice(account, ctx)) };
   }
 
@@ -235,8 +305,12 @@ export class AdminAuthService {
     sid: string,
     role: AdminUser["role"],
     passwordEpoch: number,
+    campus?: CampusSessionOrigin,
   ): Promise<AdminRefreshResponse> {
-    const fresh = await this.sessions.mint(adminId, sid, role, passwordEpoch);
+    // #3240 — a Campus-born session keeps its origin, so a refresh never passes its absolute end.
+    const fresh = campus
+      ? await this.sessions.mint(adminId, sid, role, passwordEpoch, campus)
+      : await this.sessions.mint(adminId, sid, role, passwordEpoch);
     return {
       access_token: fresh.token,
       token_type: "Bearer",
@@ -326,10 +400,11 @@ export class AdminAuthService {
     account: AdminUser,
     ctx: RequestContext,
     deviceToken?: string,
+    campus?: { origin: CampusSessionOrigin; returnTo: string },
   ): Promise<AdminMfaRequiredResponse | AdminSessionResponse> {
     const roleRequires = mfaRequiredForRole(account.role);
     if (!this.config.ADMIN_MFA_REQUIRED || (!account.mfaEnabled && !roleRequires)) {
-      return this.mintSession(account, ctx);
+      return this.mintSession(account, ctx, campus?.origin);
     }
 
     // Consulted ONLY when the browser presented one — no token, no Redis read — and only for an
@@ -339,12 +414,27 @@ export class AdminAuthService {
       deviceToken !== undefined &&
       (await this.devices.isTrusted(deviceToken, account))
     ) {
-      return this.mintSession(account, ctx);
+      return this.mintSession(account, ctx, campus?.origin);
     }
 
-    // Mark OTP-passed for the single-flow OTP→MFA binding (consumed by verifyMfa). Set on BOTH
-    // MFA branches so the subsequent TOTP step is reachable only after a fresh OTP success.
-    await this.mfaStore.markOtpPassed(account.id, passwordEpochOf(account.passwordSetAt));
+    // The single-flow first-factor→MFA binding. Local doors: the OTP-pending marker (consumed by
+    // verifyMfa), set on BOTH MFA branches so the TOTP step is reachable only after a fresh first
+    // factor. Campus sign-in (#3240): a single-use ticket instead, never the email-keyed marker, so
+    // the email step cannot finish a Campus sign-in into an uncapped session.
+    let mfaTicket: string | undefined;
+    if (campus) {
+      mfaTicket = await this.ssoStore.issueMfaTicket({
+        admin_id: account.id,
+        pwe: passwordEpochOf(account.passwordSetAt),
+        cse: campus.origin.sessionEpoch,
+        sxp: campus.origin.absoluteExpiresAtSeconds,
+        csl: campus.origin.linkedAtMs,
+        return_to: campus.returnTo,
+      });
+    } else {
+      await this.mfaStore.markOtpPassed(account.id, passwordEpochOf(account.passwordSetAt));
+    }
+    const ticketField = mfaTicket ? { mfa_ticket: mfaTicket } : {};
 
     if (!account.mfaEnrolled || !account.mfaEnabled) {
       // Enrollment step ONLY — provision a fresh TOTP secret (account label = the opaque admin
@@ -355,11 +445,12 @@ export class AdminAuthService {
         status: "mfa_required",
         needs_enrollment: true,
         enrollment: { secret: enrollment.secret, otpauth_uri: enrollment.otpauthUri },
+        ...ticketField,
       };
     }
 
     // Enrolled → require the TOTP step (POST /admin/mfa/verify). No session yet, no secret leaked.
-    return { status: "mfa_required", needs_enrollment: false };
+    return { status: "mfa_required", needs_enrollment: false, ...ticketField };
   }
 
   /**
@@ -388,14 +479,17 @@ export class AdminAuthService {
    * Public for `AdminPasswordService` (0144), whose password change hands back a FRESH session:
    * every session start, whatever the door, goes through this one method and this one event.
    */
-  async mintSession(account: AdminUser, ctx: RequestContext): Promise<AdminSessionResponse> {
+  async mintSession(
+    account: AdminUser,
+    ctx: RequestContext,
+    campus?: CampusSessionOrigin,
+  ): Promise<AdminSessionResponse> {
     // B2 — the session is bound to THIS row's credential epoch. For the change-password path the
     // caller passes the UPDATED row, so the fresh session carries the NEW epoch.
-    const session = await this.sessions.create(
-      account.id,
-      account.role,
-      passwordEpochOf(account.passwordSetAt),
-    );
+    const epoch = passwordEpochOf(account.passwordSetAt);
+    const session = campus
+      ? await this.sessions.create(account.id, account.role, epoch, campus)
+      : await this.sessions.create(account.id, account.role, epoch);
     await this.events.emit({
       event_name: "admin.session_started",
       actor: { actor_type: "admin", actor_id: account.id },
@@ -423,6 +517,11 @@ export class AdminAuthService {
   private async requireActiveAccount(emailHash: string): Promise<AdminUser> {
     const account = await this.admins.findByEmailHash(emailHash);
     if (!account || account.status !== "active") {
+      throw new UnauthorizedException("Incorrect or expired code");
+    }
+    // #3240 C7 — a Campus-owned admin signs in through Campus only: every local door treats it
+    // exactly as an unknown email (same 401, no oracle).
+    if (await this.campusLinks.isCampusOwned(account.id)) {
       throw new UnauthorizedException("Incorrect or expired code");
     }
     return account;

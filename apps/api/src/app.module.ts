@@ -58,6 +58,7 @@ import { FlowCheckModule } from "./flow-check/flow-check.module";
 import { SyntheticRunModule } from "./flow-check/synthetic-run.module";
 import { ReferralAttributionModule } from "./referrals/referral-attribution.module";
 import { AdminModule } from "./admin/admin.module";
+import { CampusAdminEventsModule } from "./admin/campus-sso/campus-admin-events.module";
 import { AdminPostingsModule } from "./admin-postings/admin-postings.module";
 import { AdminHiresModule } from "./hires/admin-hires.module";
 import { AdminOutboundSignalsModule } from "./outbound-signals/admin-outbound-signals.module";
@@ -221,6 +222,10 @@ import { AppVersionModule } from "./app-version/app-version.module";
     // (`/admin/*` route group behind AdminAuthGuard). Auth + RBAC + MFA only; the feature
     // routes (events query / entity actions / PII reveal) are ADMIN-2/ADMIN-3.
     AdminModule,
+    // #3240 / ADR-0074 — Campus → BadaBhai admin events (deactivated / role_changed / reactivated)
+    // at PUT /internal/campus/v1/admin-events. Its own guard: lands even while CAMPUS_LINK_ENABLED
+    // is off (a deactivation must always land). A leaf above AdminModule and CampusLinkModule.
+    CampusAdminEventsModule,
     // #2566 — the admin posting-control WRITE surface. Above JobPostingsModule/AgencyModule
     // (both import AdminModule for its guards), so the dependency is one-directional.
     AdminPostingsModule,

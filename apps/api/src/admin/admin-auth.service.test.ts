@@ -130,6 +130,9 @@ function setup(
     invites as never,
     devices as never,
     lockout,
+    // #3240 — no admin is Campus-linked in these tests; no Campus ticket is issued.
+    { isCampusOwned: async () => false, findByAdminId: async () => undefined } as never,
+    {} as never,
   );
   return { svc, admins, otp, sessions, mfaStore, events, devices, lockout, redis };
 }

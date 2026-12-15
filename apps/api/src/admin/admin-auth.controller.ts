@@ -190,7 +190,9 @@ export class AdminAuthController {
   @UseGuards(AdminAuthGuard)
   refresh(@CurrentAdmin() admin: AuthenticatedAdminSession): Promise<AdminRefreshResponse> {
     // B2 — re-mint on the credential epoch the guard validated THIS request against.
-    return this.auth.refresh(admin.id, admin.sid, admin.role, admin.passwordEpoch);
+    return admin.campus
+      ? this.auth.refresh(admin.id, admin.sid, admin.role, admin.passwordEpoch, admin.campus)
+      : this.auth.refresh(admin.id, admin.sid, admin.role, admin.passwordEpoch);
   }
 
   /** Revoke the current admin session (logout) + emit the PII-free revoke event. */
@@ -232,7 +234,7 @@ export class AdminAuthController {
   @HttpCode(200)
   @UseGuards(AdminAuthGuard)
   changeOwnPassword(
-    @CurrentAdmin() admin: AuthenticatedAdmin,
+    @CurrentAdmin() admin: AuthenticatedAdminSession,
     @Body(new ZodValidationPipe(AdminChangePasswordSchema)) dto: AdminChangePasswordDto,
     @Ctx() ctx: RequestContext,
   ): Promise<AdminSessionResponse> {

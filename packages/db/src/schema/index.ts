@@ -74,6 +74,7 @@ import {
 } from "./invoices";
 import { paymentReceipts, receiptNumberSeries, sellerReceiptConfig } from "./receipts";
 import { onlineInterviews, workerInstituteEmails } from "./online-interviews";
+import { adminCampusLinks } from "./admin-campus-link";
 import {
   managedHiringCallbackRequests,
   managedHiringInterest,
@@ -261,6 +262,8 @@ export * from "./invoices";
 export * from "./receipts";
 // #3227 - online interviews (Google Meet) for Campus students, and the student email they need.
 export * from "./online-interviews";
+// #3240 - Campus admin single sign-on links (ADR-0074).
+export * from "./admin-campus-link";
 
 // ---------------------------------------------------------------------------
 // Inferred row types (select / insert) for use across services.
@@ -653,6 +656,8 @@ export const schema = {
   // #3227 - online interviews for Campus students (read only while ONLINE_INTERVIEWS_ROLLOUT is on).
   workerInstituteEmails,
   onlineInterviews,
+  // #3240 - Campus admin SSO links (every reader treats a missing table as no links).
+  adminCampusLinks,
   // #3115 - a company's logo key in the private COMPANY_LOGOS_BUCKET (written only while the bucket is set).
   payerLogos,
 };

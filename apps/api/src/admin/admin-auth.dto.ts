@@ -16,13 +16,13 @@ const AdminEmailSchema = z.string().trim().toLowerCase().email().max(254);
 const AdminEmailedCodeSchema = z.string().regex(/^\d{4,8}$/, "Code must be 4-8 digits");
 
 /** A 6-digit code from the authenticator app. */
-const AdminTotpCodeSchema = z.string().regex(/^\d{6}$/, "TOTP code must be 6 digits");
+export const AdminTotpCodeSchema = z.string().regex(/^\d{6}$/, "TOTP code must be 6 digits");
 
 /**
  * A "trust this device" token presented back at sign-in (migration 0144). Bounded so an
  * oversized value is rejected before it reaches a hash: the mint is 43 base64url chars.
  */
-const AdminDeviceTokenSchema = z.string().trim().min(20).max(128);
+export const AdminDeviceTokenSchema = z.string().trim().min(20).max(128);
 
 export const AdminLoginRequestSchema = z
   .object({
@@ -142,6 +142,12 @@ export interface AdminMfaRequiredResponse {
     secret: string;
     otpauth_uri: string;
   };
+  /**
+   * #3240 (ADR-0074 §5) — present ONLY after a Campus sign-in. The opaque, single-use, 5-minute
+   * ticket that POST /admin/sso/campus/mfa/verify takes instead of the email (admin-web never
+   * learns a Campus admin's email). Stored server-side only as its HMAC.
+   */
+  mfa_ticket?: string;
 }
 
 /** A minted admin session (returned only after the first factor + the MFA gate both pass). */

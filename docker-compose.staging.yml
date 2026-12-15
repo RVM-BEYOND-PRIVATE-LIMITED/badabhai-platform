@@ -577,6 +577,13 @@ services:
       # sha256). No migration. `:-false` because this bool rejects "".
       CAMPUS_RESUME_LINK_ENABLED: ${CAMPUS_RESUME_LINK_ENABLED:-false}
       CAMPUS_OUTBOUND_SERVICE_TOKEN: ${CAMPUS_OUTBOUND_SERVICE_TOKEN:-}
+      # #3240 / ADR-0074 - CAMPUS ADMIN SINGLE SIGN-ON. Off is today exactly: the SSO routes 404 and
+      # no session is Campus-born. On (after migration 0208): Campus admins sign in to the admin
+      # portal through jobs.rvmcad.org. The client secret goes to Campus in X-Service-Token on the
+      # token call (Campus holds only its sha256). Issuer, client id, redirect URI and the 12-hour
+      # cap are code defaults. `:-false` because this bool rejects "".
+      CAMPUS_ADMIN_SSO_ENABLED: ${CAMPUS_ADMIN_SSO_ENABLED:-false}
+      CAMPUS_SSO_CLIENT_SECRET: ${CAMPUS_SSO_CLIENT_SECRET:-}
       # #3227 — online interviews (Google Meet) with Campus students: the switch (`:-off`, the same
       # grammar and preflight as the other rollouts) and the Campus Google service account.
       ONLINE_INTERVIEWS_ROLLOUT: ${ONLINE_INTERVIEWS_ROLLOUT:-off}

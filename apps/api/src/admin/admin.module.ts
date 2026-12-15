@@ -17,6 +17,12 @@ import { MatchModule } from "../match/match.module";
 import { WorkersModule } from "../workers/workers.module";
 import { PushQueueModule } from "../push/push-queue.module";
 import { AdminRepository } from "./admin.repository";
+import { AdminCampusLinkRepository } from "./campus-sso/admin-campus-link.repository";
+import { AdminSsoStore } from "./campus-sso/admin-sso.store";
+import { CampusSsoClient } from "./campus-sso/campus-sso.client";
+import { CampusSsoFlowTokens } from "./campus-sso/campus-sso-flow";
+import { AdminSsoService } from "./campus-sso/admin-sso.service";
+import { AdminSsoController } from "./campus-sso/admin-sso.controller";
 import { AdminSessionService } from "./admin-session.service";
 import { AdminOtpService } from "./admin-otp.service";
 import { AdminMfaSecretStore } from "./admin-mfa.store";
@@ -310,6 +316,8 @@ import { WorkerQualificationsRepository } from "../profiles/worker-qualification
   ],
   controllers: [
     AdminAuthController,
+    // #3240 / ADR-0074 — Campus admin single sign-on (404 while CAMPUS_ADMIN_SSO_ENABLED is off).
+    AdminSsoController,
     AdminEventsController,
     AdminActionsController,
     AdminPiiRevealController,
@@ -358,6 +366,12 @@ import { WorkerQualificationsRepository } from "../profiles/worker-qualification
     AdminCorrectionsController,
   ],
   providers: [
+    // #3240 / ADR-0074 — Campus admin single sign-on.
+    AdminCampusLinkRepository,
+    AdminSsoStore,
+    CampusSsoClient,
+    CampusSsoFlowTokens,
+    AdminSsoService,
     AdminDirectorySummaryRepository,
     AdminDirectorySummaryService,
     AdminCompanyImportRepository,
@@ -614,6 +628,8 @@ import { WorkerQualificationsRepository } from "../profiles/worker-qualification
     AdminRolesGuard,
     AdminSessionService,
     AdminRepository,
+    // #3240 — for the Campus admin-events receiver (CampusAdminEventsModule).
+    AdminCampusLinkRepository,
     AdminIdentityService,
   ],
 })

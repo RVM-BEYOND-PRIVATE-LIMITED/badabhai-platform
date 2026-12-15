@@ -55,7 +55,7 @@ function setup(initialSetAt: Date | null = null) {
   } as unknown as AdminRepository;
   const queue = { client: Promise.resolve(redis) } as unknown as Queue;
   const jwt = new JwtService({ secret: SECRET, signOptions: { algorithm: "HS256" } });
-  return { svc: new AdminSessionService(config, jwt, queue, admins), live, jwt, store };
+  return { svc: new AdminSessionService(config, jwt, queue, admins, { isCampusOwned: async () => false, findByAdminId: async () => undefined } as never), live, jwt, store };
 }
 
 /** Mint the way the app does: on the CURRENT row's epoch. */

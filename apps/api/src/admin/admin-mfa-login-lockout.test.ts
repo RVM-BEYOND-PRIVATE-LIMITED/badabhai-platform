@@ -87,6 +87,8 @@ function setup() {
     {} as never,
     devices as never,
     lockout,
+    { isCampusOwned: async () => false, findByAdminId: async () => undefined } as never,
+    {} as never,
   );
   const passwords = new AdminPasswordService(
     config,
@@ -97,6 +99,7 @@ function setup() {
     sessions as never,
     auth,
     events as never,
+    { isCampusOwned: async () => false, findByAdminId: async () => undefined } as never,
   );
   const wrong = currentTotpCode(secret) === "000000" ? "111111" : "000000";
   return { auth, passwords, sessions, redis, secret, wrong };
