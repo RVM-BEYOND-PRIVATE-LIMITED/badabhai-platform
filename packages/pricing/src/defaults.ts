@@ -76,11 +76,19 @@ export const DEFAULT_CATALOG: Catalog = catalogSchema.parse({
         { code: "pack_starter", priceInr: 999, credits: 20, windowDays: 14, validityDays: 30 },
         { code: "pack_standard", priceInr: 1599, credits: 40, windowDays: 14, validityDays: 60 },
         { code: "pack_big", priceInr: 2999, credits: 100, windowDays: 14, validityDays: 90 },
-        // TEST PACK (live-payments rehearsal): ₹1 / 1 credit / 30d. Toggle visibility
-        // without a deploy via PUT /pricing/catalog: `offered: false` hides it
-        // (`isCreditPackOnSale` false → order 404), removing the flag shows it again.
-        // Keep windowDays: 14 (required by older readers). Remove before full launch.
-        { code: "pack_test", priceInr: 1, credits: 1, windowDays: 14, validityDays: 30 },
+        // TEST PACK (live-payments rehearsal): ₹1 / 1 credit / 30d. OFF SALE since the
+        // rehearsal payment went through (15 Dec 2026): `offered: false` hides it from the
+        // payer catalog and an order for it 404s (`isCreditPackOnSale` false). The tier stays
+        // listed so the rehearsal's payment, receipt and credit grant still resolve the code.
+        // Removing the flag puts it back on sale. Keep windowDays: 14 (required by older readers).
+        {
+          code: "pack_test",
+          priceInr: 1,
+          credits: 1,
+          windowDays: 14,
+          validityDays: 30,
+          offered: false,
+        },
       ],
     },
     {

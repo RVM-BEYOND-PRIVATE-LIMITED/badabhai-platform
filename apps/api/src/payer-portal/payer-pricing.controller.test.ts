@@ -87,7 +87,8 @@ describe("PayerPricingController — GET /payer/pricing/catalog (D-6 + #2085)", 
     expect(res.products.filter((p) => p.kind !== "credit_pack")).toEqual(
       DEFAULT_CATALOG.products.filter((p) => p.kind !== "credit_pack" && p.kind !== "managed_hiring"),
     );
-    // Credit packs are projected (#2749): same codes, prices, credits, window and validity, in order.
+    // Credit packs are projected (#2749): same codes, prices, credits, window and validity, in
+    // order, for the packs on sale only — an `offered: false` tier (pack_test) is left out.
     const packs = creditPackOf(res.products)!;
     const source = DEFAULT_CATALOG.products.find((p) => p.kind === "credit_pack")!;
     expect(packs.code).toBe(source.code);
@@ -99,7 +100,7 @@ describe("PayerPricingController — GET /payer/pricing/catalog (D-6 + #2085)", 
         windowDays,
         validityDays,
       })),
-    ).toEqual(source.tiers);
+    ).toEqual(source.tiers.filter((t) => !("offered" in t && t.offered === false)));
   });
 
   it("the top-level keys are the D-6 ones plus the additive #2085 `prices` + `priced_at`", async () => {
@@ -458,14 +459,13 @@ describe("GET /payer/pricing/catalog — credit packs on sale only, with GST (#2
       ],
     });
 
-  it("#2749: with NO stored row the DEFAULT packs (Starter, Standard, Big + TEST) are listed", async () => {
+  it("#2749: with NO stored row the DEFAULT packs (Starter, Standard, Big) are listed; the off-sale TEST pack is not", async () => {
     const view = await serviceOver(undefined).getPayerCatalog();
     expect(view).toMatchObject({ source: "default", revision: 0 });
     expect(creditPackOf(view.products)!.tiers.map((t) => t.code)).toEqual([
       "pack_starter",
       "pack_standard",
       "pack_big",
-      "pack_test",
     ]);
   });
 
