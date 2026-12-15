@@ -3,10 +3,20 @@
 **Who:** the owner runs every production step (D15). The placement team resolves the exception
 list. The Campus team runs the Campus side (RVMBeyond_jobportal#156 and #160).
 
-**What moves:** each company's account, its live jobs, the applicants of those jobs (with their
+**What the tool can move:** each company's account, its live jobs, the applicants of those jobs (with their
 stage), the contacts it had already opened, and its unused CV views as credits. The tool is
 `apps/api/src/payers/import-campus-companies.cli.ts`. It reads Campus's export bundle (format v1,
 `docs/api/company-export-bundle.md` in the jobportal repo), never the Campus database.
+
+**The move of 15 Dec 2026 (owner rulings):** one batch for every company, no pilot, after a full
+local rehearsal on a test bundle. Jobs and applicants **stay on Campus** (RVM's admins handle them
+until they close), so the bundle carries companies, logins and unused plans only:
+`jobs.jsonl` and `applications.jsonl` are present but empty (listed in the manifest, `records: 0`).
+Still pass `--worker-hold-live` on apply: with no job lines it imports nothing, but without it the
+batch stays `applying` and `--notify` refuses it. RVM's sales team phones every company first; the
+`--notify` email (text in `move-notice.ts`, `composeMoveEmail`) says only the CV views moved, quotes
+the payer-web "Use email code instead" button, warns of the first-time password, and names
+`alerts@rvmcad.org` for questions, old Campus applicants included.
 
 **What the tool never does:** print or store a name, phone, email or GSTIN. Its printouts and
 report files carry Campus ids, BadaBhai ids, counts and reason codes only. The bundle itself does

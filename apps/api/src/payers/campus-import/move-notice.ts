@@ -3,7 +3,7 @@
  *
  * WHY. In the dummy-company pilot (#2754, 18 Nov 2026) a phone user had to find a misleading link
  * to reach the SMS code. Each moved company is told, once, how to sign in on BadaBhai: by SMS code
- * on its proven phone, or by email code (and then confirm its phone) when no phone was proven.
+ * on its proven phone, or by email code when no phone was proven, through that same link.
  *
  * WHEN. A separate step, `import-campus-companies.cli.ts --notify --batch <key>`, run after the
  * batch is applied and `--report` shows no unexplained difference (runbook). Without `--send` it is
@@ -111,7 +111,24 @@ export function parseSignInUrl(raw: string): string {
 const escapeHtml = (s: string): string =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** The email, in English (ruling 19 Nov 2026). No secret, no code: only how to sign in. */
+/**
+ * Where a moved company writes with questions, including about applicants on its old Campus jobs
+ * (owner ruling 15 Dec 2026: RVM's placement team answers those; the old jobs stay on Campus).
+ */
+export const MOVE_NOTICE_SUPPORT_EMAIL = "alerts@rvmcad.org";
+
+/**
+ * The payer-web sign-in button that opens the one-time-code step, which takes a phone OR an email.
+ * The email quotes it to the company, so it MUST equal the button text in
+ * `apps/payer-web/src/app/login/password-sign-in.tsx`: change both together.
+ */
+export const SIGN_IN_CODE_BUTTON_LABEL = "Use email code instead";
+
+/**
+ * The email, in English (ruling 19 Nov 2026). No secret, no code: only how to sign in. Owner
+ * ruling 15 Dec 2026: jobs and applicants stay on Campus, so the email says only the account and
+ * its unused CV views moved, and that the first sign-in asks for a password (payer-web #3103/#3110).
+ */
 export function composeMoveEmail(input: {
   signInUrl: string;
   signInBy: SignInBy;
@@ -119,33 +136,29 @@ export function composeMoveEmail(input: {
 }): Pick<EmailMessage, "subject" | "text" | "html"> {
   const subject = "Your company account has moved to BadaBhai";
   const intro =
-    "Your company account on BadaBhai Campus has moved to BadaBhai. Your live jobs and any unused " +
-    "CV views (now credits) have moved with it.";
-  const how =
-    input.signInBy === "sms_code"
-      ? [
-          `To sign in, open ${input.signInUrl} and enter your mobile number` +
-            (input.phoneLast4 ? ` ending in ${input.phoneLast4}` : "") +
-            ". We will send you a code by SMS.",
-        ]
-      : [
-          `To sign in, open ${input.signInUrl} and enter this email address. We will email you a code.`,
-          "Then add your mobile number on the Account page and confirm it with a code, so you can " +
-            "sign in by SMS next time.",
-        ];
-  const outro = "If you did not expect this message, contact BadaBhai support.";
+    "Your company account on BadaBhai Campus has moved to BadaBhai. Any unused CV views have moved " +
+    "with it as credits. Jobs you posted on Campus stay on Campus, where RVM's placement team looks " +
+    "after them. Please post new jobs on BadaBhai.";
+  const firstTime = "The first time, you will be asked to choose a password.";
+  const outro = `Questions, including about applicants on your old Campus jobs: write to ${MOVE_NOTICE_SUPPORT_EMAIL}.`;
+
+  const bySms = input.signInBy === "sms_code";
+  const send = bySms ? "We will send you a code by SMS." : "We will email you a code.";
+  const enter = (last4: string): string =>
+    bySms
+      ? `your mobile number${input.phoneLast4 ? ` ending in ${last4}` : ""}`
+      : "this email address";
+  const how = `To sign in, open ${input.signInUrl}, click "${SIGN_IN_CODE_BUTTON_LABEL}" and enter ${enter(input.phoneLast4 ?? "")}. ${send}`;
+
   const url = escapeHtml(input.signInUrl);
   const htmlHow =
-    input.signInBy === "sms_code"
-      ? `<p>To sign in, open <a href="${url}">${url}</a> and enter your mobile number` +
-        (input.phoneLast4 ? ` ending in <strong>${escapeHtml(input.phoneLast4)}</strong>` : "") +
-        ". We will send you a code by SMS.</p>"
-      : `<p>To sign in, open <a href="${url}">${url}</a> and enter this email address. We will email you a code.</p>` +
-        "<p>Then add your mobile number on the Account page and confirm it with a code, so you can sign in by SMS next time.</p>";
+    `<p>To sign in, open <a href="${url}">${url}</a>, click ` +
+    `<strong>&quot;${escapeHtml(SIGN_IN_CODE_BUTTON_LABEL)}&quot;</strong> and enter ` +
+    `${enter(`<strong>${escapeHtml(input.phoneLast4 ?? "")}</strong>`)}. ${send}</p>`;
   return {
     subject,
-    text: [intro, ...how, outro].join("\n\n"),
-    html: `<p>${intro}</p>${htmlHow}<p>${outro}</p>`,
+    text: [intro, how, firstTime, outro].join("\n\n"),
+    html: `<p>${escapeHtml(intro)}</p>${htmlHow}<p>${firstTime}</p><p>${escapeHtml(outro)}</p>`,
   };
 }
 
