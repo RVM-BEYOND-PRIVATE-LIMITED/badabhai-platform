@@ -59,6 +59,7 @@ export function Shell({
   theme,
   children,
   onSignOut,
+  siteSwitch,
 }: {
   sections: NavSection[];
   roleLabel: string;
@@ -78,6 +79,8 @@ export function Shell({
   };
   children: React.ReactNode;
   onSignOut: React.ReactNode;
+  /** #3241 — the "Campus admin | BadaBhai admin" switch, drawn only while Campus sign-in is on. */
+  siteSwitch?: React.ReactNode;
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const sidebarRef = useRef<HTMLElement>(null);
@@ -211,6 +214,7 @@ export function Shell({
           <TopbarCrumb sections={sections} />
           <div className="topbar__spacer" />
           <QuickJump kinds={jumpKinds} />
+          {siteSwitch ?? null}
           <EnvironmentBadge environment={environment} />
           {theme?.open ? (
             <ThemeToggle

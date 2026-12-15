@@ -184,3 +184,19 @@ export async function suspendAdminAction(targetAdminId: string): Promise<AdminAc
     return { ok: false, error: describeAdminActionError(err) };
   }
 }
+
+/**
+ * #3241 / ADR-0074 (owner ruling R2) — approve a Campus-created admin, once: pending → active.
+ * Their role comes from Campus (never super_admin); this only lets the person in.
+ */
+export async function approveCampusAdminAction(targetAdminId: string): Promise<AdminActionOutcome> {
+  try {
+    await adminFetch(`/admin/campus-sso/admins/${encodeURIComponent(targetAdminId)}/approve`, {
+      method: "POST",
+      schema: z.object({ admin_id: z.string(), status: z.literal("active") }),
+    });
+    return { ok: true, changed: true, message: "Approved. They can sign in with Campus now." };
+  } catch (err) {
+    return { ok: false, error: describeAdminActionError(err) };
+  }
+}

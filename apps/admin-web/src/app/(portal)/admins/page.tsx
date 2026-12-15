@@ -12,6 +12,15 @@ import { IdentityCapNotice } from "../../../components/identity-notice";
 import { Stat } from "../../../components/stat";
 import { CreateAdminDialog, InviteAdminDialog } from "./admin-access-dialogs";
 import { AdminRowActions } from "./admin-row-actions";
+import { CampusApprovals, type CampusApprovalRow } from "./campus-approvals";
+import { readCampusAwaitingApproval } from "../../../lib/campus-sso";
+
+/** #3241 — Campus's own role names, as Campus staff say them. */
+const CAMPUS_ROLE_LABELS: Record<string, string> = {
+  super_admin: "Campus super admin",
+  admin: "Job admin",
+  finance_admin: "Finance admin",
+};
 import { PageHeader } from "../../../components/page-header";
 import { DataGrid, type GridColumn } from "../../../components/data-grid";
 import { NavPendingCue } from "../../../components/nav-pending";
@@ -125,6 +134,16 @@ export default async function AdminsPage({
   ) : null;
 
   const admins = directory?.admins ?? [];
+  // #3241 / ADR-0074 (R2) — Campus admins waiting for approval, named from the directory read
+  // above (no second identity read). An empty or failed read draws nothing.
+  const awaiting = (await readCampusAwaitingApproval()) ?? [];
+  const campusRows: CampusApprovalRow[] = awaiting.map((r) => ({
+    adminId: r.admin_id,
+    name: displayName(admins.find((a) => a.id === r.admin_id)?.name),
+    campusRoleLabel: CAMPUS_ROLE_LABELS[r.campus_role] ?? r.campus_role,
+    roleLabel: ROLE_LABELS[r.role],
+    linkedAt: r.linked_at,
+  }));
   const noMfa = admins.filter((a) => a.status === "active" && !a.mfa_enrolled).length;
   const neverLoggedIn = admins.filter((a) => a.last_login_at === null).length;
   const supers = directory?.active_super_admins ?? 0;
@@ -202,6 +221,8 @@ export default async function AdminsPage({
           path to it is the weakest link in the whole model.
         </section>
       )}
+
+      {campusRows.length > 0 ? <CampusApprovals rows={campusRows} /> : null}
 
       <section aria-labelledby="ad-stats">
         <h2 className="sr-only" id="ad-stats">

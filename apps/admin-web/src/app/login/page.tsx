@@ -1,7 +1,15 @@
 import { redirect } from "next/navigation";
+import { Icon } from "@badabhai/icons";
 import { BrandLockup } from "../../components/brand-lockup";
 import { currentSession } from "../../lib/auth";
+import { readCampusSsoStatus } from "../../lib/campus-sso";
 import { LoginForm, type LoginMethod } from "./login-form";
+
+/** #3241 — the one line shown when Campus sent the admin back here. Never says why. */
+const CAMPUS_NOTES: Record<string, string> = {
+  refused: "Campus sign-in didn't finish. Try again, or use your BadaBhai sign-in below.",
+  unavailable: "Campus sign-in is unavailable right now. Use your BadaBhai sign-in, or try again shortly.",
+};
 
 // Always server-rendered: the session check must run per request, never at build time.
 export const dynamic = "force-dynamic";
@@ -32,14 +40,17 @@ export const metadata = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ method?: string | string[] }>;
+  searchParams: Promise<{ method?: string | string[]; campus?: string | string[] }>;
 }) {
   // An already-signed-in operator hitting /login should land in the portal, not be asked
   // to authenticate a second time.
   if (await currentSession()) redirect("/");
 
-  const { method: raw } = await searchParams;
+  const { method: raw, campus: campusRaw } = await searchParams;
   const method: LoginMethod = (Array.isArray(raw) ? raw[0] : raw) === "code" ? "code" : "password";
+  // #3241 / ADR-0074 — Campus sign-in, drawn only while the API says it is on.
+  const campus = await readCampusSsoStatus();
+  const campusNote = CAMPUS_NOTES[(Array.isArray(campusRaw) ? campusRaw[0] : campusRaw) ?? ""];
 
   return (
     <main className="auth-wrap">
@@ -49,7 +60,24 @@ export default async function LoginPage({
         </header>
 
         {/* Keyed by method: switching doors starts a fresh form, never a half-filled one. */}
+        {campusNote ? (
+          <p className="auth-campus-note" role="status">
+            {campusNote}
+          </p>
+        ) : null}
+
         <LoginForm key={method} method={method} />
+
+        {campus.enabled ? (
+          <div className="auth-alt">
+            <span className="auth-alt__or">or</span>
+            {/* A plain link (a GET navigation), not a form: the start route redirects to Campus. */}
+            <a className="btn btn--ghost btn--block" href="/auth/campus/start">
+              <Icon name="buildings" />
+              Sign in with Campus
+            </a>
+          </div>
+        ) : null}
 
         <footer className="auth-foot">
           <p>

@@ -5,6 +5,8 @@ import { PageHeader } from "../../../components/page-header";
 import { ACTION_ICON, Icon } from "@badabhai/icons";
 import { PasswordPanel } from "./password-panel";
 import { MfaPanel } from "./mfa-panel";
+import { CampusLinkPanel } from "./campus-link-panel";
+import { readCampusLink, readCampusSsoStatus } from "../../../lib/campus-sso";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Account" };
@@ -22,8 +24,16 @@ export const metadata = { title: "Account" };
  * send is "could not be read", never a guessed default — a page that said "two-step verification
  * is off" because a field was missing would invite the operator to turn on something already on.
  */
-export default async function AccountPage() {
+export default async function AccountPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ campus?: string | string[] }>;
+} = {}) {
   await requireSession();
+  // #3241 — Campus sign-in: the panel shows only while it is on.
+  const [campus, params] = await Promise.all([readCampusSsoStatus(), searchParams]);
+  const campusParam = params?.campus;
+  const campusLink = campus.enabled ? await readCampusLink() : null;
 
   let security: AccountSecurity | null = null;
   try {
@@ -76,6 +86,13 @@ export default async function AccountPage() {
           ) : (
             <MfaPanel enabled={security.mfaEnabled} required={security.mfaRequired} />
           )}
+          {campus.enabled ? (
+            <CampusLinkPanel
+              link={campusLink}
+              mfaEnabled={security.mfaEnabled === true}
+              justLinked={campusParam === "linked"}
+            />
+          ) : null}
         </div>
       )}
     </div>
