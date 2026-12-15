@@ -10,6 +10,8 @@ import {
   COMPANY_PAGE_SIZES,
   COMPANY_STATUSES,
   COMPANY_VERIFICATION_STATUSES,
+  companyDateEndIso,
+  companyDateStartIso,
 } from "../../../lib/company-vocabulary";
 
 /**
@@ -27,6 +29,8 @@ export function CompanyFilterBar({
   verification,
   city,
   gst,
+  registeredFromDate,
+  registeredToDate,
   sort,
   size,
   nameSearchAvailable,
@@ -37,13 +41,27 @@ export function CompanyFilterBar({
   verification: string;
   city: string;
   gst: string;
+  /** IST calendar days (YYYY-MM-DD) for the date inputs. */
+  registeredFromDate: string;
+  registeredToDate: string;
   sort: string;
   size: string;
   /** False when the API's name-token keys are unset — the field is refused, so do not offer it. */
   nameSearchAvailable: boolean;
 }) {
   const [pending, push] = usePendingPush();
-  const [values, setValues] = useUrlState({ name, kind, status, verification, city, gst, sort, size });
+  const [values, setValues] = useUrlState({
+    name,
+    kind,
+    status,
+    verification,
+    city,
+    gst,
+    rf: registeredFromDate,
+    rt: registeredToDate,
+    sort,
+    size,
+  });
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -52,6 +70,16 @@ export function CompanyFilterBar({
       const trimmed = value.trim();
       // A disabled name field is not a filter this deployment can serve.
       if (key === "name" && !nameSearchAvailable) continue;
+      if (key === "rf") {
+        const iso = trimmed ? companyDateStartIso(trimmed) : undefined;
+        if (iso) q.set("registered_from", iso);
+        continue;
+      }
+      if (key === "rt") {
+        const iso = trimmed ? companyDateEndIso(trimmed) : undefined;
+        if (iso) q.set("registered_to", iso);
+        continue;
+      }
       // 25 is the default page size; keep it out of the address unless it was chosen.
       if (trimmed && !(key === "size" && trimmed === "25")) q.set(key, trimmed);
     }
@@ -144,6 +172,26 @@ export function CompanyFilterBar({
           placeholder="e.g. 27AAPFU0939F1ZV"
           autoComplete="off"
           spellCheck={false}
+        />
+      </label>
+
+      <label className="field">
+        <span className="field__label">Registered on or after (IST)</span>
+        <input
+          className="field__input"
+          type="date"
+          value={values.rf}
+          onChange={(e) => setValues((v) => ({ ...v, rf: e.target.value }))}
+        />
+      </label>
+
+      <label className="field">
+        <span className="field__label">Registered on or before (IST)</span>
+        <input
+          className="field__input"
+          type="date"
+          value={values.rt}
+          onChange={(e) => setValues((v) => ({ ...v, rt: e.target.value }))}
         />
       </label>
 

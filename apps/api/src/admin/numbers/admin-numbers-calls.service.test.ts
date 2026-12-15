@@ -451,3 +451,53 @@ describe("the list's query", () => {
     }
   });
 });
+
+describe("out-of-credits filters and summary", () => {
+  const callOn2: LoggedCall = {
+    id: P(90),
+    payerId: P(2),
+    calledByAdminId: ADMIN_ID,
+    calledAt: new Date("2026-11-16T12:00:00Z"),
+    result: "no_answer",
+  };
+
+  it("filters by latest call state and never-paid history before paging", async () => {
+    const { service } = setup({
+      zero: ZERO,
+      exhausted: EXHAUSTED,
+      calls: new Map([[P(2), callOn2]]),
+    });
+    const noCall = await service.outOfCredits(admin(), query({ call_state: "none" }), CTX);
+    expect(noCall.rows.map((r) => r.payer_id)).toEqual([P(1)]);
+    const answered = await service.outOfCredits(admin(), query({ call_state: "no_answer" }), CTX);
+    expect(answered.rows.map((r) => r.payer_id)).toEqual([P(2)]);
+    const neverPaid = await service.outOfCredits(admin(), query({ last_purchase: "never" }), CTX);
+    expect(neverPaid.rows.map((r) => r.payer_id)).toEqual([P(2)]);
+  });
+
+  it("summarises the whole call list by call state, dense in closed-set order", async () => {
+    const { service } = setup({
+      zero: ZERO,
+      exhausted: EXHAUSTED,
+      calls: new Map([[P(2), callOn2]]),
+    });
+    expect(await service.outOfCreditsSummary()).toEqual({
+      total: 2,
+      by_call_state: [
+        { key: "none", count: 1 },
+        { key: "reached_will_buy", count: 0 },
+        { key: "reached_not_now", count: 0 },
+        { key: "reached_declined", count: 0 },
+        { key: "no_answer", count: 1 },
+        { key: "wrong_number", count: 0 },
+      ],
+    });
+  });
+
+  it("accepts the new optional filters while keeping the default query unchanged", () => {
+    expect(AdminNumbersOutOfCreditsQuerySchema.parse({})).toEqual({ limit: 50 });
+    expect(AdminNumbersOutOfCreditsQuerySchema.parse({ call_state: "none" }).call_state).toBe("none");
+    expect(AdminNumbersOutOfCreditsQuerySchema.parse({ last_purchase: "never" }).last_purchase).toBe("never");
+    expect(AdminNumbersOutOfCreditsQuerySchema.safeParse({ call_state: "x" }).success).toBe(false);
+  });
+});

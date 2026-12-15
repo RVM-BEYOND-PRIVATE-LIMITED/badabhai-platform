@@ -31,7 +31,7 @@ import {
  * (`read_identity`) is the identity layer's and is pinned in the service suite.
  */
 
-const ROUTES = ["listCohort", "recordFactory", "updateFactory", "contactsPerHire"] as const;
+const ROUTES = ["listCohort", "cohortSummary", "recordFactory", "updateFactory", "contactsPerHire"] as const;
 const ROLES: AdminRole[] = ["super_admin", "ops_admin", "support", "analyst"];
 const proto = AdminLaunchTestsController.prototype as unknown as Record<string, object>;
 const admin = (role: AdminRole): AuthenticatedAdmin => ({ id: "a", role, sid: "s" });
@@ -128,11 +128,13 @@ describe("#2755 part D launch-tests routes — guards and capability", () => {
     const verbOf = (m: string) => Reflect.getMetadata("method", proto[m]!) as number;
     // Nest's RequestMethod: GET 0, POST 1, PATCH 4.
     expect(verbOf("listCohort")).toBe(0);
+    expect(verbOf("cohortSummary")).toBe(0);
     expect(verbOf("contactsPerHire")).toBe(0);
     expect(verbOf("recordFactory")).toBe(1);
     expect(verbOf("updateFactory")).toBe(4);
     expect(Reflect.getMetadata("path", AdminLaunchTestsController)).toBe("admin/launch-tests");
     expect(Reflect.getMetadata("path", proto.listCohort!)).toBe("cohort");
+    expect(Reflect.getMetadata("path", proto.cohortSummary!)).toBe("cohort/summary");
     expect(Reflect.getMetadata("path", proto.recordFactory!)).toBe("cohort");
     expect(Reflect.getMetadata("path", proto.updateFactory!)).toBe("cohort/:id");
     expect(Reflect.getMetadata("path", proto.contactsPerHire!)).toBe("contacts-per-hire");

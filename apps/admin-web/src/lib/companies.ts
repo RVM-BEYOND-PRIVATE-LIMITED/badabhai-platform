@@ -140,6 +140,9 @@ export interface CompanyFilters {
   name?: string;
   city?: string;
   gst?: string;
+  /** ISO-8601 instants (IST day boundaries from the filter bar). */
+  registeredFrom?: string;
+  registeredTo?: string;
   sort?: "newest" | "oldest";
   page?: number;
   pageSize?: CompanyPageSize;
@@ -153,6 +156,8 @@ function companyQuery(f: CompanyFilters, apiPage: number, apiSize: number): stri
   if (f.name) q.set("name", f.name);
   if (f.city) q.set("city", f.city);
   if (f.gst) q.set("gst", f.gst);
+  if (f.registeredFrom) q.set("registered_from", f.registeredFrom);
+  if (f.registeredTo) q.set("registered_to", f.registeredTo);
   if (f.sort) q.set("sort", f.sort);
   q.set("page", String(apiPage));
   q.set("page_size", String(apiSize));

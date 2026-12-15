@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireCapability } from "../../../../lib/auth";
 import {
+  getLaunchCohortSummary,
   listLaunchCohort,
   type LaunchCohortPage,
   type LaunchFactory,
@@ -15,10 +16,17 @@ import {
   timestampTitle,
 } from "../../../../lib/format";
 import { SummaryCard, SummaryStrip } from "../../../../components/summary-cards";
+import { FilterPanel } from "../../../../components/filter-panel";
 import {
+  LAUNCH_TEST_CITY_GROUPS,
   LAUNCH_TEST_RESULT_LABELS,
+  LAUNCH_TEST_RESULTS,
+  LAUNCH_TEST_TRADE_GROUPS,
   NUMBERS_CITY_LABELS,
   NUMBERS_TRADE_LABELS,
+  type LaunchTestCityGroup,
+  type LaunchTestResult,
+  type LaunchTestTradeGroup,
   type NumbersCityGroup,
   type NumbersTradeGroup,
 } from "../../../../lib/numbers-vocabulary";
@@ -53,12 +61,38 @@ export default async function LaunchTestAPage({
   const one = (value: string | string[] | undefined) =>
     (Array.isArray(value) ? value[0] : value)?.trim() || undefined;
   const cursor = one(sp.cursor);
+  const resultRaw = one(sp.result);
+  const result = (LAUNCH_TEST_RESULTS as readonly string[]).includes(resultRaw ?? "")
+    ? (resultRaw as LaunchTestResult)
+    : undefined;
+  const cityRaw = one(sp.city_group);
+  const cityGroup = (LAUNCH_TEST_CITY_GROUPS as readonly string[]).includes(cityRaw ?? "")
+    ? (cityRaw as LaunchTestCityGroup)
+    : undefined;
+  const tradeRaw = one(sp.trade_group);
+  const tradeGroup = (LAUNCH_TEST_TRADE_GROUPS as readonly string[]).includes(tradeRaw ?? "")
+    ? (tradeRaw as LaunchTestTradeGroup)
+    : undefined;
+  const filtered = result !== undefined || cityGroup !== undefined || tradeGroup !== undefined;
 
   let page: LaunchCohortPage | null = null;
+  let summary: Awaited<ReturnType<typeof getLaunchCohortSummary>> | null = null;
   let problem: "off" | "unavailable" | "cursor" | "error" | null = null;
 
   try {
-    page = await listLaunchCohort({ cursor });
+    const [pageData, summaryData] = await Promise.all([
+      listLaunchCohort({
+        cursor,
+        ...(result ? { result } : {}),
+        ...(cityGroup ? { cityGroup } : {}),
+        ...(tradeGroup ? { tradeGroup } : {}),
+      }),
+      Promise.resolve()
+        .then(() => getLaunchCohortSummary())
+        .catch(() => null),
+    ]);
+    page = pageData;
+    summary = summaryData;
   } catch (err) {
     if (isAdminUnauthorized(err)) throw err;
     if (isAdminRequestError(err)) {
@@ -69,6 +103,41 @@ export default async function LaunchTestAPage({
     } else {
       problem = "error";
     }
+  }
+
+  const rows = page?.rows ?? [];
+  const resultCount = (key: LaunchTestResult) =>
+    summary
+      ? (summary.by_result.find((b) => b.key === key)?.count ?? 0)
+      : rows.filter((r) => r.result === key).length;
+  const totalFactories = summary ? summary.total : rows.length;
+  const profilesSent = summary ? summary.profiles_sent : rows.reduce((n, r) => n + r.share_count, 0);
+  const scopeHint = summary ? "Whole cohort" : filtered ? "On this page" : "On this page";
+
+  const hrefFor = (patch: { result?: string; city_group?: string; trade_group?: string }) => {
+    const q = new URLSearchParams();
+    const r = "result" in patch ? patch.result : result;
+    const c = "city_group" in patch ? patch.city_group : cityGroup;
+    const t = "trade_group" in patch ? patch.trade_group : tradeGroup;
+    if (r) q.set("result", r);
+    if (c) q.set("city_group", c);
+    if (t) q.set("trade_group", t);
+    const qs = q.toString();
+    return qs ? `/numbers/launch-test-a?${qs}` : "/numbers/launch-test-a";
+  };
+  const chips: { key: string; label: string; href: string }[] = [];
+  if (result) {
+    chips.push({ key: "result", label: `Result: ${LAUNCH_TEST_RESULT_LABELS[result]}`, href: hrefFor({ result: "" }) });
+  }
+  if (cityGroup) {
+    chips.push({
+      key: "city",
+      label: `City: ${NUMBERS_CITY_LABELS[cityGroup as NumbersCityGroup] ?? cityGroup}`,
+      href: hrefFor({ city_group: "" }),
+    });
+  }
+  if (tradeGroup) {
+    chips.push({ key: "trade", label: `Trade: ${tradeGroup.replace(/_/g, " ")}`, href: hrefFor({ trade_group: "" }) });
   }
 
   return (
@@ -89,16 +158,118 @@ export default async function LaunchTestAPage({
             </p>
           </>
         }
+        filters={
+          <>
+            <FilterPanel
+              headingId="lta-filter-heading"
+              heading="Filter launch test A"
+              filters={{ result, city_group: cityGroup, trade_group: tradeGroup }}
+            >
+              <form className="filters" method="get">
+                <label className="field">
+                  <span className="field__label">Result</span>
+                  <select className="field__input" name="result" defaultValue={result ?? ""}>
+                    <option value="">Any result</option>
+                    {LAUNCH_TEST_RESULTS.map((value) => (
+                      <option key={value} value={value}>
+                        {LAUNCH_TEST_RESULT_LABELS[value]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field__label">City group</span>
+                  <select className="field__input" name="city_group" defaultValue={cityGroup ?? ""}>
+                    <option value="">Any city</option>
+                    {LAUNCH_TEST_CITY_GROUPS.map((value) => (
+                      <option key={value} value={value}>
+                        {NUMBERS_CITY_LABELS[value as NumbersCityGroup] ?? value}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field__label">Trade group</span>
+                  <select className="field__input" name="trade_group" defaultValue={tradeGroup ?? ""}>
+                    <option value="">Any trade</option>
+                    {LAUNCH_TEST_TRADE_GROUPS.map((value) => (
+                      <option key={value} value={value}>
+                        {NUMBERS_TRADE_LABELS[value as NumbersTradeGroup] ?? value}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="filters__actions">
+                  <button className="btn btn--primary" type="submit">
+                    <Icon name={ACTION_ICON.filter} />
+                    Apply filters
+                  </button>
+                </div>
+              </form>
+            </FilterPanel>
+            {chips.length > 0 ? (
+              <ul className="chiprow" aria-label="Active filters">
+                {chips.map((chip) => (
+                  <li key={chip.key}>
+                    <Link className="chip chip--action" href={chip.href}>
+                      {chip.label} <span aria-hidden="true">×</span>
+                    </Link>
+                  </li>
+                ))}
+                <li>
+                  <Link className="btn btn--ghost btn--sm" href="/numbers/launch-test-a">
+                    <Icon name={ACTION_ICON.clearFilters} />
+                    Clear filters
+                  </Link>
+                </li>
+              </ul>
+            ) : null}
+          </>
+        }
       />
       <NumbersTabs active="launch-test-a" />
 
-      {page ? (
-        <SummaryStrip label="Launch test A at a glance (this page)">
-          <SummaryCard label="Factories recorded" value={formatCount(page.rows.length)} countUpTo={page.rows.length} hint={page.next_cursor ? "On this page · more pages follow" : "On this page"} />
-          <SummaryCard label="Paid" value={formatCount(page.rows.filter((r) => r.result === "paid").length)} countUpTo={page.rows.filter((r) => r.result === "paid").length} hint="Payment link paid" tone="ok" />
-          <SummaryCard label="Pending" value={formatCount(page.rows.filter((r) => r.result === "pending").length)} countUpTo={page.rows.filter((r) => r.result === "pending").length} hint="Result still pending" />
-          <SummaryCard label="Declined / no response" value={formatCount(page.rows.filter((r) => r.result === "declined" || r.result === "no_response").length)} countUpTo={page.rows.filter((r) => r.result === "declined" || r.result === "no_response").length} hint="Closed without a payment" />
-          <SummaryCard label="Profiles sent" value={formatCount(page.rows.reduce((n, r) => n + r.share_count, 0))} countUpTo={page.rows.reduce((n, r) => n + r.share_count, 0)} hint="Workers sent with those factories" />
+      {page || summary ? (
+        <SummaryStrip label="Launch test A at a glance">
+          <SummaryCard
+            label="Factories recorded"
+            value={formatCount(totalFactories)}
+            countUpTo={totalFactories}
+            hint={scopeHint}
+            href="/numbers/launch-test-a"
+            active={!filtered}
+          />
+          <SummaryCard
+            label="Paid"
+            value={formatCount(resultCount("paid"))}
+            countUpTo={resultCount("paid")}
+            hint="Payment link paid"
+            tone="ok"
+            href={hrefFor({ result: "paid", city_group: "", trade_group: "" })}
+            active={result === "paid"}
+          />
+          <SummaryCard
+            label="Pending"
+            value={formatCount(resultCount("pending"))}
+            countUpTo={resultCount("pending")}
+            hint="Result still pending"
+            href={hrefFor({ result: "pending", city_group: "", trade_group: "" })}
+            active={result === "pending"}
+          />
+          <SummaryCard
+            label="Declined / no response"
+            value={formatCount(resultCount("declined") + resultCount("no_response"))}
+            countUpTo={resultCount("declined") + resultCount("no_response")}
+            hint="Closed without a payment"
+            href={hrefFor({ result: "declined", city_group: "", trade_group: "" })}
+            active={result === "declined" || result === "no_response"}
+          />
+          <SummaryCard
+            label="Profiles sent"
+            value={formatCount(profilesSent)}
+            countUpTo={profilesSent}
+            hint="Workers sent with those factories"
+          />
         </SummaryStrip>
       ) : null}
 
@@ -127,7 +298,7 @@ export default async function LaunchTestAPage({
           </h2>
           <p className="panel__sub">
             {page
-              ? `${formatCount(page.rows.length)} factor${page.rows.length === 1 ? "y" : "ies"} on this page.`
+              ? `${formatCount(page.rows.length)} factor${page.rows.length === 1 ? "y" : "ies"} on this page${filtered ? " under these filters" : ""}.${summary ? ` ${formatCount(summary.total)} recorded in all.` : ""}`
               : "Nothing was fetched."}
           </p>
         </div>
@@ -144,7 +315,11 @@ export default async function LaunchTestAPage({
             pager={
               <Pager
                 basePath="/numbers/launch-test-a"
-                params={{}}
+                params={{
+                  ...(result ? { result } : {}),
+                  ...(cityGroup ? { city_group: cityGroup } : {}),
+                  ...(tradeGroup ? { trade_group: tradeGroup } : {}),
+                }}
                 cursor={cursor}
                 nextCursor={page.next_cursor}
                 note="The cohort is keyset paged, so recording a factory mid-scan cannot skip or repeat one."

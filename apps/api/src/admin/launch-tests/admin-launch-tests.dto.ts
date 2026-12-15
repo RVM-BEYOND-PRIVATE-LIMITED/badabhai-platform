@@ -99,9 +99,20 @@ export const AdminLaunchTestCohortQuerySchema = z
       .max(LAUNCH_TEST_COHORT_PAGE_MAX)
       .optional()
       .default(LAUNCH_TEST_COHORT_PAGE_MAX),
+    /** Optional filters on the cohort list (server-side, before keyset paging). */
+    result: z.enum(LAUNCH_TEST_RESULTS).optional(),
+    city_group: z.enum(LAUNCH_TEST_CITY_GROUPS).optional(),
+    trade_group: z.enum(LAUNCH_TEST_TRADE_GROUPS).optional(),
   })
   .strict();
 export type AdminLaunchTestCohortQueryDto = z.infer<typeof AdminLaunchTestCohortQuerySchema>;
+
+/** Counts over the whole cohort, independent of list filters. */
+export interface AdminLaunchTestCohortSummary {
+  total: number;
+  profiles_sent: number;
+  by_result: { key: LaunchTestResult; count: number }[];
+}
 
 /** One factory of launch test A. */
 export interface AdminLaunchTestFactoryView {

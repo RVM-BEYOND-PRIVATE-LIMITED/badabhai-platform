@@ -126,6 +126,35 @@ export function companyKindFilter(value: string | undefined): CompanyKindFilter 
     : undefined;
 }
 
+/** A `YYYY-MM-DD` IST calendar day → ISO instant at the start/end of that day. */
+export function companyDateStartIso(day: string): string | undefined {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
+  const d = new Date(`${day}T00:00:00.000+05:30`);
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+}
+
+export function companyDateEndIso(day: string): string | undefined {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
+  const d = new Date(`${day}T23:59:59.999+05:30`);
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+}
+
+/** An ISO instant → its IST calendar day for a date input. */
+export function companyDateInput(iso: string | undefined): string {
+  if (!iso) return "";
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return "";
+  return new Date(t + 330 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+/** ISO instant for 30 IST days ago (start of day), for the "New in 30 days" card link. */
+export function companyDaysAgoStartIso(days: number, now: number = Date.now()): string {
+  const ist = new Date(now + 330 * 60 * 1000);
+  ist.setUTCDate(ist.getUTCDate() - days);
+  const day = ist.toISOString().slice(0, 10);
+  return companyDateStartIso(day) ?? new Date(now - days * 86400_000).toISOString();
+}
+
 /** The values a company-list filter can take, for the API's closed query schema. */
 export const COMPANY_STATUSES = ["pending", "active", "suspended", "archived"] as const;
 export type CompanyStatus = (typeof COMPANY_STATUSES)[number];

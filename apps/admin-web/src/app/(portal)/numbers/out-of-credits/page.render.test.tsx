@@ -28,10 +28,30 @@ vi.mock("../../../../lib/admin-http", () => ({
   isAdminUnauthorized: () => false,
 }));
 vi.mock("../../../../lib/numbers", () => ({
+  CALL_STATE_FILTERS: [
+    "none",
+    "reached_will_buy",
+    "reached_not_now",
+    "reached_declined",
+    "no_answer",
+    "wrong_number",
+  ],
+  LAST_PURCHASE_FILTERS: ["paid", "never"],
   listOutOfCredits: async () => {
     if (h.page instanceof Error) throw h.page;
     return h.page;
   },
+  getOutOfCreditsSummary: async () => ({
+    total: 2,
+    by_call_state: [
+      { key: "none", count: 1 },
+      { key: "reached_will_buy", count: 0 },
+      { key: "reached_not_now", count: 1 },
+      { key: "reached_declined", count: 0 },
+      { key: "no_answer", count: 0 },
+      { key: "wrong_number", count: 0 },
+    ],
+  }),
 }));
 
 const { default: OutOfCreditsPage } = await import("./page");

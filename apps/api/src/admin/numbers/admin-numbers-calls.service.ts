@@ -33,6 +33,10 @@ import {
   pageOutOfCredits,
   rankOutOfCredits,
 } from "./out-of-credits";
+import {
+  ADMIN_CALL_STATE_FILTERS,
+  type AdminNumbersOutOfCreditsSummary,
+} from "./admin-numbers.dto";
 
 /** Postgres `undefined_table`. */
 const PG_UNDEFINED_TABLE = "42P01";
@@ -116,15 +120,34 @@ export class AdminNumbersCallsService {
         CREDITS_EXHAUSTED_EVENT,
         zero.map((z) => z.payerId),
       );
-      const page = pageOutOfCredits(
-        rankOutOfCredits(zero, exhausted),
-        decodeOutOfCreditsCursor(query.cursor),
-        limit,
-      );
+      const listed = rankOutOfCredits(zero, exhausted);
+      const allCalls =
+        query.call_state !== undefined
+          ? await this.lastCallsOrNone(listed.map((r) => r.payerId))
+          : null;
+      const allPurchases =
+        query.last_purchase !== undefined
+          ? await this.repo.lastPurchases(listed.map((r) => r.payerId))
+          : null;
+      const filtered = listed.filter((row) => {
+        if (query.call_state !== undefined) {
+          const state = allCalls?.get(row.payerId)?.result ?? "none";
+          if (state !== query.call_state) return false;
+        }
+        if (query.last_purchase !== undefined) {
+          const hasPaid = allPurchases?.has(row.payerId) ?? false;
+          if (query.last_purchase === "paid" ? !hasPaid : hasPaid) return false;
+        }
+        return true;
+      });
+      const page = pageOutOfCredits(filtered, decodeOutOfCreditsCursor(query.cursor), limit);
       const ids = page.rows.map((r) => r.payerId);
       const purchases = await this.repo.lastPurchases(ids);
       const opens = await this.repo.lastOpens(ids);
-      const calls = await this.lastCallsOrNone(ids);
+      const calls =
+        allCalls !== null
+          ? new Map(ids.flatMap((id) => (allCalls.has(id) ? [[id, allCalls.get(id)!] as const] : [])))
+          : await this.lastCallsOrNone(ids);
 
       const rows: AdminNumbersOutOfCreditsRow[] = page.rows.map((r) => {
         const purchase = purchases.get(r.payerId);
@@ -151,6 +174,28 @@ export class AdminNumbersCallsService {
         }
       }
       return { rows, next_cursor: page.nextCursor, accounts_link_hint: true };
+    });
+  }
+
+  /** Counts over the whole call list for the summary cards. No names, no page cursor. */
+  async outOfCreditsSummary(): Promise<AdminNumbersOutOfCreditsSummary> {
+    return this.guarded(async () => {
+      const zero = await this.repo.zeroBalanceCompanies();
+      const exhausted = await this.adminEvents.latestPayerSubjectEventAt(
+        CREDITS_EXHAUSTED_EVENT,
+        zero.map((z) => z.payerId),
+      );
+      const listed = rankOutOfCredits(zero, exhausted);
+      const calls = await this.lastCallsOrNone(listed.map((r) => r.payerId));
+      const counts = new Map<string, number>(ADMIN_CALL_STATE_FILTERS.map((key) => [key, 0]));
+      for (const row of listed) {
+        const key = calls.get(row.payerId)?.result ?? "none";
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      return {
+        total: listed.length,
+        by_call_state: ADMIN_CALL_STATE_FILTERS.map((key) => ({ key, count: counts.get(key) ?? 0 })),
+      };
     });
   }
 

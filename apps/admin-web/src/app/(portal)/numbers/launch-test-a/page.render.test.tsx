@@ -32,6 +32,16 @@ vi.mock("../../../../lib/numbers", () => ({
     if (h.page instanceof Error) throw h.page;
     return h.page;
   },
+  getLaunchCohortSummary: async () => ({
+    total: 1,
+    profiles_sent: 2,
+    by_result: [
+      { key: "pending", count: 1 },
+      { key: "paid", count: 0 },
+      { key: "declined", count: 0 },
+      { key: "no_response", count: 0 },
+    ],
+  }),
 }));
 
 const { default: LaunchTestAPage } = await import("./page");

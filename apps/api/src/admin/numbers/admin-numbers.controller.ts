@@ -29,6 +29,7 @@ import {
   type AdminNumbersMarkTestAccountDto,
   type AdminNumbersOutOfCreditsPage,
   type AdminNumbersOutOfCreditsQueryDto,
+  type AdminNumbersOutOfCreditsSummary,
   type AdminNumbersPayerParamsDto,
   type AdminNumbersWeekly,
   type AdminNumbersWeeklyQueryDto,
@@ -99,6 +100,13 @@ export class AdminNumbersController {
     @Ctx() ctx: RequestContext,
   ): Promise<AdminNumbersOutOfCreditsPage> {
     return this.calls.outOfCredits(admin, query, ctx);
+  }
+
+  @Get("out-of-credits/summary")
+  @Header("Cache-Control", "no-store")
+  @RequireAdminRole("read_business_numbers")
+  outOfCreditsSummary(): Promise<AdminNumbersOutOfCreditsSummary> {
+    return this.calls.outOfCreditsSummary();
   }
 
   @Post("out-of-credits/:payerId/calls")

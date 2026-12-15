@@ -253,6 +253,11 @@ export const NUMBERS_OUT_OF_CREDITS_MAX_LIMIT = 100;
  * unknown key is a 400. A cursor that does not decode is the first page (a cursor is client-held
  * state), never a 500.
  */
+export const ADMIN_CALL_STATE_FILTERS = ["none", ...CREDIT_CALL_RESULTS] as const;
+export type AdminCallStateFilter = (typeof ADMIN_CALL_STATE_FILTERS)[number];
+export const ADMIN_LAST_PURCHASE_FILTERS = ["paid", "never"] as const;
+export type AdminLastPurchaseFilter = (typeof ADMIN_LAST_PURCHASE_FILTERS)[number];
+
 export const AdminNumbersOutOfCreditsQuerySchema = z
   .object({
     limit: z.coerce
@@ -263,9 +268,19 @@ export const AdminNumbersOutOfCreditsQuerySchema = z
       .optional()
       .default(NUMBERS_OUT_OF_CREDITS_DEFAULT_LIMIT),
     cursor: z.string().min(1).max(512).optional(),
+    /** Filter by the latest logged call; `none` = never called. */
+    call_state: z.enum(ADMIN_CALL_STATE_FILTERS).optional(),
+    /** Filter by whether the company has ever paid for an order. */
+    last_purchase: z.enum(ADMIN_LAST_PURCHASE_FILTERS).optional(),
   })
   .strict();
 export type AdminNumbersOutOfCreditsQueryDto = z.infer<typeof AdminNumbersOutOfCreditsQuerySchema>;
+
+/** Counts over the whole call list (never just the current page), independent of list filters. */
+export interface AdminNumbersOutOfCreditsSummary {
+  total: number;
+  by_call_state: { key: AdminCallStateFilter; count: number }[];
+}
 
 /** The latest call logged for a company. */
 export interface AdminNumbersCreditCall {

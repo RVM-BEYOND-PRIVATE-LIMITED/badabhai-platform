@@ -6,9 +6,11 @@ import {
   count,
   desc,
   eq,
+  gte,
   inArray,
   isNotNull,
   isNull,
+  lte,
   ne,
   notExists,
   or,
@@ -42,6 +44,8 @@ export interface CompanyFilter {
   nameTokens?: ReadonlyArray<{ kid: string; hashes: string[] }>;
   city?: string;
   gstHash?: string;
+  createdFrom?: Date;
+  createdTo?: Date;
 }
 
 export interface CompanyRow {
@@ -188,6 +192,8 @@ export class AdminCompaniesRepository {
         )!,
       );
     }
+    if (filter.createdFrom) clauses.push(gte(payers.createdAt, filter.createdFrom));
+    if (filter.createdTo) clauses.push(lte(payers.createdAt, filter.createdTo));
     return and(...clauses)!;
   }
 

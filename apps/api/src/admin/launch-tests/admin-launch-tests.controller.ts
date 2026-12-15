@@ -24,6 +24,7 @@ import {
   type AdminContactsPerHireReport,
   type AdminLaunchTestCohortPage,
   type AdminLaunchTestCohortQueryDto,
+  type AdminLaunchTestCohortSummary,
   type AdminLaunchTestParamsDto,
   type AdminLaunchTestRecordDto,
   type AdminLaunchTestRecordResult,
@@ -66,6 +67,13 @@ export class AdminLaunchTestsController {
     @Ctx() ctx: RequestContext,
   ): Promise<AdminLaunchTestCohortPage> {
     return this.service.listCohort(admin, query, ctx);
+  }
+
+  @Get("cohort/summary")
+  @Header("Cache-Control", "no-store")
+  @RequireAdminRole("read_business_numbers")
+  cohortSummary(): Promise<AdminLaunchTestCohortSummary> {
+    return this.service.cohortSummary();
   }
 
   @Post("cohort")

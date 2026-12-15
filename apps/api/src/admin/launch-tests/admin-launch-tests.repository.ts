@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, desc, eq, inArray, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, lt, or, sql, type SQL } from "drizzle-orm";
 import {
   instituteCompanies,
   launchTestCohort as t,
@@ -138,14 +138,24 @@ export class AdminLaunchTestsRepository {
   // -- Test A: reads ---------------------------------------------------------------------------
 
   /** One keyset page (fetch `limit + 1` to know whether another follows), newest first. */
-  async listCohort(cursor: EntityCursor | null, limit: number): Promise<CohortListRow[]> {
-    const where =
-      cursor === null
-        ? undefined
-        : or(
-            lt(t.createdAt, sql`${cursor.createdAt}::text::timestamptz`),
-            and(eq(t.createdAt, sql`${cursor.createdAt}::text::timestamptz`), lt(t.id, cursor.id)),
-          );
+  async listCohort(
+    cursor: EntityCursor | null,
+    limit: number,
+    filter: { result?: LaunchTestResult; cityGroup?: string; tradeGroup?: string } = {},
+  ): Promise<CohortListRow[]> {
+    const clauses: SQL[] = [];
+    if (cursor !== null) {
+      clauses.push(
+        or(
+          lt(t.createdAt, sql`${cursor.createdAt}::text::timestamptz`),
+          and(eq(t.createdAt, sql`${cursor.createdAt}::text::timestamptz`), lt(t.id, cursor.id)),
+        )!,
+      );
+    }
+    if (filter.result !== undefined) clauses.push(eq(t.result, filter.result));
+    if (filter.cityGroup !== undefined) clauses.push(eq(t.cityGroup, filter.cityGroup));
+    if (filter.tradeGroup !== undefined) clauses.push(eq(t.tradeGroup, filter.tradeGroup));
+    const where = clauses.length === 0 ? undefined : and(...clauses);
     return this.db
       .select({
         ...AdminLaunchTestsRepository.columns(),
@@ -155,6 +165,24 @@ export class AdminLaunchTestsRepository {
       .where(where)
       .orderBy(desc(t.createdAt), desc(t.id))
       .limit(limit);
+  }
+
+  /** Whole-cohort counts for the summary cards: factories per result and profiles sent. */
+  async cohortSummary(): Promise<{
+    byResult: { key: LaunchTestResult; count: number }[];
+    profilesSent: number;
+  }> {
+    const [byResult, shares] = await Promise.all([
+      this.db
+        .select({ key: t.result, count: count() })
+        .from(t)
+        .groupBy(t.result),
+      this.db.select({ n: count() }).from(launchTestShares),
+    ]);
+    return {
+      byResult: byResult.map((r) => ({ key: r.key as LaunchTestResult, count: Number(r.count) })),
+      profilesSent: Number(shares[0]?.n ?? 0),
+    };
   }
 
   /** The workers sent to each of these factories, oldest share first. */

@@ -102,6 +102,8 @@ export class AdminCompaniesService {
       verification: dto.verification,
       city: dto.city,
       gstHash: dto.gst === undefined ? undefined : this.pii.hashGstin(dto.gst),
+      createdFrom: dto.registered_from === undefined ? undefined : new Date(dto.registered_from),
+      createdTo: dto.registered_to === undefined ? undefined : new Date(dto.registered_to),
     };
     if (dto.name !== undefined) {
       const tokens = this.nameTokens.queryTokens(dto.name, "company");

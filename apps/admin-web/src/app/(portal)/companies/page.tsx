@@ -4,6 +4,8 @@ import { can } from "../../../lib/auth/capabilities";
 import {
   COMPANY_KIND_FILTER_ROLES,
   COMPANY_KIND_LABELS,
+  companyDateInput,
+  companyDaysAgoStartIso,
   companyKindFilter,
   companyPage,
   companyPageSize,
@@ -84,6 +86,8 @@ export default async function CompaniesPage({
   const name = one(sp.name);
   const city = one(sp.city);
   const gst = one(sp.gst);
+  const registeredFrom = one(sp.registered_from);
+  const registeredTo = one(sp.registered_to);
   const sort = one(sp.sort) === "oldest" ? "oldest" : "newest";
   const size = companyPageSize(one(sp.size));
   const page = companyPage(one(sp.page));
@@ -95,10 +99,14 @@ export default async function CompaniesPage({
     name,
     city,
     gst,
+    registered_from: registeredFrom,
+    registered_to: registeredTo,
     sort: sort === "oldest" ? "oldest" : undefined,
     size: size === 25 ? undefined : String(size),
   };
-  const filtered = Boolean(kind || status || verification || name || city || gst);
+  const filtered = Boolean(
+    kind || status || verification || name || city || gst || registeredFrom || registeredTo,
+  );
 
   let data: Awaited<ReturnType<typeof listCompanies>> | null = null;
   let summary: CompaniesSummary | null = null;
@@ -120,6 +128,8 @@ export default async function CompaniesPage({
         name,
         city,
         gst,
+        registeredFrom,
+        registeredTo,
         sort,
         page,
         pageSize: size,
@@ -331,7 +341,7 @@ export default async function CompaniesPage({
                     : "Summary unavailable"
                 }
                 href="/companies"
-                active={!kind && !status && !verification}
+                active={!kind && !status && !verification && !registeredFrom && !registeredTo}
                 info="One row per root organisation; team-member logins are listed under their company."
               />
               <SummaryCard
@@ -377,6 +387,8 @@ export default async function CompaniesPage({
                 value={summary ? formatCount(summary.new_30d) : "—"}
                 countUpTo={summary?.new_30d}
                 hint="Registered in the last 30 days"
+                href={`/companies?registered_from=${encodeURIComponent(companyDaysAgoStartIso(30))}`}
+                active={Boolean(registeredFrom) && !status && !verification}
               />
             </SummaryStrip>
             <div className="segmented" role="group" aria-label="Kind">
@@ -404,6 +416,8 @@ export default async function CompaniesPage({
                 name,
                 city,
                 gst,
+                registered_from: registeredFrom,
+                registered_to: registeredTo,
                 sort: sort === "oldest" ? "oldest" : undefined,
               }}
             >
@@ -414,6 +428,8 @@ export default async function CompaniesPage({
                 verification={verification ?? ""}
                 city={city ?? ""}
                 gst={gst ?? ""}
+                registeredFromDate={companyDateInput(registeredFrom)}
+                registeredToDate={companyDateInput(registeredTo)}
                 sort={sort === "oldest" ? "oldest" : ""}
                 size={String(size)}
                 nameSearchAvailable={data?.name_search_available ?? true}
@@ -509,6 +525,8 @@ export default async function CompaniesPage({
                   name,
                   city,
                   gst,
+                  registered_from: registeredFrom,
+                  registered_to: registeredTo,
                   sort: sort === "oldest" ? "oldest" : undefined,
                   size: size === 25 ? undefined : String(size),
                 }}
@@ -554,6 +572,8 @@ export default async function CompaniesPage({
       name,
       city,
       gst,
+      registered_from: registeredFrom,
+      registered_to: registeredTo,
       sort: sort === "oldest" ? "oldest" : undefined,
       size: size === 25 ? undefined : String(size),
     });

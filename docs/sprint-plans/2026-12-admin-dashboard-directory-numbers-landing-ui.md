@@ -548,7 +548,7 @@ All components consume shared tokens only; no raw hex/px in TSX; CSS additions g
 - **Candidates:** unfiltered summary strip; quick filter chips; human-labelled searchable multi-select pickers with counts for trade, role, state, city, language, domain, availability, shift, education; boolean filters for sharing consent and moved students; institute-linked move count; Moved students sub-view link. IST date bounds fixed. Added API filters for `employer_sharing_consent`, `institute_linked`, `domain_id`, `availability_status`, `shift_preference`, `education_level`.
 - **Moved students:** rebuilt on `DataGrid` with summary cards, visibility chips, summary-powered select filters, active chips, clear filters, results line, keyset pager and a collapsible bulk group action.
 - **Numbers:** dedicated tab navigation on all four views; weekly Numbers now has KPI cards, a large interactive trend chart with keyboard focus/table alternative, grouped metric explorer with diagnostic toggle, and collapsible “About these numbers” definitions; out-of-credits has summary cards and a single “Log call” menu; Launch test A has summary cards and a collapsed “Record a factory” form; Launch test B has KPI cards, tab bar and collapsible contact details.
-- **Tests:** 249 admin-web files / 3,609 tests pass; typecheck and lint pass; production build compiles (the local Windows standalone symlink copy step fails with EPERM, unrelated to app code).
+- **Tests:** 249 admin-web files / 3,612 tests pass; typecheck and lint pass; production build compiles (the local Windows standalone symlink copy step fails with EPERM, unrelated to app code). Marketing: 60 tests pass. API: typecheck + targeted admin route/service tests pass (directory summary, numbers, launch tests, companies, candidates).
 
 ### Shipped in `api`
 
@@ -560,10 +560,18 @@ All components consume shared tokens only; no raw hex/px in TSX; CSS additions g
 
 - Full landing redesign: Shift Blue hero with product theatre built in HTML/CSS/SVG, proof chips, trade strip, rich worker/employer story panels, journey lanes, trust cards, Who pays band, restyled pricing cards, closing CTA band, accessible sticky header + mobile menu. Existing copy, ids, CTAs, pricing and legal lines preserved; stale old-palette `src/styles/tokens.css` removed. Scroll/reveal motion respects `prefers-reduced-motion` and content stays visible without JS. Marketing tests, typecheck and lint pass.
 
+### Follow-up batch shipped (same day)
+
+- **Out-of-credits calls:** server-side optional `call_state` and `last_purchase` filters before keyset paging, plus `GET /admin/numbers/out-of-credits/summary` (whole-list counts by call state). The page now uses global cards as filter shortcuts, select filters, active chips and Clear filters.
+- **Launch test A:** server-side optional `result`, `city_group`, `trade_group` filters, plus `GET /admin/launch-tests/cohort/summary` (whole-cohort counts + profiles sent). The page now uses global cards as filter shortcuts, select filters and active chips.
+- **Companies:** server-side `registered_from` / `registered_to` filters (IST day boundaries from the UI), date inputs in the filter bar, and the “New in 30 days” card now opens the filtered list.
+- **Candidate filters:** added domain, availability, shift and education pickers + API filters.
+- **API verification:** workspace dependency packages were built so API typecheck and the numbers/launch-tests/companies/candidates service tests run clean; added authz tests for the directory-summary controller and updated launch-tests/numbers authz route inventories.
+- **Dashboard alignment with origin/main:** Recent activity panel removal (#3233) kept; the slot now carries an “Events by actor” panel (no whole-log `/events` link, matching the updated fence). Landing pricing copy follows the new no-GST/`priceLine` wording from origin (#3226).
+
 ### Not yet shipped from the full plan
 
-- Out-of-credits server-side call-state/purchase filters and Launch test A result/city/trade filters + server summaries (current cards are honestly labelled “on this page”; call list and launch cohort still use their existing keyset endpoints).
-- Dashboard window switch remains a server navigation (not the optional same-origin BFF in-place update) and the new overview endpoint (counts/series/deltas) was not added; the shipped dashboard uses the existing events metrics + dashboard summary + new directory summaries.
-- Company registered-date filter and candidate skills filter; per-row company metrics batch/deferred read.
+- Dashboard window switch remains a server navigation (not the optional same-origin BFF in-place update) and the trend/overview endpoint (new counts/series/deltas) was not added; the shipped dashboard uses the existing events metrics + dashboard summary + new directory summaries.
+- Candidate skills filter; per-row company metrics batch/deferred read.
 - Real photography/commissioned shoot (landing ships with code-drawn product mockups/illustrations; photos can be added later as assets without copy changes).
 - New Playwright/browser automation harness.

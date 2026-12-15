@@ -35,6 +35,7 @@ const ROUTES = [
   "unmarkTestAccount",
   "weekly",
   "outOfCredits",
+  "outOfCreditsSummary",
   "logCreditCall",
 ] as const;
 const ROLES: AdminRole[] = ["super_admin", "ops_admin", "support", "analyst"];
@@ -133,8 +134,10 @@ describe("#2755 numbers routes — guards and capability", () => {
     expect(verbOf("unmarkTestAccount")).toBe(3);
     expect(verbOf("weekly")).toBe(0);
     expect(verbOf("outOfCredits")).toBe(0);
+    expect(verbOf("outOfCreditsSummary")).toBe(0);
     expect(verbOf("logCreditCall")).toBe(1);
     expect(Reflect.getMetadata("path", proto.outOfCredits!)).toBe("out-of-credits");
+    expect(Reflect.getMetadata("path", proto.outOfCreditsSummary!)).toBe("out-of-credits/summary");
     expect(Reflect.getMetadata("path", proto.logCreditCall!)).toBe("out-of-credits/:payerId/calls");
     expect(Reflect.getMetadata("path", proto.weekly!)).toBe("weekly");
     expect(Reflect.getMetadata("path", proto.definitions!)).toBe("definitions");

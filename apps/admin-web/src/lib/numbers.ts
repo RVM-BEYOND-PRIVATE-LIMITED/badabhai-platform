@@ -6,6 +6,9 @@ import {
   CREDIT_CALL_RESULTS,
   LAUNCH_TEST_RESULTS,
   UNLOCK_OUTCOMES,
+  type LaunchTestCityGroup,
+  type LaunchTestResult,
+  type LaunchTestTradeGroup,
 } from "./numbers-vocabulary";
 
 /**
@@ -194,17 +197,40 @@ export const outOfCreditsPageSchema = z.object({
 });
 export type OutOfCreditsPage = z.infer<typeof outOfCreditsPageSchema>;
 
+export const CALL_STATE_FILTERS = ["none", ...CREDIT_CALL_RESULTS] as const;
+export type CallStateFilter = (typeof CALL_STATE_FILTERS)[number];
+export const LAST_PURCHASE_FILTERS = ["paid", "never"] as const;
+export type LastPurchaseFilter = (typeof LAST_PURCHASE_FILTERS)[number];
+
 export async function listOutOfCredits({
   cursor,
   limit = 50,
+  callState,
+  lastPurchase,
 }: {
   cursor?: string;
   limit?: number;
+  callState?: CallStateFilter;
+  lastPurchase?: LastPurchaseFilter;
 } = {}): Promise<OutOfCreditsPage> {
   const q = new URLSearchParams({ limit: String(limit) });
   if (cursor) q.set("cursor", cursor);
+  if (callState) q.set("call_state", callState);
+  if (lastPurchase) q.set("last_purchase", lastPurchase);
   return adminFetch(`/admin/numbers/out-of-credits?${q.toString()}`, {
     schema: outOfCreditsPageSchema,
+  });
+}
+
+export const outOfCreditsSummarySchema = z.object({
+  total: z.number(),
+  by_call_state: z.array(z.object({ key: z.enum(CALL_STATE_FILTERS), count: z.number() })),
+});
+export type OutOfCreditsSummary = z.infer<typeof outOfCreditsSummarySchema>;
+
+export async function getOutOfCreditsSummary(): Promise<OutOfCreditsSummary> {
+  return adminFetch("/admin/numbers/out-of-credits/summary", {
+    schema: outOfCreditsSummarySchema,
   });
 }
 
@@ -243,14 +269,36 @@ export type LaunchCohortPage = z.infer<typeof launchCohortPageSchema>;
 export async function listLaunchCohort({
   cursor,
   limit = 50,
+  result,
+  cityGroup,
+  tradeGroup,
 }: {
   cursor?: string;
   limit?: number;
+  result?: LaunchTestResult;
+  cityGroup?: LaunchTestCityGroup;
+  tradeGroup?: LaunchTestTradeGroup;
 } = {}): Promise<LaunchCohortPage> {
   const q = new URLSearchParams({ limit: String(limit) });
   if (cursor) q.set("cursor", cursor);
+  if (result) q.set("result", result);
+  if (cityGroup) q.set("city_group", cityGroup);
+  if (tradeGroup) q.set("trade_group", tradeGroup);
   return adminFetch(`/admin/launch-tests/cohort?${q.toString()}`, {
     schema: launchCohortPageSchema,
+  });
+}
+
+export const launchCohortSummarySchema = z.object({
+  total: z.number(),
+  profiles_sent: z.number(),
+  by_result: z.array(z.object({ key: z.enum(LAUNCH_TEST_RESULTS), count: z.number() })),
+});
+export type LaunchCohortSummary = z.infer<typeof launchCohortSummarySchema>;
+
+export async function getLaunchCohortSummary(): Promise<LaunchCohortSummary> {
+  return adminFetch("/admin/launch-tests/cohort/summary", {
+    schema: launchCohortSummarySchema,
   });
 }
 

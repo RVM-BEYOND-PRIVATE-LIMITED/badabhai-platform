@@ -7,6 +7,7 @@ import {
 } from "@nestjs/common";
 import type { Database } from "@badabhai/db";
 import type { LaunchTestFactoryField, PayloadInputOf } from "@badabhai/event-schema";
+import { LAUNCH_TEST_RESULTS, type LaunchTestResult } from "@badabhai/types";
 import { ADMIN_ACTION_CODES, type AdminActionCode } from "../admin-action-codes";
 import type { AuthenticatedAdmin } from "../admin-auth.guard";
 import { decodeEntityCursor, encodeEntityCursor } from "../admin-entities.cursor";
@@ -21,6 +22,7 @@ import {
   type AdminContactsPerHireReport,
   type AdminLaunchTestCohortPage,
   type AdminLaunchTestCohortQueryDto,
+  type AdminLaunchTestCohortSummary,
   type AdminLaunchTestFactoryView,
   type AdminLaunchTestRecordDto,
   type AdminLaunchTestRecordResult,
@@ -123,7 +125,15 @@ export class AdminLaunchTestsService {
   ): Promise<AdminLaunchTestCohortPage> {
     return this.guarded(async () => {
       const cursor = decodeEntityCursor(query.cursor);
-      const rows = await this.repo.listCohort(cursor, query.limit + 1);
+      const hasFilter =
+        query.result !== undefined || query.city_group !== undefined || query.trade_group !== undefined;
+      const rows = hasFilter
+        ? await this.repo.listCohort(cursor, query.limit + 1, {
+            ...(query.result !== undefined ? { result: query.result } : {}),
+            ...(query.city_group !== undefined ? { cityGroup: query.city_group } : {}),
+            ...(query.trade_group !== undefined ? { tradeGroup: query.trade_group } : {}),
+          })
+        : await this.repo.listCohort(cursor, query.limit + 1);
       const page = rows.slice(0, query.limit);
       const last = page[page.length - 1];
       const next =
@@ -145,6 +155,20 @@ export class AdminLaunchTestsService {
         for (const v of views) v.factory_name = names.get(v.id) ?? null;
       }
       return { rows: views, next_cursor: next };
+    });
+  }
+
+  /** Whole-cohort counts for the summary cards; no names, no identity read. */
+  async cohortSummary(): Promise<AdminLaunchTestCohortSummary> {
+    return this.guarded(async () => {
+      const data = await this.repo.cohortSummary();
+      const counts = new Map<LaunchTestResult, number>(data.byResult.map((r) => [r.key, r.count]));
+      const by_result = LAUNCH_TEST_RESULTS.map((key) => ({ key, count: counts.get(key) ?? 0 }));
+      return {
+        total: by_result.reduce((n, r) => n + r.count, 0),
+        profiles_sent: data.profilesSent,
+        by_result,
+      };
     });
   }
 

@@ -189,6 +189,9 @@ export const AdminCompaniesQuerySchema = z
     name: z.string().trim().min(1).max(100).optional(),
     city: z.string().trim().min(1).max(80).optional(),
     gst: GstinSchema.optional(),
+    /** ISO-8601 creation instants; the portal sends IST day boundaries. */
+    registered_from: z.string().datetime({ offset: true }).optional(),
+    registered_to: z.string().datetime({ offset: true }).optional(),
     sort: z.enum(["newest", "oldest"]).default("newest"),
     page: z.coerce.number().int().min(1).max(10_000).default(1),
     page_size: z.coerce
