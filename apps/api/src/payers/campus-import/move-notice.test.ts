@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { parseImportCampusCompaniesArgs } from "../import-campus-companies.cli";
-import { composeMoveEmail, parseSignInUrl, skipReason } from "./move-notice";
+import {
+  MOVE_NOTICE_SUPPORT_EMAIL,
+  SIGN_IN_CODE_BUTTON_LABEL,
+  composeMoveEmail,
+  parseSignInUrl,
+  skipReason,
+} from "./move-notice";
 
 /**
  * #2787 — the first sign-in message to a moved company: what it says, who cannot get it on which
@@ -16,21 +22,34 @@ describe("composeMoveEmail", () => {
     expect(m.text).toContain(URL_);
     expect(m.text).toContain("ending in 3210");
     expect(m.text).toContain("code by SMS");
-    expect(m.text).not.toContain("Account page");
+    expect(m.text).not.toContain("email address");
     expect(m.html).toContain(`<a href="${URL_}">`);
+    expect(m.html).toContain("ending in <strong>3210</strong>");
   });
 
-  it("no proven phone: sign in by email code, then confirm the phone", () => {
+  it("no proven phone: sign in by email code", () => {
     const m = composeMoveEmail({ signInUrl: URL_, signInBy: "email_code", phoneLast4: null });
-    expect(m.text).toContain("enter this email address");
-    expect(m.text).toContain("Account page");
+    expect(m.text).toContain("enter this email address. We will email you a code.");
     expect(m.text).not.toContain("ending in");
+    expect(m.text).not.toContain("SMS");
   });
 
-  it("says the jobs and the unused CV views moved, and carries no code or secret", () => {
+  it("both doors name the sign-in button that opens the code step, and the first-time password", () => {
+    for (const signInBy of ["sms_code", "email_code"] as const) {
+      const m = composeMoveEmail({ signInUrl: URL_, signInBy, phoneLast4: "3210" });
+      expect(m.text).toContain(`click "${SIGN_IN_CODE_BUTTON_LABEL}"`);
+      expect(m.text).toContain("asked to choose a password");
+      expect(m.html).toContain(`&quot;${SIGN_IN_CODE_BUTTON_LABEL}&quot;`);
+    }
+  });
+
+  it("owner ruling 15 Dec 2026: only CV views move; jobs stay on Campus; questions go to the support address", () => {
     const m = composeMoveEmail({ signInUrl: URL_, signInBy: "email_code", phoneLast4: null });
-    expect(m.text).toContain("live jobs");
-    expect(m.text).toContain("CV views (now credits)");
+    expect(m.text).not.toContain("live jobs");
+    expect(m.text).toContain("unused CV views have moved with it as credits");
+    expect(m.text).toContain("Jobs you posted on Campus stay on Campus");
+    expect(m.text).toContain(MOVE_NOTICE_SUPPORT_EMAIL);
+    expect(m.html).toContain(MOVE_NOTICE_SUPPORT_EMAIL);
     expect(m.text).not.toMatch(/\b\d{6}\b/);
   });
 

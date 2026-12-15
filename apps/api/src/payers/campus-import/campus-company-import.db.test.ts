@@ -779,8 +779,8 @@ describe.skipIf(!RUN)("Campus company import against Postgres (#2754 item 6)", {
     // Second send, with the approved template: only what did not go is tried again.
     const second = await notifyMovedCompanies(noticeDeps, batch, { ...base, smsTemplateId: "171234", send: true });
     expect(second).toEqual({ email: { already_sent: 2, sent: 1 }, sms: { sent: 2, phone_not_proven: 1 } });
-    // Company 3 is e-mail only: told to sign in by e-mail code and confirm its phone.
-    expect(mails[2]!.text).toContain("Account page");
+    // Company 3 is e-mail only: told to sign in by e-mail code.
+    expect(mails[2]!.text).toContain("enter this email address");
     expect(texts).toHaveLength(2);
     expect(texts.every((t) => t.templateId === "171234" && t.variables.length === 0)).toBe(true);
     const rows = await log();
