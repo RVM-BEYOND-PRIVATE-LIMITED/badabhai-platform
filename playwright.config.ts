@@ -53,7 +53,16 @@ export default defineConfig({
     {
       name: "admin",
       testMatch: /admin\.spec\.ts/,
-      use: { ...devices["Desktop Chrome"], baseURL: `http://localhost:${ADMIN_PORT}` },
+      // 1440px, not Desktop Chrome's 1280px: from 1024px to 1439px the admin sidebar is the
+      // collapsible icon rail that widens OVER the page while hovered (globals.css, A1 #2571).
+      // In CI the expanded rail covered the click targets ("<aside id=portal-sidebar> subtree
+      // intercepts pointer events") and the clicks timed out. At 1440px and up the sidebar is
+      // permanent and never overlaps the content, which is what these tests exercise.
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1440, height: 900 },
+        baseURL: `http://localhost:${ADMIN_PORT}`,
+      },
     },
   ],
   webServer: [
