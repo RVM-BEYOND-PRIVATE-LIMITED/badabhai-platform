@@ -66,7 +66,7 @@ function makeSessionService(
   // simulate an in-flight suspend/demote.
   const admin = makeAdminRepo(live);
   return {
-    svc: new AdminSessionService(config, jwt, queue, admin.repo),
+    svc: new AdminSessionService(config, jwt, queue, admin.repo, { isCampusOwned: async () => false, findByAdminId: async () => undefined } as never),
     jwt,
     redis,
     live: admin.state,

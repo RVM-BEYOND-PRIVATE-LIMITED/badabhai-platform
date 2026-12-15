@@ -328,6 +328,53 @@ export class AdminRepository {
   }
 
   /**
+   * #3240 (ADR-0074 §4, owner ruling R2) — create the admin a FIRST Campus sign-in asks for:
+   * status `pending` until a BadaBhai super_admin approves, the mapped role (never super_admin;
+   * the caller maps), the Campus-supplied email and name encrypted at rest, no password, no
+   * second factor. `ON CONFLICT (email_hash) DO NOTHING` (the #1811 reason): undefined when the
+   * email already belongs to ANY admin — the caller refuses (no email linking, C2).
+   */
+  async createPendingFromCampus(
+    input: { email: string; name: string; role: AdminRole },
+    tx: Database = this.db,
+  ): Promise<{ id: string } | undefined> {
+    const normEmail = AdminRepository.normEmail(input.email);
+    const [row] = await tx
+      .insert(adminUsers)
+      .values({
+        role: input.role,
+        status: "pending" satisfies AdminStatus,
+        emailEnc: this.pii.encrypt(normEmail),
+        emailHash: this.pii.hmac(normEmail),
+        nameEnc: this.pii.encrypt(input.name),
+        mfaEnrolled: false,
+        mfaEnabled: false,
+      })
+      .onConflictDoNothing({ target: adminUsers.emailHash })
+      .returning({ id: adminUsers.id });
+    return row;
+  }
+
+  /**
+   * #3240 — move ONE admin between two statuses, guarded on the current one (`pending` →
+   * `active` on approval; `suspended` → `active` on a Campus reactivation). Undefined when the
+   * row is not in `from` (raced, or not eligible): the caller treats that as no change.
+   */
+  async transitionStatus(
+    id: string,
+    from: AdminStatus,
+    to: AdminStatus,
+    tx: Database = this.db,
+  ): Promise<AdminUser | undefined> {
+    const [row] = await tx
+      .update(adminUsers)
+      .set({ status: to, updatedAt: new Date() })
+      .where(and(eq(adminUsers.id, id), eq(adminUsers.status, from)))
+      .returning();
+    return row;
+  }
+
+  /**
    * Store (or replace) an ACTIVE admin's password and clear `must_change_password`. Guarded on
    * `status = 'active'` so a suspended or pending admin can never be given a password by any
    * path (a reset racing a suspension loses). Returns the updated row, or undefined when the

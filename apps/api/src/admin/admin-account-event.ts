@@ -28,6 +28,32 @@ export interface AdminAccountActionInput {
  * No idempotency key, like `admin_invite_accepted`: each of these is a distinct fact committed
  * with its own row change, and a client-chosen request id must never be able to dedupe one away.
  */
+/**
+ * #3240 — an admin-account change Campus caused (a first Campus sign-in, a Campus event): there
+ * is no BadaBhai admin behind it, so the actor is `{system, null}` and the payload's `admin_id`
+ * (a required uuid) names the target.
+ */
+export function emitCampusDrivenAdminAction(
+  events: EventsService,
+  input: Omit<AdminAccountActionInput, "actorAdminId">,
+): Promise<unknown> {
+  const payload: PayloadInputOf<"admin.action_performed"> = {
+    admin_id: input.targetAdminId,
+    action_code: input.actionCode,
+    target_type: "admin_session",
+    target_id: input.targetAdminId,
+  };
+  return events.emit({
+    event_name: "admin.action_performed",
+    actor: { actor_type: "system", actor_id: null },
+    subject: { subject_type: "admin_session", subject_id: input.targetAdminId },
+    payload,
+    correlationId: input.ctx.correlationId,
+    requestId: input.ctx.requestId,
+    tx: input.tx,
+  });
+}
+
 export function emitAdminAccountAction(
   events: EventsService,
   input: AdminAccountActionInput,

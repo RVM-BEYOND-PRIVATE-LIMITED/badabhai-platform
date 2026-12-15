@@ -495,6 +495,13 @@ describe("the four Phase-9 flags, as they reach the box", () => {
       /CAMPUS_RESUME_LINK_ENABLED:\s*\$\{\{\s*vars\.CAMPUS_RESUME_LINK_ENABLED\s*\}\}/,
       /envs:[^\n]*\bCAMPUS_RESUME_LINK_ENABLED\b/,
     ],
+    // #3240 / ADR-0074 — Campus admin single sign-on. A plain boolean on the api only, a production
+    // Variable (#3147); needs migration 0208 applied and CAMPUS_SSO_CLIENT_SECRET set first.
+    [
+      "CAMPUS_ADMIN_SSO_ENABLED",
+      /CAMPUS_ADMIN_SSO_ENABLED:\s*\$\{\{\s*vars\.CAMPUS_ADMIN_SSO_ENABLED\s*\}\}/,
+      /envs:[^\n]*\bCAMPUS_ADMIN_SSO_ENABLED\b/,
+    ],
     // #2739 — the admin AI-calls tab (/admin/ai-traces). A plain boolean on the api only, turned on
     // in production ONLY by the environment secret, with the owner's sign-off.
     [
@@ -836,6 +843,8 @@ describe("the four Phase-9 flags, as they reach the box", () => {
     ["STUDENT_RESUME_IMPORT_ENABLED", "false"],
     // #3119 item 5 — off is today: every disclosure is the BadaBhai résumé, Campus is never called.
     ["CAMPUS_RESUME_LINK_ENABLED", "false"],
+    // #3240 — off is today: every Campus SSO route 404s and no admin session is Campus-born.
+    ["CAMPUS_ADMIN_SSO_ENABLED", "false"],
     // #2739 — off is today: both /admin/ai-traces routes are a neutral 404 for every role.
     ["ADMIN_AI_TRACE_READ_ENABLED", "false"],
     // #2770 — off is today: the dead-letter list and the replay are a neutral 404 for every role.

@@ -2652,6 +2652,22 @@ export const SCHEMA_REQUIREMENTS: readonly SchemaRequirement[] = [
       failureMode: `SILENT. The table holds ${holds}`,
     }),
   ),
+  // #3240 / ADR-0074 — Campus admin SSO links. Every reader treats a missing table as "no links",
+  // so a deploy ahead of the migration breaks no request: not a `table` entry. APPLY BEFORE
+  // CAMPUS_ADMIN_SSO_ENABLED IS SET.
+  {
+    id: "0208-admin-campus-links-rls",
+    migration: "0208_admin_campus_sso",
+    kind: "rls",
+    table: "admin_campus_links",
+    requiredBy:
+      "no code path - the FORCE + four REVOKEs are HAND-APPENDED to the migration (drizzle-kit " +
+      "models ENABLE and nothing else), so they are exactly the part a hand-run apply or a " +
+      "regenerate drops, and nothing in ordinary CI notices",
+    failureMode:
+      "SILENT. The table maps every BadaBhai admin to a Campus admin and says who owns each role; " +
+      "a write grant lets any PostgREST role link itself to an admin account or revive a session",
+  },
 ] as const;
 
 /** What the live database actually has, keyed by requirement id. */

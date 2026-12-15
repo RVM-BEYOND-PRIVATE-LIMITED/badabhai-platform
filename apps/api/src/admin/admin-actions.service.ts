@@ -20,6 +20,7 @@ import { PinRepository } from "../auth/pin.repository";
 import { AdminRepository } from "./admin.repository";
 import { AdminActionsRepository } from "./admin-actions.repository";
 import { AdminInviteService } from "./admin-invite.service";
+import { AdminCampusLinkRepository } from "./campus-sso/admin-campus-link.repository";
 import { assertNotAgencyTwin } from "../common/agency-twin-fence";
 import type {
   AdminActionResult,
@@ -116,6 +117,10 @@ export class AdminActionsService {
     // compiling; absent, no company is under the credit rules. Nest always injects both.
     @Optional() private readonly creditRules?: CreditRulesService,
     @Optional() private readonly tenancy?: PayerTenantScopeService,
+    // #3240 (ADR-0074) — Campus-linked admins: a Campus-owned role is not BadaBhai's to change, a
+    // linked pending row is not re-invitable, and a BadaBhai suspension is recorded as sticky.
+    // Optional for the hand-built unit instances; Nest always injects it.
+    @Optional() private readonly campusLinks?: AdminCampusLinkRepository,
   ) {}
 
   // ----- payers: suspend / reinstate ----------------------------------------
@@ -929,6 +934,14 @@ export class AdminActionsService {
       tx,
     );
     if (created) return created;
+    // #3240 (security review S5): a pending admin created by a Campus sign-in is approved, never
+    // re-invited — an invite would set any role and skip the approval. Same value-free 409.
+    if (this.campusLinks) {
+      const taken = await this.admins.findByEmailHash(this.admins.emailHash(dto.email));
+      if (taken && (await this.campusLinks.findByAdminId(taken.id))) {
+        throw new ConflictException("An admin with that email already exists");
+      }
+    }
     const refreshed = await this.admins.refreshInvite(
       this.admins.emailHash(dto.email),
       { role: dto.role, inviteTokenHash, inviteExpiresAt: expiresAt },
@@ -958,6 +971,11 @@ export class AdminActionsService {
     // L2: same-role PATCH → no-op success (no row bump, no event). Distinguish this from the
     // not-found case the repo's guarded update would otherwise conflate.
     if (target.role === dto.role) return { target_id: targetAdminId, changed: false };
+
+    // #3240 (ADR-0074 §4): a Campus-owned admin's role follows Campus (mapped, never super_admin).
+    if (await this.campusLinks?.isCampusOwned(targetAdminId)) {
+      throw new ConflictException("This admin's role comes from Campus");
+    }
 
     // L1: never demote yourself; never demote the last active super_admin → org-wide lockout.
     if (targetAdminId === adminId) {
@@ -1002,8 +1020,29 @@ export class AdminActionsService {
   ): Promise<AdminActionResult> {
     const existing = await this.admins.findById(targetAdminId);
     if (!existing) throw new NotFoundException("Admin not found");
-    // Idempotent: already suspended → no-op success, no event.
-    if (existing.status === "suspended") return { target_id: targetAdminId, changed: false };
+    // #3240 (security review B5): on a Campus-linked admin a BadaBhai suspension is STICKY — recorded
+    // on the link so no Campus reactivation undoes it, even when Campus had already suspended the row.
+    const link = await this.campusLinks?.findByAdminId(targetAdminId);
+    if (existing.status === "suspended") {
+      if (!link || link.badabhaiSuspendedAt !== null || targetAdminId === adminId) {
+        // Idempotent: already suspended → no-op success, no event.
+        return { target_id: targetAdminId, changed: false };
+      }
+      let marked = false;
+      await this.admins.withTransaction(async (tx) => {
+        if (!(await this.campusLinks!.markBadabhaiSuspended(targetAdminId, adminId, tx))) return;
+        marked = true;
+        await this.emitAction(
+          adminId,
+          ADMIN_ACTION_CODES.admin_suspended,
+          "admin_session",
+          targetAdminId,
+          ctx,
+          tx,
+        );
+      });
+      return { target_id: targetAdminId, changed: marked };
+    }
 
     // L1: never suspend yourself; never suspend the last active super_admin → org-wide lockout.
     if (targetAdminId === adminId) {
@@ -1021,6 +1060,7 @@ export class AdminActionsService {
       const suspended = await this.admins.suspend(targetAdminId, tx);
       if (!suspended) return; // raced to suspended → no-op success
       changed = true;
+      if (link) await this.campusLinks!.markBadabhaiSuspended(targetAdminId, adminId, tx);
       await this.emitAction(
         adminId,
         ADMIN_ACTION_CODES.admin_suspended,

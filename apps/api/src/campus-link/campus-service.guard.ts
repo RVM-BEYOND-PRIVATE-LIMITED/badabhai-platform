@@ -114,7 +114,7 @@ export class CampusServiceGuard implements CanActivate {
     const http = context.switchToHttp();
     const req = http.getRequest<Request>();
 
-    if (!this.config.CAMPUS_LINK_ENABLED) {
+    if (!this.routesEnabled()) {
       throw new NotFoundException(`Cannot ${req.method} ${req.originalUrl}`);
     }
 
@@ -164,6 +164,15 @@ export class CampusServiceGuard implements CanActivate {
     await record("accepted", tokenSlot);
     http.getResponse<Response>().setHeader(CAMPUS_CALL_ID_HEADER, callId);
     return true;
+  }
+
+  /**
+   * Step 1's switch. The Campus link routes answer only while CAMPUS_LINK_ENABLED is on. A
+   * subclass may widen this for a route that must land whatever that switch says (#3240: a Campus
+   * admin deactivation); steps 2-4 and the audit row are never skipped.
+   */
+  protected routesEnabled(): boolean {
+    return this.config.CAMPUS_LINK_ENABLED;
   }
 
   private isAllowedPeer(address: string): boolean {

@@ -65,6 +65,9 @@ function make(over: { accepted?: AdminUser | undefined } = {}) {
     // 0144 trusted-device seam + B1 TOTP lockout — the accept path never touches either.
     {} as never,
     {} as never,
+    // #3240 — Campus links and tickets: the accept path never touches either.
+    {} as never,
+    {} as never,
   );
   return { svc, admins, events, sessions, invites };
 }

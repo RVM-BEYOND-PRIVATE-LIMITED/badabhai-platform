@@ -9,6 +9,7 @@ import { SERVER_CONFIG } from "../config/config.module";
 import { RESUME_RENDER_QUEUE } from "../queue/queue.constants";
 import { AdminRepository } from "./admin.repository";
 import { epochMatches, passwordEpochOf } from "./admin-credential-epoch";
+import { AdminCampusLinkRepository } from "./campus-sso/admin-campus-link.repository";
 
 /**
  * Admin sessions (ADR-0025 ADMIN-1, Decision 2.2) — the 4th principal's session layer,
@@ -46,6 +47,31 @@ interface AdminJwtClaims {
    * `admin-credential-epoch.ts`. Absent on pre-0144 tokens, which then read as 0.
    */
   pwe?: number;
+  /**
+   * #3240 / ADR-0074 §5 — present ONLY on a session born from a Campus sign-in: `src` marks it,
+   * `cse` is the link's session epoch at mint, `sxp` its absolute end (unix seconds). Additive.
+   */
+  src?: "campus";
+  cse?: number;
+  sxp?: number;
+  /**
+   * Which link the session was born under: the link's `linked_at` (ms). An unlink deletes the row
+   * and a re-link starts a NEW row at epoch 0, so the epoch alone would revive an old session;
+   * this does not (security re-review N-B1).
+   */
+  csl?: number;
+}
+
+/**
+ * A session born from a Campus sign-in (ADR-0074 §5). It ends at `absoluteExpiresAtSeconds`
+ * whatever the activity, and as soon as the link's epoch moves, the link goes, Campus says
+ * deactivated, or CAMPUS_ADMIN_SSO_ENABLED is switched off.
+ */
+export interface CampusSessionOrigin {
+  sessionEpoch: number;
+  absoluteExpiresAtSeconds: number;
+  /** The link's `linked_at` in ms: identifies THIS link, not just its epoch. */
+  linkedAtMs: number;
 }
 
 export interface AdminSessionToken {
@@ -64,6 +90,8 @@ export interface ValidatedAdminSession {
    * session a token for the NEW epoch and let it survive the reset.
    */
   passwordEpoch: number;
+  /** Set when the session was born from a Campus sign-in; a refresh must carry it unchanged. */
+  campus?: CampusSessionOrigin;
 }
 
 @Injectable()
@@ -75,19 +103,33 @@ export class AdminSessionService {
     private readonly jwt: JwtService,
     @InjectQueue(RESUME_RENDER_QUEUE) private readonly queue: Queue,
     private readonly admins: AdminRepository,
+    private readonly campusLinks: AdminCampusLinkRepository,
   ) {}
 
   private ttlSeconds(): number {
     return this.config.SESSION_TTL_DAYS * 86400;
   }
 
+  /** The TTL of THIS session: the rolling TTL, never past a Campus session's absolute end. */
+  private ttlFor(campus: CampusSessionOrigin | undefined, nowSeconds: number): number {
+    const rolling = this.ttlSeconds();
+    if (!campus) return rolling;
+    return Math.max(1, Math.min(rolling, campus.absoluteExpiresAtSeconds - nowSeconds));
+  }
+
   private async client(): Promise<RedisSessionClient> {
     return (await this.queue.client) as unknown as RedisSessionClient;
   }
 
-  /** Own namespace — a payer/worker session key can never collide with an admin one. */
-  private static sessionKey(sid: string): string {
-    return `admin_session:${sid}`;
+  /**
+   * Own namespace — a payer/worker session key can never collide with an admin one.
+   *
+   * #3240 (security review B3): a Campus-born session lives under its OWN namespace. A build that
+   * predates Campus sign-in looks only under `admin_session:`, finds nothing and answers 401, so
+   * rolling the API back can never turn a capped Campus session into an uncapped one.
+   */
+  private static sessionKey(sid: string, campus = false): string {
+    return campus ? `admin_sso_session:${sid}` : `admin_session:${sid}`;
   }
 
   /**
@@ -100,17 +142,36 @@ export class AdminSessionService {
    * against (`passwordEpochOf(row.passwordSetAt)`); the token is valid only while it still equals
    * the row's. Required, not defaulted: a forgotten epoch must be a compile error, not a 0.
    */
-  async create(adminId: string, role: AdminRole, passwordEpoch: number): Promise<AdminSessionToken> {
+  async create(
+    adminId: string,
+    role: AdminRole,
+    passwordEpoch: number,
+    campus?: CampusSessionOrigin,
+  ): Promise<AdminSessionToken> {
     const sid = randomUUID();
-    const ttl = this.ttlSeconds();
+    const ttl = this.ttlFor(campus, Math.floor(Date.now() / 1000));
     const redis = await this.client();
     await redis.set(
-      AdminSessionService.sessionKey(sid),
-      JSON.stringify({ admin_id: adminId, role }),
+      AdminSessionService.sessionKey(sid, campus !== undefined),
+      JSON.stringify({
+        admin_id: adminId,
+        role,
+        ...(campus
+          ? {
+              src: "campus",
+              cse: campus.sessionEpoch,
+              sxp: campus.absoluteExpiresAtSeconds,
+              csl: campus.linkedAtMs,
+            }
+          : {}),
+      }),
       "EX",
       ttl,
     );
-    return { token: await this.sign(adminId, sid, role, passwordEpoch), expiresInSeconds: ttl };
+    return {
+      token: await this.sign(adminId, sid, role, passwordEpoch, campus, ttl),
+      expiresInSeconds: ttl,
+    };
   }
 
   /**
@@ -139,9 +200,13 @@ export class AdminSessionService {
 
     try {
       const redis = await this.client();
-      const key = AdminSessionService.sessionKey(claims.sid);
+      const key = AdminSessionService.sessionKey(claims.sid, claims.src === "campus");
       const raw = await redis.get(key);
       if (!raw) return null;
+      // A Campus-born record must agree with its token (defence in depth on top of the signature).
+      if (claims.src === "campus" && !AdminSessionService.recordMatchesCampusClaims(raw, claims)) {
+        return null;
+      }
 
       // Re-load the system-of-record row EACH request (H1) — the JWT/Redis snapshot is never
       // trusted for live status/role. A suspended/pending admin (or a deleted row) → null.
@@ -160,8 +225,20 @@ export class AdminSessionService {
         return null;
       }
 
-      await redis.expire(key, this.ttlSeconds());
       const nowSeconds = Math.floor(Date.now() / 1000);
+      const campus = await this.campusOriginIfStillValid(claims, nowSeconds);
+      // #3240 (security review B2): a Campus-OWNED admin holds Campus-born sessions only. Any other
+      // session for it (from any present or future mint path) is refused here, in one place.
+      if (campus === undefined && (await this.campusLinks.isCampusOwned(claims.sub))) {
+        await redis.del(key).catch(() => undefined);
+        return null;
+      }
+      if (campus === null) {
+        await redis.del(key).catch(() => undefined);
+        return null;
+      }
+
+      await redis.expire(key, this.ttlFor(campus, nowSeconds));
       const remainingSeconds = claims.exp ? Math.max(0, claims.exp - nowSeconds) : 0;
       // Authoritative role comes from the ROW (a demotion takes effect on the next request);
       // the JWT/Redis role claim is NOT trusted for authz.
@@ -171,10 +248,11 @@ export class AdminSessionService {
         role: row.role,
         remainingSeconds,
         passwordEpoch: passwordEpochOf(row.passwordSetAt),
+        ...(campus ? { campus } : {}),
       };
     } catch (err) {
       this.logger.error(
-        `Admin session Redis error; treating as unauthenticated (reason: ${
+        `Admin session check failed (Redis or the Campus link read); treating as unauthenticated (reason: ${
           err instanceof Error ? err.message : String(err)
         })`,
       );
@@ -192,32 +270,108 @@ export class AdminSessionService {
     sid: string,
     role: AdminRole,
     passwordEpoch: number,
+    campus?: CampusSessionOrigin,
   ): Promise<AdminSessionToken> {
+    const ttl = this.ttlFor(campus, Math.floor(Date.now() / 1000));
     return {
-      token: await this.sign(adminId, sid, role, passwordEpoch),
-      expiresInSeconds: this.ttlSeconds(),
+      token: await this.sign(adminId, sid, role, passwordEpoch, campus, ttl),
+      expiresInSeconds: ttl,
+    };
+  }
+
+  /**
+   * #3240 — for a Campus-born token: its origin when it is still good, `null` when it must die
+   * (switch off, past its absolute end, link gone, epoch moved, Campus says deactivated). For any
+   * other token: `undefined` (nothing to check).
+   */
+  private async campusOriginIfStillValid(
+    claims: AdminJwtClaims,
+    nowSeconds: number,
+  ): Promise<CampusSessionOrigin | undefined | null> {
+    if (claims.src === undefined) return undefined;
+    if (
+      claims.src !== "campus" ||
+      claims.cse === undefined ||
+      claims.sxp === undefined ||
+      claims.csl === undefined
+    ) {
+      return null;
+    }
+    // The same "on" as the routes (switch AND client secret): removing either ends every session.
+    if (!this.config.CAMPUS_ADMIN_SSO_ENABLED || !this.config.CAMPUS_SSO_CLIENT_SECRET) return null;
+    if (nowSeconds >= claims.sxp) return null;
+    const link = await this.campusLinks.findByAdminId(claims.sub);
+    if (
+      !link ||
+      link.linkedAt.getTime() !== claims.csl ||
+      link.sessionEpoch !== claims.cse ||
+      link.campusDeactivated ||
+      link.badabhaiSuspendedAt !== null
+    ) {
+      return null;
+    }
+    return {
+      sessionEpoch: claims.cse,
+      absoluteExpiresAtSeconds: claims.sxp,
+      linkedAtMs: claims.csl,
     };
   }
 
   /** The ONE signer: every admin JWT carries the audience pin AND the credential epoch. */
-  private sign(adminId: string, sid: string, role: AdminRole, passwordEpoch: number): Promise<string> {
+  private sign(
+    adminId: string,
+    sid: string,
+    role: AdminRole,
+    passwordEpoch: number,
+    campus: CampusSessionOrigin | undefined,
+    ttlSeconds: number,
+  ): Promise<string> {
     return this.jwt.signAsync(
-      { sub: adminId, sid, typ: "admin", role, pwe: passwordEpoch },
-      { expiresIn: `${this.config.SESSION_TTL_DAYS}d` },
+      {
+        sub: adminId,
+        sid,
+        typ: "admin",
+        role,
+        pwe: passwordEpoch,
+        ...(campus
+          ? {
+              src: "campus",
+              cse: campus.sessionEpoch,
+              sxp: campus.absoluteExpiresAtSeconds,
+              csl: campus.linkedAtMs,
+            }
+          : {}),
+      },
+      { expiresIn: campus ? ttlSeconds : `${this.config.SESSION_TTL_DAYS}d` },
     );
   }
 
-  /** Revoke an admin session (logout): delete its Redis record. Best-effort. */
+  /** Revoke an admin session (logout): delete its Redis record, in either namespace. Best-effort. */
   async revoke(sid: string): Promise<void> {
     try {
       const redis = await this.client();
-      await redis.del(AdminSessionService.sessionKey(sid));
+      await redis.del(AdminSessionService.sessionKey(sid), AdminSessionService.sessionKey(sid, true));
     } catch (err) {
       this.logger.error(
         `Admin session revoke Redis error (reason: ${
           err instanceof Error ? err.message : String(err)
         })`,
       );
+    }
+  }
+
+  /** The Redis record of a Campus-born session carries the same epoch and absolute end as its JWT. */
+  private static recordMatchesCampusClaims(raw: string, claims: AdminJwtClaims): boolean {
+    try {
+      const record = JSON.parse(raw) as { src?: unknown; cse?: unknown; sxp?: unknown; csl?: unknown };
+      return (
+        record.src === "campus" &&
+        record.cse === claims.cse &&
+        record.sxp === claims.sxp &&
+        record.csl === claims.csl
+      );
+    } catch {
+      return false;
     }
   }
 

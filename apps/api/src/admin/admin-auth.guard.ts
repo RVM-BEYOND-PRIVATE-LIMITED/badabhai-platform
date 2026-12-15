@@ -10,7 +10,7 @@ import type { Request, Response } from "express";
 import type { ServerConfig } from "@badabhai/config";
 import type { AdminRole } from "@badabhai/db";
 import { SERVER_CONFIG } from "../config/config.module";
-import { AdminSessionService } from "./admin-session.service";
+import { AdminSessionService, type CampusSessionOrigin } from "./admin-session.service";
 
 /**
  * The authenticated admin attached to the request by {@link AdminAuthGuard}. PII-FREE: the
@@ -30,6 +30,8 @@ export interface AuthenticatedAdmin {
  */
 export interface AuthenticatedAdminSession extends AuthenticatedAdmin {
   passwordEpoch: number;
+  /** #3240 — set on a session born from a Campus sign-in (12 h absolute, ADR-0074 §5). */
+  campus?: CampusSessionOrigin;
 }
 
 declare global {
@@ -79,10 +81,13 @@ export class AdminAuthGuard implements CanActivate {
       role: validated.role,
       sid: validated.sid,
       passwordEpoch: validated.passwordEpoch,
+      ...(validated.campus ? { campus: validated.campus } : {}),
     };
 
     const fullTtl = this.config.SESSION_TTL_DAYS * 86400;
-    if (validated.remainingSeconds < fullTtl / 2) {
+    // A Campus-born session never rolls: its token already ends at the absolute cap, so a refresh
+    // could only re-issue the same end (#3240).
+    if (!validated.campus && validated.remainingSeconds < fullTtl / 2) {
       const fresh = await this.session.mint(
         validated.adminId,
         validated.sid,

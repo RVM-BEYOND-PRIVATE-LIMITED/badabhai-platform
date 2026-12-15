@@ -842,6 +842,28 @@ characters).
 - `404` (no body code) for a trade that does not exist or is switched off, exactly as for an unknown
   route. Cache each trade's form with the catalogue.
 
+### PUT admin-events
+
+**New (#3240, ADR-0074 §6).** Campus → BadaBhai facts about a Campus admin, sent through Campus's
+integration outbox with the SAME `X-Service-Token` and address as every route here. The one
+difference: this route answers even while `CAMPUS_LINK_ENABLED` is off (a deactivation must always
+land). No `Idempotency-Key` needed: applying a fact twice changes nothing.
+
+Body (strict JSON):
+
+| field | type | |
+|---|---|---|
+| `event_id` | uuid | Campus's outbox id (echoed back) |
+| `event_name` | `admin.deactivated` \| `admin.role_changed` \| `admin.reactivated` | a role change to `bot_readonly` is sent as `admin.deactivated` |
+| `sub` | uuid | Campus `admins.id` (the id_token `sub`) |
+| `campus_role` | `super_admin` \| `admin` \| `finance_admin` | required for `admin.role_changed` |
+| `occurred_at` | ISO-8601 with offset | when it happened on Campus |
+
+Answer `200 {"event_id": "…", "result": "applied" | "stale" | "unknown_admin"}`. `stale`: a newer
+fact for that admin already landed (a deactivation also wins a tie). `unknown_admin`: nobody at
+BadaBhai is linked to that `sub`; nothing to do. `400 VALIDATION_FAILED`: do not retry. `503` or
+`429`: retry with backoff.
+
 ### GET job-postings/:id/group-1-students
 
 **New (#3204 B5).** Owner rulings of 11 Dec 2026 (Q1, Q2) and 12 Dec 2026 (which consent counts),

@@ -715,6 +715,46 @@ export const serverEnvSchema = z.object({
   // A Campus answer slower than this counts as Campus being down (retryable). Milliseconds.
   CAMPUS_OUTBOUND_TIMEOUT_MS: positiveIntFromString(5_000),
 
+  // #3240 / ADR-0074 — Campus admin single sign-on (Campus is the identity owner).
+  //  - CAMPUS_ADMIN_SSO_ENABLED: a production Variable, default OFF. Off → the sign-in and link
+  //    routes answer 404, the status route says disabled, and every session born from a Campus
+  //    sign-in is refused on its next request (a kill switch). The Campus admin-events receiver,
+  //    the local-door refusals and the session checks run whatever it says.
+  //  - CAMPUS_SSO_CLIENT_SECRET: a production SECRET sent in `X-Service-Token` on the token call.
+  //    Campus stores only its sha256 hex (SERVICE_INBOUND_BADABHAI_SSO_TOKEN_SHA256). Its own
+  //    credential, never CAMPUS_OUTBOUND_SERVICE_TOKEN. Unset → SSO counts as disabled.
+  //  - CAMPUS_SSO_ISSUER: the expected `iss` and the base of the authorize, token and JWKS paths.
+  //    https, or plain http on a loopback host only (a local Campus test stack).
+  //  - ADMIN_SSO_SESSION_MAX_HOURS: the absolute life of a Campus-born admin session (owner R3).
+  //  - ADMIN_SSO_MAX_PER_IP_PER_HOUR: the SSO routes' own per-address bucket. admin-web calls the
+  //    API server-to-server from one address, so sharing the 20/h admin-auth bucket would 429 a
+  //    morning of sign-ins. Brute force is not this cap's job: codes are Campus-issued, single use
+  //    and 60 s; state and tickets are 256-bit and single use.
+  CAMPUS_ADMIN_SSO_ENABLED: booleanFromString,
+  CAMPUS_SSO_CLIENT_SECRET: optionalSecret(z.string().min(32)),
+  CAMPUS_SSO_ISSUER: z
+    .string()
+    .url()
+    .refine((raw) => {
+      const url = new URL(raw);
+      const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+      return url.protocol === "https:" || (url.protocol === "http:" && loopback);
+    }, "must be https (plain http only for a loopback host)")
+    .refine((raw) => !raw.endsWith("/"), "must not end with /")
+    .default("https://jobs.rvmcad.org"),
+  CAMPUS_SSO_CLIENT_ID: z.string().min(1).max(64).default("badabhai-admin"),
+  CAMPUS_SSO_REDIRECT_URI: z
+    .string()
+    .url()
+    .refine((raw) => {
+      const url = new URL(raw);
+      const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+      return url.protocol === "https:" || (url.protocol === "http:" && loopback);
+    }, "must be https (plain http only for a loopback host)")
+    .default("https://admin.badabhai.ai/auth/campus/callback"),
+  ADMIN_SSO_SESSION_MAX_HOURS: z.coerce.number().int().min(1).max(24).default(12),
+  ADMIN_SSO_MAX_PER_IP_PER_HOUR: positiveIntFromString(120),
+
   // #3227 — online interviews (Google Meet) for Campus students, ported from the Campus job portal
   // (`lib/interviews/*`), on the SAME Google service account (owner ruling 2026-12-14).
   //  - ONLINE_INTERVIEWS_ROLLOUT: off / pilot / on, per company (`feature_pilot_payers`).

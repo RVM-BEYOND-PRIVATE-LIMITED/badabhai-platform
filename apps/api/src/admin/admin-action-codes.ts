@@ -180,6 +180,18 @@ export const ADMIN_ACTION_CODES = {
   // Target = the signal (`target_type: "outbound_signal"`). The admin's reason, the failure and the
   // attempt count it died with live on the `audit_logs` row; the spine carries the CODE only.
   outbound_signal_replayed: "outbound_signal_replayed",
+  // ── #3240 / ADR-0074 — Campus admin single sign-on ─────────────────────────────────────
+  // Target = the BadaBhai admin (`target_type: "admin_session"`, as every admin-account action).
+  // Campus-driven changes (a first Campus sign-in, an event) use actor `{system, null}` and the
+  // target as `admin_id`; a link/unlink is the admin themself; an approval is the super_admin.
+  admin_sso_created: "admin_sso_created",
+  admin_sso_linked: "admin_sso_linked",
+  admin_sso_unlinked: "admin_sso_unlinked",
+  admin_campus_approved: "admin_campus_approved",
+  admin_role_synced_from_campus: "admin_role_synced_from_campus",
+  admin_suspended_by_campus: "admin_suspended_by_campus",
+  admin_reactivated_by_campus: "admin_reactivated_by_campus",
+  admin_campus_sessions_ended: "admin_campus_sessions_ended",
 } as const;
 
 export type AdminActionCode = (typeof ADMIN_ACTION_CODES)[keyof typeof ADMIN_ACTION_CODES];
