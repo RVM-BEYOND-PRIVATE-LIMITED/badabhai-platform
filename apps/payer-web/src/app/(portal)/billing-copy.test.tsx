@@ -206,7 +206,7 @@ describe("/credits — no mock wording, in either payment posture", () => {
         ),
         (m) => m[1]!.replace(/<[^>]+>/g, "").trim(),
       );
-      expect(labels.length, `real=${real}`).toBe(3);
+      expect(labels.length, `real=${real}`).toBe(4);
       expect(labels.every((l) => /^Buy Pack \d+$/.test(l)), `real=${real}`).toBe(true);
     }
   });
