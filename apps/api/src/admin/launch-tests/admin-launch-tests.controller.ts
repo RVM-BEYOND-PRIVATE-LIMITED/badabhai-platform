@@ -37,6 +37,7 @@ import { AdminLaunchTestsService } from "./admin-launch-tests.service";
  * #2755 part D — the two pre-launch tests' records (items 9 and 10).
  *
  *   GET   /admin/launch-tests/cohort              read_business_numbers   test A's factories
+ *   GET   /admin/launch-tests/cohort/summary      read_business_numbers   test A's cohort summary
  *   POST  /admin/launch-tests/cohort              read_business_numbers   record a factory
  *   PATCH /admin/launch-tests/cohort/:id          read_business_numbers   its link and result
  *   GET   /admin/launch-tests/contacts-per-hire   read_business_numbers   test B's report
@@ -46,7 +47,7 @@ import { AdminLaunchTestsService } from "./admin-launch-tests.service";
  * before any pipe or query), then `AdminRolesGuard` (403 for support and analyst). One method-level
  * capability per route, none on the class. The factory name is additionally `read_identity`'s,
  * checked inside `AdminIdentityService` (never a second decorator). Both writes take part A's
- * REQUIRED `Idempotency-Key`. `Cache-Control: no-store` on all four: the cohort list may carry
+ * REQUIRED `Idempotency-Key`. `Cache-Control: no-store` on all five: the cohort list may carry
  * decrypted names, and every answer is the company's pre-launch sales record.
  *
  * Each handler has the SAME NAME as the service method it calls (the no-store derivation in

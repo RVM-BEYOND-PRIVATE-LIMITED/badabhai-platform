@@ -47,9 +47,10 @@ import { AdminNumbersWeeklyService } from "./admin-numbers-weekly.service";
  *   DELETE /admin/numbers/test-accounts/:payerId          read_business_numbers   unmark it
  *   GET    /admin/numbers/weekly                          read_business_numbers   the weekly figures
  *   GET    /admin/numbers/out-of-credits                  read_business_numbers   the call list
+ *   GET    /admin/numbers/out-of-credits/summary           read_business_numbers   the call list summary
  *   POST   /admin/numbers/out-of-credits/:payerId/calls   read_business_numbers   log a call
  *
- * ONE CAPABILITY for all six, `read_business_numbers` (super_admin + ops_admin, owner question 1
+ * ONE CAPABILITY for all seven, `read_business_numbers` (super_admin + ops_admin, owner question 1
  * default). The marks ride it because they exist only to decide what these figures count; the
  * call log because it exists only to work the call list. The call list's company NAME is
  * additionally `read_identity`'s, checked inside `AdminIdentityService` (never a second
@@ -58,7 +59,7 @@ import { AdminNumbersWeeklyService } from "./admin-numbers-weekly.service";
  * THE ORDER: `AdminAuthGuard` (401 with no session), then `AdminNumbersEnabledGuard` (a neutral 404
  * for every role while `ADMIN_NUMBERS_ENABLED` is off, before any pipe or query), then
  * `AdminRolesGuard` (403 for a role without the capability once it is on). One method-level
- * capability per route, none on the class. `Cache-Control: no-store` on all six: the catalogue,
+ * capability per route, none on the class. `Cache-Control: no-store` on all seven: the catalogue,
  * the weekly figures and the call list are the company's commercial numbers (the list may carry
  * decrypted names), and a mark's or a call's answer is per-company state. The weekly read is a GET
  * of the snapshot only: it writes nothing and emits nothing. Each part C handler has the SAME NAME

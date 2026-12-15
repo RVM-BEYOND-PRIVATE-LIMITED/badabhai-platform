@@ -2305,7 +2305,7 @@ describe("#2755 numbers routes - guarded, switch before roles, one capability, o
   const numbersCode = (file: string): string =>
     readFileSync(join(ADMIN_DIR, "numbers", file), "utf8").replace(/^\s*(\/\/|\*|\/\*).*$/gm, "");
 
-  it("discovers EXACTLY the definitions read, the two test-company marks, the weekly read, the call list and the call log", () => {
+  it("discovers EXACTLY the definitions read, the two test-company marks, the weekly read, the call list, its summary and the call log", () => {
     expect(routeMethods.sort()).toEqual(
       [
         "definitions",
@@ -2313,6 +2313,7 @@ describe("#2755 numbers routes - guarded, switch before roles, one capability, o
         "unmarkTestAccount",
         "weekly",
         "outOfCredits",
+        "outOfCreditsSummary",
         "logCreditCall",
       ].sort(),
     );
@@ -2382,6 +2383,7 @@ describe("#2755 numbers routes - guarded, switch before roles, one capability, o
     expect(Reflect.getMetadata("method", proto.markTestAccount as object) as number).toBe(2);
     expect(Reflect.getMetadata("method", proto.unmarkTestAccount as object) as number).toBe(3);
     expect(Reflect.getMetadata("method", proto.outOfCredits as object) as number).toBe(0);
+    expect(Reflect.getMetadata("method", proto.outOfCreditsSummary as object) as number).toBe(0);
     expect(Reflect.getMetadata("method", proto.logCreditCall as object) as number).toBe(1);
   });
 
@@ -2451,9 +2453,9 @@ describe("#2755 part D launch-tests routes - guarded, switch before roles, one c
       (f) => f.endsWith(".ts") && !f.endsWith(".test.ts"),
     );
 
-  it("discovers EXACTLY the cohort read, its two writes and the contacts-per-hire report", () => {
+  it("discovers EXACTLY the cohort read, its summary, its two writes and the contacts-per-hire report", () => {
     expect(routeMethods.sort()).toEqual(
-      ["contactsPerHire", "listCohort", "recordFactory", "updateFactory"].sort(),
+      ["contactsPerHire", "cohortSummary", "listCohort", "recordFactory", "updateFactory"].sort(),
     );
   });
 
@@ -2481,8 +2483,9 @@ describe("#2755 part D launch-tests routes - guarded, switch before roles, one c
     }
   });
 
-  it("two GETs, one POST, one PATCH — and every one is no-store", () => {
+  it("three GETs, one POST, one PATCH — and every one is no-store", () => {
     expect(Reflect.getMetadata("method", proto.listCohort as object) as number).toBe(0);
+    expect(Reflect.getMetadata("method", proto.cohortSummary as object) as number).toBe(0);
     expect(Reflect.getMetadata("method", proto.contactsPerHire as object) as number).toBe(0);
     expect(Reflect.getMetadata("method", proto.recordFactory as object) as number).toBe(1);
     expect(Reflect.getMetadata("method", proto.updateFactory as object) as number).toBe(4);
