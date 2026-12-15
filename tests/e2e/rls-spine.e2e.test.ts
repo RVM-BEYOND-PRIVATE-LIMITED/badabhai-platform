@@ -385,6 +385,9 @@ const LOCKED_TABLES = [
   // `*_online_interviews`.
   "worker_institute_emails",
   "online_interviews",
+  // #3240: Campus admin SSO links (which BadaBhai admin is which Campus admin, who owns the role,
+  // the session epoch). RLS+FORCE+REVOKE in the hand-written tail of `*_admin_campus_sso`.
+  "admin_campus_links",
 ] as const;
 
 // The three network-reachable PostgREST roles Supabase ships.
