@@ -1,4 +1,4 @@
-import { createHmac, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
+import { createHmac, generateKeyPairSync, randomBytes, sign, type KeyObject } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { parseJwks, verifyCampusIdToken } from "./campus-sso-jwt";
 import { CampusSsoRefusal } from "./campus-sso.contract";
@@ -77,7 +77,8 @@ describe("verifyCampusIdToken", () => {
     const p = b64(claims());
     expect(await reason(`${b64({ alg: "none", kid: "k1" })}.${p}.AA`)).toBe("token_invalid:alg");
     const h = b64({ alg: "HS256", kid: "k1" });
-    const mac = createHmac("sha256", "secret").update(`${h}.${p}`).digest("base64url");
+    // An attacker's own key: any HMAC "signature" must be refused before a key is even chosen.
+    const mac = createHmac("sha256", randomBytes(32)).update(`${h}.${p}`).digest("base64url");
     expect(await reason(`${h}.${p}.${mac}`)).toBe("token_invalid:alg");
     expect(await reason(es256(claims(), { alg: "RS256" }))).toBe("token_invalid:alg");
   });
