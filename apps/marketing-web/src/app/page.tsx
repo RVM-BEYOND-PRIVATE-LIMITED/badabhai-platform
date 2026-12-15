@@ -3,15 +3,11 @@ import { SiteHeader } from "../components/site-header";
 import { SiteFooter } from "../components/site-footer";
 import { ProductTheatre } from "../components/landing/product-theatre";
 import { TradeStrip } from "../components/landing/trade-strip";
-import {
-  EmployerShortlistVisual,
-  WorkerFlowVisual,
-} from "../components/landing/story-visuals";
+import { EmployerShortlistVisual, WorkerFlowVisual } from "../components/landing/story-visuals";
 import { JourneyLanes } from "../components/landing/journey-lanes";
 import { TrustCards } from "../components/landing/trust-cards";
 import { ClosingCta } from "../components/landing/closing-cta";
-import { LandingPhotoFigure } from "../components/landing/landing-photo";
-import { LANDING_PHOTOS, photoSrcSet } from "../lib/landing-photos";
+import { WorkshopArtFigure } from "../components/landing/workshop-art";
 import { CREDIT_RULES, PORTALS, PRICE_NOTE, PRICING, SITE, priceLine } from "../site-config";
 
 /**
@@ -27,8 +23,6 @@ import { CREDIT_RULES, PORTALS, PRICE_NOTE, PRICING, SITE, priceLine } from "../
 const WORKER_CTA_HREF = "/workers";
 const EMPLOYER_CTA_HREF = PORTALS.payerUrl;
 
-const HERO_PHOTO = LANDING_PHOTOS.heroCncOperator;
-
 /** Additive hero proof chips — each restates a promise already in the copy. */
 const HERO_PROOF = [
   { icon: "currency-inr", label: "Free for workers" },
@@ -39,14 +33,6 @@ const HERO_PROOF = [
 export default function HomePage() {
   return (
     <>
-      <link
-        rel="preload"
-        as="image"
-        type="image/avif"
-        href="/images/landing/hero-cnc-operator-480.avif"
-        imageSrcSet={photoSrcSet(HERO_PHOTO, "avif")}
-        imageSizes="(min-width: 60em) 10rem, 32vw"
-      />
       <SiteHeader />
 
       <main id="main-content">
@@ -64,9 +50,9 @@ export default function HomePage() {
               <span className="mkt-hero__rule" aria-hidden="true" />
               <p className="mkt-hero__sub">
                 BadaBhai helps companies and factories find skilled workers: CNC operators and
-                programmers, sheet metal workers, 3D CAD designers, welders, electricians, fitters and
-                more. Workers build a professional profile by voice or chat, with no resume required,
-                and companies see the workers whose skills match the job.
+                programmers, sheet metal workers, 3D CAD designers, welders, electricians, fitters
+                and more. Workers build a professional profile by voice or chat, with no resume
+                required, and companies see the workers whose skills match the job.
               </p>
               <p className="mkt-hero__sub mkt-product-line">{SITE.productLine}</p>
               <div className="mkt-hero__ctas">
@@ -78,7 +64,10 @@ export default function HomePage() {
                   Get hired
                 </a>
               </div>
-              <ul className="mkt-hero__proof" aria-label="Why workers and employers choose BadaBhai">
+              <ul
+                className="mkt-hero__proof"
+                aria-label="Why workers and employers choose BadaBhai"
+              >
                 {HERO_PROOF.map((item) => (
                   <li key={item.label} className="mkt-proof">
                     <Icon name={item.icon} size="sm" className="mkt-proof__icon" />
@@ -149,10 +138,7 @@ export default function HomePage() {
                       </span>
                     </li>
                   </ul>
-                  <a
-                    className="mkt-btn mkt-btn--secondary mkt-story__cta"
-                    href={WORKER_CTA_HREF}
-                  >
+                  <a className="mkt-btn mkt-btn--secondary mkt-story__cta" href={WORKER_CTA_HREF}>
                     Get the BadaBhai app
                   </a>
                 </div>
@@ -199,10 +185,7 @@ export default function HomePage() {
                       <span>Open the phone number of the workers worth a call, with credits.</span>
                     </li>
                   </ul>
-                  <a
-                    className="mkt-btn mkt-btn--primary mkt-story__cta"
-                    href={EMPLOYER_CTA_HREF}
-                  >
+                  <a className="mkt-btn mkt-btn--primary mkt-story__cta" href={EMPLOYER_CTA_HREF}>
                     Start hiring
                     <Icon name="arrow-right" size="sm" className="mkt-btn__arrow" />
                   </a>
@@ -215,19 +198,15 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section className="mkt-photo-band" aria-label="Workshop photography">
-          <div className="mkt-container mkt-photo-band__grid">
-            <LandingPhotoFigure
-              photo="welderSparks"
-              sizes="(min-width: 56.25em) 46vw, calc(100vw - 2 * var(--space-5))"
-              ratio="4 / 3"
-              position="center 42%"
+        <section className="mkt-art-band" aria-label="Workshop illustrations">
+          <div className="mkt-container mkt-art-band__grid">
+            <WorkshopArtFigure
+              art="welder"
+              caption="Original illustration: welding and metal fabrication."
             />
-            <LandingPhotoFigure
-              photo="factoryFloor"
-              sizes="(min-width: 56.25em) 46vw, calc(100vw - 2 * var(--space-5))"
-              ratio="4 / 3"
-              position="center 55%"
+            <WorkshopArtFigure
+              art="factory"
+              caption="Original illustration: a production floor at an Indian manufacturing plant."
             />
           </div>
         </section>
@@ -261,9 +240,7 @@ export default function HomePage() {
                     <p className="mkt-paycard__value">₹0</p>
                   </div>
                 </div>
-                <p className="mkt-paycard__hint">
-                  BadaBhai is free for workers: you never pay.
-                </p>
+                <p className="mkt-paycard__hint">BadaBhai is free for workers: you never pay.</p>
               </div>
 
               <div className="mkt-paycard mkt-paycard--company">
@@ -325,28 +302,6 @@ export default function HomePage() {
         </section>
 
         <ClosingCta employerHref={EMPLOYER_CTA_HREF} workerHref={WORKER_CTA_HREF} />
-
-        <section className="mkt-photo-credits" aria-label="Photography credits">
-          <div className="mkt-container">
-            <p>
-              <strong>Photography:</strong> CNC setup by{" "}
-              <a href={LANDING_PHOTOS.heroCncOperator.credit.sourceUrl} target="_blank" rel="noreferrer">
-                {LANDING_PHOTOS.heroCncOperator.credit.author}
-              </a>{" "}
-              ({LANDING_PHOTOS.heroCncOperator.credit.license}, via{" "}
-              {LANDING_PHOTOS.heroCncOperator.credit.sourceLabel}); welding by{" "}
-              <a href={LANDING_PHOTOS.welderSparks.credit.sourceUrl} target="_blank" rel="noreferrer">
-                {LANDING_PHOTOS.welderSparks.credit.author}
-              </a>{" "}
-              ({LANDING_PHOTOS.welderSparks.credit.license}); factory floor by{" "}
-              <a href={LANDING_PHOTOS.factoryFloor.credit.sourceUrl} target="_blank" rel="noreferrer">
-                {LANDING_PHOTOS.factoryFloor.credit.author}
-              </a>{" "}
-              ({LANDING_PHOTOS.factoryFloor.credit.license}, via{" "}
-              {LANDING_PHOTOS.factoryFloor.credit.sourceLabel}).
-            </p>
-          </div>
-        </section>
       </main>
 
       <SiteFooter />

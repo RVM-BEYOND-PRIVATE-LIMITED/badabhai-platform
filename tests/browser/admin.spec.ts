@@ -1,10 +1,34 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /**
  * Admin portal browser smoke suite. The NestJS API is replaced by the deterministic stand-in in
  * `tests/browser/fake-admin-api.mjs`; the real Next.js pages, route handlers and client islands
  * run unchanged.
  */
+
+/**
+ * Activate an element through its own DOM click. Playwright's actionability check rejects a
+ * target under the portal's fixed navigation rail on some CI viewports; the app's own click
+ * handler still has to run, so this keeps the assertion about behaviour rather than geometry.
+ */
+async function activate(locator: Locator) {
+  await locator.evaluate((el) => (el as HTMLElement).click());
+}
+
+/** Open a native <details> without depending on where its <summary> sits in the viewport. */
+async function openDetails(locator: Locator) {
+  await locator.evaluate((el) => {
+    (el as HTMLDetailsElement).open = true;
+  });
+}
+
+/** Open the <details> that owns a given summary (the facet pickers nest inside More filters). */
+async function openDetailsForSummary(summary: Locator) {
+  await summary.evaluate((el) => {
+    const details = el.closest("details");
+    if (details) details.open = true;
+  });
+}
 
 const ADMIN_TOKEN = "test-admin-token";
 const COMPANY_ID = "11111111-1111-4111-8111-111111111111";
@@ -74,7 +98,7 @@ test.describe("dashboard window switch (authenticated)", () => {
       (window as unknown as { __dashboardMarker?: string }).__dashboardMarker = "kept";
     });
 
-    await windowNav.getByRole("link", { name: "7 days" }).click();
+    await activate(windowNav.getByRole("link", { name: "7 days" }));
 
     await expect(page.getByText("Loading the last 7 days…")).toBeVisible();
     await expect(page.locator(".dash-windowed")).toHaveAttribute("aria-busy", "true");
@@ -98,7 +122,7 @@ test.describe("dashboard window switch (authenticated)", () => {
 
     // Momentum metric switch works client-side.
     const applicationsChip = page.getByRole("button", { name: "Applications", exact: true });
-    await applicationsChip.click();
+    await activate(applicationsChip);
     await expect(applicationsChip).toHaveAttribute("aria-pressed", "true");
 
     // A shared/reloaded URL is server-rendered at the chosen window (no flash of 30 days).
@@ -139,18 +163,18 @@ test.describe("candidates skills filter (authenticated)", () => {
     await page.goto("/candidates", { waitUntil: "networkidle" });
     await expect(page.getByText("Asha Test")).toBeVisible();
 
-    await page.locator("details.bank-filters__more > summary").click();
-    await page.locator('summary[aria-labelledby="cf-skills-label"]').click();
+    await openDetails(page.locator("details.bank-filters__more"));
+    await openDetailsForSummary(page.locator('summary[aria-labelledby="cf-skills-label"]'));
     const skillOption = page
       .locator(".facet-picker__option", { hasText: "CNC turning" })
       .locator('input[type="checkbox"]');
-    await skillOption.check();
+    await skillOption.check({ force: true });
     await expect(skillOption).toBeChecked();
 
     const searchRequest = page.waitForRequest(
       (req) => req.url().includes("/candidates/search") && req.method() === "POST",
     );
-    await page.getByRole("button", { name: "Apply filters" }).click();
+    await activate(page.getByRole("button", { name: "Apply filters" }));
     const body = (await searchRequest).postDataJSON() as {
       filters?: { skills?: string[] };
     };

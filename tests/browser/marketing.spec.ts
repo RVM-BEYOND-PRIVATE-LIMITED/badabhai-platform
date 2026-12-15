@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
  * the absence of console/page errors.
  */
 test.describe("marketing landing", () => {
-  test("renders the refreshed hero, sections, photography and credits with no console errors", async ({
+  test("renders the refreshed hero, sections and original artwork with no console errors", async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -28,37 +28,31 @@ test.describe("marketing landing", () => {
     await expect(page.getByRole("heading", { name: "Bharosa by design" })).toBeVisible();
     await expect(page.getByText("Sahi kaam. Sahi banda.").first()).toBeAttached();
 
-    // Hero photograph: above-the-fold, eager, preloaded, AVIF/WebP/JPEG sources with alt text.
-    const hero = page.locator(".mkt-theatre__portrait img");
-    await expect(hero).toBeVisible();
-    await expect
-      .poll(() => hero.evaluate((img: HTMLImageElement) => img.naturalWidth))
-      .toBeGreaterThan(0);
-    await expect(hero).toHaveAttribute("loading", "eager");
-    await expect(hero).toHaveAttribute("alt", /CNC machine operator/i);
-    const heroPicture = page.locator(".mkt-theatre__portrait picture");
-    await expect(heroPicture.locator('source[type="image/avif"]')).toHaveCount(1);
-    await expect(heroPicture.locator('source[type="image/webp"]')).toHaveCount(1);
-    await expect(page.locator('link[rel="preload"][as="image"]')).toHaveCount(1);
+    // Hero artwork: original inline SVG, above the fold, with an accessible name.
+    const heroArt = page.locator(".mkt-theatre__portrait svg");
+    await expect(heroArt).toBeVisible();
+    await expect(heroArt).toHaveAttribute("aria-label", /Original illustration/i);
+    const heroBox = await heroArt.boundingBox();
+    expect(heroBox?.width ?? 0).toBeGreaterThan(40);
+    expect(heroBox?.height ?? 0).toBeGreaterThan(40);
+
+    // Workshop band: original inline SVG illustrations, lazy-safe and visible on scroll.
+    const storyArt = page.locator(".mkt-art-band svg");
+    await expect(storyArt).toHaveCount(2);
+    for (const art of await storyArt.all()) {
+      await art.scrollIntoViewIfNeeded();
+      await expect(art).toBeVisible();
+      await expect(art).toHaveAttribute("aria-label", /Original illustration:.{20,}/);
+    }
+    await expect(page.locator("main img")).toHaveCount(0);
+    await expect(page.locator('link[rel="preload"][as="image"]')).toHaveCount(0);
     await expect(page.locator('link[rel="icon"]')).toHaveCount(1);
 
-    // Story photography: lazy-loaded below the fold, real bytes decoded, descriptive alt text.
-    const storyImages = page.locator(".mkt-photo-band img");
-    await expect(storyImages).toHaveCount(2);
-    for (const img of await storyImages.all()) {
-      await img.scrollIntoViewIfNeeded();
-      await expect
-        .poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth))
-        .toBeGreaterThan(0);
-      await expect(img).toHaveAttribute("loading", "lazy");
-      await expect(img).toHaveAttribute("alt", /.{20,}/);
-    }
-
-    // Licence attribution is visible and links to the original sources.
-    const credits = page.locator(".mkt-photo-credits");
-    await expect(credits).toContainText("Shixart1985");
-    await expect(credits).toContainText("CC BY 4.0");
-    await expect(credits.locator('a[href*="commons.wikimedia.org"]')).toHaveCount(2);
+    // No third-party photo credits remain on the page.
+    const bodyText = await page.locator("main").innerText();
+    expect(bodyText).not.toContain("Photography credits");
+    expect(bodyText).not.toContain("CC BY");
+    expect(bodyText).toContain("Original illustration: welding and metal fabrication.");
 
     // Typography never overflows horizontally at this viewport.
     const overflow = await page.evaluate(

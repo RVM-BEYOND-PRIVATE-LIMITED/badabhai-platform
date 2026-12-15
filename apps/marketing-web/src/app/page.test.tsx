@@ -69,7 +69,14 @@ describe("HomePage", () => {
   });
 
   it("footer links every Razorpay-mandatory page (1 click from homepage)", () => {
-    for (const href of ["/pricing", "/contact", "/terms", "/privacy", "/refund-policy", "/delivery-policy"]) {
+    for (const href of [
+      "/pricing",
+      "/contact",
+      "/terms",
+      "/privacy",
+      "/refund-policy",
+      "/delivery-policy",
+    ]) {
       expect(html).toContain(`href="${href}"`);
     }
   });
@@ -97,41 +104,38 @@ describe("HomePage", () => {
   });
 
   it("gives every code-drawn product visual an accessible name", () => {
-    const labels = [...html.matchAll(/role="img"[^>]*aria-label="([^"]+)"/g)].map((m) => m[1] ?? "");
+    const labels = [...html.matchAll(/role="img"[^>]*aria-label="([^"]+)"/g)].map(
+      (m) => m[1] ?? "",
+    );
     expect(labels.some((label) => label.startsWith("BadaBhai product preview"))).toBe(true);
-    expect(labels.filter((label) => label.startsWith("Product preview:")).length).toBeGreaterThanOrEqual(2);
+    expect(
+      labels.filter((label) => label.startsWith("Product preview:")).length,
+    ).toBeGreaterThanOrEqual(2);
   });
 
-
-  it("ships licensed workshop photography with alt text, responsive sources and credits", () => {
+  it("ships original code-drawn workshop artwork with accessible names and no stock photos", () => {
     const html = renderToStaticMarkup(<HomePage />);
-    // Three photographs: hero (eager) + two below-fold lazy story photos.
-    const images = [...html.matchAll(/<img[^>]*>/g)].map((m) => m[0]);
-    expect(images).toHaveLength(3);
-    for (const img of images) {
-      expect(img).toMatch(/alt="[^"]{15,}"/);
-      expect(img).toContain('width="');
-      expect(img).toContain('height="');
-    }
-    expect(images.filter((img) => img.includes('loading="lazy"'))).toHaveLength(2);
-    const heroImg = images.find((img) => img.includes("CNC machine operator"))!;
-    expect(heroImg).toContain('loading="eager"');
-    expect(heroImg.toLowerCase()).toContain('fetchpriority="high"');
-    // AVIF + WebP sources for every photo; JPEG fallback on the img.
-    expect((html.match(/<source type="image\/avif"/g) ?? []).length).toBe(3);
-    expect((html.match(/<source type="image\/webp"/g) ?? []).length).toBe(3);
-    expect(html).toContain("/images/landing/hero-cnc-operator-");
-    expect(html).toContain("/images/landing/welder-sparks-");
-    expect(html).toContain("/images/landing/factory-floor-");
-    // Hero photograph is preloaded, and attribution names every licence + source.
-    expect(html).toContain('rel="preload"');
-    expect(html).toContain('as="image"');
-    expect(html).toContain("Shixart1985");
-    expect(html).toContain("CC BY 2.0");
-    expect(html).toContain("CC BY 4.0");
-    expect(html).toContain("CC0 1.0");
-    expect(html).toContain("commons.wikimedia.org/wiki/File:Man_working_at_programmable_cnc_machine_clseup.jpg");
-    expect(html).toContain("Photography credits");
+    // All visuals are inline SVG - no raster photographs, no image preload, no credits link.
+    expect(html).not.toMatch(/<img[\s>]/);
+    expect(html).not.toContain("<picture");
+    expect(html).not.toContain('as="image"');
+    expect(html).toContain('class="mkt-portrait__art"');
+    expect((html.match(/class="mkt-art-card__svg"/g) ?? []).length).toBe(2);
+    expect(html).toContain("Original illustration: welding and metal fabrication.");
+    expect(html).toContain(
+      "Original illustration: a production floor at an Indian manufacturing plant.",
+    );
+    const labels = [...html.matchAll(/role="img"[^>]*aria-label="([^"]+)"/g)].map(
+      (m) => m[1] ?? "",
+    );
+    expect(
+      labels.filter((label) => label.startsWith("Original illustration:")).length,
+    ).toBeGreaterThanOrEqual(3);
+    // No third-party stock assets or attribution obligations.
+    expect(html).not.toContain("/images/landing/");
+    expect(html).not.toContain("Photography credits");
+    expect(html).not.toContain("commons.wikimedia.org");
+    expect(html).not.toContain("CC BY");
   });
 
   it("ships an accessible mobile menu disclosure, closed by default", () => {

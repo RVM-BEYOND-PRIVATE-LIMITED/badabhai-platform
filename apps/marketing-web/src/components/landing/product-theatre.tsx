@@ -3,7 +3,7 @@ import { Icon } from "@badabhai/icons";
 import { BadaBhaiLogo } from "../logo";
 import { MicGlyph } from "./mic-glyph";
 import { VoiceWave } from "./voice-wave";
-import { LandingPhoto } from "./landing-photo";
+import { HeroOperatorArt } from "./workshop-art";
 
 const PHONE_WAVE = [38, 64, 46, 92, 58, 100, 52, 80, 44, 70, 34, 56];
 const CHAT_CHIPS = ["CNC Operator", "6 yrs", "Fanuc", "Pune"];
@@ -14,11 +14,7 @@ const SHORTLIST: readonly { role: string; fill: string }[] = [
   { role: "Welder", fill: "66%" },
 ];
 
-const CANDIDATE_REASONS = [
-  "CNC turning — 6 yrs",
-  "Fanuc — hands-on",
-  "Pune — nearby",
-] as const;
+const CANDIDATE_REASONS = ["CNC turning — 6 yrs", "Fanuc — hands-on", "Pune — nearby"] as const;
 
 /**
  * Hero "product theatre": layered BadaBhai product mockups and one licensed
@@ -32,17 +28,10 @@ export function ProductTheatre() {
     <div
       className="mkt-theatre"
       role="img"
-      aria-label="BadaBhai product preview: beside a photo of a CNC machine operator's hand setting a digital readout, a worker describes his CNC experience by voice in the app, his profile is ready, and an employer sees a faceless candidate card with match reasons and a shortlist."
+      aria-label="BadaBhai product preview: beside an original illustration of a CNC machine operator in safety gear, a worker describes his CNC experience by voice in the app, his profile is ready, and an employer sees a faceless candidate card with match reasons and a shortlist."
     >
       <div className="mkt-theatre__float mkt-theatre__portrait">
-        <LandingPhoto
-          photo="heroCncOperator"
-          sizes="(min-width: 60em) 10rem, 32vw"
-          className="mkt-portrait__photo"
-          eager
-          alt="CNC machine operator's hand setting a digital readout"
-        />
-        <span className="mkt-portrait__shade" aria-hidden="true" />
+        <HeroOperatorArt />
       </div>
 
       <div className="mkt-theatre__phone">
@@ -52,9 +41,7 @@ export function ProductTheatre() {
             <span className="mkt-phone__title">BadaBhai</span>
           </div>
           <div className="mkt-phone__chat">
-            <p className="mkt-bubble mkt-bubble--ai">
-              Namaste! Bol kar batao — kaam kya karte ho?
-            </p>
+            <p className="mkt-bubble mkt-bubble--ai">Namaste! Bol kar batao — kaam kya karte ho?</p>
             <div className="mkt-bubble mkt-bubble--voice">
               <VoiceWave levels={PHONE_WAVE} />
               <span className="mkt-bubble__meta">
