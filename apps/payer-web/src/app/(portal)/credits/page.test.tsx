@@ -740,6 +740,7 @@ describe("credits page — #2085: the panel's packs are priced from prices[]", (
       { code: "pack_starter", priceInr: 999, credits: 20 },
       { code: "pack_standard", priceInr: 1599, credits: 40 },
       { code: "pack_big", priceInr: 2999, credits: 100 },
+      { code: "pack_test", priceInr: 1, credits: 1 },
     ]);
   });
 });

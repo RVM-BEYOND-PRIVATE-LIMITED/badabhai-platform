@@ -137,13 +137,15 @@ describe("creditPackTierSchema — the #2749 optional fields", () => {
 describe("DEFAULT_CATALOG credit packs (owner pricing, 2 Dec 2026; #2749)", () => {
   const packs = () => DEFAULT_CATALOG.products.find((p) => p.kind === "credit_pack")!;
 
-  it("are exactly Starter, Standard and Big, each on sale with its validity", () => {
+  it("are Starter, Standard, Big + TEST pack, each on sale with its validity", () => {
     // The e2e suites seed credits by buying these: keep tests/e2e/helpers/credit-packs.ts in step.
+    // pack_test is the live-payments rehearsal tier (₹1/1 credit); hide it with offered:false.
     expect(packs().code).toBe("contact_unlock");
     expect(packs().tiers).toEqual([
       { code: "pack_starter", priceInr: 999, credits: 20, windowDays: 14, validityDays: 30 },
       { code: "pack_standard", priceInr: 1599, credits: 40, windowDays: 14, validityDays: 60 },
       { code: "pack_big", priceInr: 2999, credits: 100, windowDays: 14, validityDays: 90 },
+      { code: "pack_test", priceInr: 1, credits: 1, windowDays: 14, validityDays: 30 },
     ]);
     for (const tier of packs().tiers) {
       expect(isCreditPackOnSale(creditPackTierSchema.parse(tier), new Date())).toBe(true);
