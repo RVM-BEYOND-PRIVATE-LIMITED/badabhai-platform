@@ -458,13 +458,14 @@ describe("GET /payer/pricing/catalog — credit packs on sale only, with GST (#2
       ],
     });
 
-  it("#2749: with NO stored row the DEFAULT packs (Starter, Standard, Big) are listed", async () => {
+  it("#2749: with NO stored row the DEFAULT packs (Starter, Standard, Big + TEST) are listed", async () => {
     const view = await serviceOver(undefined).getPayerCatalog();
     expect(view).toMatchObject({ source: "default", revision: 0 });
     expect(creditPackOf(view.products)!.tiers.map((t) => t.code)).toEqual([
       "pack_starter",
       "pack_standard",
       "pack_big",
+      "pack_test",
     ]);
   });
 
