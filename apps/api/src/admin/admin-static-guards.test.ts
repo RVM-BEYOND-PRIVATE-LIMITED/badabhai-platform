@@ -1415,7 +1415,7 @@ describe("BP-3 administration routes — guarded, read-only, and secret-free", (
   });
 });
 
-describe("BP-5 dashboard route — guarded, read-only, and off the cost WRITER", () => {
+describe("BP-5 dashboard routes — guarded, read-only, and off the cost WRITER", () => {
   const proto = AdminDashboardController.prototype as unknown as Record<string, unknown>;
   const routeMethods = Object.getOwnPropertyNames(AdminDashboardController.prototype).filter(
     (m) =>
@@ -1424,17 +1424,19 @@ describe("BP-5 dashboard route — guarded, read-only, and off the cost WRITER",
       Reflect.getMetadata("path", proto[m] as object) !== undefined,
   );
 
-  it("discovers exactly the one summary route", () => {
-    expect(routeMethods.sort()).toEqual(["summary"]);
+  it("discovers exactly the summary and overview routes", () => {
+    expect(routeMethods.sort()).toEqual(["overview", "summary"]);
   });
 
-  it("the route carries AdminAuthGuard AND AdminRolesGuard", () => {
-    const guards = effectiveGuards(AdminDashboardController, "summary");
-    expect(guards).toContain(AdminAuthGuard.name);
-    expect(guards).toContain(AdminRolesGuard.name);
+  it("each route carries AdminAuthGuard AND AdminRolesGuard", () => {
+    for (const method of routeMethods) {
+      const guards = effectiveGuards(AdminDashboardController, method);
+      expect(guards, `${method} must be behind AdminAuthGuard`).toContain(AdminAuthGuard.name);
+      expect(guards, `${method} must be behind AdminRolesGuard`).toContain(AdminRolesGuard.name);
+    }
   });
 
-  it("declares method-level @RequireAdminRole('read_entities') — live state + money, like finance", () => {
+  it("each route declares method-level @RequireAdminRole('read_entities') — live state + money, like finance", () => {
     // Chosen by the DATA: one block reads the event spine, the rest is live system-of-record
     // state and `platform_ai_cost_totals`. Same call the finance aggregates make (asserted a
     // few describes up), and the allow-sets are identical today, so nothing a role can do moves.
@@ -1442,13 +1444,17 @@ describe("BP-5 dashboard route — guarded, read-only, and off the cost WRITER",
       | AdminCapability
       | undefined;
     expect(onClass, "AdminDashboardController must NOT declare a class-level capability").toBeUndefined();
-    expect(Reflect.getMetadata(ADMIN_CAPABILITY_KEY, proto.summary as object)).toBe(
-      "read_entities",
-    );
+    for (const method of ["summary", "overview"] as const) {
+      expect(Reflect.getMetadata(ADMIN_CAPABILITY_KEY, proto[method] as object), method).toBe(
+        "read_entities",
+      );
+    }
   });
 
-  it("the surface is READ-ONLY by construction — the route is a GET", () => {
-    expect(Reflect.getMetadata("method", proto.summary as object) as number).toBe(0);
+  it("the surface is READ-ONLY by construction — each route is a GET", () => {
+    for (const method of ["summary", "overview"] as const) {
+      expect(Reflect.getMetadata("method", proto[method] as object) as number, method).toBe(0);
+    }
   });
 
   it("the dashboard repository issues no write against any table", () => {
