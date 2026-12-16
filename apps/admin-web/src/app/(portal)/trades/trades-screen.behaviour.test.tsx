@@ -247,4 +247,23 @@ describe("without manage_trade_release", () => {
     expect(out).not.toContain('role="switch"');
     expect(out).not.toContain("All trades");
   });
+
+  it("its table's scroller is a keyboard stop of its own — there is no control inside to reach it by", () => {
+    state.canManage = false;
+    const rows = ROWS.map((r) => ({ ...r, release: null }));
+    const out = renderToStaticMarkup(
+      harness().render(() =>
+        TradesScreen({ rows, canManage: false, held: [], heldState: "ready" }),
+      ) as ReactElement,
+    );
+    expect(out).toContain('<div class="tablewrap" tabindex="0" role="region" aria-label="Declared trades">');
+  });
+});
+
+describe("with manage_trade_release", () => {
+  it("the table's scroller is no extra stop — the switches inside it are", () => {
+    const out = html();
+    expect(out).toContain('<div class="tablewrap"><table');
+    expect(out).toContain('role="switch"');
+  });
 });

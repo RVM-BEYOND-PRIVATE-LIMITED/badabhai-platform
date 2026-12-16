@@ -53,7 +53,7 @@ export default async function LoginPage({
   const campusNote = CAMPUS_NOTES[(Array.isArray(campusRaw) ? campusRaw[0] : campusRaw) ?? ""];
 
   return (
-    <main className="auth-wrap">
+    <main className="auth-wrap" id="main">
       <div className="auth-shell">
         <header className="auth-brand">
           <BrandLockup />

@@ -101,6 +101,7 @@ export function DataGridView({
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
   }, [rows]);
+  const scrollStop = useScrollStop(scrollRef, rows);
 
   const shown = visibleColumns(
     columns.map((column, index) => ({ ...column, index })),
@@ -122,7 +123,11 @@ export function DataGridView({
       data-replay={densityChanges > 0 ? (densityChanges % 2 === 1 ? "odd" : "even") : undefined}
       data-fit={fits ? "true" : "false"}
     >
-      <div className="grid__scroll" ref={scrollRef}>
+      <div
+        className="grid__scroll"
+        ref={scrollRef}
+        {...(scrollStop ? { tabIndex: 0, role: "region", "aria-label": caption } : {})}
+      >
         <table
           className={variant === "prose" ? "table table--prose grid__table" : "table grid__table"}
           ref={tableRef}
@@ -395,6 +400,29 @@ function cellClass(column: GridColumnMeta, link: boolean): string | undefined {
     column.className ?? null,
   ].filter(Boolean);
   return classes.length > 0 ? classes.join(" ") : undefined;
+}
+
+/** What the keyboard can stop on inside the scroller. */
+const FOCUSABLE = "a[href], button, input, select, textarea, summary, [tabindex]";
+
+/**
+ * UI revamp P6: whether the scroller must be a keyboard stop of its own. A grid of plain text
+ * (/company-import) has nothing inside to Tab to, so the keyboard could not reach the scroller to
+ * scroll it (axe scrollable-region-focusable, at 390px). A grid with a link or a button in its rows
+ * scrolls as the keyboard moves through those, and gains no extra stop. Re-checked for each set of
+ * rows; `false` until checked, so the server render is unchanged.
+ */
+function useScrollStop(
+  scroll: RefObject<HTMLDivElement | null>,
+  rows: readonly GridViewRow[],
+): boolean {
+  const [stop, setStop] = useState(false);
+  useEffect(() => {
+    const box = scroll.current;
+    if (!box) return;
+    setStop(box.querySelector(FOCUSABLE) === null);
+  }, [scroll, rows]);
+  return stop;
 }
 
 /**

@@ -69,9 +69,9 @@ export default async function AlertsPage() {
       {failed || !status ? (
         <section className="panel">
           <div className="state state--error">
-            <h3 className="state__title" id="alerts-error-heading">
+            <h2 className="state__title" id="alerts-error-heading">
               Alerts could not be loaded
-            </h3>
+            </h2>
             <p className="state__body">
               The alerts read failed, so this screen is MISSING rather than empty — do not read the
               absence of a banner elsewhere as an all-clear.

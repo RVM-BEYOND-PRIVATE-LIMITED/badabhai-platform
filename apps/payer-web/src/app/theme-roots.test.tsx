@@ -113,6 +113,15 @@ describe("root layout — SSR theme + no-FOUC plumbing", () => {
     expect(hasMetaThemeColor(out)).toBe(true);
   });
 
+  // UI revamp P6: the no-FOUC script changes `data-theme` before hydration on the system path,
+  // so <html> suppresses the (expected) attribute mismatch React would report on every dark load.
+  it("the root <html> suppresses the theme attribute's hydration warning", async () => {
+    const { default: RootLayout } = await import("./layout");
+    const out: El[] = [];
+    walk((await RootLayout({ children: null })) as ReactElement, out);
+    expect(findHtml(out).props["suppressHydrationWarning"]).toBe(true);
+  });
+
   it("the tab title is 'BadaBhai for Business', described in the product's nouns", async () => {
     const { metadata } = await import("./layout");
     expect(metadata.title).toBe("BadaBhai for Business");
@@ -134,6 +143,7 @@ describe("global-error boundary — themes its own <html>", () => {
       out,
     );
     expect(findHtml(out)).toBeDefined();
+    expect(findHtml(out).props["suppressHydrationWarning"]).toBe(true);
     expect(hasNoFoucScript(out)).toBe(true);
     expect(hasMetaThemeColor(out)).toBe(true);
   });

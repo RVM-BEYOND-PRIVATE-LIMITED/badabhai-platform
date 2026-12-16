@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { cloneElement, isValidElement, type ReactNode } from "react";
 import { DataGridView, type GridViewRow } from "./data-grid-view";
 import type { GridColumnMeta, GridColumnWidth, GridSort } from "./data-grid-model";
 
@@ -122,8 +122,8 @@ export function DataGrid<Row>({
       key: rowKey(row),
       ...(rowLink ? { href: rowLink.href(row), name: rowLink.name(row) } : {}),
       ...(label ? { label } : {}),
-      cells: columns.map((c) => c.cell(row)),
-      trails: columns.map((c) => c.trail?.(row)),
+      cells: columns.map((c) => keyed(c.cell(row), c.id)),
+      trails: columns.map((c) => keyed(c.trail?.(row), `${c.id}:trail`)),
       titles: columns.map((c) => c.title?.(row)),
     };
   });
@@ -141,6 +141,17 @@ export function DataGrid<Row>({
       viewControls={viewControls}
     />
   );
+}
+
+/**
+ * UI revamp P6: an evaluated cell or trail crosses to the client view inside an ARRAY (`cells`,
+ * `trails`), and React checks the elements of an array for keys, so every server-rendered grid
+ * with an element cell logged "Each child in a list should have a unique key" in development.
+ * The column id is the cell's key and `<id>:trail` its trail's — the two can render as siblings
+ * in one table cell, so they must differ. A node that already has a key, or is text, is unchanged.
+ */
+function keyed(node: ReactNode, key: string): ReactNode {
+  return isValidElement(node) && node.key === null ? cloneElement(node, { key }) : node;
 }
 
 /**

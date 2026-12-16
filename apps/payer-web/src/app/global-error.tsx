@@ -50,7 +50,10 @@ export default function GlobalError({ reset }: { error: Error; reset: () => void
   }, []);
 
   return (
-    <html lang="en" data-theme={theme === "ink" ? "ink" : undefined}>
+    // UI revamp P6: the no-FOUC script sets `data-theme` from the OS preference before React
+    // hydrates (the system path), so this one attribute differs from the server HTML on purpose.
+    // suppressHydrationWarning covers this element's own attributes only, not its children.
+    <html lang="en" data-theme={theme === "ink" ? "ink" : undefined} suppressHydrationWarning>
       <head>
         <meta name="theme-color" />
         <script dangerouslySetInnerHTML={{ __html: THEME_NO_FOUC_SCRIPT }} />

@@ -7757,7 +7757,9 @@ body:has(.invite-landing) .chrome-footer {
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  background: var(--navy-50);
+  /* UI revamp P6: the info tint, not the raw --navy-50 it equals on paper. The raw step stayed
+     light under the ink theme, so the banner's white title read at 1.12:1. */
+  background: var(--info-tint);
 }
 .mw-ai__icon {
   display: inline-flex;
@@ -7783,7 +7785,8 @@ body:has(.invite-landing) .chrome-footer {
 }
 .mw-ai__sub {
   margin: 2px 0 0;
-  color: var(--text-muted);
+  /* Secondary, not muted: muted on the info tint is 4.43:1, under AA (P6). */
+  color: var(--text-secondary);
   font-size: var(--ui-caption-size);
 }
 .mw-stepper {
@@ -7942,8 +7945,15 @@ body:has(.invite-landing) .chrome-footer {
   background: var(--surface-card);
 }
 .mw-mini--green {
-  background: var(--green-50);
+  /* P6: the success tint (--green-50 on paper) so the card darkens under the ink theme. */
+  background: var(--success-tint);
   border-color: var(--green-100);
+}
+[data-theme="ink"] .mw-mini--green {
+  border-color: var(--border-subtle);
+}
+[data-theme="ink"] .mw-mini--green .mw-mini__meta {
+  color: var(--green-300);
 }
 .mw-mini__icon {
   display: inline-flex;
@@ -7975,7 +7985,8 @@ body:has(.invite-landing) .chrome-footer {
 .mw-mini__sub {
   margin: 2px 0 0;
   font-size: var(--text-2xs);
-  color: var(--text-muted);
+  /* Secondary, not muted: muted on the success tint is under AA (P6). */
+  color: var(--text-secondary);
   line-height: 1.35;
 }
 .mw-preview {
@@ -8001,7 +8012,8 @@ body:has(.invite-landing) .chrome-footer {
   font-weight: 400;
   letter-spacing: 0;
   text-transform: none;
-  color: var(--text-disabled);
+  /* Muted, not the disabled colour: this is live help text, not a disabled control (P6). */
+  color: var(--text-muted);
 }
 .mw-dot {
   width: 8px;
@@ -9134,6 +9146,13 @@ body:has(.invite-landing) .chrome-footer {
 .plans-plan__price { margin: 0; font-size: var(--text-xl); font-weight: var(--weight-bold); color: var(--text-primary); }
 .plans-plan__meta { margin: 0; font-size: var(--text-2xs); color: var(--text-muted); }
 .plans-plan__enabled { margin: var(--space-2) 0 0; display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-2xs); color: var(--green-600); }
+/* UI revamp P6: under the ink theme the paper colours of the plans links (#8a5b0a) and the
+   "enabled" line (--green-600) read at about 3:1 on the ink card; the accent and the light green
+   the shell's balance chip uses read clearly. */
+[data-theme="ink"] .plans-stat__link,
+[data-theme="ink"] .plans-card__link,
+[data-theme="ink"] .plans-empty__link { color: var(--text-accent); }
+[data-theme="ink"] .plans-plan__enabled { color: var(--green-300); }
 .plans-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-2); padding: var(--space-5) 0; }
 .plans-empty__icon {
   display: inline-flex;

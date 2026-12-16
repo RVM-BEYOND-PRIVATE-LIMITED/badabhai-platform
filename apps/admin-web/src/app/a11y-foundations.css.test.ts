@@ -692,3 +692,82 @@ describe("the navigation pending cue (review of #2095)", () => {
     expect(decl(bar!.body, "animation")).toBe("none");
   });
 });
+
+describe("ink theme — status text reads at AA (UI revamp P6 final check)", () => {
+  // Found by the P6 dark sweep (axe in Chrome, the admin theme opened on the fake API): every
+  // status colour below is a paper-tuned step, so under `[data-theme="ink"]` it sank into the
+  // navy (the ok pill measured 1.78:1). Each now takes the light end of its ramp in ink, as the
+  // warn pill, `.req` and `.alert--danger` already did. Light is untouched.
+  const CASES: [selector: string, shipped: string, grounds: ("card" | "page")[]][] = [
+    [".pill--ok", "var(--success-press)", ["card"]],
+    [".pill--bad", "var(--danger-press)", ["card"]],
+    [".health__value--ok", "var(--green-600)", ["card"]],
+    [".health__value--warn", "var(--warning)", ["card"]],
+    [".health__value--bad", "var(--danger)", ["card"]],
+    [".field__error", "var(--danger)", ["page", "card"]],
+    [".auth-error", "var(--danger)", ["page", "card"]],
+    [".state--error .state__title", "var(--danger)", ["page", "card"]],
+    [".mark--yes", "var(--success-press)", ["card"]],
+  ];
+
+  /** The ink rule for `selector`, alone or as one member of a grouped selector list. */
+  const inkBody = (selector: string) =>
+    TOP.find((r) =>
+      r.selector
+        .split(",")
+        .map((s) => s.trim())
+        .includes(`[data-theme="ink"] ${selector}`),
+    )?.body ?? null;
+
+  /** The text's contrast on its own background (if it declares one) over the card or page. */
+  function textContrast(selector: string, ground: "card" | "page", theme?: string, textOverride?: string) {
+    const own = body(selector);
+    const ink = theme === "ink" ? inkBody(selector) : null;
+    const text = textOverride ?? (ink ? decl(ink, "color") : null) ?? decl(own, "color")!;
+    const base = color(ground === "card" ? "var(--surface-card)" : "var(--surface-page)", theme);
+    const fill = decl(own, "background");
+    return contrast(color(text, theme), fill ? over(color(fill, theme), base) : base);
+  }
+
+  it.each(CASES)("the fence reproduces the shipped failure: %s in ink was under 4.5:1", (selector, shipped, grounds) => {
+    for (const ground of grounds) expect(textContrast(selector, ground, "ink", shipped)).toBeLessThan(4.5);
+  });
+
+  it.each(CASES)("%s clears 4.5:1 in ink, through a token", (selector, _shipped, grounds) => {
+    const ink = inkBody(selector);
+    expect(ink, `[data-theme="ink"] ${selector} must be declared`).not.toBeNull();
+    expect(decl(ink!, "color")).toMatch(/^var\(--[\w-]+\)$/);
+    for (const ground of grounds) expect(textContrast(selector, ground, "ink")).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(CASES)("%s keeps its light colour, and it stays legible", (selector, shipped, grounds) => {
+    expect(decl(body(selector), "color")).toBe(shipped);
+    for (const ground of grounds) expect(textContrast(selector, ground)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("quiet text on the sunken fill reads at AA (UI revamp P6 final check)", () => {
+  // The light sweep's other finding: --text-muted / --text-faint (both --ink-500) measure 4.22:1
+  // on --surface-sunken. Each of these sits on that fill, so each takes the secondary step (the
+  // AW-03 fix). Ink is checked too: the step must hold in both themes.
+  const CASES: [selector: string][] = [
+    [".empty"],
+    [".company-facts__label"],
+    ["code.code"],
+    [".table tbody tr:hover .table__meta"],
+  ];
+  const sunken = (theme?: string) =>
+    over(color("var(--surface-sunken)", theme), color("var(--surface-card)", theme));
+
+  it("the fence reproduces the shipped failure: --text-muted on the sunken fill is under 4.5:1", () => {
+    expect(contrast(color("var(--text-muted)"), sunken())).toBeLessThan(4.5);
+    expect(contrast(color("var(--text-faint)"), sunken())).toBeLessThan(4.5);
+  });
+
+  it.each(CASES)("%s is the secondary step, 4.5:1 or better in light and ink", (selector) => {
+    const text = decl(body(selector), "color");
+    expect(text).toBe("var(--text-secondary)");
+    for (const theme of [undefined, "ink"])
+      expect(contrast(color(text!, theme), sunken(theme))).toBeGreaterThanOrEqual(4.5);
+  });
+});

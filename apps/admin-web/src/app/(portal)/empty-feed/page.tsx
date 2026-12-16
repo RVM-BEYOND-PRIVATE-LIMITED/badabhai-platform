@@ -131,9 +131,9 @@ export default async function EmptyFeedPage({
       {failed || !data ? (
         <section className="panel">
           <div className="state state--error">
-            <h3 className="state__title" id="empty-feed-error-heading">
+            <h2 className="state__title" id="empty-feed-error-heading">
               The list could not be loaded
-            </h3>
+            </h2>
             <p className="state__body">
               The empty-feed read failed, so this screen is MISSING rather than empty — do not read
               its absence as every worker having work.
