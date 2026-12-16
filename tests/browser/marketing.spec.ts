@@ -144,4 +144,40 @@ test.describe("marketing landing", () => {
     expect(stage).not.toBeNull();
     expect(stage!.x).toBeGreaterThan(copy!.x + 200);
   });
+
+  // UI revamp P5 — the hero's calls to action are the large button (40px for a mouse, 52px on a
+  // touch screen: the --control-lg token), and a card that is not a link does not move on hover.
+  test("the hero buttons are the large control height, and the trust cards hold still on hover", async ({
+    page,
+  }) => {
+    await page.goto("/", { waitUntil: "networkidle" });
+    const lg = await page.evaluate(() =>
+      Number.parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue("--control-lg"),
+      ),
+    );
+    expect([40, 52]).toContain(lg);
+    for (const name of ["Post a job", "Get hired"]) {
+      const box = await page
+        .locator(".mkt-hero")
+        .getByRole("link", { name, exact: true })
+        .boundingBox();
+      expect(Math.round(box!.height), name).toBe(lg);
+    }
+    // Centre the card so its scroll-driven reveal has finished: it then rests untransformed
+    // (`none`, or the identity matrix the finished reveal holds).
+    const card = page.locator(".mkt-trust-card").first();
+    const resting = () =>
+      card.evaluate((el) =>
+        ["none", "matrix(1, 0, 0, 1, 0, 0)"].includes(getComputedStyle(el).transform),
+      );
+    await card.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await expect.poll(resting).toBe(true);
+    const before = await card.boundingBox();
+    await card.hover();
+    // The old hover lift moved the card 2px up over 200ms: wait past it, then nothing moved.
+    await page.waitForTimeout(300);
+    expect(await resting()).toBe(true);
+    expect((await card.boundingBox())!.y).toBe(before!.y);
+  });
 });

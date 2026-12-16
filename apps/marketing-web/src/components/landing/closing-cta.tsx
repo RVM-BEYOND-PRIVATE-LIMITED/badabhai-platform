@@ -25,11 +25,11 @@ export function ClosingCta({
               match the job.
             </p>
             <div className="mkt-closing__ctas">
-              <a className="mkt-btn mkt-btn--primary" href={employerHref}>
+              <a className="mkt-btn mkt-btn--primary mkt-btn--lg" href={employerHref}>
                 Post a job
                 <Icon name="arrow-right" size="sm" className="mkt-btn__arrow" />
               </a>
-              <a className="mkt-btn mkt-btn--ink-outline" href={workerHref}>
+              <a className="mkt-btn mkt-btn--ink-outline mkt-btn--lg" href={workerHref}>
                 Get hired
               </a>
             </div>

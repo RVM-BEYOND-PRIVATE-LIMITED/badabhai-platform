@@ -56,11 +56,11 @@ export default function HomePage() {
               </p>
               <p className="mkt-hero__sub mkt-product-line">{SITE.productLine}</p>
               <div className="mkt-hero__ctas">
-                <a className="mkt-btn mkt-btn--primary" href={EMPLOYER_CTA_HREF}>
+                <a className="mkt-btn mkt-btn--primary mkt-btn--lg" href={EMPLOYER_CTA_HREF}>
                   Post a job
                   <Icon name="arrow-right" size="sm" className="mkt-btn__arrow" />
                 </a>
-                <a className="mkt-btn mkt-btn--ink-outline" href={WORKER_CTA_HREF}>
+                <a className="mkt-btn mkt-btn--ink-outline mkt-btn--lg" href={WORKER_CTA_HREF}>
                   Get hired
                 </a>
               </div>
