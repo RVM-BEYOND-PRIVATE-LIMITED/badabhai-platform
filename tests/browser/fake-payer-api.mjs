@@ -4,7 +4,8 @@
  * The admin console has `fake-admin-api.mjs`; payer-web had nothing, so its signed-in screens
  * could not be opened without the whole API, Postgres and Redis (UI revamp P4). This answers the
  * reads the portal's server render makes for a COMPANY owner — the session, credits, unlocks,
- * postings and one posting, its applicants, the candidate search, the company profile, billing —
+ * postings and one posting, its applicants, the Applied inbox (rows on an agency job, so view-only
+ * here), the candidate search, the company profile, billing —
  * with payloads shaped to pass payer-web's Zod schemas (`src/lib/contracts.ts`). Every value is
  * made up and marked test-only. It is NOT a production mock: no write is accepted, and every
  * other route answers 404, which the portal reads as "this feature is off" and hides.
@@ -225,6 +226,11 @@ const server = createServer((req, res) => {
   const feed = path.match(/^\/payer\/reach\/jobs\/([0-9a-f-]{36})\/applicants$/);
   if (get && feed) {
     return send(res, 200, { jobId: feed[1], applicants: [0, 1, 2, 3, 4, 5].map(applicantRow) });
+  }
+  if (get && path === "/payer/reach/applicants") {
+    const ref = { id: posting(1), title: ROLES[0][0], kind: "agency_job" };
+    const applicants = [0, 1, 2].map((i) => ({ ...applicantRow(i), posting: ref }));
+    return send(res, 200, { applicants, nextCursor: null, total: applicants.length });
   }
   if (get && path === "/payer/reach/applicant-stages") {
     return send(res, 200, {

@@ -2606,6 +2606,59 @@ textarea.input {
 [data-theme="ink"] .applicant__error {
   color: var(--red-300);
 }
+/* COMPACT ROWS ON A DESKTOP (UI revamp P4b, decision D6): at 1024px and up an applicant (and a
+   candidate on /candidates, the same card) is a compact row — identity and relevance, the facts
+   on one or two lines, then triage — with the spend / reveal band as a column on its right instead
+   of a full-width band under everything. A card was 350-480px tall; the same facts now take about
+   half. The facts read as label/value pairs in a wrapping line (the label muted and small), not a
+   grid of big values. Phones and tablets keep the stacked card. Every child is still drawn, in
+   the same order: only where it sits changes. */
+@media (min-width: 1024px) {
+  .applicant {
+    --applicant-pad: var(--space-4);
+    grid-template-columns: minmax(0, 1fr) minmax(15rem, 20rem);
+    column-gap: var(--space-5);
+    /* No row gap: the band spans rows that may be empty; each line below sets its own step. */
+    row-gap: 0;
+    align-items: start;
+  }
+  .applicant > * {
+    grid-column: 1;
+  }
+  .applicant > * + * {
+    margin-top: var(--space-3);
+  }
+  /* The spend / reveal band: the right column, bled to the card's top, right and bottom edges. */
+  .applicant > .applicant__contact {
+    grid-column: 2;
+    grid-row: 1 / span 8;
+    align-self: stretch;
+    margin: calc(-1 * var(--applicant-pad)) calc(-1 * var(--applicant-pad))
+      calc(-1 * var(--applicant-pad)) 0;
+    padding: var(--applicant-pad);
+    border-top: 0;
+    border-inline-start: var(--border-hairline) solid var(--border-default);
+    border-end-start-radius: 0;
+    border-start-end-radius: calc(var(--radius-lg) - var(--border-hairline));
+  }
+  /* The facts as one wrapping line of label/value pairs. */
+  .applicant__facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-5);
+  }
+  .applicant__fact {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+  }
+  .applicant__fact-label {
+    font-size: var(--text-xs);
+  }
+  .applicant__fact-value {
+    font-size: var(--text-sm);
+  }
+}
 /* Phones: identity keeps the width, relevance drops under it, the pipeline control spans the
    row, and the spend + reveal actions go full-width thumb targets. The relevance cluster takes
    the WHOLE card width (the left edge the tags below start on): squeezed into the text column
