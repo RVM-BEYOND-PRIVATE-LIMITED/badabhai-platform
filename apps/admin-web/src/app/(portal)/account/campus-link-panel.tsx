@@ -38,7 +38,10 @@ export function CampusLinkPanel({
     }
     setError(null);
     startTransition(async () => {
-      const res = await startCampusLinkAction({ code });
+      const res = await startCampusLinkAction({ code }).catch(() => ({
+        ok: false as const,
+        error: "This page is out of date. Reload it and try again.",
+      }));
       if (res.ok) {
         window.location.assign(res.url);
         return;
@@ -49,7 +52,10 @@ export function CampusLinkPanel({
 
   function unlink() {
     startTransition(async () => {
-      const res = await unlinkCampusAction();
+      const res = await unlinkCampusAction().catch(() => ({
+        ok: false,
+        error: "This page is out of date. Reload it and try again.",
+      }));
       if (!res.ok) setError(res.error ?? "Could not remove the Campus link.");
       router.refresh();
     });
