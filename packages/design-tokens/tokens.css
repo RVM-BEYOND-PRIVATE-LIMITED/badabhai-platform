@@ -473,9 +473,12 @@
   --control-sm: 36px;
   --control-md: 44px;
   --control-lg: 52px; /* primary worker CTA */
+  /* These three are the TOUCH sizes. A mouse gets the denser desktop set (32 · 36 · 40) from the
+     block after this one, so every rule that names --control-* follows the pointer. */
 
   /* Off-token control/media sizes minted from the EXACT existing px (#1101). */
-  --otp-cell-h: 60px; /* OTP cell height (its width reuses --control-lg = 52px) */
+  --otp-cell-h: 60px; /* OTP cell height */
+  --otp-cell-w: 52px; /* OTP cell width: the touch --control-lg, kept on a mouse too */
   --avatar-lg: 52px; /* MaskedCandidate avatar diameter */
   --avatar-lg-text: 20px; /* MaskedCandidate avatar initials */
 
@@ -496,6 +499,19 @@
   --section-gap: var(--space-6);
   --block-gap: var(--space-4);
   --rail-gap: var(--space-6);
+}
+
+/* DESKTOP CONTROL SIZES (UI revamp P1, decision D4). A mouse on a desktop gets the dense
+   enterprise sizes: sm 32px · md 36px · lg 40px (buttons, fields, icon buttons, tabs, menus). A
+   finger keeps the touch sizes above (36 · 44 · 52): a phone, a tablet and any touch screen
+   report a coarse pointer or no hover, so every tap target there stays at 44px or more.
+   Values only, no new names: every rule that names a --control-* token follows. */
+@media (hover: hover) and (pointer: fine) {
+  :root {
+    --control-sm: 32px;
+    --control-md: 36px;
+    --control-lg: 40px;
+  }
 }
 
 /* ============================================================
@@ -553,6 +569,10 @@
 
 /* ============================================================
    MOTION — fast, subtle ease-out; one earned "stamp" spring for success.
+   UI revamp P1 (decision D5): one curve, cubic-bezier(0.16, 1, 0.3, 1), for everything that
+   arrives or moves (--ease-out, so --ease-enter, and --ease-glide); hover and small moves in
+   150ms, panels and dialogs in 200ms; a press scales to 0.98. Loops (pulses, shimmer, spinners),
+   progress fills, the phone sheet and the success stamp keep their own timings.
    The single source for every animation and transition in payer-web and admin-web (#2570):
    a duration in either app's CSS names a --duration-* token (the duration-token fences in
    apps/payer-web and apps/admin-web fail on a hard-coded one).
@@ -562,17 +582,17 @@
    fade may keep --duration-fade (≤ 120ms there).
    ============================================================ */
 :root {
-  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.62, 0, 0.3, 1);
   --ease-stamp: cubic-bezier(0.18, 0.9, 0.32, 1.28);
   --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
   --ease-enter: var(--ease-out); /* things arriving: page, sheet, popover, rise */
   --ease-exit: var(--ease-in); /* things leaving */
-  --ease-glide: cubic-bezier(0.22, 1, 0.36, 1); /* an indicator sliding between positions */
+  --ease-glide: cubic-bezier(0.16, 1, 0.3, 1); /* an indicator sliding between positions */
 
   --duration-instant: 80ms;
-  --duration-fast: 140ms; /* hover, popover, press release */
-  --duration-base: 220ms; /* panel, drawer, dialog */
+  --duration-fast: 150ms; /* hover, popover, press release */
+  --duration-base: 200ms; /* panel, drawer, dialog */
   --duration-slow: 320ms;
   --duration-slower: 480ms;
   --duration-press: 90ms; /* press down */
@@ -581,13 +601,13 @@
   --duration-count: 600ms; /* number count-up */
   --duration-celebrate: 520ms; /* success stamp (pairs with --ease-stamp) */
   --duration-shimmer: 1400ms; /* one skeleton sheen sweep */
-  --duration-fade: 140ms; /* opacity-only fade — the one motion reduced motion keeps (≤ 120ms) */
+  --duration-fade: 150ms; /* opacity-only fade — the one motion reduced motion keeps (≤ 120ms) */
 
   /* distances */
   --motion-rise: 6px; /* max travel for an entering element */
   --motion-enter-scale: 0.98; /* dialog enters 0.98 → 1 */
   --press-depth: 3px; /* a pressable sinks this far, onto its edge */
-  --press-scale: 0.97;
+  --press-scale: 0.98;
   --stagger-step: 30ms; /* per item in a staggered list … */
   --stagger-max: 8; /* … for the first 8 items only (unitless count); the rest enter together */
 

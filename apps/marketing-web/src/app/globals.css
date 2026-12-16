@@ -25,7 +25,9 @@
   --mkt-section-pad: clamp(var(--space-10), 8vw, var(--space-12));
   --mkt-card-pad: clamp(var(--space-5), 4vw, var(--space-9));
   --mkt-header-h: var(--space-10);
-  --mkt-header-h-wide: calc(var(--control-lg) + var(--space-5));
+  /* 72px. Layout, not a control: it no longer follows --control-lg, which is 40px for a mouse
+     since the UI revamp's P1 (tokens.css). */
+  --mkt-header-h-wide: calc(var(--space-9) + var(--space-6));
 }
 
 /* ------------------------------------------------------------------

@@ -7,7 +7,7 @@ import { decl, resolveToken, rules, stripComments, tokensCss } from "../../test/
 /**
  * A7 (#2577) — the candidate drawer's stylesheet, pinned on the declared rules (the node env has
  * no layout engine): ONE marked block at the end of globals.css; the drawer still slides in over
- * A5's 220ms; a move fades the content in over 140ms and moves nothing; the skeleton's sheen is
+ * A5's --duration-base (200ms since the UI revamp's P1); a move fades the content in over 150ms and moves nothing; the skeleton's sheen is
  * the 1.4s token and stops under reduced motion; opacity and transform only; brand tokens only.
  */
 const here = dirname(fileURLToPath(import.meta.url));
@@ -56,18 +56,18 @@ describe("ONE marked block, after A6's", () => {
 });
 
 describe("motion", () => {
-  it("the drawer itself still slides in over A5's --duration-base (220ms) — A7 adds no second slide", () => {
+  it("the drawer itself still slides in over A5's --duration-base (200ms) — A7 adds no second slide", () => {
     const drawer = rules(stripComments(RAW)).find((r) => r.selector === ".overlay--drawer .overlay__panel");
     expect(decl(drawer!.body, "animation")).toBe("drawer-in var(--duration-base) var(--ease-enter) both");
-    expect(ms("--duration-base")).toBe(220);
+    expect(ms("--duration-base")).toBe(200);
     expect(ALL.some((r) => /overlay/.test(r.selector))).toBe(false);
   });
 
-  it("a move fades the content in over --duration-fast (140ms), opacity only — no slide", () => {
+  it("a move fades the content in over --duration-fast (150ms), opacity only — no slide", () => {
     expect(decl(top(".cdrawer__view"), "animation")).toBe(
       "cdrawer-content-in var(--duration-fast) var(--ease-enter) both",
     );
-    expect(ms("--duration-fast")).toBe(140);
+    expect(ms("--duration-fast")).toBe(150);
     const fade = KEYFRAMES.find((k) => k.name === "cdrawer-content-in")!;
     expect([...fade.body.matchAll(/([a-z-]+)\s*:/g)].map((m) => m[1])).toEqual(["opacity", "opacity"]);
   });

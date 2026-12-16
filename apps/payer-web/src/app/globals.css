@@ -1230,7 +1230,7 @@ textarea.input {
 .login-otp .bb-otp {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(0, var(--control-lg));
+  grid-auto-columns: minmax(0, var(--otp-cell-w));
   justify-content: center;
   gap: var(--space-2);
   width: 100%;
@@ -1675,7 +1675,7 @@ textarea.input {
   background: var(--surface-sunken);
 }
 .account-menu__trigger:active {
-  transform: scale(0.96);
+  transform: scale(var(--press-scale));
 }
 .account-menu__trigger:focus-visible {
   outline: var(--focus-outline);
@@ -11078,7 +11078,7 @@ body:has(.invite-landing) .chrome-footer {
 .otp-code__boxes {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(0, var(--control-lg));
+  grid-auto-columns: minmax(0, var(--otp-cell-w));
   justify-content: center;
   gap: var(--space-2);
   width: 100%;

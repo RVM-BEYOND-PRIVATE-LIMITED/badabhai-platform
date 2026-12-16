@@ -32,6 +32,21 @@ export function tokensCss(): string {
   return stripComments(readFileSync(require.resolve("@badabhai/design-tokens/tokens.css"), "utf8"));
 }
 
+/** The token layer's mouse block (UI revamp P1, D4): the desktop control sizes. */
+export const MOUSE_MEDIA = "@media (hover: hover) and (pointer: fine)";
+
+/**
+ * `css` as a mouse sees it: the `:root` declarations inside {@link MOUSE_MEDIA} appended at the
+ * top level, so {@link resolveToken} answers with the desktop sizes (sm 32 · md 36 · lg 40)
+ * instead of the touch ones (36 · 44 · 52) the plain `:root` carries.
+ */
+export function forMouse(css: string): string {
+  const mouse = rules(css, true).filter(
+    (r) => r.selector === ":root" && r.atRules.length === 1 && r.atRules[0] === MOUSE_MEDIA,
+  );
+  return [css, ...mouse.map((r) => `:root {${r.body}}`)].join("\n");
+}
+
 /**
  * Flat `{ selector, body }` pairs of the style rules in `css`. With `nested`, every at-rule body
  * (`@media`, `@container`, `@supports`, nested to any depth) is walked too, and each rule carries

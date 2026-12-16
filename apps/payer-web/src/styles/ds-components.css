@@ -153,7 +153,7 @@
   cursor: pointer; transition: var(--transition-control); font-size: var(--icon-size-md);
 }
 .bb-iconbtn:hover { background: var(--surface-sunken); }
-.bb-iconbtn:active { transform: scale(0.92); }
+.bb-iconbtn:active { transform: scale(var(--press-scale)); }
 .bb-iconbtn:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-outline-offset); box-shadow: var(--ring-focus); }
 .bb-iconbtn--sm { width: var(--control-sm); height: var(--control-sm); font-size: var(--icon-size-sm); }
 .bb-iconbtn--lg { width: var(--control-lg); height: var(--control-lg); font-size: var(--icon-size-lg); }
@@ -269,7 +269,7 @@
    phone off-screen; the cells centre when they wrap onto a second line. */
 .bb-otp { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); overflow-x: auto; }
 .bb-otp__cell {
-  width: var(--control-lg); height: var(--otp-cell-h); text-align: center;
+  width: var(--otp-cell-w); height: var(--otp-cell-h); text-align: center;
   font-family: var(--font-mono); font-size: var(--text-2xl); font-weight: var(--weight-bold);
   color: var(--text-primary); background: var(--surface-card);
   border: var(--border-bold) solid var(--border-strong); border-radius: var(--radius-md);
@@ -397,7 +397,7 @@
 /* Hover and press belong to the BUTTON chip (selectable / suggestion); a removable chip is static
    content and only its remove button reacts. `:where()` keeps each rule's specificity unchanged. */
 .bb-chip:where(button):hover { border-color: var(--ink-400); background: var(--surface-sunken); }
-.bb-chip:where(button):active { transform: scale(0.97); }
+.bb-chip:where(button):active { transform: scale(var(--press-scale)); }
 .bb-chip:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-outline-offset); box-shadow: var(--ring-focus); }
 .bb-chip--selected { background: var(--brand-tint); border-color: var(--text-accent); color: var(--text-accent); font-weight: var(--weight-bold); }
 .bb-chip--selected:where(button):hover { background: var(--brand-tint-2); border-color: var(--brand); }
@@ -758,7 +758,7 @@
   position: relative;
 }
 .bb-bottomnav__item .ph-fill { font-size: var(--text-xl); }
-.bb-bottomnav__item:active { transform: scale(0.94); }
+.bb-bottomnav__item:active { transform: scale(var(--press-scale)); }
 .bb-bottomnav__item--active { color: var(--text-accent); }
 .bb-bottomnav__badge {
   position: absolute; top: 2px; left: 50%; margin-left: 6px;

@@ -98,7 +98,7 @@ describe("PR-D2 · /login — the code row fits one line at phone widths", () =>
     // the code 4 + 2. Zero-minimum tracks shrink instead of wrapping.
     expect(decl(otp, "display")).toBe("grid");
     expect(decl(otp, "grid-auto-flow")).toBe("column");
-    expect(decl(otp, "grid-auto-columns")).toBe("minmax(0, var(--control-lg))");
+    expect(decl(otp, "grid-auto-columns")).toBe("minmax(0, var(--otp-cell-w))");
     expect(decl(cell, "width")).toBe("100%");
     expect(decl(cell, "min-width")).toBe("0");
   });
@@ -123,7 +123,7 @@ describe("PR-D2 · /login — the code row fits one line at phone widths", () =>
   it("MEASURED: six cells + five gaps fit, each still ≥ 36px wide, at 320/360/375/414/480px", () => {
     const hairline = px("var(--border-hairline)");
     const gap = px(decl(otp, "gap")!);
-    const capped = px("var(--control-lg)");
+    const capped = px("var(--otp-cell-w)");
     for (const vw of [320, 360, 375, 414, 480]) {
       const wrapInline = vw <= 375 ? px("var(--space-3)") : px("var(--space-4)");
       const cardPad = vw <= 375 ? px("var(--space-4)") : px("var(--space-5)");
@@ -144,7 +144,7 @@ describe("PR-D2 · /login — the code row fits one line at phone widths", () =>
     const content =
       px("var(--app-max)") - 2 * px("var(--space-7)") - 2 * px("var(--border-hairline)");
     const gap = px(decl(otp, "gap")!);
-    expect((content - 5 * gap) / 6).toBeGreaterThanOrEqual(px("var(--control-lg)"));
+    expect((content - 5 * gap) / 6).toBeGreaterThanOrEqual(px("var(--otp-cell-w)"));
   });
 
   it("the theme toggle scrolls away on phones, and the wrap reserves its row", () => {

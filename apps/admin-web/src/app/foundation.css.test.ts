@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import nextConfig from "../../next.config.mjs";
-import { decl, globalsCss, resolveToken, rule, rules, tokensCss } from "../../test/css-rules";
+import { decl, forMouse, globalsCss, resolveToken, rule, rules, tokensCss } from "../../test/css-rules";
 
 /**
  * A1 (#2571) — the admin console's foundation: type, layout, tiles, spacing. The node env has no
@@ -23,6 +23,8 @@ const at = (selector: string, media: string) =>
   ALL.find((r) => r.selector === selector && r.atRules.join() === media);
 /** Resolve a value against the admin `:root` locals first, then the token layer. */
 const resolve = (name: string) => resolveToken(`${TOKENS}\n${CSS}`, name);
+/** A token as a mouse resolves it: the desktop control sizes (UI revamp P1, D4). */
+const resolveMouse = (name: string) => resolveToken(forMouse(`${TOKENS}\n${CSS}`), name);
 
 // Hover-capable devices only: a touch tablet at these widths keeps the full sidebar.
 const RAIL = "@media (min-width: 1024px) and (max-width: 1439px) and (hover: hover)";
@@ -30,14 +32,15 @@ const DRAWER = "@media (max-width: 1023px)";
 const PHONE = "@media (max-width: 600px)";
 const TOUCH = "@media (max-width: 600px), (pointer: coarse)";
 
-describe("buttons — 14px/600 at 40px, small 13px", () => {
-  it("draws the console button at 14px semibold, 40px tall", () => {
+describe("buttons — 14px/600 at 36px for a mouse, small 13px", () => {
+  it("draws the console button at 14px semibold, 36px tall for a mouse (44px on touch)", () => {
     const btn = top(".btn");
     expect(decl(btn, "font-size")).toBe("var(--ui-body-size)");
     expect(resolve("--ui-body-size")).toBe("0.875rem");
     expect(decl(btn, "font-weight")).toBe("var(--weight-semibold)");
     expect(decl(btn, "min-height")).toBe("var(--admin-btn-h)");
-    expect(resolve("--admin-btn-h")).toBe("40px");
+    expect(resolveMouse("--admin-btn-h")).toBe("36px");
+    expect(resolve("--admin-btn-h")).toBe("44px");
   });
 
   it("keeps the small button at 13px", () => {
@@ -45,6 +48,14 @@ describe("buttons — 14px/600 at 40px, small 13px", () => {
     for (const r of rules(CSS)) if (r.selector === ".btn--sm") size = decl(r.body, "font-size") ?? size;
     expect(size).toBe("var(--ui-body-sm-size)");
     expect(resolve("--ui-body-sm-size")).toBe("0.8125rem");
+  });
+
+  it("gives a pressed button a 0.98 press (UI revamp P1); a span chip value never moves", () => {
+    const press = top(".btn:is(a, button):active:not(:disabled)");
+    expect(decl(press, "transform")).toBe("scale(var(--press-scale))");
+    expect(resolve("--press-scale")).toBe("0.98");
+    // The press rides the control transition, so it eases in and back over --duration-fast.
+    expect(decl(top(".btn"), "transition")).toBe("var(--transition-control)");
   });
 
   it("gives a finger 44px on a touch screen, leaving the small button to its strip", () => {
@@ -66,6 +77,11 @@ describe("a shared row — buttons and inputs one height at each tier", () => {
     expect(value).toMatch(/^var\(--[\w-]+\)$/);
     return resolve(value!.slice("var(".length, -1));
   };
+  /** The same, as a mouse resolves it. */
+  const lengthForMouse = (value: string | null) => {
+    expect(value).toMatch(/^var\(--[\w-]+\)$/);
+    return resolveMouse(value!.slice("var(".length, -1));
+  };
   /** Index of the last top-level rule for `selector` declaring `prop` — a touch rule of the same
    *  specificity wins only by coming after it. */
   const lastTopIndex = (selector: string, prop: string) =>
@@ -75,11 +91,11 @@ describe("a shared row — buttons and inputs one height at each tier", () => {
       -1,
     );
 
-  it("draws a filter bar's inputs at the button's 40px for a mouse", () => {
-    const button = length(cascaded(".btn", "min-height"));
-    expect(button).toBe("40px");
-    expect(length(cascaded(".field__input", "min-height"))).toBe(button);
-    expect(length(cascaded(".field__input", "height"))).toBe(button);
+  it("draws a filter bar's inputs at the button's 36px for a mouse", () => {
+    const button = lengthForMouse(cascaded(".btn", "min-height"));
+    expect(button).toBe("36px");
+    expect(lengthForMouse(cascaded(".field__input", "min-height"))).toBe(button);
+    expect(lengthForMouse(cascaded(".field__input", "height"))).toBe(button);
   });
 
   it("lifts the inputs to the button's 44px on a touch screen", () => {
@@ -168,8 +184,8 @@ describe("collapsible icon rail, 1024–1439px", () => {
     }
   });
 
-  it("animates width over 220ms ease-out; labels fade out first and in after", () => {
-    expect(resolve("--duration-base")).toBe("220ms");
+  it("animates width over 200ms ease-out; labels fade out first and in after", () => {
+    expect(resolve("--duration-base")).toBe("200ms");
     const rail = at(".sidebar", RAIL)!;
     // Closing: the width waits for the labels' fade.
     expect(decl(rail.body, "transition")).toContain(
@@ -260,9 +276,9 @@ describe("panel sub-sections", () => {
   });
 });
 
-describe("hover states ease in over 140ms", () => {
+describe("hover states ease in over 150ms", () => {
   it("transitions every non-control hover target on --duration-fast", () => {
-    expect(resolve("--duration-fast")).toBe("140ms");
+    expect(resolve("--duration-fast")).toBe("150ms");
     expect(decl(top(".table tbody tr"), "transition")).toBe(
       "background-color var(--duration-fast) var(--ease-out)",
     );

@@ -214,7 +214,7 @@ describe("the OTP code input — motion, success, one row", () => {
     const row = rule(".otp-code__boxes", "", W8);
     expect(decl(row, "display")).toBe("grid");
     expect(decl(row, "grid-auto-flow")).toBe("column");
-    expect(decl(row, "grid-auto-columns")).toBe("minmax(0, var(--control-lg))");
+    expect(decl(row, "grid-auto-columns")).toBe("minmax(0, var(--otp-cell-w))");
     expect(decl(row, "width")).toBe("100%");
     expect(decl(row, "overflow")).toBe("visible");
     const box = rule(".otp-code__boxes > .bb-otp__cell", "", W8);
@@ -223,7 +223,7 @@ describe("the OTP code input — motion, success, one row", () => {
     // MEASURED at 320: the phone column (320 − 2 × --gutter) holds six boxes and five gaps with
     // every box still a 36px target, so the row neither wraps nor overflows.
     const column = 320 - 2 * px("--gutter");
-    const cell = Math.min(px("--control-lg"), (column - 5 * px("--space-2")) / 6);
+    const cell = Math.min(px("--otp-cell-w"), (column - 5 * px("--space-2")) / 6);
     expect(6 * cell + 5 * px("--space-2")).toBeLessThanOrEqual(column);
     expect(cell).toBeGreaterThanOrEqual(36);
   });
