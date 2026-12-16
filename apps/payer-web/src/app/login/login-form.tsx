@@ -60,8 +60,9 @@ import { PASSWORD_RESET_PATH } from "../../lib/password-gate";
  *
  * PASSWORD SIGN-IN (#2587) — a fourth axis, for SIGN IN only:
  *   method ∈ { password, code }  ← password is the default sign-in view (the payer app's order);
- *     "Use email code instead" / "Sign in with a password instead" switch between them, and the
- *     email-code flow above is unchanged. Signup is always the code flow.
+ *     the one-time-code control (#3248: "Sign in with a one-time code (SMS or email)") / "Sign in
+ *     with a password instead" switch between them, and the code flow above is unchanged.
+ *     Signup is always the code flow.
  *   change: a TEMPORARY password was right (#2628) → the "Set a new password" step replaces the
  *     form (no tabs, like the code step). No session exists until it succeeds.
  * A code that verifies for a temporary-password account (the API's 409) moves the payer to the
@@ -290,7 +291,7 @@ export function LoginForm({ returnTo }: LoginFormProps = {}) {
     setArrival(NO_ARRIVAL);
   }
 
-  /** "Use email code instead" — a login ID that is an email fills the email field. */
+  /** The one-time-code control — a login ID that is an email fills the email-or-phone field. */
   function switchToEmailCode(typed: string) {
     setResetting(false);
     setMethod("code");
@@ -301,7 +302,7 @@ export function LoginForm({ returnTo }: LoginFormProps = {}) {
   }
 
   /**
-   * P-24 (#3178) — "Forgot password?": the same code door as "Use email code instead", and a
+   * P-24 (#3178) — "Forgot password?": the same code door as the one-time-code control, and a
    * verified code then opens the set-password step, which asks for a new password only.
    */
   function startPasswordReset(typed: string) {

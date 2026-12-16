@@ -8,7 +8,7 @@ import { focusControl } from "../../lib/form-focus";
 import { passwordSignInAction, type PasswordSignInActionResult } from "./actions";
 import { IDENTIFIER_REQUIRED, PASSWORD_REQUIRED, PASSWORD_SIGNIN_UNAVAILABLE } from "./messages";
 import { PasswordField } from "./password-field";
-import { FORGOT_PASSWORD_LABEL } from "./password-rules";
+import { FORGOT_PASSWORD_LABEL, ONE_TIME_CODE_LABEL } from "./password-rules";
 import { shakeClass } from "./shake";
 import { rethrowNavigation } from "../../lib/navigation-signal";
 
@@ -36,7 +36,10 @@ export interface PasswordSignInFormProps {
    * shows the set-new-password step, which resends it with the replacement.
    */
   onChangeRequired: (pending: { identifier: string; temporaryPassword: string }) => void;
-  /** "Use email code instead". The typed login ID travels, so an email is never retyped. */
+  /**
+   * The one-time-code control ({@link ONE_TIME_CODE_LABEL}: SMS or email). The typed login ID
+   * travels, so an email is never retyped.
+   */
   onUseEmailCode: (identifier: string) => void;
   /**
    * P-24 (#3178) — "Forgot password?": the parent opens the code door, and a verified code then
@@ -171,11 +174,11 @@ export function PasswordSignInForm({
       <Button
         type="button"
         variant="ghost"
-        iconLeft="envelope"
+        iconLeft="key"
         disabled={pending || succeeded}
         onClick={() => onUseEmailCode(identifier.trim())}
       >
-        Use email code instead
+        {ONE_TIME_CODE_LABEL}
       </Button>
       <Button
         type="button"

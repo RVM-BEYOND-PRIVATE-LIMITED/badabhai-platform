@@ -33,6 +33,20 @@ export const NEW_PASSWORD_ERRORS: Readonly<Record<NewPasswordRefusal, string>> =
 /** The confirmation differs from the new password. */
 export const CONFIRM_MISMATCH = "The two passwords don’t match.";
 
+/* ---- #3248 the one-time-code control under the password sign-in ---- */
+
+/**
+ * Opens the one-time-code step, which takes a phone or an email and sends the code by SMS or
+ * email (#2754). A company with no password — every company moved from Campus, or one that signed
+ * up by code — gets in only through it, so the label names both doors; "Use email code instead"
+ * kept phone users at the password box.
+ *
+ * The Campus move email quotes this label word for word (`SIGN_IN_CODE_BUTTON_LABEL`,
+ * apps/api/src/payers/campus-import/move-notice.ts), and RVM's sales script reads it out: change
+ * them together.
+ */
+export const ONE_TIME_CODE_LABEL = "Sign in with a one-time code (SMS or email)";
+
 /* ---- P-24 (#3178) "Forgot password?" under the password sign-in ---- */
 
 /** The control under the password sign-in. */

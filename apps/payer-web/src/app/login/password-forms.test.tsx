@@ -18,7 +18,8 @@ import {
  *
  * Locks: the inline rules tick as the payer types; a mismatch / a broken rule / the API's 400 land
  * inline with focus on the field; a 401 on the resend returns to sign-in; a refused sign-in shows
- * the neutral copy and shakes once per refusal; "Use email code instead"; autocomplete + labels;
+ * the neutral copy and shakes once per refusal; the one-time-code control (#3248: names the SMS
+ * door too, no envelope); autocomplete + labels;
  * and neither password is ever rendered as text or kept after it has done its job.
  */
 
@@ -57,7 +58,9 @@ const {
   PASSWORD_SIGNIN_UNAVAILABLE,
   TEMPORARY_PASSWORD_REQUIRED,
 } = await import("./messages");
-const { CONFIRM_MISMATCH, NEW_PASSWORD_ERRORS } = await import("./password-rules");
+const { CONFIRM_MISMATCH, NEW_PASSWORD_ERRORS, ONE_TIME_CODE_LABEL } = await import(
+  "./password-rules"
+);
 
 type SignInProps = Parameters<typeof PasswordSignInForm>[0];
 type StepProps = Parameters<typeof SetNewPasswordStep>[0];
@@ -247,10 +250,18 @@ describe("password sign-in form — outcomes", () => {
     expect(textOf(propsOf(toast(tree, "danger")!).children as ReactNode)).toBe(PASSWORD_SIGNIN_UNAVAILABLE);
   });
 
-  it("'Use email code instead' hands the trimmed login ID to the parent", () => {
+  it("the one-time-code control hands the trimmed login ID to the parent", () => {
     const form = signInForm({ identifier: " owner@example.com " });
-    click(button(form.render(), "Use email code instead"));
+    click(button(form.render(), ONE_TIME_CODE_LABEL));
     expect(form.parent.props.onUseEmailCode).toHaveBeenCalledWith("owner@example.com");
+  });
+
+  it("#3248: the one-time-code control names the phone (SMS) door as well as email, without an envelope", () => {
+    const tree = signInForm().render();
+    const el = button(tree, ONE_TIME_CODE_LABEL);
+    expect(ONE_TIME_CODE_LABEL).toBe("Sign in with a one-time code (SMS or email)");
+    expect(propsOf(el).iconLeft).not.toBe("envelope");
+    expect(textOf(tree)).not.toContain("Use email code instead");
   });
 
   it("P-24: 'Forgot password?' hands the trimmed login ID to the parent, and never signs in", () => {
