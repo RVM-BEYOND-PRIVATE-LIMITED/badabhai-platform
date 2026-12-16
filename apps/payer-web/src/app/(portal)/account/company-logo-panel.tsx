@@ -69,14 +69,14 @@ export function CompanyLogoPanel({
 
   return (
     <div>
-      <div className="form-grid" style={{ alignItems: "center" }}>
+      <div className="company-logo">
         <Avatar
           src={preview ?? logo.logo_url ?? undefined}
           name={name}
           size={72}
           brand={!preview && !logo.logo_url}
         />
-        <div>
+        <div className="company-logo__controls">
           <input
             ref={input}
             type="file"

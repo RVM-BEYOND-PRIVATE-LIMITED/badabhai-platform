@@ -73,4 +73,20 @@ test.describe("company portal: signed in (fake API)", () => {
       expect(band.y).toBeLessThanOrEqual(head.y);
     });
   }
+
+  // UI revamp P4c — /account on a desktop: "Edit details" in the company panel's head, and the
+  // company facts two pairs to a line (GSTIN sits beside Verification, not under it).
+  test("on a desktop the account's company details are two columns, Edit in the panel head", async ({
+    page,
+  }) => {
+    await page.goto("/account", { waitUntil: "networkidle" });
+    const panel = page.locator("#company-profile");
+    await expect(
+      panel.locator(".panel__head").getByRole("button", { name: "Edit details" }),
+    ).toBeVisible();
+    const first = (await panel.getByText("Verification", { exact: true }).boundingBox())!;
+    const second = (await panel.getByText("GSTIN", { exact: true }).boundingBox())!;
+    expect(Math.abs(second.y - first.y)).toBeLessThan(8);
+    expect(second.x).toBeGreaterThan(first.x + 300);
+  });
 });

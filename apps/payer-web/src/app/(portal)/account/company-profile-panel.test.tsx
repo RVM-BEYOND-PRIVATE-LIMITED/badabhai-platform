@@ -91,11 +91,35 @@ function findAll(node: ReactNode, type: unknown, acc: ReactElement[] = []): Reac
 
 const p = (el: ReactElement): Record<string, unknown> => el.props as Record<string, unknown>;
 
-function render(profile: CompanyProfile = PROFILE, editing = false): ReactElement {
+function findByClass(node: ReactNode, cls: string, acc: ReactElement[] = []): ReactElement[] {
+  if (node === null || node === undefined || typeof node !== "object") return acc;
+  if (Array.isArray(node)) {
+    node.forEach((c) => findByClass(c, cls, acc));
+    return acc;
+  }
+  const el = node as ReactElement<{ className?: unknown; children?: ReactNode }>;
+  const cn = el.props?.className;
+  if (typeof cn === "string" && cn.split(/\s+/).includes(cls)) acc.push(el);
+  if (el.props && "children" in el.props) findByClass(el.props.children, cls, acc);
+  return acc;
+}
+
+/** The head's words, as the page passes them. */
+const HEAD_TEXT = (
+  <div className="panel__text">
+    <h2 className="panel__title">Company profile</h2>
+  </div>
+);
+
+function render(
+  profile: CompanyProfile = PROFILE,
+  editing = false,
+  logo: ReactNode = null,
+): ReactElement {
   stateQueue = [profile, editing];
   stateCursor = 0;
   setters.length = 0;
-  return CompanyProfilePanel({ profile }) as ReactElement;
+  return CompanyProfilePanel({ profile, logo, children: HEAD_TEXT }) as ReactElement;
 }
 
 beforeEach(() => {
@@ -172,5 +196,33 @@ describe("CompanyProfilePanel — read-only summary", () => {
     const form = findAll(tree, CompanyProfileFormMock)[0]!;
     (p(form).onCancel as () => void)();
     expect(setters[1]).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("CompanyProfilePanel — 'Edit details' sits in the panel head (UI revamp P4c)", () => {
+  it("the head holds the page's words, then the one Edit button in its actions", () => {
+    const tree = render();
+    const head = findByClass(tree, "panel__head")[0]!;
+    const kids = (p(head).children as ReactNode[]).filter(Boolean) as ReactElement[];
+    expect(kids.map((k) => p(k).className)).toEqual(["panel__text", "panel__actions"]);
+    expect(textOf(kids[0])).toContain("Company profile");
+    expect(findAll(kids[1], Button).map((b) => textOf(b).trim())).toEqual(["Edit details"]);
+    // …and the summary no longer carries a second one under its last fact.
+    expect(findAll(findByClass(tree, "panel__body")[0]!, Button)).toHaveLength(0);
+  });
+
+  it("while a form is open (editing, or no profile yet) the head has no button", () => {
+    expect(findByClass(render(PROFILE, true), "panel__actions")).toHaveLength(0);
+    const fresh = render({ ...PROFILE, has_profile: false });
+    expect(findByClass(fresh, "panel__actions")).toHaveLength(0);
+    expect(findAll(fresh, CompanyProfileFormMock)).toHaveLength(1);
+  });
+
+  it("the logo block leads the body, before the facts", () => {
+    const logo = <section className="company-logo-block" />;
+    const body = findByClass(render(PROFILE, false, logo), "panel__body")[0]!;
+    const kids = (p(body).children as ReactNode[]).filter(Boolean) as ReactElement[];
+    expect(kids[0]).toBe(logo);
+    expect(p(kids[1]!).className).toBe("kv");
   });
 });
