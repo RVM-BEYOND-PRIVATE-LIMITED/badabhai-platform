@@ -106,6 +106,23 @@ describe("the out-of-credits call list", () => {
     expect(out).toContain("8a11…0001");
   });
 
+  it("the whole row opens the company (UI revamp P2a): one row link, named, with the chevron", async () => {
+    const out = await render();
+    // A named company: the name is the link's text.
+    expect(out).toContain(
+      '<a class="grid__link" href="/companies/8a110000-0001-4a00-8000-000000000002">' +
+        '<span class="grid__link-text" title="Acme Works">Acme Works</span>',
+    );
+    // No name disclosed: the short id is the text, and the link says which company it opens.
+    expect(out).toContain(
+      `<a class="grid__link" aria-label="Company 8a11…0001" href="/companies/${PAYER}">`,
+    );
+    expect(out.match(/class="grid__link"/g)).toHaveLength(2);
+    expect(
+      out.match(/<td class="grid__end" aria-hidden="true"><i class="ph-fill ph-caret-right"/g),
+    ).toHaveLength(2);
+  });
+
   it("offers a Phone link to User accounts, never the phone itself", async () => {
     const out = await render();
     expect(out).toContain(`/accounts?org_id=${PAYER}`);

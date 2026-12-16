@@ -242,6 +242,13 @@ export default async function EmptyFeedPage({
                 columns={columns}
                 rows={data.workers}
                 rowKey={(w) => w.worker_id}
+                // The row IS a worker (UI revamp P2a): the whole row opens the worker's page.
+                rowLink={{
+                  column: "worker",
+                  href: (w) => `/candidates/${encodeURIComponent(w.worker_id)}`,
+                  name: (w) => `worker ${w.worker_id.slice(0, 8)}`,
+                  label: (w) => `Worker ${w.worker_id.slice(0, 8)}`,
+                }}
                 caption={data.workers
                   .map((w) => describeEmptyFeedWorker(w, data!.feed_mode))
                   .join(" ")}

@@ -502,7 +502,7 @@ function feedbackColumns(mayOpenJourney: boolean): GridColumn<FeedbackItem>[] {
     {
       id: "build",
       header: "Build",
-      width: "number",
+      width: "tag",
       className: "table__meta",
       cell: (f) =>
         f.app_build ? (

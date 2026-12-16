@@ -882,7 +882,7 @@ function FlatQueue({
       cell: (item) => ADMIN_SKILL_REVIEW_TIER_LABELS[item.review_tier],
       title: (item) => ADMIN_SKILL_REVIEW_TIER_LABELS[item.review_tier],
     },
-    { id: "band", header: "Band", width: "number", className: "table__meta", cell: (item) => item.confidence_band },
+    { id: "band", header: "Band", width: "tag", className: "table__meta", cell: (item) => item.confidence_band },
     {
       id: "status",
       header: "Status",

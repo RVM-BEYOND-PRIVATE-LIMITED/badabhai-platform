@@ -8,6 +8,7 @@ import {
   gridMinWidthRem,
   headerMayCut,
   headerWidthRem,
+  isFigureWidth,
   parseColumnChoices,
   visibleColumns,
   type GridColumnMeta,
@@ -180,5 +181,17 @@ describe("headerMayCut — which headers carry their full label in a title", () 
   it("never a fixed kind's: it is drawn at least as wide as its header", () => {
     expect(headerMayCut({ width: "number", header: "Questions settled" })).toBe(false);
     expect(headerMayCut({ width: "short", header: "Idle since last word" })).toBe(false);
+  });
+});
+
+describe("figures line up (UI revamp P2a)", () => {
+  it("a date, a number and a sum are figures; a tag, a status, an id and text are not", () => {
+    expect(["date", "number", "money"].every((w) => isFigureWidth(w as never))).toBe(true);
+    const notFigures = ["fill", "id", "customer", "typed-id", "status", "tag", "short", "actions", "menu"];
+    for (const w of notFigures) expect(isFigureWidth(w as never), w).toBe(false);
+  });
+
+  it("a tag is drawn at the number column's width, so moving a code off `number` costs no room", () => {
+    expect(GRID_WIDTH_REM.tag).toBe(GRID_WIDTH_REM.number);
   });
 });

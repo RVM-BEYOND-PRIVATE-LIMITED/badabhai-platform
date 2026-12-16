@@ -127,11 +127,9 @@ export default async function MovedStudentsPage({
       header: "Worker",
       width: "id",
       rowHeader: true,
-      cell: (s) => (
-        <Link className="mono" href={`/candidates/${s.worker_id}`} title={s.worker_id}>
-          {shortId(s.worker_id)}
-        </Link>
-      ),
+      // The row's link (UI revamp P2a): the whole row opens the worker, so the id is its text.
+      cell: (s) => <span className="mono">{shortId(s.worker_id)}</span>,
+      title: (s) => s.worker_id,
     },
     {
       id: "visible",
@@ -371,6 +369,12 @@ export default async function MovedStudentsPage({
             columns={columns}
             rows={students}
             rowKey={(s) => s.worker_id}
+            rowLink={{
+              column: "worker",
+              href: (s) => `/candidates/${encodeURIComponent(s.worker_id)}`,
+              name: (s) => `worker ${shortId(s.worker_id)}`,
+              label: (s) => `Worker ${shortId(s.worker_id)}`,
+            }}
             pager={
               <Pager
                 basePath="/students"
