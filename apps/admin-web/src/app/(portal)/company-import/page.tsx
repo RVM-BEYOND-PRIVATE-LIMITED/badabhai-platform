@@ -1,9 +1,50 @@
 import Link from "next/link";
 import { requireCapability } from "../../../lib/auth";
-import { getUnregisteredPayments } from "../../../lib/company-import";
+import { getUnregisteredPayments, type UnregisteredPayment } from "../../../lib/company-import";
 import { PageHeader } from "../../../components/page-header";
+import { DataGrid, type GridColumn } from "../../../components/data-grid";
+import { DateCell } from "../../../components/date-cell";
 import { isAdminRequestError } from "../../../lib/admin-http";
 import { formatRupees } from "../../../lib/format";
+
+/**
+ * UI revamp P2c: the payments are the console's data grid. A payment has no page here (staff look
+ * the payer up on Campus by its id), so the row is not a link; the sum and the day sit at their
+ * column's end, and a test run's payment says so under its batch.
+ */
+const PAYMENT_COLUMNS: readonly GridColumn<UnregisteredPayment>[] = [
+  {
+    id: "payment",
+    header: "Campus payment id",
+    rowHeader: true,
+    className: "mono",
+    cell: (payment) => payment.payment_source_id ?? "—",
+    title: (payment) => payment.payment_source_id ?? undefined,
+  },
+  { id: "plan", header: "Plan", width: "short", cell: (payment) => payment.plan_code ?? "—" },
+  {
+    id: "amount",
+    header: "Amount",
+    width: "money",
+    cell: (payment) => (payment.paise === null ? "—" : formatRupees(Math.round(payment.paise / 100))),
+  },
+  {
+    id: "captured",
+    header: "Captured",
+    width: "date",
+    cell: (payment) => <DateCell value={payment.captured_at} />,
+  },
+  {
+    id: "batch",
+    header: "Batch",
+    text: "wrap",
+    cell: (payment) => <span className="mono">{payment.batch_id}</span>,
+    trail: (payment) =>
+      payment.batch_is_test ? (
+        <span className="table__meta"> Test run — not counted in the total</span>
+      ) : null,
+  },
+];
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Unregistered payments" };
@@ -63,42 +104,16 @@ export default async function UnregisteredPaymentsPage() {
                 </p>
               </div>
             </div>
-            <div className="tablewrap">
-              <table className="table">
-                <caption className="sr-only">Campus payments without a registered company</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Campus payment id</th>
-                    <th scope="col">Plan</th>
-                    <th scope="col">Amount</th>
-                    <th scope="col">Captured</th>
-                    <th scope="col">Batch</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.payments.map((payment, index) => (
-                    <tr key={`${payment.batch_id}-${payment.payment_source_id ?? index}`}>
-                      <td className="mono">{payment.payment_source_id ?? "—"}</td>
-                      <td>{payment.plan_code ?? "—"}</td>
-                      <td className="bb-mono">
-                        {payment.paise === null ? "—" : formatRupees(Math.round(payment.paise / 100))}
-                      </td>
-                      <td>
-                        {payment.captured_at
-                          ? new Date(payment.captured_at).toLocaleString("en-IN")
-                          : "—"}
-                      </td>
-                      <td>
-                        <span className="mono">{payment.batch_id}</span>
-                        {payment.batch_is_test ? (
-                          <span className="table__meta">Test run — not counted in the total</span>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataGrid
+              id="unregistered-payments"
+              caption="Campus payments without a registered company"
+              columns={PAYMENT_COLUMNS}
+              rows={data.payments}
+              // A payment without a source id is keyed by its place in the list, as before.
+              rowKey={(payment) =>
+                `${payment.batch_id}-${payment.payment_source_id ?? data.payments.indexOf(payment)}`
+              }
+            />
           </>
         )}
       </section>

@@ -5,11 +5,15 @@ import {
   listReachCases,
   reachCaseLabel,
   timeLeft,
+  type ReachCase,
   type ReachCaseStatus,
 } from "../../../../lib/reach-desk";
 import { PageHeader } from "../../../../components/page-header";
 import { StatusPill } from "../../../../components/status-pill";
-import { formatTimestamp, shortId } from "../../../../lib/format";
+import { DataGrid, type GridColumn } from "../../../../components/data-grid";
+import { DateCell } from "../../../../components/date-cell";
+import { Pager } from "../../../../components/pager";
+import { formatCount, shortId, timestampTitle } from "../../../../lib/format";
 import { customerHref } from "../../../../lib/customer";
 
 export const dynamic = "force-dynamic";
@@ -79,8 +83,58 @@ export default async function WorkerDeskPage({
     return `/desk/reach-cases${qs ? `?${qs}` : ""}`;
   };
 
+  // UI revamp P2c: the queue is the console's data grid — the case is the row's link to its page,
+  // figures and dates at their column's end, the keyset pager in the footer bar.
+  const columns: GridColumn<ReachCase>[] = [
+    {
+      id: "case",
+      header: "Case",
+      width: "id",
+      rowHeader: true,
+      cell: (c) => <span className="mono">{shortId(c.case_id)}</span>,
+      title: (c) => c.case_id,
+    },
+    {
+      id: "company",
+      header: "Company",
+      width: "id",
+      cell: (c) => (
+        <Link className="mono" href={customerHref(c.payer_id)} title={c.payer_id}>
+          {shortId(c.payer_id)}
+        </Link>
+      ),
+    },
+    {
+      // A text-width column: an outcome reads "Reached — interested", past a status pill's 10ch.
+      id: "status",
+      header: "Status",
+      cell: (c) => <StatusPill value={c.status} label={reachCaseLabel(c.status)} />,
+    },
+    {
+      id: "reported",
+      header: "Reported",
+      width: "date",
+      cell: (c) => <DateCell value={c.reported_at} />,
+    },
+    {
+      // An open case shows the time left, the exact deadline on hover; a closed one, its day.
+      id: "deadline",
+      header: "Deadline",
+      cell: (c) =>
+        c.status === "open" ? timeLeft(c.deadline_at, now) : <DateCell value={c.deadline_at} />,
+      title: (c) => timestampTitle(c.deadline_at),
+    },
+    { id: "attempts", header: "Attempts", width: "number", cell: (c) => formatCount(c.attempts) },
+    {
+      id: "returned",
+      header: "Credits returned",
+      width: "number",
+      cell: (c) => formatCount(c.credits_returned),
+    },
+  ];
+
   return (
-    <div className="page page--reading">
+    <div className="page page--list">
       <PageHeader
         title="Worker desk"
         description="Cases where a company could not reach a worker it opened."
@@ -112,51 +166,27 @@ export default async function WorkerDeskPage({
         </section>
       ) : (
         <section className="panel">
-          <div className="tablewrap">
-            <table className="table">
-              <caption className="sr-only">Couldn&apos;t-reach cases</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Case</th>
-                  <th scope="col">Company</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Reported</th>
-                  <th scope="col">Deadline</th>
-                  <th scope="col">Attempts</th>
-                  <th scope="col">Credits returned</th>
-                </tr>
-              </thead>
-              <tbody>
-                {page.cases.map((c) => (
-                  <tr key={c.case_id}>
-                    <td>
-                      <Link href={`/desk/reach-cases/${c.case_id}`}>{shortId(c.case_id)}</Link>
-                    </td>
-                    <td>
-                      <Link href={customerHref(c.payer_id)}>{shortId(c.payer_id)}</Link>
-                    </td>
-                    <td>
-                      <StatusPill value={c.status} label={reachCaseLabel(c.status)} />
-                    </td>
-                    <td>{formatTimestamp(c.reported_at)}</td>
-                    <td>
-                      {c.status === "open" ? timeLeft(c.deadline_at, now) : "—"}
-                      <span className="table__meta"> {formatTimestamp(c.deadline_at)}</span>
-                    </td>
-                    <td className="ui-num">{c.attempts}</td>
-                    <td className="ui-num">{c.credits_returned}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {page.next_cursor ? (
-            <div className="state__actions">
-              <Link className="btn btn--ghost" href={href(status, page.next_cursor)}>
-                Next page
-              </Link>
-            </div>
-          ) : null}
+          <DataGrid
+            id="reach-cases"
+            caption="Couldn't-reach cases"
+            columns={columns}
+            rows={page.cases}
+            rowKey={(c) => c.case_id}
+            rowLink={{
+              column: "case",
+              href: (c) => `/desk/reach-cases/${c.case_id}`,
+              name: (c) => `case ${shortId(c.case_id)}`,
+              label: (c) => `Case ${shortId(c.case_id)}`,
+            }}
+            pager={
+              <Pager
+                basePath="/desk/reach-cases"
+                params={{ status: status === "open" ? undefined : status }}
+                cursor={cursor}
+                nextCursor={page.next_cursor}
+              />
+            }
+          />
         </section>
       )}
     </div>

@@ -5,11 +5,15 @@ import {
   ADMIN_ORDER_STATUSES,
   listAdminManagedOrders,
   managedOrderStatusLabel,
+  type AdminManagedOrder,
   type AdminOrderStatus,
 } from "../../../lib/managed-hiring";
 import { PageHeader } from "../../../components/page-header";
 import { StatusPill } from "../../../components/status-pill";
-import { formatTimestamp, shortId } from "../../../lib/format";
+import { DataGrid, type GridColumn } from "../../../components/data-grid";
+import { DateCell } from "../../../components/date-cell";
+import { Pager } from "../../../components/pager";
+import { formatCount, shortId } from "../../../lib/format";
 import { customerHref } from "../../../lib/customer";
 
 export const dynamic = "force-dynamic";
@@ -60,8 +64,60 @@ export default async function ManagedHiringPage({
     return `/managed-hiring${qs ? `?${qs}` : ""}`;
   };
 
+  // UI revamp P2c: the orders are the console's data grid — the order is the row's link to its
+  // page, figures and dates at their column's end, the keyset pager in the footer bar.
+  const columns: GridColumn<AdminManagedOrder>[] = [
+    {
+      id: "order",
+      header: "Order",
+      width: "id",
+      rowHeader: true,
+      cell: (o) => <span className="mono">{shortId(o.order_id)}</span>,
+      title: (o) => o.order_id,
+    },
+    {
+      id: "company",
+      header: "Company",
+      width: "id",
+      cell: (o) => (
+        <Link className="mono" href={customerHref(o.payer_id)} title={o.payer_id}>
+          {shortId(o.payer_id)}
+        </Link>
+      ),
+    },
+    {
+      id: "job",
+      header: "Job",
+      width: "id",
+      cell: (o) => (
+        <Link className="mono" href={`/jobs/${o.job_posting_id}`} title={o.job_posting_id}>
+          {shortId(o.job_posting_id)}
+        </Link>
+      ),
+    },
+    {
+      // A text-width column: "Closed — not met" runs past a status pill's 10ch.
+      id: "status",
+      header: "Status",
+      cell: (o) => <StatusPill value={o.status} label={managedOrderStatusLabel(o.status)} />,
+    },
+    {
+      id: "confirmed",
+      header: "Confirmed",
+      width: "number",
+      cell: (o) => `${formatCount(o.confirmed_count)} / ${formatCount(o.target_count)}`,
+    },
+    { id: "due", header: "Due", width: "date", cell: (o) => <DateCell value={o.due_at} /> },
+    {
+      id: "created",
+      header: "Created",
+      width: "date",
+      cell: (o) => <DateCell value={o.created_at} />,
+    },
+  ];
+
   return (
-    <div className="page page--reading">
+    <div className="page page--list">
       <PageHeader
         title="Managed Hiring"
         description="BadaBhai's desk-finds-workers service, order by order."
@@ -90,52 +146,27 @@ export default async function ManagedHiringPage({
         </section>
       ) : (
         <section className="panel">
-          <div className="tablewrap">
-            <table className="table">
-              <caption className="sr-only">Managed Hiring orders</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Order</th>
-                  <th scope="col">Company</th>
-                  <th scope="col">Job</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Confirmed</th>
-                  <th scope="col">Due</th>
-                  <th scope="col">Created</th>
-                </tr>
-              </thead>
-              <tbody>
-                {page.orders.map((o) => (
-                  <tr key={o.order_id}>
-                    <td>
-                      <Link href={`/managed-hiring/${o.order_id}`}>{shortId(o.order_id)}</Link>
-                    </td>
-                    <td>
-                      <Link href={customerHref(o.payer_id)}>{shortId(o.payer_id)}</Link>
-                    </td>
-                    <td>
-                      <Link href={`/jobs/${o.job_posting_id}`}>{shortId(o.job_posting_id)}</Link>
-                    </td>
-                    <td>
-                      <StatusPill value={o.status} label={managedOrderStatusLabel(o.status)} />
-                    </td>
-                    <td className="ui-num">
-                      {o.confirmed_count} / {o.target_count}
-                    </td>
-                    <td>{o.due_at ? formatTimestamp(o.due_at) : "—"}</td>
-                    <td>{formatTimestamp(o.created_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {page.next_cursor ? (
-            <div className="state__actions">
-              <Link className="btn btn--ghost" href={href(status, page.next_cursor)}>
-                Next page
-              </Link>
-            </div>
-          ) : null}
+          <DataGrid
+            id="managed-orders"
+            caption="Managed Hiring orders"
+            columns={columns}
+            rows={page.orders}
+            rowKey={(o) => o.order_id}
+            rowLink={{
+              column: "order",
+              href: (o) => `/managed-hiring/${o.order_id}`,
+              name: (o) => `order ${shortId(o.order_id)}`,
+              label: (o) => `Order ${shortId(o.order_id)}`,
+            }}
+            pager={
+              <Pager
+                basePath="/managed-hiring"
+                params={{ status: status === "open" ? undefined : status }}
+                cursor={cursor}
+                nextCursor={page.next_cursor}
+              />
+            }
+          />
         </section>
       )}
     </div>
