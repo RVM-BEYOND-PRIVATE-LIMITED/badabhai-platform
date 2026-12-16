@@ -114,7 +114,7 @@ export function AudienceChoice({
               <label className="field">
                 <span className="field__label">Campus branch ids</span>
                 <input
-                  className="input"
+                  className="field__input"
                   name="rvm_branch_ids"
                   value={branchIds}
                   placeholder="e.g. 1, 3 (empty = every branch)"
@@ -125,7 +125,7 @@ export function AudienceChoice({
               <label className="field">
                 <span className="field__label">Campus course ids</span>
                 <input
-                  className="input"
+                  className="field__input"
                   name="rvm_course_ids"
                   value={courseIds}
                   placeholder="e.g. cnc-programming (empty = every course)"
@@ -140,7 +140,7 @@ export function AudienceChoice({
               <label className="field">
                 <span className="field__label">Interview mode</span>
                 <select
-                  className="input"
+                  className="field__input"
                   name="interview_mode"
                   value={interviewMode}
                   disabled={disabledReason !== undefined}
@@ -166,7 +166,7 @@ export function AudienceChoice({
                 <label className="field">
                   <span className="field__label">Interview venue</span>
                   <input
-                    className="input"
+                    className="field__input"
                     name="interview_address"
                     value={interviewAddress}
                     maxLength={300}
@@ -179,7 +179,7 @@ export function AudienceChoice({
                 <label className="field">
                   <span className="field__label">Interview date and time</span>
                   <input
-                    className="input"
+                    className="field__input"
                     type="datetime-local"
                     name="interview_at"
                     value={interviewAt}

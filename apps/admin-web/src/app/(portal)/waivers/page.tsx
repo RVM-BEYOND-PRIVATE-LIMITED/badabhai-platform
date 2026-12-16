@@ -93,7 +93,7 @@ export default async function WaiversPage({
           <form className="filters--inline" action="/waivers" method="get">
             <label className="field">
               <span className="field__label">Company id</span>
-              <input className="input" name="company_id" defaultValue={companyId ?? ""} placeholder="uuid" />
+              <input className="field__input" name="company_id" defaultValue={companyId ?? ""} placeholder="uuid" />
             </label>
             {includeCleared ? <input type="hidden" name="include_cleared" value="true" /> : null}
             <button className="btn btn--ghost" type="submit">Filter</button>

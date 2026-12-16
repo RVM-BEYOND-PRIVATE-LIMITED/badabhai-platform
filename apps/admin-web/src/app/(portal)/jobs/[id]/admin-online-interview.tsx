@@ -261,7 +261,7 @@ export function AdminOnlineInterview({
         <label className="field">
           <span className="field__label">Date and time (IST)</span>
           <input
-            className="input"
+            className="field__input"
             type="datetime-local"
             value={when}
             onChange={(e) => setWhen(e.target.value)}
@@ -270,7 +270,7 @@ export function AdminOnlineInterview({
         <label className="field">
           <span className="field__label">Length</span>
           <select
-            className="input"
+            className="field__input"
             value={String(duration)}
             onChange={(e) => setDuration(Number(e.target.value))}
           >

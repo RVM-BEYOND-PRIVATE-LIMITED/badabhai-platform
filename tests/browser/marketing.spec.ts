@@ -82,6 +82,28 @@ test.describe("marketing landing", () => {
     expect(storyOpacity).toBe("1");
   });
 
+  test("keyboard focus draws a ring on the light-section buttons, not only the press edge", async ({
+    page,
+  }) => {
+    await page.goto("/", { waitUntil: "networkidle" });
+    for (const name of ["Get the BadaBhai app", "Start hiring", "See full pricing"]) {
+      const button = page.getByRole("link", { name, exact: true }).first();
+      await button.scrollIntoViewIfNeeded();
+      // Keyboard focus: focus the link before it, then Tab onto the button.
+      await button.evaluate((el) => {
+        const links = [...document.querySelectorAll<HTMLElement>("a[href], button")];
+        links[links.indexOf(el) - 1]?.focus();
+      });
+      await page.keyboard.press("Tab");
+      await expect(button).toBeFocused();
+      // The ring is a 2px surface band and a 4px ring ahead of the press edge. box-shadow
+      // transitions, so poll until it settles instead of reading a mid-transition value.
+      await expect
+        .poll(() => button.evaluate((el) => getComputedStyle(el).boxShadow), { message: name })
+        .toMatch(/0px 0px 0px 2px, .*0px 0px 0px 4px/);
+    }
+  });
+
   test("mobile menu opens, lists every primary link, closes on Escape and restores focus", async ({
     page,
   }, testInfo) => {

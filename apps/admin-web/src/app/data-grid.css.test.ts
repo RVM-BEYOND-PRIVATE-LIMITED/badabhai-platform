@@ -58,16 +58,37 @@ describe("ONE vertical scroller per list page", () => {
     expect(caps.map((r) => r.selector)).toEqual([]);
   });
 
-  it("FILL (a list page on a tall desktop): the shell is the window's height, and the grid's body is the one scroller", () => {
+  it("FILL (a list page on a tall desktop): the shell is at least the window's height, and the grid's body is the one scroller", () => {
     const shell = inMedia(FILL, (s) => s.endsWith(":not(:has(.about[open]))"));
     expect(shell).toHaveLength(1);
     expect(shell[0]!.selector).toBe(".shell__main:has(> .content > .page--list):not(:has(.about[open]))");
-    expect(decl(shell[0]!.body, "block-size")).toBe("100dvh");
+    expect(decl(shell[0]!.body, "min-block-size")).toBe("100dvh");
     const scroll = inMedia(FILL, (s) => s.endsWith(".grid__scroll"));
     expect(scroll).toHaveLength(1);
     expect(decl(scroll[0]!.body, "overflow")).toBe("auto");
     expect(decl(scroll[0]!.body, "flex")).toBe("1 1 0");
-    expect(decl(scroll[0]!.body, "min-block-size")).toBe("0");
+  });
+
+  it("FILL never squeezes the rows to nothing: the body keeps six rows' height (header + five) and the page scrolls to it", () => {
+    // Measured before the floor: the Companies list's six summary cards and three-row filter panel
+    // left its body 0px on a 1440×900 window (106px on 1920×1080), and the page would not scroll.
+    const shell = inMedia(FILL, (s) => s.endsWith(":not(:has(.about[open]))"));
+    // A MINIMUM, never a fixed height: the column must be able to grow past the window.
+    expect(decl(shell[0]!.body, "block-size")).toBeNull();
+    const [scroll] = inMedia(FILL, (s) => s.endsWith(".grid__scroll"));
+    expect(decl(scroll!.body, "min-block-size")).toBe("calc(var(--grid-row-h) * 6)");
+    // Its full table must not count toward the minimums above it, or FILL would never fill.
+    expect(decl(scroll!.body, "contain")).toBe("size");
+    // So every link of the chain keeps its AUTOMATIC minimum — none may be forced to 0 again.
+    const zeroed = inMedia(FILL, () => true).filter((r) => decl(r.body, "min-block-size") === "0");
+    expect(zeroed.map((r) => r.selector)).toEqual([]);
+  });
+
+  it("FILL applies only to a grid the page holds directly; a list in a wrapper of its own stays in FLOW", () => {
+    const [scroll] = inMedia(FILL, (s) => s.endsWith(".grid__scroll"));
+    expect(scroll!.selector).toContain(".page--list > .panel > .grid > .grid__scroll");
+    const [grid] = inMedia(FILL, (s) => s.endsWith(".panel > .grid"));
+    expect(grid!.selector).toContain(".page--list > .panel > .grid");
   });
 
   it("FILL hands the page back to FLOW while its About section is open — small print never adds a second scroller", () => {
@@ -300,7 +321,7 @@ describe("motion: subtle, tokened, opacity and transform only", () => {
 
   it("every keyframe of the block animates only opacity and transform", () => {
     const frames = [...BLOCK.matchAll(/@keyframes\s+([\w-]+)\s*\{([\s\S]*?\})\s*\}/g)];
-    expect(frames.map((m) => m[1])).toEqual(["grid-row-in", "grid-row-in-again", "grid-shimmer"]);
+    expect(frames.map((m) => m[1])).toEqual(["row-menu-in", "grid-row-in", "grid-row-in-again", "grid-shimmer"]);
     for (const [, name, body] of frames) {
       const props = [...body!.matchAll(/([a-z-]+)\s*:/g)].map((m) => m[1]);
       expect(props.every((p) => p === "opacity" || p === "transform"), name).toBe(true);

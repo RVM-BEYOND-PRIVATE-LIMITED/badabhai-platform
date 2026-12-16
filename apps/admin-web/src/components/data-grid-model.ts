@@ -21,6 +21,9 @@
  *  - `money`    — a ₹ figure or a pay band (14ch).
  *  - `short`    — a short label: a language, a build, a pack, a provider (14ch).
  *  - `actions`  — a stacked cluster of row controls (the admin directory's).
+ *  - `menu`     — one ⋯ button that opens the row's actions (`RowMenu`): the actions stay one
+ *                 click away without a stacked cluster making every row tall and squeezing the
+ *                 text columns.
  */
 export type GridColumnWidth =
   | "fill"
@@ -32,7 +35,8 @@ export type GridColumnWidth =
   | "number"
   | "money"
   | "short"
-  | "actions";
+  | "actions"
+  | "menu";
 
 /** A sortable column header: where a click goes, and this column's order when it sorts the list. */
 export interface GridSort {
@@ -132,6 +136,7 @@ export const GRID_WIDTH_REM: Readonly<Record<GridColumnWidth, number>> = {
   money: 9,
   short: 9,
   actions: 13.5,
+  menu: 3.75,
 };
 
 /** A wrapping text column (a worker's message) keeps a reading width before the grid scrolls. */

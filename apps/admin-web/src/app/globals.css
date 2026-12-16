@@ -4088,6 +4088,39 @@ textarea.field__input {
 .grid__col--actions {
   width: max(calc(12rem + 2 * var(--grid-pad-inline)), var(--col-head-w));
 }
+/* One ⋯ button (`RowMenu`): the small control and its two cell paddings. */
+.grid__col--menu {
+  width: max(calc(var(--control-sm) + 2 * var(--grid-pad-inline)), var(--col-head-w));
+}
+
+/* The row menu's panel (components/row-menu.tsx): rendered into <body> and placed with fixed
+   coordinates by the component, so the grid's scroller never clips it. Above the page's sticky
+   bars, below dialogs: a dialog one of its actions opens draws over it. It fades in and grows
+   from 0.98 at its top-right corner, the avatar menu's entrance (zero under reduced motion). */
+.row-menu {
+  display: inline-flex;
+}
+.row-menu__panel {
+  position: fixed;
+  z-index: var(--z-overlay);
+  max-block-size: calc(100dvh - 2 * var(--space-2));
+  overflow-y: auto;
+  padding: var(--space-2);
+  border: var(--border-hairline) solid var(--divider);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-lg);
+  transform-origin: top right;
+}
+.row-menu__panel:not([hidden]) {
+  animation: row-menu-in var(--duration-fast) var(--ease-enter);
+}
+@keyframes row-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--motion-enter-scale));
+  }
+}
 .grid__col--end {
   width: calc(var(--icon-size-sm) + 2 * var(--space-2));
 }
@@ -4533,21 +4566,31 @@ a.pager__step:hover {
 }
 
 /* FILL — a list page on a tall desktop fills the window (see the block header). The shell column
-   is exactly the window's height, the content and the page flex down it, and the panel holding the
-   grid takes the rest: its body is the one scroller, header sticky at its top edge. */
+   is AT LEAST the window's height, the content and the page flex down it, and the panel holding
+   the grid takes the rest: its body is the one scroller, header sticky at its top edge.
+
+   THE FLOOR: the grid's body never gets less than six rows' height (header + five rows). When
+   what stands above the list (summary cards, a tall filter panel) leaves less than that, the
+   column grows past the window and the page scrolls down to the list. Before the floor, the body
+   took whatever was left, down to nothing: on a 1440×900 window the Companies list drew 0px of
+   rows and the page would not scroll to them (106px on 1920×1080).
+   It rests on two things. `contain: size` makes the body count as its floor, not its full table,
+   when the panel, page and content work out their own minimum heights, so those minimums are the
+   stack above plus the floor (their `min-block-size` stays automatic). And the shell has a
+   MINIMUM height, so it can grow to hold them.
+   Only a grid the page holds directly (`.page--list > .panel > .grid`) fills; a list wrapped in a
+   component of its own (the candidates bank) stays in FLOW, where the page scrolls it. */
 @media (min-width: 1024px) and (min-height: 860px) {
   .shell__main:has(> .content > .page--list):not(:has(.about[open])) {
-    block-size: 100dvh;
+    min-block-size: 100dvh;
   }
   .shell__main:has(> .content > .page--list):not(:has(.about[open])) > .content {
     display: flex;
     flex-direction: column;
     flex: 1 1 0;
-    min-block-size: 0;
   }
   .shell__main:has(> .content > .page--list):not(:has(.about[open])) .page--list {
     flex: 1 1 0;
-    min-block-size: 0;
   }
   .shell__main:has(> .content > .page--list):not(:has(.about[open]))
     .page--list
@@ -4555,16 +4598,19 @@ a.pager__step:hover {
     display: flex;
     flex-direction: column;
     flex: 1 1 0;
-    min-block-size: 0;
   }
-  .shell__main:has(> .content > .page--list):not(:has(.about[open])) .page--list .panel > .grid {
+  .shell__main:has(> .content > .page--list):not(:has(.about[open])) .page--list > .panel > .grid {
     --grid-head-top: 0px;
     flex: 1 1 0;
-    min-block-size: 0;
   }
-  .shell__main:has(> .content > .page--list):not(:has(.about[open])) .page--list .grid__scroll {
+  .shell__main:has(> .content > .page--list):not(:has(.about[open]))
+    .page--list
+    > .panel
+    > .grid
+    > .grid__scroll {
     flex: 1 1 0;
-    min-block-size: 0;
+    min-block-size: calc(var(--grid-row-h) * 6);
+    contain: size;
     overflow: auto;
   }
 }

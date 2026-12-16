@@ -182,7 +182,7 @@ export default async function CompaniesPage({
     {
       id: "kind",
       header: "Kind",
-      width: "short",
+      width: "number",
       cell: (row) => COMPANY_KIND_LABELS[row.kind],
     },
     {
@@ -205,7 +205,7 @@ export default async function CompaniesPage({
     {
       id: "postings",
       header: "Postings",
-      width: "short",
+      width: "number",
       className: "table__meta",
       cell: (row) => <CompanyMetricCell id={row.id} field="postings" />,
     },
@@ -235,7 +235,7 @@ export default async function CompaniesPage({
     {
       id: "actions",
       header: "Actions",
-      width: "actions",
+      width: "menu",
       cell: (row) => (
         <CompanyRowActions
           company={{

@@ -138,7 +138,7 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
           <label className="field">
             <span className="field__label">Company</span>
             <select
-              className="input"
+              className="field__input"
               value={companyId}
               onChange={(e) => chooseCompany(e.target.value)}
               required
@@ -153,7 +153,7 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
           <label className="field">
             <span className="field__label">Published as (org label)</span>
             <input
-              className="input"
+              className="field__input"
               value={orgLabel}
               maxLength={200}
               onChange={(e) => setOrgLabel(e.target.value)}
@@ -163,7 +163,7 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
           <label className="field">
             <span className="field__label">Role title</span>
             <input
-              className="input"
+              className="field__input"
               value={roleTitle}
               maxLength={200}
               onChange={(e) => setRoleTitle(e.target.value)}
@@ -173,7 +173,7 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
           <label className="field">
             <span className="field__label">Openings</span>
             <select
-              className="input"
+              className="field__input"
               value={vacancyBand}
               onChange={(e) => setVacancyBand(e.target.value)}
             >
@@ -187,7 +187,7 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
           <label className="field">
             <span className="field__label">City</span>
             <input
-              className="input"
+              className="field__input"
               value={city}
               maxLength={80}
               onChange={(e) => setCity(e.target.value)}
@@ -195,12 +195,12 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
           </label>
           <label className="field">
             <span className="field__label">Area / locality</span>
-            <input className="input" value={area} onChange={(e) => setArea(e.target.value)} />
+            <input className="field__input" value={area} onChange={(e) => setArea(e.target.value)} />
           </label>
           <label className="field">
             <span className="field__label">Location note</span>
             <input
-              className="input"
+              className="field__input"
               value={locationLabel}
               maxLength={200}
               onChange={(e) => setLocationLabel(e.target.value)}
@@ -209,7 +209,7 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
           <label className="field">
             <span className="field__label">Employment type</span>
             <select
-              className="input"
+              className="field__input"
               value={employmentType}
               onChange={(e) => setEmploymentType(e.target.value)}
             >
@@ -224,7 +224,7 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
           <label className="field">
             <span className="field__label">Pay minimum (₹)</span>
             <input
-              className="input"
+              className="field__input"
               type="number"
               min={0}
               value={payMin}
@@ -234,7 +234,7 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
           <label className="field">
             <span className="field__label">Pay maximum (₹)</span>
             <input
-              className="input"
+              className="field__input"
               type="number"
               min={0}
               value={payMax}
@@ -244,7 +244,7 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
           <label className="field">
             <span className="field__label">Pay type</span>
             <select
-              className="input"
+              className="field__input"
               value={payType}
               onChange={(e) => setPayType(e.target.value)}
             >
@@ -259,7 +259,7 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
           <label className="field">
             <span className="field__label">Experience from (years)</span>
             <input
-              className="input"
+              className="field__input"
               type="number"
               min={0}
               max={60}
@@ -270,7 +270,7 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
           <label className="field">
             <span className="field__label">Experience to (years)</span>
             <input
-              className="input"
+              className="field__input"
               type="number"
               min={0}
               max={60}
@@ -283,7 +283,7 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
         <label className="field">
           <span className="field__label">Description</span>
           <textarea
-            className="input"
+            className="field__input"
             rows={4}
             maxLength={2000}
             value={description}
@@ -295,7 +295,7 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
           <label className="field">
             <span className="field__label">Interview mode</span>
             <select
-              className="input"
+              className="field__input"
               value={interviewMode}
               onChange={(e) => setInterviewMode(e.target.value)}
             >
@@ -310,7 +310,7 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
           <label className="field">
             <span className="field__label">Interview date and time</span>
             <input
-              className="input"
+              className="field__input"
               type="datetime-local"
               value={interviewAt}
               onChange={(e) => setInterviewAt(e.target.value)}
@@ -320,7 +320,7 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
             <label className="field field--wide">
               <span className="field__label">Interview venue</span>
               <input
-                className="input"
+                className="field__input"
                 maxLength={300}
                 value={interviewAddress}
                 onChange={(e) => setInterviewAddress(e.target.value)}
@@ -334,7 +334,7 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
           <label className="field">
             <span className="field__label">Reason category</span>
             <select
-              className="input"
+              className="field__input"
               value={reasonCategory}
               onChange={(e) => setReasonCategory(e.target.value)}
             >
@@ -348,7 +348,7 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
           <label className="field field--wide">
             <span className="field__label">Reason (15–500 characters)</span>
             <textarea
-              className="input"
+              className="field__input"
               rows={2}
               maxLength={500}
               value={reasonText}

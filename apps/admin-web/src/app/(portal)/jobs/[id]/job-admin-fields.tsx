@@ -122,7 +122,7 @@ export function JobAdminFields({
           <label className="field">
             <span className="field__label">Employment type</span>
             <select
-              className="input"
+              className="field__input"
               name="employment_type"
               value={employment}
               onChange={(e) => {
@@ -142,7 +142,7 @@ export function JobAdminFields({
           <label className="field">
             <span className="field__label">Interview mode</span>
             <select
-              className="input"
+              className="field__input"
               name="interview_mode"
               value={mode}
               onChange={(e) => {
@@ -164,7 +164,7 @@ export function JobAdminFields({
             <label className="field field--wide">
               <span className="field__label">Interview venue</span>
               <input
-                className="input"
+                className="field__input"
                 name="interview_address"
                 value={address}
                 maxLength={300}
@@ -181,7 +181,7 @@ export function JobAdminFields({
           <label className="field">
             <span className="field__label">Interview date and time</span>
             <input
-              className="input"
+              className="field__input"
               type="datetime-local"
               name="interview_at"
               value={at}
@@ -195,7 +195,7 @@ export function JobAdminFields({
           <label className="field">
             <span className="field__label">Work location note</span>
             <input
-              className="input"
+              className="field__input"
               name="location_label"
               value={locationLabel}
               maxLength={200}
@@ -208,7 +208,7 @@ export function JobAdminFields({
           <label className="field">
             <span className="field__label">City</span>
             <input
-              className="input"
+              className="field__input"
               name="city"
               value={city}
               maxLength={80}
@@ -221,7 +221,7 @@ export function JobAdminFields({
           <label className="field">
             <span className="field__label">Area / locality</span>
             <input
-              className="input"
+              className="field__input"
               name="area"
               value={area}
               onChange={(e) => {
