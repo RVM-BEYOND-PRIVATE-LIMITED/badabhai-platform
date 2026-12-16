@@ -23,6 +23,10 @@ describe("the Campus role map (owner ruling R1)", () => {
 });
 
 describe("normalizeReturnTo (security review S2)", () => {
+  it("defaults to the portal home \"/\" (admin-web has no /dashboard page; it 404'd on 16 Dec)", () => {
+    expect(DEFAULT_RETURN_TO).toBe("/");
+  });
+
   it.each([
     ["/dashboard", "/dashboard"],
     ["/candidates?q=welder&page=2", "/candidates?q=welder&page=2"],
