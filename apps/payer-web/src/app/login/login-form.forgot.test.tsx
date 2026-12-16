@@ -7,7 +7,7 @@ import { createHookHarness, findByProp, findByType, propsOf, textOf } from "../.
  * P-24 (#3178) — "Forgot password?" on the login card, followed through real state changes
  * (test/hook-harness.ts), the same way login-form.password.test.tsx follows the password flows.
  *
- * Locks: the control opens the SAME code door as "Use email code instead" (the email carried, the
+ * Locks: the control opens the SAME code door as the one-time-code control (the email carried, the
  * reason shown); a verified code then opens the set-password step at `?from=reset` instead of the
  * dashboard; choosing another way in drops the reset, so an ordinary code sign-in still lands on
  * the dashboard; signup is never a reset.
@@ -120,7 +120,7 @@ describe("'Forgot password?' on the password sign-in", () => {
 });
 
 describe("any other way in drops the reset", () => {
-  it("'Use email code instead' is an ordinary sign-in: the dashboard, and no reset hint", async () => {
+  it("the one-time-code control is an ordinary sign-in: the dashboard, and no reset hint", async () => {
     play(passwordForm(render()), "onUseEmailCode", EMAIL);
     expect(textOf(render())).not.toContain(FORGOT_PASSWORD_HINT);
     await sendAndVerify();

@@ -122,7 +122,7 @@ describe("the default sign-in view is password sign-in", () => {
 });
 
 describe("switching between password and email code", () => {
-  it("'Use email code instead' opens the UNCHANGED code form with the email carried over, focused", () => {
+  it("the one-time-code control opens the UNCHANGED code form with the email carried over, focused", () => {
     play(passwordForm(render()), "onIdentifierChange", "owner@example.com");
     play(passwordForm(render()), "onUseEmailCode", "owner@example.com");
     const tree = render();
