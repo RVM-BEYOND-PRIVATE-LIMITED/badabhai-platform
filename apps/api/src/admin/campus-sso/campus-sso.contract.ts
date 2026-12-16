@@ -106,7 +106,11 @@ export type CampusSsoNonSessionOutcome =
   | { status: "awaiting_approval" }
   | { status: "refused" };
 
-export const DEFAULT_RETURN_TO = "/dashboard";
+/**
+ * Where a Campus sign-in lands when no `return_to` is given: the portal home. admin-web's dashboard
+ * is `app/(portal)/page.tsx`, i.e. "/"; `/dashboard` holds only a data route and is a 404 (#3240).
+ */
+export const DEFAULT_RETURN_TO = "/";
 
 /** A placeholder origin to resolve a candidate path against; never shown or fetched. */
 const PLACEHOLDER_ORIGIN = "https://admin.invalid";

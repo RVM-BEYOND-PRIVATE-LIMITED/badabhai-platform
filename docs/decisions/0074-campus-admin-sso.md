@@ -34,7 +34,7 @@ OAuth 2.1 authorization code with PKCE S256. First party, no consent screen.
 6. **`return_to`** is normalized (review S2):
    - Refused, so the default is used: control characters, backslashes, or encoded slashes or control characters; anything that doesn't start with exactly one "/".
    - Resolved against our own origin, which it must still equal. Only path and query are kept.
-   - Never a sign-in route. The default is `/dashboard`.
+   - Never a sign-in route. The default is `/`, the portal home (`/dashboard` is not a page; fixed 16 Dec).
 
 ## 3. Decision: token verification (fail closed on any miss)
 
