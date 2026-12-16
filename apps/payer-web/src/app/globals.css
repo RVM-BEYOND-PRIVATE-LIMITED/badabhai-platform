@@ -4609,6 +4609,58 @@ textarea.input {
     flex-basis: calc(100% - var(--text-lg) - var(--space-3));
   }
 }
+/* ---- /account (UI revamp P4c) — the company logo is its preview beside its controls (a
+   two-track form grid left the 72px preview alone in a half-width column, the chooser in the
+   other half); where the row is too narrow (a phone) the controls wrap under the preview, as
+   before. The facts of "Signed in as" keep a block gap from the support line under them (the
+   hint's pull-up is for a hint under a field). */
+.account-page .company-logo-block {
+  margin-bottom: var(--space-5);
+}
+.account-page .company-logo-block > .panel__title {
+  font-size: var(--text-base);
+  margin-bottom: var(--space-3);
+}
+.account-page .company-logo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+.account-page .company-logo__controls {
+  flex: 1 1 var(--space-14);
+  min-width: 0;
+}
+.account-page .kv + .form__hint {
+  margin-top: var(--space-4);
+}
+/* A head with prose AND an action (Password, and the company profile with "Edit details"),
+   PHONES ONLY: the action takes its own row under the prose. Beside a ~150-200px button the text
+   column was ~110px, so "Password" broke mid-word and each sub stacked four or five lines. */
+@media (max-width: 600px) {
+  .account-page .panel__head:has(> .panel__text + .panel__actions) > .panel__actions {
+    flex-basis: 100%;
+  }
+}
+/* On a desktop /account is a two-column details page (plan P4, "a two-column details panel with
+   Edit in its header"): "Your details" puts Organisation and Contact phone side by side with Save
+   under both, and each read-only fact list (the company profile, "Signed in as") takes two
+   label / value pairs per line. "Edit details" sits in the company panel's head (the panel
+   draws it there), so the summary ends at its last fact. */
+@media (min-width: 1024px) {
+  .account-page .account-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-7);
+    max-width: none;
+  }
+  .account-page .account-form > :not(.form__section) {
+    grid-column: 1 / -1;
+  }
+  .account-page .panel__body > .kv {
+    grid-template-columns: repeat(2, max-content minmax(0, 1fr));
+  }
+}
 
 /* ---- /team + /team/accept — an action's result band sits one block below the action (it
    touched the button), at the form's reading measure rather than the full panel width. */

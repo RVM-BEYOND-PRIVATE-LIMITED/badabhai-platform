@@ -214,7 +214,10 @@ describe("AccountPage — the editable form leads, the read-only facts follow (F
     const tree = await render();
     const panel = findByClass(tree, "panel")[2]!;
     const summary = findAll(panel, MockedCompanyProfilePanel)[0]!;
-    expect(p(summary)).toEqual({ profile: COMPANY_PROFILE });
+    // UI revamp P4c: the panel draws the head (so "Edit details" sits in it); the page passes
+    // the head's words as its children, and the logo block (null here: logos off).
+    expect(p(summary)).toMatchObject({ profile: COMPANY_PROFILE, logo: null });
+    expect(textOf(p(summary).children as ReactNode)).toContain("Company profile");
   });
 
   it("offers Set/Change password from the label that matches has_password (#3110)", async () => {

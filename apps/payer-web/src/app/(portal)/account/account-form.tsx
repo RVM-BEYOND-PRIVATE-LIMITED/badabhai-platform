@@ -127,7 +127,7 @@ export function AccountForm({ orgName, phoneLast4, phoneProof }: AccountFormProp
   const saveDisabled = pending || !isDirty;
 
   return (
-    <form className="form" onSubmit={onSubmit}>
+    <form className="form account-form" onSubmit={onSubmit}>
       <div className="form__section">
         <p className="form__legend">Organisation</p>
         <Input

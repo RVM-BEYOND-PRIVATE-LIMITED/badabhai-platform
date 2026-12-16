@@ -132,6 +132,21 @@ export default async function AccountPage() {
     }
   }
 
+  const companyProfileHeadText = (
+    <div className="panel__text">
+      <h2 className="panel__title">Company profile</h2>
+      <p className="panel__sub">{COMPANY_PROFILE_DESCRIPTION}</p>
+    </div>
+  );
+  const logo = companyLogo ? (
+    <section className="company-logo-block" aria-labelledby="company-logo-heading">
+      <h3 className="panel__title" id="company-logo-heading">
+        Company logo
+      </h3>
+      <CompanyLogoPanel initialLogo={companyLogo} name={session.displayLabel} />
+    </section>
+  ) : null;
+
   // `.account-page` only NAMESPACES this screen's layout rules (the "W3-B" block in
   // globals.css) — it carries no styling of its own.
   return (
@@ -181,40 +196,34 @@ export default async function AccountPage() {
         </div>
       </section>
 
+      {/* The panel draws its own head (the page's words + "Edit details") and body, so the edit
+          sits beside the title; a failed read keeps the same head with a neutral retry. */}
       <section className="panel anchor-target" id="company-profile">
-        <div className="panel__head">
-          <div className="panel__text">
-            <h2 className="panel__title">Company profile</h2>
-            <p className="panel__sub">{COMPANY_PROFILE_DESCRIPTION}</p>
-          </div>
-        </div>
-        <div className="panel__body">
-          {companyLogo ? (
-            <section aria-labelledby="company-logo-heading" style={{ marginBottom: "1.25rem" }}>
-              <h3 className="panel__title" id="company-logo-heading" style={{ fontSize: "1rem" }}>
-                Company logo
-              </h3>
-              <CompanyLogoPanel initialLogo={companyLogo} name={session.displayLabel} />
-            </section>
-          ) : null}
-          {companyProfile ? (
-            <CompanyProfilePanel profile={companyProfile} />
-          ) : (
-            <div className="state state--error">
-              <span className="state__icon">
-                <Icon name="warning-circle" />
-              </span>
-              <h2 className="state__title">Company profile unavailable</h2>
-              <p className="state__body">
-                We couldn&rsquo;t load your company profile right now. Nothing has changed &mdash;
-                please retry shortly.
-              </p>
-              <div className="state__actions">
-                <RetryButton />
+        {companyProfile ? (
+          <CompanyProfilePanel profile={companyProfile} logo={logo}>
+            {companyProfileHeadText}
+          </CompanyProfilePanel>
+        ) : (
+          <>
+            <div className="panel__head">{companyProfileHeadText}</div>
+            <div className="panel__body">
+              {logo}
+              <div className="state state--error">
+                <span className="state__icon">
+                  <Icon name="warning-circle" />
+                </span>
+                <h2 className="state__title">Company profile unavailable</h2>
+                <p className="state__body">
+                  We couldn&rsquo;t load your company profile right now. Nothing has changed &mdash;
+                  please retry shortly.
+                </p>
+                <div className="state__actions">
+                  <RetryButton />
+                </div>
               </div>
             </div>
-          )}
-        </div>
+          </>
+        )}
       </section>
 
       <section className="panel">
