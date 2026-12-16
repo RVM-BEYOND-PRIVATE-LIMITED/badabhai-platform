@@ -59,7 +59,7 @@ const ID = "5eeded00-0001-4a00-8000-000000000001";
 const SESSION = "c0ffee00-0002-4b00-8000-000000000002";
 
 describe("the redirect rules", () => {
-  it("are the six A6 rules, in order", () => {
+  it("are the six A6 rules and the /dashboard alias, in order", () => {
     expect(RULES.map((r) => `${r.source} → ${r.destination}`)).toEqual([
       "/workers/:path* → /candidates/:path*",
       "/agencies → /companies?kind=agency",
@@ -67,11 +67,29 @@ describe("the redirect rules", () => {
       "/agency-jobs → /jobs/agency",
       "/agency-jobs/:jobId → /jobs/agency/:jobId/match-skills",
       "/postings/:path* → /jobs/:path*",
+      "/dashboard → /",
     ]);
   });
 
-  it("retired names are permanent; the /postings alias is not", () => {
-    for (const r of RULES) expect(r.permanent, r.source).toBe(!r.source.startsWith("/postings"));
+  it("retired names are permanent; the /postings and /dashboard aliases are not", () => {
+    for (const r of RULES) {
+      const alias = r.source.startsWith("/postings") || r.source === "/dashboard";
+      expect(r.permanent, r.source).toBe(!alias);
+    }
+  });
+});
+
+describe("/dashboard → / (#3241: Campus's switch links there; the dashboard is /)", () => {
+  it.each([
+    ["/dashboard", "/"],
+    ["/dashboard?from=campus", "/?from=campus"],
+  ])("%s → %s, temporary", (from, to) => {
+    expect(resolve(from)).toEqual({ location: to, status: 307 });
+  });
+
+  it("the dashboard's own data route is NOT redirected", () => {
+    expect(resolve("/dashboard/data")).toBeNull();
+    expect(resolve("/dashboard/data?window=7d")).toBeNull();
   });
 });
 
@@ -180,6 +198,7 @@ describe("every redirect lands on a page", () => {
     `/agency-jobs/${ID}`,
     "/postings",
     `/postings/${ID}/timeline`,
+    "/dashboard",
   ])("%s", (from) => {
     const to = resolve(from);
     expect(to, from).not.toBeNull();
