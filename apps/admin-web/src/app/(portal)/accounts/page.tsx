@@ -160,6 +160,11 @@ export default async function AccountsPage({
       id: "password",
       header: "Password",
       width: "short",
+      // "Temporary — must change" is longer than the column: cut it, the whole state on hover
+      // (UI revamp P2d; it ran into the Actions column).
+      text: "truncate",
+      title: (a) =>
+        `${PASSWORD_STATE_LABELS[a.password_state]}${a.locked === true ? " · Locked" : ""}`,
       cell: (a) => (
         <span
           title={

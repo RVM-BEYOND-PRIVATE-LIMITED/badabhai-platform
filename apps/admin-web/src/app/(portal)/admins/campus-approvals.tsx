@@ -4,6 +4,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@badabhai/icons";
 import { approveCampusAdminAction } from "./actions";
+import { DataGrid, type GridColumn } from "../../../components/data-grid";
+import { DateCell } from "../../../components/date-cell";
 
 export interface CampusApprovalRow {
   adminId: string;
@@ -35,6 +37,37 @@ export function CampusApprovals({ rows }: { rows: CampusApprovalRow[] }) {
     });
   }
 
+  // UI revamp P2c/P2d: the console's data grid, small and fixed (no column chooser): the person
+  // labels the row, the day is an IST day with the exact time on hover, Approve keeps its target.
+  const columns: GridColumn<CampusApprovalRow>[] = [
+    {
+      id: "name",
+      header: "Name",
+      rowHeader: true,
+      cell: (r) => r.name ?? "Name withheld",
+      title: (r) => r.name ?? undefined,
+    },
+    { id: "campus-role", header: "Campus role", cell: (r) => r.campusRoleLabel },
+    { id: "role", header: "BadaBhai role", cell: (r) => r.roleLabel },
+    { id: "linked", header: "First signed in", width: "date", cell: (r) => <DateCell value={r.linkedAt} /> },
+    {
+      id: "action",
+      header: "Action",
+      width: "short",
+      cell: (r) => (
+        <button
+          className="btn btn--primary btn--sm"
+          type="button"
+          disabled={pending}
+          onClick={() => approve(r.adminId)}
+        >
+          <Icon name="check" />
+          {busy === r.adminId ? "Approving…" : "Approve"}
+        </button>
+      ),
+    },
+  ];
+
   return (
     <section className="panel" aria-labelledby="ad-campus">
       <div className="panel__head">
@@ -52,40 +85,14 @@ export function CampusApprovals({ rows }: { rows: CampusApprovalRow[] }) {
           <span className={message.ok ? "auth-note" : "auth-error"}>{message.text}</span>
         ) : null}
       </div>
-      <table className="table">
-        <thead>
-          <tr>
-            <th scope="col">Name</th>
-            <th scope="col">Campus role</th>
-            <th scope="col">BadaBhai role</th>
-            <th scope="col">First signed in</th>
-            <th scope="col">
-              <span className="sr-only">Action</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.adminId}>
-              <th scope="row">{r.name ?? "Name withheld"}</th>
-              <td>{r.campusRoleLabel}</td>
-              <td>{r.roleLabel}</td>
-              <td>{new Date(r.linkedAt).toLocaleDateString("en-IN")}</td>
-              <td>
-                <button
-                  className="btn btn--primary btn--sm"
-                  type="button"
-                  disabled={pending}
-                  onClick={() => approve(r.adminId)}
-                >
-                  <Icon name="check" />
-                  {busy === r.adminId ? "Approving…" : "Approve"}
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <DataGrid
+        id="campus-approvals"
+        caption="Campus admins waiting for approval"
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.adminId}
+        viewControls={false}
+      />
     </section>
   );
 }
