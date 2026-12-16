@@ -65,6 +65,17 @@ describe("the gate and the title", () => {
   });
 });
 
+describe("the list is the console's data grid (UI revamp P2c)", () => {
+  it("draws the grid on a list page, the waived opens at the column's end, no row link", async () => {
+    const html = await render();
+    expect(html).toContain('<div class="page page--list">');
+    expect(html).toContain('<table class="table grid__table"');
+    expect(html).toContain('<th scope="col" class="grid__cell--num"><span class="grid__head">Opens</span></th>');
+    // A waiver has no page of its own; the company and the job keep their links.
+    expect(html).not.toContain('class="grid__link"');
+  });
+});
+
 describe("the ends column", () => {
   it("renders the column", async () => {
     const html = await render();

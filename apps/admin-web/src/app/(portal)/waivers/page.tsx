@@ -4,7 +4,9 @@ import { isAdminRequestError } from "../../../lib/admin-http";
 import { getWaivers, type Waiver } from "../../../lib/waivers";
 import { PageHeader } from "../../../components/page-header";
 import { StatusPill } from "../../../components/status-pill";
-import { formatRelative, shortId } from "../../../lib/format";
+import { DataGrid, type GridColumn } from "../../../components/data-grid";
+import { Pager } from "../../../components/pager";
+import { formatCount, formatRelative, shortId } from "../../../lib/format";
 import { customerHref } from "../../../lib/customer";
 import { ACTION_ICON, Icon } from "@badabhai/icons";
 
@@ -85,7 +87,7 @@ export default async function WaiversPage({
   };
 
   return (
-    <div className="page">
+    <div className="page page--list">
       <PageHeader
         title="Waivers"
         description="RVM applicants the placement team has made free to open, for one company or one job."
@@ -117,67 +119,91 @@ export default async function WaiversPage({
         </section>
       ) : (
         <section className="panel">
-          <div className="tablewrap">
-            <table className="table">
-              <caption className="sr-only">RVM contact-cost waivers</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Scope</th>
-                  <th scope="col">Company / job</th>
-                  <th scope="col">Set by</th>
-                  <th scope="col">Reason</th>
-                  <th scope="col">Ends</th>
-                  <th scope="col">Source</th>
-                  <th scope="col">Opens</th>
-                  <th scope="col">State</th>
-                </tr>
-              </thead>
-              <tbody>
-                {page.waivers.map((waiver) => (
-                  <WaiverRow key={waiver.waiver_id} waiver={waiver} />
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {page.next_cursor ? (
-            <div className="state__actions">
-              <Link className="btn btn--ghost" href={href({ cursor: page.next_cursor })}>
-                Next page
-              </Link>
-            </div>
-          ) : null}
+          <DataGrid
+            id="waivers"
+            caption="RVM contact-cost waivers"
+            columns={WAIVER_COLUMNS}
+            rows={page.waivers}
+            rowKey={(waiver) => waiver.waiver_id}
+            pager={
+              <Pager
+                basePath="/waivers"
+                params={{
+                  company_id: companyId,
+                  include_cleared: includeCleared ? "true" : undefined,
+                }}
+                cursor={cursor}
+                nextCursor={page.next_cursor}
+              />
+            }
+          />
         </section>
       )}
     </div>
   );
 }
 
-function WaiverRow({ waiver }: { waiver: Waiver }) {
-  return (
-    <tr>
-      <td>{waiver.scope === "company" ? "Company" : "Job"}</td>
-      <td>
-        <Link className="table__link" href={customerHref(waiver.company_id)}>
+/**
+ * UI revamp P2c: the waivers are the console's data grid. A waiver has no page of its own, so the
+ * row is not one link; the company and the job keep theirs. The count of waived opens sits at its
+ * column's end in tabular figures, and a cleared waiver's reason wraps under its state.
+ */
+const WAIVER_COLUMNS: readonly GridColumn<Waiver>[] = [
+  {
+    id: "scope",
+    header: "Scope",
+    width: "tag",
+    cell: (waiver) => (waiver.scope === "company" ? "Company" : "Job"),
+  },
+  {
+    id: "target",
+    header: "Company / job",
+    rowHeader: true,
+    cell: (waiver) => (
+      <>
+        <Link className="table__link mono" href={customerHref(waiver.company_id)} title={waiver.company_id}>
           {shortId(waiver.company_id)}
         </Link>
         {waiver.posting_id ? (
           <>
             {" · "}
-            <Link className="table__link" href={`/jobs/${waiver.posting_id}`}>
+            <Link className="table__link mono" href={`/jobs/${waiver.posting_id}`} title={waiver.posting_id}>
               {shortId(waiver.posting_id)}
             </Link>
           </>
         ) : null}
-      </td>
-      <td>
-        {waiver.set_by_label ?? waiver.set_by_ref ?? "—"}
-        <span className="table__meta">{formatRelative(waiver.set_at)}</span>
-      </td>
-      <td>{waiver.reason}</td>
-      <td>{waiver.ends_on ?? "Runs until cleared"}</td>
-      <td>{waiver.source === "campus" ? "Campus" : "Admin"}</td>
-      <td>{waiver.waived_opens}</td>
-      <td>
+      </>
+    ),
+  },
+  {
+    id: "set-by",
+    header: "Set by",
+    cell: (waiver) => waiver.set_by_label ?? waiver.set_by_ref ?? "—",
+    title: (waiver) => waiver.set_by_label ?? waiver.set_by_ref ?? undefined,
+    trail: (waiver) => <span className="table__meta"> {formatRelative(waiver.set_at)}</span>,
+  },
+  { id: "reason", header: "Reason", cell: (waiver) => waiver.reason, title: (waiver) => waiver.reason },
+  {
+    id: "ends",
+    header: "Ends",
+    width: "short",
+    cell: (waiver) => waiver.ends_on ?? "Runs until cleared",
+    title: (waiver) => waiver.ends_on ?? "Runs until cleared",
+  },
+  {
+    id: "source",
+    header: "Source",
+    width: "tag",
+    cell: (waiver) => (waiver.source === "campus" ? "Campus" : "Admin"),
+  },
+  { id: "opens", header: "Opens", width: "number", cell: (waiver) => formatCount(waiver.waived_opens) },
+  {
+    id: "state",
+    header: "State",
+    width: "short",
+    text: "wrap",
+    cell: (waiver) => (
+      <>
         {/* `ended` comes from the date alone; a waiver cleared first stays "cleared". */}
         {waiver.active && waiver.ended ? (
           <StatusPill value="ended" />
@@ -188,9 +214,9 @@ function WaiverRow({ waiver }: { waiver: Waiver }) {
           />
         )}
         {!waiver.active && waiver.clear_reason ? (
-          <span className="table__meta">{waiver.clear_reason}</span>
+          <span className="table__meta"> {waiver.clear_reason}</span>
         ) : null}
-      </td>
-    </tr>
-  );
-}
+      </>
+    ),
+  },
+];
