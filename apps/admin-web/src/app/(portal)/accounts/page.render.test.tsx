@@ -96,6 +96,13 @@ describe("the list", () => {
     // A server-supplied next cursor gives the keyset "Next page" link.
   });
 
+  it("cuts a long password state to the column, the whole state on hover (UI revamp P2d)", async () => {
+    const out = await render();
+    expect(out).toMatch(
+      /<td class="grid__cell--truncate"><span class="grid__cell-text" title="Set">/,
+    );
+  });
+
   it("keeps each row to one line: its actions sit behind one row-menu button (UI revamp P2b)", async () => {
     expect(await render()).toContain('class="grid__col grid__col--menu"');
     const { AccountRowActions } =

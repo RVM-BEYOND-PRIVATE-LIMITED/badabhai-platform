@@ -54,6 +54,11 @@ export function EventFilterBar({
     (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
       setValues((v) => ({ ...v, [k]: e.target.value }));
 
+  // The folded filters that are SET (UI revamp P2d): the count on "More filters", and what opens it.
+  const moreSet = [initial.correlationId, initial.occurredFrom, initial.occurredTo].filter(
+    Boolean,
+  ).length;
+
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const q = new URLSearchParams();
@@ -98,37 +103,6 @@ export function EventFilterBar({
           {typeOptions(values.subjectType, EVENT_SUBJECT_TYPES)}
         </select>
       </label>
-      <label className="field">
-        <span className="field__label">Correlation id</span>
-        <input
-          className="field__input mono"
-          value={values.correlationId}
-          onChange={set("correlationId")}
-          placeholder="e.g. 0b7c5d2e-1f3a-4c8e-9d61-2a4f6b8c0e13"
-          spellCheck={false}
-          autoComplete="off"
-        />
-      </label>
-      <label className="field">
-        <span className="field__label">From (IST)</span>
-        <input
-          className="field__input"
-          type="date"
-          value={values.occurredFrom}
-          max={values.occurredTo || undefined}
-          onChange={set("occurredFrom")}
-        />
-      </label>
-      <label className="field">
-        <span className="field__label">To (IST)</span>
-        <input
-          className="field__input"
-          type="date"
-          value={values.occurredTo}
-          min={values.occurredFrom || undefined}
-          onChange={set("occurredTo")}
-        />
-      </label>
       <div className="filters__actions">
         <button className="btn btn--primary" type="submit">
           <Icon name={ACTION_ICON.filter} />
@@ -136,6 +110,48 @@ export function EventFilterBar({
           <SubmitPendingCue pending={pending} message="Applying the filters…" />
         </button>
       </div>
+      {/* UI revamp P2d: one row at a glance (the event, its actor and subject types, and Apply),
+          with the correlation id and the date window under "More filters", open with a count
+          whenever one of them is set (a row's correlation-id link lands with it open). */}
+      <details className="filters__more" open={moreSet > 0 || undefined}>
+        <summary className="btn btn--tertiary btn--sm">
+          <Icon name={ACTION_ICON.disclosure} className="disclosure__caret" />
+          {moreSet > 0 ? `More filters (${moreSet})` : "More filters"}
+        </summary>
+        <div className="filters filters__more-grid">
+          <label className="field">
+            <span className="field__label">Correlation id</span>
+            <input
+              className="field__input mono"
+              value={values.correlationId}
+              onChange={set("correlationId")}
+              placeholder="e.g. 0b7c5d2e-1f3a-4c8e-9d61-2a4f6b8c0e13"
+              spellCheck={false}
+              autoComplete="off"
+            />
+          </label>
+          <label className="field">
+            <span className="field__label">From (IST)</span>
+            <input
+              className="field__input"
+              type="date"
+              value={values.occurredFrom}
+              max={values.occurredTo || undefined}
+              onChange={set("occurredFrom")}
+            />
+          </label>
+          <label className="field">
+            <span className="field__label">To (IST)</span>
+            <input
+              className="field__input"
+              type="date"
+              value={values.occurredTo}
+              min={values.occurredFrom || undefined}
+              onChange={set("occurredTo")}
+            />
+          </label>
+        </div>
+      </details>
     </form>
   );
 }

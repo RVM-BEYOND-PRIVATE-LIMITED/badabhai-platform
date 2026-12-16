@@ -1549,6 +1549,27 @@ details[open] > summary > .disclosure__caret {
   display: flex;
   gap: var(--space-3);
 }
+/* ONE ROW OF FILTERS (UI revamp P2d): on a desktop a filter bar's fields share the row and Apply
+   takes only its own width, so four fields and Apply fit one row at 1440 (Apply used to take a
+   whole 13rem track and wrap onto a row of its own). The candidate bank's panel, with its own
+   "More filters", keeps its grid. A phone keeps the stacked grid. */
+@media (min-width: 1024px) {
+  .filters:has(> .filters__actions):not(:has(> .bank-filters__more)) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+  }
+  .filters:has(> .filters__actions):not(:has(> .bank-filters__more)) > .field {
+    flex: 1 1 12rem;
+    min-width: 0;
+  }
+  .filters:has(> .filters__actions):not(:has(> .bank-filters__more)) > .filters__actions {
+    flex: 0 0 auto;
+  }
+  .filters:has(> .filters__actions):not(:has(> .bank-filters__more)) > .filters__more {
+    flex-basis: 100%;
+  }
+}
 /* MORE FILTERS (UI revamp P2b): a list's common filters and Apply sit in one row; the rest fold
    under a "More filters" disclosure across the whole panel, open whenever one of them is set.
    The candidate bank's `.bank-filters__more` is the same pattern. */
@@ -4186,6 +4207,33 @@ textarea.field__input {
     opacity: 0;
     transform: scale(var(--motion-enter-scale));
   }
+}
+/* MENU ITEMS (UI revamp P2d): in the panel a row's everyday actions read as a menu — one item a
+   line, start-aligned, full width, no border, the sunken fill on hover — not as a stack of
+   bordered buttons of different widths. A confirm step keeps its own kind (primary, danger), and
+   a field (the admin role picker) keeps its own box. */
+.row-menu__panel .row-actions {
+  align-items: stretch;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.row-menu__panel :is(.btn--ghost, .btn--secondary) {
+  justify-content: flex-start;
+  background: transparent;
+  border-color: transparent;
+}
+.row-menu__panel :is(.btn--ghost, .btn--secondary):hover:not(:disabled) {
+  background: var(--surface-sunken);
+  border-color: transparent;
+}
+/* An unavailable item is muted text, not the 40% Shift Blue block a standalone button wears. */
+.row-menu__panel :is(.btn--ghost, .btn--secondary):disabled {
+  background: transparent;
+  color: var(--text-muted);
+}
+/* While its panel is open the button's tooltip stays away: it would sit on the panel's top edge. */
+.row-menu [aria-expanded="true"] > .bb-icon-tip {
+  display: none;
 }
 .grid__col--end {
   width: calc(var(--icon-size-sm) + 2 * var(--space-2));
