@@ -12,7 +12,8 @@ import { NETWORK_ERROR_MESSAGE } from "../../../../lib/api-error-messages";
  * or an uncaught error. A dropped prepare never opens the payment window.
  *
  * Node env, no DOM: `useState` is injected by call order (busy, error, outcome, asked) and the
- * component function is called directly; the DS `Button`s are found by type.
+ * component function is called directly; the DS `Button`s are found by type. Refs live as long as
+ * one test (one mounted card, re-rendered by each `render`), as React keeps them.
  */
 
 const buyManagedHiringAction = vi.fn();
@@ -31,6 +32,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 let stateCursor = 0;
 const setters: Array<ReturnType<typeof vi.fn>> = [];
+let refs: Array<{ current: unknown }> = [];
+let refCursor = 0;
 vi.mock("react", async () => {
   const actual = await vi.importActual<typeof ReactModule>("react");
   return {
@@ -40,6 +43,11 @@ vi.mock("react", async () => {
       const set = vi.fn();
       setters[i] = set;
       return [initial, set];
+    },
+    useRef: (initial: unknown) => {
+      const i = refCursor++;
+      refs[i] ??= { current: initial };
+      return refs[i];
     },
   };
 });
@@ -88,6 +96,7 @@ function buttons(node: ReactNode, out: Array<{ onClick: () => void }> = []) {
 
 function render(quote: ManagedHiringQuote) {
   stateCursor = 0;
+  refCursor = 0;
   setters.length = 0;
   return ManagedHiringCard({ jobPostingId: "job-1", quote, order: null }) as ReactElement;
 }
@@ -97,6 +106,7 @@ beforeEach(() => {
   requestCallbackAction.mockReset();
   payInCheckout.mockReset();
   refresh.mockReset();
+  refs = [];
 });
 
 describe("ManagedHiringCard — a dropped connection (the action's promise rejects)", () => {
@@ -121,5 +131,63 @@ describe("ManagedHiringCard — a dropped connection (the action's promise rejec
     expect(setError).toHaveBeenLastCalledWith(NETWORK_ERROR_MESSAGE);
     expect(setAsked).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("ManagedHiringCard — one key per confirmed price, held until a checkout is prepared", () => {
+  const CHECKOUT = {
+    ok: true,
+    checkout: {
+      provider_order_id: "order_1",
+      key_id: "rzp_test",
+      amount: 499_900,
+      currency: "INR",
+    },
+  };
+  const keyOf = (call: number) =>
+    (buyManagedHiringAction.mock.calls[call]![0] as { idempotencyKey: string }).idempotencyKey;
+
+  /** Press Buy on a fresh render of the same mounted card, and wait for the press to settle. */
+  async function buy(quote: ManagedHiringQuote = ORDER_QUOTE) {
+    const tree = render(quote);
+    buttons(tree)[0]!.onClick();
+    const [setBusy] = setters;
+    await vi.waitFor(() => expect(setBusy).toHaveBeenLastCalledWith(false));
+  }
+
+  it("a retry after NO answer sends the SAME key — the server replays the first attempt", async () => {
+    buyManagedHiringAction
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(CHECKOUT);
+    await buy();
+    await buy();
+    expect(buyManagedHiringAction).toHaveBeenCalledTimes(2);
+    expect(keyOf(1)).toBe(keyOf(0));
+  });
+
+  it("a retry after a failed answer sends the SAME key too", async () => {
+    buyManagedHiringAction
+      .mockResolvedValueOnce({ ok: false, error: "could not be prepared" })
+      .mockResolvedValueOnce({ ok: false, error: "could not be prepared" });
+    await buy();
+    await buy();
+    expect(keyOf(1)).toBe(keyOf(0));
+    expect(payInCheckout).not.toHaveBeenCalled();
+  });
+
+  it("a NEW price (the quote re-read) is a new request: a fresh key, never the old one", async () => {
+    buyManagedHiringAction.mockResolvedValue({ ok: false, error: "could not be prepared" });
+    await buy();
+    await buy({ ...ORDER_QUOTE, price: { ...PRICE, price_inr: 5999 } });
+    expect(keyOf(1)).not.toBe(keyOf(0));
+    expect(buyManagedHiringAction.mock.calls[1]![0]).toMatchObject({ expectedPriceInr: 5999 });
+  });
+
+  it("a prepared checkout is the key's job done: the next buy mints a fresh one", async () => {
+    buyManagedHiringAction.mockResolvedValue(CHECKOUT);
+    await buy();
+    expect(payInCheckout).toHaveBeenCalledTimes(1);
+    await buy();
+    expect(keyOf(1)).not.toBe(keyOf(0));
   });
 });

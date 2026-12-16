@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, InlineNotice } from "../../../../components/ds";
 import { checkoutOutcomeLine, payInCheckout } from "../../credits/pay-in-checkout";
@@ -39,9 +39,20 @@ export function ManagedHiringCard({
   const [asked, setAsked] = useState(
     quote.offer === "callback" && quote.callback_request_id !== null,
   );
+  // ONE KEY PER CONFIRMED PRICE. A buy whose outcome is unknown (no answer, or a failed answer)
+  // keeps its key, so the next tap replays the FIRST attempt on the server (#2751 item 6) instead
+  // of preparing again. The key is bound to the price it was sent with: the server refuses the
+  // same key with another body, and a new price (after re-reading the quote) is a new request.
+  // A prepared checkout is the key's job done; the next buy mints a fresh one.
+  const held = useRef<{ key: string; priceInr: number } | null>(null);
 
   async function buy(): Promise<void> {
     if (quote.offer !== "order") return;
+    const priceInr = quote.price.price_inr;
+    if (held.current === null || held.current.priceInr !== priceInr) {
+      held.current = { key: crypto.randomUUID(), priceInr };
+    }
+    const idempotencyKey = held.current.key;
     setBusy(true);
     setError(null);
     setOutcome(null);
@@ -49,13 +60,14 @@ export function ManagedHiringCard({
     try {
       res = await buyManagedHiringAction({
         jobPostingId,
-        expectedPriceInr: quote.price.price_inr,
-        idempotencyKey: crypto.randomUUID(),
+        expectedPriceInr: priceInr,
+        idempotencyKey,
       });
     } catch (err) {
       rethrowNavigation(err);
       // A rejected Server Action promise (offline / deploy mid-session): whether the order was
-      // prepared is unknown, and the payment window never opened. Same path as a refused prepare.
+      // prepared is unknown, and the payment window never opened. Same path as a refused prepare;
+      // the key is kept, so a retry replays this attempt.
       res = { ok: false, error: NETWORK_ERROR_MESSAGE };
     }
     if (!res.ok) {
@@ -63,6 +75,7 @@ export function ManagedHiringCard({
       setError(res.error);
       return;
     }
+    held.current = null;
     const result = await payInCheckout(
       {
         orderId: res.checkout.provider_order_id,
