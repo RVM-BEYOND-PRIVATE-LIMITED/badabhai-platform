@@ -98,7 +98,10 @@ export function WaiverSwitch({
   const endDateProblem = active ? null : waiverEndDateFieldError(endsOn, endsOnIncomplete);
 
   return (
-    <section className="panel" aria-labelledby={`waiver-${scope}-${postingId ?? companyId}`}>
+    <section
+      className="panel waiver-switch"
+      aria-labelledby={`waiver-${scope}-${postingId ?? companyId}`}
+    >
       <div className="panel__head">
         <div className="panel__text">
           <h2 className="panel__title" id={`waiver-${scope}-${postingId ?? companyId}`}>
