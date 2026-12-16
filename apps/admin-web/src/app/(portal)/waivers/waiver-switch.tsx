@@ -150,7 +150,7 @@ export function WaiverSwitch({
           <span className="field__label">Reason (15–500 characters)</span>
           <textarea
             id="waiver-reason"
-            className="input"
+            className="field__input"
             rows={4}
             minLength={15}
             maxLength={500}
@@ -164,7 +164,7 @@ export function WaiverSwitch({
             <input
               ref={endsOnInput}
               id="waiver-ends-on"
-              className="input"
+              className="field__input"
               type="date"
               min={istDayOf()}
               value={endsOn}

@@ -13,6 +13,7 @@ import {
 } from "../../../lib/company-vocabulary";
 import { archiveCompanyAction, restoreCompanyAction } from "./actions";
 import { TestCompanyActions } from "./test-company-actions";
+import { RowMenu } from "../../../components/row-menu";
 
 /**
  * A company row's Archive (T3) and Restore actions (A9, #2579).
@@ -52,77 +53,79 @@ export function CompanyRowActions({
   }
 
   return (
-    <div className="row-actions" ref={triggerRef}>
-      {mayManage ? (company.status === "archived" ? (
-        <button
-          className="btn btn--ghost btn--sm"
-          type="button"
-          onClick={() => setDialog("restore")}
-        >
-          <Icon name={ACTION_ICON.reinstate} />
-          <span>Restore</span>
-        </button>
-      ) : (
-        <button
-          className="btn btn--ghost btn--sm"
-          type="button"
-          onClick={() => setDialog("archive")}
-        >
-          <Icon name={ACTION_ICON.delete} />
-          <span>Archive</span>
-        </button>
-      )) : null}
+    <RowMenu label={`Actions for ${subject}`}>
+      <div className="row-actions" ref={triggerRef}>
+        {mayManage ? (company.status === "archived" ? (
+          <button
+            className="btn btn--ghost btn--sm"
+            type="button"
+            onClick={() => setDialog("restore")}
+          >
+            <Icon name={ACTION_ICON.reinstate} />
+            <span>Restore</span>
+          </button>
+        ) : (
+          <button
+            className="btn btn--ghost btn--sm"
+            type="button"
+            onClick={() => setDialog("archive")}
+          >
+            <Icon name={ACTION_ICON.delete} />
+            <span>Archive</span>
+          </button>
+        )) : null}
 
-      {mayTestCompany ? (
-        <TestCompanyActions companyId={company.id} subject={subject} />
-      ) : null}
+        {mayTestCompany ? (
+          <TestCompanyActions companyId={company.id} subject={subject} />
+        ) : null}
 
-      {outcome && !outcome.ok ? (
-        <AdminActionResultBanner outcome={outcome} eventsLink={eventsLink} />
-      ) : null}
+        {outcome && !outcome.ok ? (
+          <AdminActionResultBanner outcome={outcome} eventsLink={eventsLink} />
+        ) : null}
 
-      <ConfirmDialog
-        open={dialog === "archive"}
-        onClose={() => setDialog(null)}
-        tier="destructive"
-        targetName={subject}
-        title={`Archive ${subject}?`}
-        description="Every login in this organisation is archived, its postings leave the worker feed and its sessions end. Billing history is untouched."
-        changes={[
-          { label: "Status", before: company.status, after: "Archived" },
-          { label: "Postings", before: "Visible per their own state", after: "Hidden from workers" },
-          { label: "Sessions", before: "Live", after: "Ended" },
-        ]}
-        categories={COMPANY_REASON_CATEGORIES}
-        confirmLabel="Archive company"
-        onConfirm={({ category, text }) =>
-          archiveCompanyAction(company.id, {
-            reasonCode: category as never,
-            reasonText: text,
-          })
-        }
-        onSettled={settled}
-        returnFocus={() => triggerRef.current?.querySelector("button") ?? null}
-      />
+        <ConfirmDialog
+          open={dialog === "archive"}
+          onClose={() => setDialog(null)}
+          tier="destructive"
+          targetName={subject}
+          title={`Archive ${subject}?`}
+          description="Every login in this organisation is archived, its postings leave the worker feed and its sessions end. Billing history is untouched."
+          changes={[
+            { label: "Status", before: company.status, after: "Archived" },
+            { label: "Postings", before: "Visible per their own state", after: "Hidden from workers" },
+            { label: "Sessions", before: "Live", after: "Ended" },
+          ]}
+          categories={COMPANY_REASON_CATEGORIES}
+          confirmLabel="Archive company"
+          onConfirm={({ category, text }) =>
+            archiveCompanyAction(company.id, {
+              reasonCode: category as never,
+              reasonText: text,
+            })
+          }
+          onSettled={settled}
+          returnFocus={() => triggerRef.current?.querySelector("button") ?? null}
+        />
 
-      <ConfirmDialog
-        open={dialog === "restore"}
-        onClose={() => setDialog(null)}
-        tier="consequential"
-        title={`Restore ${subject}?`}
-        description="Every archived login returns to the status it held before the archive. A login that was suspended before the archive returns suspended."
-        changes={[{ label: "Status", before: "Archived", after: "Previous status" }]}
-        categories={COMPANY_REASON_CATEGORIES}
-        confirmLabel="Restore company"
-        onConfirm={({ category, text }) =>
-          restoreCompanyAction(company.id, {
-            reasonCode: category as never,
-            reasonText: text,
-          })
-        }
-        onSettled={settled}
-        returnFocus={() => triggerRef.current?.querySelector("button") ?? null}
-      />
-    </div>
+        <ConfirmDialog
+          open={dialog === "restore"}
+          onClose={() => setDialog(null)}
+          tier="consequential"
+          title={`Restore ${subject}?`}
+          description="Every archived login returns to the status it held before the archive. A login that was suspended before the archive returns suspended."
+          changes={[{ label: "Status", before: "Archived", after: "Previous status" }]}
+          categories={COMPANY_REASON_CATEGORIES}
+          confirmLabel="Restore company"
+          onConfirm={({ category, text }) =>
+            restoreCompanyAction(company.id, {
+              reasonCode: category as never,
+              reasonText: text,
+            })
+          }
+          onSettled={settled}
+          returnFocus={() => triggerRef.current?.querySelector("button") ?? null}
+        />
+      </div>
+    </RowMenu>
   );
 }

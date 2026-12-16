@@ -306,6 +306,18 @@ section[id],
   margin-top: var(--space-2);
 }
 
+/* Keyboard focus on light surfaces: the focus ring AND the press edge. The variants above set
+   their own box-shadow (the press edge) with the same specificity as the global :focus-visible
+   ring, and later in the cascade, so on light sections the ring was replaced and a keyboard user
+   saw no focus on "Get the BadaBhai app", "Start hiring" or "See full pricing". On Shift Blue
+   surfaces the rule below wins (same specificity, later). */
+.mkt-btn--primary:focus-visible {
+  box-shadow: var(--ring-focus), var(--shadow-press-primary);
+}
+.mkt-btn--secondary:focus-visible {
+  box-shadow: var(--ring-focus), var(--shadow-press-secondary);
+}
+
 /* Focus ring on Shift Blue surfaces: navy inner band + Safety Yellow outer ring. */
 .mkt-hero :focus-visible,
 .mkt-whopays :focus-visible,

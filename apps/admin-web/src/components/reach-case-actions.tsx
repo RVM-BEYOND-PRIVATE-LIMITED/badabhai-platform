@@ -138,7 +138,7 @@ export function ReachCaseActions({
               ))}
             </select>
             <button
-              className="btn btn--secondary btn--sm"
+              className="btn btn--ghost btn--sm"
               type="button"
               disabled={busy}
               onClick={() => void logAttempt()}

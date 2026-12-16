@@ -166,7 +166,7 @@ export function RefundOrderButton({
                   />
                 </label>
                 <button
-                  className="btn btn--secondary"
+                  className="btn btn--ghost"
                   type="button"
                   disabled={
                     retrying ||
