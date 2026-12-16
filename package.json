@@ -16,6 +16,7 @@
     "e2e:browser": "playwright test",
     "e2e:browser:marketing": "playwright test --project=marketing-desktop --project=marketing-mobile",
     "e2e:browser:admin": "playwright test --project=admin",
+    "e2e:browser:payer": "playwright test --project=payer",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "lint:oxlint": "oxlint --config apps/payer-web/.oxlintrc.json apps/payer-web/src",

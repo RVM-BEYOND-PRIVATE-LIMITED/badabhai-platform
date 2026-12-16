@@ -815,14 +815,15 @@ jobs:
 
       # Browser smoke harness (Playwright): the public landing page plus the admin portal's
       # browser-side reads (Dashboard 7/30/90 in-place switch, Candidates skill filter, Companies
-      # deferred batched metrics). Runs against the production builds above; admin-web talks to
-      # the deterministic read-only stand-in in tests/browser/fake-admin-api.mjs so this step
+      # deferred batched metrics) and the company portal's signed-in pages. Runs against the
+      # production builds above; admin-web and payer-web talk to the deterministic read-only
+      # stand-ins in tests/browser/fake-admin-api.mjs and fake-payer-api.mjs, so this step
       # needs no Postgres/Redis/API stack. `CI=true` selects the bundled Chromium installed here
       # and `next start` (the dev servers are for local runs).
       - name: Install Playwright Chromium
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: Browser smoke (marketing + admin)
+      - name: Browser smoke (marketing + admin + payer)
         run: pnpm e2e:browser
 
   # ---- Python AI service: pytest + ruff ----

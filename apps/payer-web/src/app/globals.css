@@ -4374,6 +4374,73 @@ textarea.input {
 .postings-page .posting-card__main > [aria-live]:empty {
   position: absolute;
 }
+/* ROWS ON A DESKTOP (UI revamp P4, decision D6): at 1024px and up the postings are one list of
+   compact rows — the role, its status and its facts on the left, the page links beside the facts,
+   the lifecycle buttons on the right — instead of 200px cards with an action bar under a divider.
+   One bordered list with a hairline between rows. A row is not a link (its role title is), so it
+   does not light up under the pointer (#2582: static containers have no hover). Phones and
+   tablets keep the cards above. The row's result band still takes its own line under the facts. */
+@media (min-width: 1024px) {
+  .postings-page .postings-list {
+    gap: 0;
+    background: var(--surface-card);
+    border: var(--border-hairline) solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-xs);
+    overflow: hidden;
+  }
+  .postings-page .postings-list > .posting-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2) var(--space-5);
+    padding: var(--space-3) var(--space-5);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .postings-page .postings-list > .posting-card + .posting-card {
+    border-top: var(--border-hairline) solid var(--border-subtle);
+  }
+  /* The role, its status and its two page links on the first line; the facts under them. */
+  .postings-page .posting-card__main {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "head links"
+      "meta meta"
+      "live live";
+    align-items: center;
+    column-gap: var(--space-5);
+    row-gap: var(--space-1);
+  }
+  .postings-page .posting-card__head {
+    grid-area: head;
+    gap: var(--space-2);
+  }
+  .postings-page .posting-card__links {
+    grid-area: links;
+    column-gap: var(--space-4);
+  }
+  .postings-page .posting-card__meta {
+    grid-area: meta;
+  }
+  .postings-page .posting-card__head .bb-avatar {
+    display: none;
+  }
+  .postings-page .posting-card__title {
+    font-size: var(--text-md);
+  }
+  .postings-page .posting-card__main > [aria-live] {
+    grid-area: live;
+  }
+  .postings-page .posting-card__actions {
+    padding-top: 0;
+    border-top: 0;
+    justify-items: end;
+  }
+  .postings-page .posting-card__btns {
+    justify-content: flex-end;
+  }
+}
 @media (max-width: 600px) {
   .postings-page .posting-card {
     padding: var(--space-4);

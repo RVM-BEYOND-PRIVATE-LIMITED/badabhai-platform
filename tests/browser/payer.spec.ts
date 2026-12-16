@@ -1,0 +1,55 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * Company portal (payer-web) browser smoke suite (UI revamp P4). The NestJS API is replaced by the
+ * deterministic stand-in in `tests/browser/fake-payer-api.mjs` — a company owner with made-up
+ * postings, credits and unlocks; the real Next.js pages run unchanged. A browser is signed in by
+ * the `bb_payer_token` cookie, which payer-web forwards to the API as a bearer token.
+ */
+const PAYER_TOKEN = "test-payer-token";
+
+async function signIn(page: Page, baseURL: string | undefined) {
+  await page.context().addCookies([
+    {
+      name: "bb_payer_token",
+      value: PAYER_TOKEN,
+      url: baseURL ?? "http://localhost:3002",
+      httpOnly: true,
+      sameSite: "Lax",
+    },
+  ]);
+}
+
+test.describe("company portal: signed out", () => {
+  test("a portal page sends a visitor with no session to sign in", async ({ page }) => {
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/login/);
+  });
+});
+
+test.describe("company portal: signed in (fake API)", () => {
+  test.beforeEach(async ({ page, baseURL }) => {
+    await signIn(page, baseURL);
+  });
+
+  test("the dashboard renders for a company owner, balance in the top bar", async ({ page }) => {
+    await page.goto("/dashboard", { waitUntil: "networkidle" });
+    await expect(page.locator(".pshell__pagetitle-text")).toHaveText("Dashboard");
+    await expect(page.getByText("42", { exact: true }).first()).toBeVisible();
+  });
+
+  test("on a desktop the postings are compact rows, each row's buttons beside its role", async ({
+    page,
+  }) => {
+    await page.goto("/postings", { waitUntil: "networkidle" });
+    const rows = page.locator(".postings-list > .posting-card");
+    await expect(rows).toHaveCount(6);
+    // A card was ~200px with its buttons under a divider; a row at 1440 is one band.
+    const first = await rows.first().boundingBox();
+    expect(first!.height).toBeLessThan(100);
+    const pause = rows.first().getByRole("button", { name: "Pause" });
+    const button = await pause.boundingBox();
+    expect(button!.y).toBeGreaterThan(first!.y);
+    expect(button!.y + button!.height).toBeLessThan(first!.y + first!.height);
+  });
+});
