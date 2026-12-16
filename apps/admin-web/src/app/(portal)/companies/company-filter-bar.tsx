@@ -63,6 +63,18 @@ export function CompanyFilterBar({
     size,
   });
 
+  // The folded filters that are SET (UI revamp P2b): the count on "More filters", and what opens
+  // it, so a filter narrowing the list is never hidden behind a closed toggle.
+  const moreSet = [
+    kind,
+    city,
+    gst,
+    registeredFromDate,
+    registeredToDate,
+    sort,
+    size && size !== "25" ? size : "",
+  ].filter(Boolean).length;
+
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const q = new URLSearchParams();
@@ -105,22 +117,6 @@ export function CompanyFilterBar({
       </label>
 
       <label className="field">
-        <span className="field__label">Kind</span>
-        <select
-          className="field__input"
-          value={values.kind}
-          onChange={(e) => setValues((v) => ({ ...v, kind: e.target.value }))}
-        >
-          <option value="">Any</option>
-          {COMPANY_KIND_FILTERS.map((kindValue) => (
-            <option key={kindValue} value={kindValue}>
-              {COMPANY_KIND_LABELS[COMPANY_KIND_FILTER_ROLES[kindValue]]}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <label className="field">
         <span className="field__label">Status</span>
         <select
           className="field__input"
@@ -152,76 +148,6 @@ export function CompanyFilterBar({
         </select>
       </label>
 
-      <label className="field">
-        <span className="field__label">City</span>
-        <input
-          className="field__input"
-          value={values.city}
-          onChange={(e) => setValues((v) => ({ ...v, city: e.target.value }))}
-          placeholder="e.g. Pune"
-          autoComplete="off"
-        />
-      </label>
-
-      <label className="field">
-        <span className="field__label">GSTIN</span>
-        <input
-          className="field__input mono"
-          value={values.gst}
-          onChange={(e) => setValues((v) => ({ ...v, gst: e.target.value.toUpperCase() }))}
-          placeholder="e.g. 27AAPFU0939F1ZV"
-          autoComplete="off"
-          spellCheck={false}
-        />
-      </label>
-
-      <label className="field">
-        <span className="field__label">Registered on or after (IST)</span>
-        <input
-          className="field__input"
-          type="date"
-          value={values.rf}
-          onChange={(e) => setValues((v) => ({ ...v, rf: e.target.value }))}
-        />
-      </label>
-
-      <label className="field">
-        <span className="field__label">Registered on or before (IST)</span>
-        <input
-          className="field__input"
-          type="date"
-          value={values.rt}
-          onChange={(e) => setValues((v) => ({ ...v, rt: e.target.value }))}
-        />
-      </label>
-
-      <label className="field">
-        <span className="field__label">Order</span>
-        <select
-          className="field__input"
-          value={values.sort}
-          onChange={(e) => setValues((v) => ({ ...v, sort: e.target.value }))}
-        >
-          <option value="">Newest first</option>
-          <option value="oldest">Oldest first</option>
-        </select>
-      </label>
-
-      <label className="field">
-        <span className="field__label">Per page</span>
-        <select
-          className="field__input"
-          value={values.size}
-          onChange={(e) => setValues((v) => ({ ...v, size: e.target.value }))}
-        >
-          {COMPANY_PAGE_SIZES.map((pageSize) => (
-            <option key={pageSize} value={String(pageSize)}>
-              {pageSize}
-            </option>
-          ))}
-        </select>
-      </label>
-
       <div className="filters__actions">
         <button className="btn btn--primary" type="submit">
           <Icon name={ACTION_ICON.filter} />
@@ -229,6 +155,103 @@ export function CompanyFilterBar({
           <SubmitPendingCue pending={pending} message="Applying the filters…" />
         </button>
       </div>
+
+      {/* UI revamp P2b: one row of filters at a glance — name, status, verification and Apply — and
+          the rest under "More filters", open whenever one of them is set (kind also has its
+          chips above the panel). The folded fields stay in the form, so Apply sends them all. */}
+      <details className="filters__more" open={moreSet > 0 || undefined}>
+        <summary className="btn btn--tertiary btn--sm">
+          <Icon name={ACTION_ICON.disclosure} className="disclosure__caret" />
+          {moreSet > 0 ? `More filters (${moreSet})` : "More filters"}
+        </summary>
+        <div className="filters filters__more-grid">
+          <label className="field">
+            <span className="field__label">Kind</span>
+            <select
+              className="field__input"
+              value={values.kind}
+              onChange={(e) => setValues((v) => ({ ...v, kind: e.target.value }))}
+            >
+              <option value="">Any</option>
+              {COMPANY_KIND_FILTERS.map((kindValue) => (
+                <option key={kindValue} value={kindValue}>
+                  {COMPANY_KIND_LABELS[COMPANY_KIND_FILTER_ROLES[kindValue]]}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="field">
+            <span className="field__label">City</span>
+            <input
+              className="field__input"
+              value={values.city}
+              onChange={(e) => setValues((v) => ({ ...v, city: e.target.value }))}
+              placeholder="e.g. Pune"
+              autoComplete="off"
+            />
+          </label>
+
+          <label className="field">
+            <span className="field__label">GSTIN</span>
+            <input
+              className="field__input mono"
+              value={values.gst}
+              onChange={(e) => setValues((v) => ({ ...v, gst: e.target.value.toUpperCase() }))}
+              placeholder="e.g. 27AAPFU0939F1ZV"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
+
+          <label className="field">
+            <span className="field__label">Registered on or after (IST)</span>
+            <input
+              className="field__input"
+              type="date"
+              value={values.rf}
+              onChange={(e) => setValues((v) => ({ ...v, rf: e.target.value }))}
+            />
+          </label>
+
+          <label className="field">
+            <span className="field__label">Registered on or before (IST)</span>
+            <input
+              className="field__input"
+              type="date"
+              value={values.rt}
+              onChange={(e) => setValues((v) => ({ ...v, rt: e.target.value }))}
+            />
+          </label>
+
+          <label className="field">
+            <span className="field__label">Order</span>
+            <select
+              className="field__input"
+              value={values.sort}
+              onChange={(e) => setValues((v) => ({ ...v, sort: e.target.value }))}
+            >
+              <option value="">Newest first</option>
+              <option value="oldest">Oldest first</option>
+            </select>
+          </label>
+
+          <label className="field">
+            <span className="field__label">Per page</span>
+            <select
+              className="field__input"
+              value={values.size}
+              onChange={(e) => setValues((v) => ({ ...v, size: e.target.value }))}
+            >
+              {COMPANY_PAGE_SIZES.map((pageSize) => (
+                <option key={pageSize} value={String(pageSize)}>
+                  {pageSize}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </details>
     </form>
   );
 }

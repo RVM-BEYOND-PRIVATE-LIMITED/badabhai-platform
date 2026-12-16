@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { columnHeaders } from "../../../../test/grid-markup";
+import type * as RowActionsModule from "./account-row-actions";
 
 /**
  * The User accounts screen (#2578): the columns it promises, the two hidden-identity states,
@@ -21,6 +22,7 @@ const stub = vi.hoisted(() => {
   };
 });
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 vi.mock("../../../lib/auth", () => ({
   requireCapability: async () => ({
     adminId: "a-1",
@@ -92,6 +94,30 @@ describe("the list", () => {
     expect(out).toContain("Acme Works");
     expect(out).toContain("Active");
     // A server-supplied next cursor gives the keyset "Next page" link.
+  });
+
+  it("keeps each row to one line: its actions sit behind one row-menu button (UI revamp P2b)", async () => {
+    expect(await render()).toContain('class="grid__col grid__col--menu"');
+    const { AccountRowActions } =
+      await vi.importActual<typeof RowActionsModule>("./account-row-actions");
+    const controls = renderToStaticMarkup(
+      <AccountRowActions
+        account={{
+          id: "acc-1",
+          type: "company_owner",
+          status: "active",
+          password_state: "set",
+          login_id: "owner@acme.test",
+          organisation: "Acme Works",
+        }}
+        mayReadEvents={false}
+      />,
+    );
+    expect(controls).toContain('aria-label="Actions for owner@acme.test"');
+    expect(controls).toContain('aria-expanded="false"');
+    // The panel holds the same two controls, named for the row, hidden until the button opens it.
+    expect(controls).toMatch(/class="row-menu__panel"[^>]*hidden/);
+    expect(controls).toContain('<span class="sr-only"> for owner@acme.test</span>');
   });
 
   it("says Hidden for your role when a name-bearing field was withheld, and a dash when absent", async () => {

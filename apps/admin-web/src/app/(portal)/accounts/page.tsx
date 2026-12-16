@@ -178,7 +178,7 @@ export default async function AccountsPage({
     {
       id: "actions",
       header: "Actions",
-      width: "short",
+      width: "menu",
       cell: (a) => (
         <AccountRowActions
           account={{

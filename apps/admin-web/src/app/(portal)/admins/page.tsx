@@ -433,7 +433,7 @@ function adminColumns(named: boolean, mayReadEvents: boolean): GridColumn<AdminR
     {
       id: "actions",
       header: "Actions",
-      width: "actions",
+      width: "menu",
       locked: true,
       cell: (a) => (
         <AdminRowActions
