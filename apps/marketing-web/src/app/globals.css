@@ -22,12 +22,26 @@
 
   /* Landing-only layout aliases (all token-derived). */
   --mkt-gutter: clamp(var(--space-5), 4vw, var(--gutter-web));
-  --mkt-section-pad: clamp(var(--space-10), 8vw, var(--space-12));
-  --mkt-card-pad: clamp(var(--space-5), 4vw, var(--space-9));
+  /* UI revamp P5 — vertical rhythm on the 8px grid. These were fluid (`clamp(…, 8vw, …)`), which
+     lands between grid steps at most widths (a 115px hero foot at 1440, an 82px section pad at
+     1024); each is now a token that STEPS at a breakpoint (the overrides below). */
+  --mkt-section-pad: var(--space-10);
+  --mkt-card-pad: var(--space-5);
   --mkt-header-h: var(--space-10);
   /* 72px. Layout, not a control: it no longer follows --control-lg, which is 40px for a mouse
      since the UI revamp's P1 (tokens.css). */
   --mkt-header-h-wide: calc(var(--space-9) + var(--space-6));
+}
+@media (min-width: 600px) {
+  :root {
+    --mkt-card-pad: var(--space-7);
+  }
+}
+@media (min-width: 960px) {
+  :root {
+    --mkt-section-pad: var(--space-12);
+    --mkt-card-pad: var(--space-9);
+  }
 }
 
 /* ------------------------------------------------------------------
@@ -114,11 +128,16 @@ section[id],
 .mkt-nav {
   display: none;
   align-items: center;
-  gap: clamp(var(--space-4), 2vw, var(--space-6));
+  gap: var(--space-4);
 }
 @media (min-width: 960px) {
   .mkt-nav {
     display: flex;
+  }
+}
+@media (min-width: 1200px) {
+  .mkt-nav {
+    gap: var(--space-6);
   }
 }
 .mkt-nav a {
@@ -231,6 +250,14 @@ section[id],
 /* ------------------------------------------------------------------
  * BUTTONS — Safety Yellow primary carries Shift Blue text, with the
  * brand "press edge" that collapses on press.
+ *
+ * UI revamp P5: the shared kinds and heights. Kinds: primary (the one
+ * main action), secondary (bordered card surface), tertiary (text only,
+ * a tint on hover) and ink-outline (secondary on a Shift Blue surface).
+ * The public site has no destructive action, so it has no danger kind.
+ * Heights follow the control tokens — mouse 32 / 36 / 40, touch
+ * 36 / 44 / 52: `--sm`, the default (md), and `--lg` for a section's
+ * lead call to action (the hero and the closing panel).
  * ------------------------------------------------------------------ */
 
 .mkt-btn {
@@ -238,8 +265,8 @@ section[id],
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  min-height: var(--tap);
-  padding: 0 var(--space-6);
+  min-height: var(--control-md);
+  padding: 0 var(--space-5);
   border-radius: var(--radius-md);
   border: var(--border-hairline) solid transparent;
   font-family: var(--font-sans);
@@ -255,6 +282,15 @@ section[id],
 }
 .mkt-btn:hover {
   text-decoration: none;
+}
+.mkt-btn--sm {
+  min-height: var(--control-sm);
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+}
+.mkt-btn--lg {
+  min-height: var(--control-lg);
+  padding: 0 var(--space-6);
 }
 .mkt-btn__arrow {
   transition: transform var(--duration-fast) var(--ease-out);
@@ -293,6 +329,15 @@ section[id],
 }
 .mkt-btn--secondary:active {
   box-shadow: var(--shadow-press-secondary-pressed);
+}
+.mkt-btn--tertiary {
+  background: transparent;
+  color: var(--text-heading);
+  border-color: transparent;
+}
+.mkt-btn--tertiary:hover {
+  background: var(--surface-sunken);
+  color: var(--text-heading);
 }
 .mkt-btn--ink-outline {
   background: var(--on-ink-overlay-06);
@@ -343,7 +388,12 @@ section[id],
   overflow: clip;
   background: var(--surface-ink);
   color: var(--text-on-ink);
-  padding-block: clamp(var(--space-9), 5vw, var(--space-11)) clamp(var(--space-11), 8vw, var(--space-14));
+  padding-block: var(--space-9) var(--space-11);
+}
+@media (min-width: 960px) {
+  .mkt-hero {
+    padding-block: var(--space-10) var(--space-12);
+  }
 }
 .mkt-hero__bg {
   position: absolute;
@@ -391,7 +441,7 @@ section[id],
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: clamp(var(--space-9), 6vw, var(--space-10));
+  gap: var(--space-9);
   align-items: center;
 }
 @media (min-width: 960px) {
@@ -1035,10 +1085,15 @@ section[id],
 }
 .mkt-section__head {
   max-width: var(--reading-max);
-  margin-bottom: clamp(var(--space-7), 4vw, var(--space-9));
+  margin-bottom: var(--space-7);
   display: grid;
   gap: var(--space-3);
   justify-items: start;
+}
+@media (min-width: 960px) {
+  .mkt-section__head {
+    margin-bottom: var(--space-9);
+  }
 }
 .mkt-section__head--center {
   margin-inline: auto;
@@ -1093,13 +1148,18 @@ section[id],
 
 .mkt-story-stack {
   display: grid;
-  gap: clamp(var(--space-6), 4vw, var(--space-8));
+  gap: var(--space-6);
+}
+@media (min-width: 960px) {
+  .mkt-story-stack {
+    gap: var(--space-8);
+  }
 }
 .mkt-story {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: clamp(var(--space-6), 4vw, var(--space-8));
+  gap: var(--space-6);
   align-items: center;
   background: var(--surface-card);
   border: var(--border-hairline) solid var(--border-subtle);
@@ -1218,10 +1278,6 @@ section[id],
   display: block;
   width: 100%;
   height: 100%;
-  transition: transform var(--duration-slow) var(--ease-out);
-}
-.mkt-art-card:hover .mkt-art-card__svg {
-  transform: scale(1.02);
 }
 .mkt-art-card__caption {
   color: var(--text-muted);
@@ -1236,11 +1292,16 @@ section[id],
   isolation: isolate;
   overflow: hidden;
   border-radius: var(--radius-2xl);
-  padding: clamp(var(--space-4), 4vw, var(--space-8));
+  padding: var(--space-4);
   display: grid;
   gap: var(--space-5);
   align-content: center;
   min-width: 0;
+}
+@media (min-width: 960px) {
+  .mkt-flow {
+    padding: var(--space-8);
+  }
 }
 .mkt-flow--worker {
   background:
@@ -1490,7 +1551,7 @@ section[id],
 .mkt-board {
   display: grid;
   gap: var(--space-3);
-  padding: clamp(var(--space-4), 3vw, var(--space-6));
+  padding: var(--space-4);
   border-radius: var(--radius-xl);
   background: var(--surface-card);
   color: var(--text-primary);
@@ -1499,6 +1560,11 @@ section[id],
   font-size: var(--text-2xs);
   line-height: var(--leading-snug);
   min-width: 0;
+}
+@media (min-width: 960px) {
+  .mkt-board {
+    padding: var(--space-6);
+  }
 }
 .mkt-board__head {
   display: flex;
@@ -1689,9 +1755,15 @@ section[id],
   position: relative;
   overflow: hidden;
   border-radius: var(--radius-2xl);
-  padding: clamp(var(--space-5), 3.5vw, var(--space-8));
+  padding: var(--space-5);
   display: grid;
-  gap: clamp(var(--space-5), 3vw, var(--space-7));
+  gap: var(--space-5);
+}
+@media (min-width: 960px) {
+  .mkt-lane {
+    padding: var(--space-8);
+    gap: var(--space-7);
+  }
 }
 .mkt-lane--light {
   background: var(--navy-50);
@@ -1876,15 +1948,6 @@ section[id],
   background: var(--surface-card);
   border: var(--border-hairline) solid var(--border-subtle);
   border-radius: var(--radius-xl);
-  transition:
-    transform var(--duration-base) var(--ease-enter),
-    box-shadow var(--duration-base) var(--ease-enter),
-    border-color var(--duration-fast) var(--ease-out);
-}
-.mkt-trust-card:hover {
-  transform: translateY(calc(var(--space-1) * -0.5));
-  border-color: var(--brand-border);
-  box-shadow: var(--shadow-md);
 }
 .mkt-trust-card__icon {
   display: inline-grid;
@@ -1948,12 +2011,13 @@ section[id],
 .mkt-whopays__inner {
   position: relative;
   display: grid;
-  gap: clamp(var(--space-7), 5vw, var(--space-10));
+  gap: var(--space-7);
   align-items: center;
 }
 @media (min-width: 960px) {
   .mkt-whopays__inner {
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: var(--space-10);
   }
 }
 .mkt-whopays__copy {
@@ -2077,16 +2141,6 @@ section[id],
   border: var(--border-hairline) solid var(--border-subtle);
   border-top: var(--space-2) solid var(--brand);
   border-radius: var(--radius-xl);
-  transition:
-    transform var(--duration-base) var(--ease-enter),
-    box-shadow var(--duration-base) var(--ease-enter),
-    border-color var(--duration-fast) var(--ease-out);
-}
-.mkt-price-card:hover {
-  transform: translateY(calc(var(--space-1) * -0.5));
-  border-color: var(--brand-border);
-  border-top-color: var(--brand);
-  box-shadow: var(--shadow-lg);
 }
 .mkt-price-card__top {
   display: flex;
@@ -2148,7 +2202,7 @@ section[id],
   display: grid;
   gap: var(--space-6);
   align-items: center;
-  padding: clamp(var(--space-7), 6vw, var(--space-11));
+  padding: var(--space-7);
   border-radius: var(--radius-2xl);
   background:
     radial-gradient(52% 70% at 90% 10%, rgb(var(--brand-accent-rgb) / 0.24), transparent 70%),
@@ -2162,7 +2216,12 @@ section[id],
   .mkt-closing__panel {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--space-10);
-    padding-right: clamp(var(--space-8), 6vw, var(--space-12));
+    padding-right: var(--space-8);
+  }
+}
+@media (min-width: 960px) {
+  .mkt-closing__panel {
+    padding: var(--space-11) var(--space-12) var(--space-11) var(--space-11);
   }
 }
 .mkt-closing__copy {
@@ -2392,16 +2451,6 @@ section[id],
  * the hero H1, copy and phone never animate in (LCP paints immediately).
  * ------------------------------------------------------------------ */
 
-@keyframes mkt-pop {
-  from {
-    opacity: 0;
-    transform: translateY(var(--space-3)) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
 @keyframes mkt-rise {
   from {
     opacity: 0;
@@ -2454,9 +2503,10 @@ section[id],
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* Hero product theatre: floating cards pop in once (60ms stagger), phone stays put. */
+  /* Hero product theatre: floating cards rise in once (60ms stagger), phone stays put. UI revamp
+     P5: each card enters in 200ms over 6px (it was a 480ms pop from 12px). */
   .mkt-theatre__float {
-    animation: mkt-pop var(--duration-slower) var(--ease-enter) both;
+    animation: mkt-rise var(--duration-base) var(--ease-enter) both;
   }
   .mkt-theatre__portrait {
     animation-delay: calc(var(--stagger-step) * 2);
@@ -2492,7 +2542,7 @@ section[id],
     }
   }
 
-  /* Scroll-driven reveals: fade + 8px rise once as each block enters. */
+  /* Scroll-driven reveals: fade + a 6px rise (--motion-rise) once as each block enters. */
   @supports (animation-timeline: view()) {
     .mkt-story,
     .mkt-flow,
@@ -2503,7 +2553,7 @@ section[id],
     .mkt-whopays__copy,
     .mkt-whopays__board,
     .mkt-closing__panel {
-      animation: mkt-rise var(--duration-slow) var(--ease-enter) both;
+      animation: mkt-rise var(--duration-base) var(--ease-enter) both;
       animation-timeline: view();
       animation-range: entry 0% entry 35%;
     }
@@ -2520,7 +2570,7 @@ section[id],
 
     /* Journey connectors draw in once. */
     .mkt-lane__step:not(:last-child)::after {
-      animation: mkt-draw-y var(--duration-slow) var(--ease-enter) both;
+      animation: mkt-draw-y var(--duration-base) var(--ease-enter) both;
       animation-timeline: view();
       animation-range: entry 15% entry 65%;
     }
@@ -2533,17 +2583,16 @@ section[id],
 
     /* Employer shortlist match bars grow once. */
     .mkt-board__fill {
-      animation: mkt-bar-grow var(--duration-slower) var(--ease-enter) both;
+      animation: mkt-bar-grow var(--duration-base) var(--ease-enter) both;
       animation-timeline: view();
       animation-range: entry 10% entry 55%;
     }
   }
 }
 
-/* Reduced motion: no transforms on hover/press either (colour fades only). */
+/* Reduced motion: no transforms on hover/press either (colour fades only). The trust and price
+   cards no longer move at all: they are not links (UI revamp P5). */
 @media (prefers-reduced-motion: reduce) {
-  .mkt-trust-card:hover,
-  .mkt-price-card:hover,
   .mkt-btn:active,
   .mkt-mobilenav__toggle:active {
     transform: none;
@@ -2551,9 +2600,5 @@ section[id],
   .mkt-btn:hover .mkt-btn__arrow,
   .mkt-mobilenav__list a:hover .ph-fill {
     transform: none;
-  }
-  .mkt-trust-card,
-  .mkt-price-card {
-    transition: border-color var(--duration-fade) linear, background-color var(--duration-fade) linear;
   }
 }
