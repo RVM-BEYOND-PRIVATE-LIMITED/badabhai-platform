@@ -169,3 +169,41 @@ describe("PhoneProofPrompt — request a code, then verify", () => {
     expect(textOf(tree)).toContain(M.PHONE_PROOF_PHONE_CHANGED);
   });
 });
+
+describe("PhoneProofPrompt — a dropped connection (the action's promise rejects)", () => {
+  it("requesting a code: says unavailable, stays on the prompt, and can be pressed again", async () => {
+    actions.requestPhoneProofAction.mockRejectedValue(new TypeError("Failed to fetch"));
+    click(button(render(), "Confirm your number"));
+    // settle() would reject if the transition threw (the error boundary in the browser).
+    await h.settle();
+    const tree = render();
+    const toast = findByType(tree, Toast).find((t) => propsOf(t).tone === "danger");
+    expect(textOf(propsOf(toast!).children as ReactNode)).toBe(M.PHONE_PROOF_UNAVAILABLE);
+    expect(propsOf(button(tree, "Confirm your number")!).disabled).toBe(false);
+    expect(codeInput(tree)).toBeUndefined();
+  });
+
+  it("verifying: says unavailable, keeps the typed code, and a retry REUSES the key", async () => {
+    // The code may have been used by the lost request: only a replay of its key can answer.
+    actions.verifyPhoneProofAction
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({ ok: true });
+    h.reset(seed({ step: "sent", code: "123456" }));
+    click(button(render(), "Confirm number"));
+    await h.settle();
+    let tree = render();
+    const toast = findByType(tree, Toast).find((t) => propsOf(t).tone === "danger");
+    expect(textOf(propsOf(toast!).children as ReactNode)).toBe(M.PHONE_PROOF_UNAVAILABLE);
+    expect(propsOf(codeInput(tree)!).value).toBe("123456");
+    expect(propsOf(button(tree, "Confirm number")!).disabled).toBe(false);
+
+    click(button(tree, "Confirm number"));
+    await h.settle();
+    const keysSent = actions.verifyPhoneProofAction.mock.calls.map(
+      (c) => (c[0] as { idempotencyKey: string }).idempotencyKey,
+    );
+    expect(keysSent).toEqual(["key-attempt-1", "key-attempt-1"]);
+    tree = render();
+    expect(textOf(tree)).toContain("Confirmed");
+  });
+});

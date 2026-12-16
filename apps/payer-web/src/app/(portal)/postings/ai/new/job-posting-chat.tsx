@@ -20,6 +20,7 @@ import { Chip } from "../../../../../components/ds/chip";
 import { PortalLink } from "../../../../../components/portal-link";
 import { usePortalNavigation } from "../../../../../components/portal-navigation";
 import { postingsErrorMessage } from "../../../../../lib/postings-messages";
+import { rethrowNavigation } from "../../../../../lib/navigation-signal";
 import { DraftPreview } from "./draft-preview";
 import {
   publishJobPostingChatAction,
@@ -158,8 +159,17 @@ export function JobPostingChat({
   function begin(action: ChatAction, run: () => Promise<void>) {
     setError(null);
     setActing(action);
-    startTransition(() => {
-      void run().finally(() => setActing(null));
+    startTransition(async () => {
+      try {
+        await run();
+      } catch (err) {
+        rethrowNavigation(err);
+        // The request got no answer at all (a dropped connection): the action's promise rejects
+        // instead of answering. Say so and keep the conversation — never an uncaught error.
+        setError(postingsErrorMessage("server_unreachable"));
+      } finally {
+        setActing(null);
+      }
     });
   }
 

@@ -18,6 +18,7 @@ import {
   loadPostingTradeFormAction,
   type LoadPostingTradeFormResult,
 } from "./trade-form-action";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 /**
  * #3020 — THE COMPANY TRADE PICKER. One copy for New posting, Edit posting and the AI chat's
@@ -47,6 +48,12 @@ export async function loadPostingTradeFormCached(
   const pending = inFlight.get(roleKind);
   if (pending !== undefined) return pending;
   const request = loadPostingTradeFormAction(roleKind)
+    .catch((err: unknown): LoadPostingTradeFormResult => {
+      rethrowNavigation(err);
+      // A rejected Server Action promise (offline / deploy mid-session) is an unreachable API, as
+      // the action itself would say: nothing is cached, and the picker stops loading.
+      return { ok: false, problem: { kind: "unreachable" } };
+    })
     .then((result) => {
       if (result.ok) formCache.set(roleKind, result.trade);
       return result;

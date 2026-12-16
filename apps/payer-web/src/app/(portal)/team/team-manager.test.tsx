@@ -357,6 +357,22 @@ describe("TeamManager — Remove asks first (generic DS Dialog), then returns fo
     expect(toastShow).toHaveBeenCalledWith({ tone: "success", message: "Member removed." });
   });
 
+  it("a removal that gets NO answer (a dropped connection) is a refusal — never the error page", async () => {
+    reset();
+    toastShow.mockClear();
+    removeMemberAction.mockRejectedValue(new TypeError("Failed to fetch"));
+    stateQueue = ["", null, recruiter];
+    const dialog = dialogOf(TeamManager({ members: [recruiter] }) as ReactElement);
+    footerButtons(dialog)[1]!.onClick();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(removeMemberAction).toHaveBeenCalledWith({ memberId: "mem-1" });
+    expect(setters[1]).toHaveBeenLastCalledWith({
+      ok: false,
+      text: "Couldn't reach BadaBhai. Please retry.",
+    });
+    expect(toastShow).not.toHaveBeenCalled();
+  });
+
   /**
    * A stub `document`: where focus IS (`activeElement`, the body when focus was lost) and the two
    * controls focus may be put on. `focus` records every call.
@@ -547,6 +563,19 @@ describe("TeamManager — an invite whose email was not sent (#3178)", () => {
     const text = gatherText(findByClass(tree, "alert--warning")[0]!);
     expect(text).toContain(line);
     expect(text).not.toContain("@");
+  });
+
+  it("an invite that gets NO answer (a dropped connection) is a refusal: retry line, email kept", async () => {
+    reset();
+    inviteMemberAction.mockRejectedValue(new TypeError("Failed to fetch"));
+    stateQueue = ["hire@acme.example", null, null];
+    await submitInvite(TeamManager({ members: [] }) as ReactElement);
+    expect(setters[1]).toHaveBeenLastCalledWith({
+      ok: false,
+      text: "Couldn't reach BadaBhai. Please retry.",
+    });
+    expect(setters[0]).not.toHaveBeenCalled(); // what was typed stays
+    expect(toastShow).not.toHaveBeenCalled();
   });
 
   it("a refusal still renders the danger band", () => {

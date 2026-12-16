@@ -599,3 +599,36 @@ describe("capacity panel — #2085 L2: a held key is never sent under a differen
     expect(sentKeys()).toEqual(["key-1", "key-1"]);
   });
 });
+
+/**
+ * A request that gets NO answer (offline, a dropped connection, a deploy mid-session) rejects the
+ * action's promise. The outcome is UNKNOWN — the server may have recorded the upgrade — so it is
+ * the failure path: said in the panel, the tier no longer busy, and the key KEPT for a replay.
+ */
+describe("capacity panel — a dropped connection (the action's promise rejects)", () => {
+  /** Every transition's promise: React drops `pending` once it settles. */
+  let runs: unknown[] = [];
+  beforeEach(() => {
+    runs = [];
+    useTransition.mockImplementation(() => [false, (cb) => void runs.push(cb())]);
+  });
+  afterEach(() => {
+    useTransition.mockImplementation(() => [false, (cb) => cb()]);
+  });
+
+  it("says it could not reach BadaBhai, clears the busy tier, and a retry REUSES the key", async () => {
+    const { NETWORK_ERROR_MESSAGE } = await import("../../../lib/api-error-messages");
+    upgradeCapacityAction.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await confirmUpgrade(TIER_B);
+    // Settled, not thrown to the error boundary.
+    await expect(Promise.all(runs)).resolves.toEqual([undefined]);
+    expect(argsOf(stateSetters[0]!)).toEqual([TIER_B.code, null]); // busy, then not
+    expect(argsOf(stateSetters[ERROR_IDX]!)).toEqual([null, NETWORK_ERROR_MESSAGE]);
+    expect(toastShow).not.toHaveBeenCalled();
+    expect(routerRefresh).not.toHaveBeenCalled();
+
+    upgradeCapacityAction.mockResolvedValueOnce({ ok: true, resumedCount: 0, allowance: 10 });
+    await confirmUpgrade(TIER_B);
+    expect(sentKeys()).toEqual(["key-1", "key-1"]);
+  });
+});

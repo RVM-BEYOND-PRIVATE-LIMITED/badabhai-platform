@@ -13,6 +13,7 @@ import { formatInr } from "../../../../lib/format";
 import { day, payoutBlockedLabel } from "../../../../lib/agency-view";
 import { Badge, Button } from "../../../../components/ds";
 import { agencyErrorMessage } from "../../../../lib/agency-messages";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 import { requestPayoutAction } from "./supply-actions";
 
 /**
@@ -53,7 +54,15 @@ export function PayoutPanel({
   function handleRequest() {
     setOutcome(null);
     startTransition(async () => {
-      const res = await requestPayoutAction();
+      let res: Awaited<ReturnType<typeof requestPayoutAction>>;
+      try {
+        res = await requestPayoutAction();
+      } catch (err) {
+        rethrowNavigation(err);
+        // A rejected Server Action promise (offline / deploy mid-session): the outcome is unknown,
+        // so it reads as the transient failure — the server re-checks the balance on a retry.
+        res = { ok: false, error: "network_error" };
+      }
       if (res.ok) {
         setOutcome({ kind: "created", amountInr: res.amountInr, accrualCount: res.accrualCount });
         router.refresh(); // re-read history + earnings (paired with revalidatePath).

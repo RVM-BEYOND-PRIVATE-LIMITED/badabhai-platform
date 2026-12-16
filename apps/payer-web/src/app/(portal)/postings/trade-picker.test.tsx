@@ -20,6 +20,8 @@ const useState = vi.fn((initial: unknown) => {
   return [i < stateQueue.length ? stateQueue[i] : initial, vi.fn()] as const;
 });
 
+// A no-op unless a test runs the effect (the picked trade's form load) itself.
+const useEffect = vi.fn((_fn: () => void): void => undefined);
 vi.mock("react", async () => {
   const actual = await vi.importActual<typeof ReactModule>("react");
   let ids = 0;
@@ -27,7 +29,7 @@ vi.mock("react", async () => {
     ...actual,
     useId: () => `:r${(ids += 1)}:`,
     useState: (initial: unknown) => useState(initial),
-    useEffect: () => undefined,
+    useEffect: (fn: () => void) => useEffect(fn),
     useRef: (initial: unknown) => ({ current: initial }),
   };
 });
@@ -147,6 +149,31 @@ describe("PostingTradePicker — one form per trade, cached for the session", ()
     await loadPostingTradeFormCached("trade_0");
     expect(loadPostingTradeFormAction).toHaveBeenCalledTimes(1);
     expect(loadPostingTradeFormAction).toHaveBeenCalledWith("trade_0");
+  });
+
+  it("a dropped connection (the action's promise rejects) is an unreachable API, and is not cached", async () => {
+    loadPostingTradeFormAction.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await expect(loadPostingTradeFormCached("trade_0")).resolves.toEqual({
+      ok: false,
+      problem: { kind: "unreachable" },
+    });
+    // A retry reads again rather than replaying the failure.
+    loadPostingTradeFormAction.mockResolvedValueOnce({ ok: true, trade: DETAIL });
+    await expect(loadPostingTradeFormCached("trade_0")).resolves.toEqual({ ok: true, trade: DETAIL });
+    expect(loadPostingTradeFormAction).toHaveBeenCalledTimes(2);
+  });
+
+  it("…and the picker stops loading and names the cause instead of spinning for good", async () => {
+    loadPostingTradeFormAction.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    useEffect.mockImplementationOnce((fn) => fn());
+    const onFormLoaded = vi.fn();
+    const first = useState.mock.results.length;
+    pick({ value: "trade_0", onFormLoaded });
+    // useState order: query, loading, loadProblem.
+    const setter = (i: number) => useState.mock.results[first + i]!.value[1] as ReturnType<typeof vi.fn>;
+    await vi.waitFor(() => expect(setter(1)).toHaveBeenLastCalledWith(false));
+    expect(setter(2)).toHaveBeenLastCalledWith({ kind: "unreachable" });
+    expect(onFormLoaded).toHaveBeenLastCalledWith(null);
   });
 
   it("coalesces concurrent requests for the same trade", async () => {

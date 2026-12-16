@@ -3,6 +3,8 @@ import type { ReactElement, ReactNode } from "react";
 import type * as ReactModule from "react";
 import { createPostingInputSchema } from "../../../../lib/contracts";
 import { TRADE_FORM_KINDS_ALL } from "../../../../lib/job-roles";
+import { NETWORK_ERROR_MESSAGE } from "../../../../lib/api-error-messages";
+import { POSTINGS_UNREACHABLE_MESSAGE } from "../../../../lib/postings-messages";
 
 /**
  * EMPLOYER POSTING-FORM tests (PR-B). The form is the traceable SOURCE of every card field, so
@@ -168,7 +170,11 @@ vi.mock("../../../../components/portal-navigation", () => ({
   usePortalNavigation: () => ({ pending: false, navigate }),
 }));
 const createPostingAction = vi.fn(async (_input: unknown) => ({ ok: true, postingId: "p1", published: true }));
-vi.mock("./actions", () => ({ createPostingAction: (i: unknown) => createPostingAction(i) }));
+const createPostingCheckoutAction = vi.fn(async (_input: unknown) => ({ ok: false, error: "x" }));
+vi.mock("./actions", () => ({
+  createPostingAction: (i: unknown) => createPostingAction(i),
+  createPostingCheckoutAction: (i: unknown) => createPostingCheckoutAction(i),
+}));
 vi.mock("./match-actions", () => ({ previewReachAction: vi.fn(async () => ({ ok: false, error: "x" })) }));
 // The interactive, hook-using picker is replaced with a hookless stand-in that still renders the
 // vocabulary it was HANDED, so "the form passes the server list down" stays a real assertion.
@@ -1146,5 +1152,70 @@ describe("isNewPostingDirty — what makes leaving ask first (W4)", () => {
     expect(
       isNewPostingDirty({ ...blank, selection: { matchSkillIds: ["s1"], untickedRelatedIds: [] } }),
     ).toBe(false);
+  });
+});
+
+describe("PostingForm — a dropped connection (a Server Action's promise rejects)", () => {
+  /** Run the next render's transition by hand, so the test can see it settle. */
+  function captureTransition(): { done?: unknown } {
+    const box: { done?: unknown } = {};
+    useTransition.mockImplementationOnce(() => [
+      false,
+      (cb) => {
+        box.done = cb();
+      },
+    ]);
+    return box;
+  }
+
+  it("a rejected publish says so in the banner, ends the transition, and keeps every typed field", async () => {
+    createPostingAction.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    discardDraft.mockClear();
+    const transition = captureTransition();
+    const tree = render({
+      fields: FULL_FIELDS,
+      fieldErrors: {},
+      requirements: ["Fanuc control"],
+      benefits: ["PF + ESI"],
+    });
+    findForm(tree)!.props.onSubmit({ preventDefault: () => undefined });
+    // The transition settles (so "Publishing…" clears) instead of throwing to the error boundary.
+    await expect(transition.done).resolves.toBeUndefined();
+    // useState order: fields (0), fieldErrors, error (2), navigating (3), …
+    expect(setters[2]).toHaveBeenLastCalledWith(POSTINGS_UNREACHABLE_MESSAGE);
+    expect(setters[0]).not.toHaveBeenCalled();
+    expect(setters[3]).not.toHaveBeenCalled();
+    expect(discardDraft).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("a rejected Starter pack checkout still lands on the live job, saying the payment didn't start", async () => {
+    createPostingAction.mockResolvedValueOnce({
+      ok: true,
+      postingId: "p1",
+      published: true,
+      reached: 42,
+      checkout: { packCode: "starter", expectedPriceInr: 499, jobPostingId: "p1" },
+    } as never);
+    createPostingCheckoutAction.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    toastShow.mockClear();
+    const transition = captureTransition();
+    const tree = render({
+      fields: FULL_FIELDS,
+      fieldErrors: {},
+      requirements: ["Fanuc control"],
+      benefits: ["PF + ESI"],
+    });
+    findForm(tree)!.props.onSubmit({ preventDefault: () => undefined });
+    await expect(transition.done).resolves.toBeUndefined();
+    expect(toastShow).toHaveBeenCalledTimes(1);
+    expect(toastShow.mock.calls[0]![0]).toMatchObject({ tone: "danger", title: "Your job is live" });
+    expect((toastShow.mock.calls[0]![0] as { message: string }).message).toContain(
+      NETWORK_ERROR_MESSAGE,
+    );
+    expect(navigate).toHaveBeenCalledWith("/postings/p1/applicants?reached=42", {
+      pendingLabel: "Applicants",
+      refresh: true,
+    });
   });
 });

@@ -49,8 +49,12 @@ vi.mock("./company-profile-actions", () => ({
 }));
 
 const { CompanyProfileForm } = await import("./company-profile-form");
-const { COMPANY_PROFILE_DUPLICATE_GSTIN, COMPANY_PROFILE_SAVED, COMPANY_PROFILE_UPDATED } =
-  await import("./company-profile-messages");
+const {
+  COMPANY_PROFILE_DUPLICATE_GSTIN,
+  COMPANY_PROFILE_SAVE_ERROR,
+  COMPANY_PROFILE_SAVED,
+  COMPANY_PROFILE_UPDATED,
+} = await import("./company-profile-messages");
 const { GSTIN_FORMAT_MESSAGE } = await import("../../../lib/contracts");
 
 const PROFILE: CompanyProfile = {
@@ -506,5 +510,53 @@ describe("CompanyProfileForm — edit mode (#3109)", () => {
     );
     (p(cancel).onClick as () => void)();
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("CompanyProfileForm — a dropped connection (the action's promise rejects)", () => {
+  /** The next render's transition, captured: React drops `pending` once its promise settles. */
+  function captureTransition(): () => unknown {
+    let run: unknown;
+    useTransition.mockImplementationOnce(() => [false, (cb) => void (run = cb())]);
+    return () => run;
+  }
+  const setter = (slot: number) => useState.mock.results[slot]!.value[1] as ReturnType<typeof vi.fn>;
+
+  it("registration: the neutral save error, and nothing typed is cleared", async () => {
+    saveCompanyProfileAction.mockRejectedValue(new TypeError("Failed to fetch"));
+    const run = captureTransition();
+    submit(render({}));
+    await expect(run()).resolves.toBeUndefined();
+    // Slots: values, fieldErrors, error. The values are never written (a success clears PII).
+    expect(setter(2)).toHaveBeenLastCalledWith(COMPANY_PROFILE_SAVE_ERROR);
+    expect(setter(0)).not.toHaveBeenCalled();
+    expect(toastShow).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+
+    const tree = render({}, { kind: "employer", profile: PROFILE }, COMPANY_PROFILE_SAVE_ERROR);
+    expect(textOf(tree)).toContain(COMPANY_PROFILE_SAVE_ERROR);
+    const byId = (id: string) => findAll(tree, Input).find((el) => p(el).id === id);
+    expect(p(byId("company-profile-gstin")!).value).toBe(VALID.gstNumber);
+    expect(p(byId("company-profile-contact")!).value).toBe(VALID.contactPerson);
+    const save = findAll(tree, Button).find((b) => p(b).type === "submit")!;
+    expect(p(save).disabled).toBe(false);
+  });
+
+  it("edit: the neutral save error, the edits kept, nothing re-read", async () => {
+    updateCompanyProfileAction.mockRejectedValue(new TypeError("Failed to fetch"));
+    const onSaved = vi.fn();
+    const run = captureTransition();
+    submit(
+      render(
+        { ...EDIT_VALUES, hqCity: "Mumbai" },
+        { kind: "employer", profile: PROFILE, mode: "edit", onSaved },
+      ),
+    );
+    await expect(run()).resolves.toBeUndefined();
+    expect(setter(2)).toHaveBeenLastCalledWith(COMPANY_PROFILE_SAVE_ERROR);
+    expect(setter(0)).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(toastShow).not.toHaveBeenCalled();
   });
 });

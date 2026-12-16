@@ -6,6 +6,7 @@ import { agencyKycInputSchema, type AgencyKyc } from "../../../../lib/contracts"
 import { maskLast4 } from "../../../../lib/masking";
 import { Badge, Button, Input } from "../../../../components/ds";
 import { agencyErrorMessage } from "../../../../lib/agency-messages";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 import { submitKycAction } from "./supply-actions";
 
 /**
@@ -53,7 +54,15 @@ export function KycPanel({ kyc }: { kyc: AgencyKyc }) {
     }
     setErrors({});
     startTransition(async () => {
-      const res = await submitKycAction(parsed.data);
+      let res: Awaited<ReturnType<typeof submitKycAction>>;
+      try {
+        res = await submitKycAction(parsed.data);
+      } catch (err) {
+        rethrowNavigation(err);
+        // A rejected Server Action promise (offline / deploy mid-session) is a failed submit: say
+        // so and keep the typed details, instead of throwing the page to the error boundary.
+        res = { ok: false, error: "network_error" };
+      }
       if (res.ok) {
         setCurrent(res.kyc);
         setForm({ pan: "", bankAccount: "", ifsc: "", accountHolderName: "" });

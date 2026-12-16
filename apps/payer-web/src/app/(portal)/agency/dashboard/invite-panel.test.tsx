@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import type { ReactElement, ReactNode } from "react";
 import type * as ReactModule from "react";
+import { NETWORK_ERROR_MESSAGE } from "../../../../lib/api-error-messages";
 
 /**
  * AGENCY-INVITE-PANEL tests — INLINE PII screen (C11) + A11Y-OF-FAILURE (B8).
@@ -352,5 +353,26 @@ describe("AgencyInvitePanel — F19: 'Create invite link' right under the consen
     const summary = elementsOf(optionsOf(tree)).find((e) => e.type === "summary")!;
     (summary.props.onClick as (e: { preventDefault: () => void }) => void)({ preventDefault: () => {} });
     expect(setOptionsOpen).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("AgencyInvitePanel — a dropped connection (the action's promise rejects)", () => {
+  it("says so inline, ends the transition (no spinner), and keeps the typed options", async () => {
+    createInviteAction.mockReset().mockRejectedValue(new TypeError("Failed to fetch"));
+    let transition: unknown;
+    useTransition.mockImplementationOnce(() => [
+      false,
+      (cb) => {
+        transition = cb();
+      },
+    ]);
+    const first = useState.mock.results.length;
+    submit(renderState(["pune-gate-2", null, null, false, null, "paid", "welder", "pune-west", null]));
+    // The transition settles (so `pending` clears) instead of throwing to the error boundary.
+    await expect(transition).resolves.toBeUndefined();
+    const setter = (i: number) => useState.mock.results[first + i]!.value[1] as ReturnType<typeof vi.fn>;
+    // useState order: campaign, campaignError, invite, copied, error, medium, role, city, …
+    expect(setter(4)).toHaveBeenLastCalledWith(NETWORK_ERROR_MESSAGE);
+    for (const typed of [0, 5, 6, 7]) expect(setter(typed), String(typed)).not.toHaveBeenCalled();
   });
 });

@@ -5,6 +5,7 @@ import { Icon } from "@badabhai/icons";
 import { Badge, Chip, InlineNotice } from "../../../../components/ds";
 import type { MatchSkillWire, ReachPreview } from "../../../../lib/contracts";
 import { postingsErrorMessage } from "../../../../lib/postings-messages";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 import { previewReachAction } from "./match-actions";
 
 /**
@@ -89,10 +90,16 @@ export function MatchSkillPicker({
     }
     const id = ++latest.current;
     setLoading(true);
-    void previewReachAction({
+    const reading = previewReachAction({
       matchSkillIds: selection.matchSkillIds,
       untickedRelatedIds: selection.untickedRelatedIds,
-    }).then((res) => {
+    }).catch((err: unknown) => {
+      rethrowNavigation(err);
+      // A rejected Server Action promise (offline / deploy mid-session) is a failed preview like
+      // any other — never a counter left loading for good.
+      return { ok: false as const, error: "server_unreachable" };
+    });
+    void reading.then((res) => {
       if (id !== latest.current) return; // a newer selection already won
       setLoading(false);
       if (res.ok) {

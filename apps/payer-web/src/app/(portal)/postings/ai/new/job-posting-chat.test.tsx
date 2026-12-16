@@ -386,6 +386,33 @@ describe("choose screen — continue where you left off (cross-device)", () => {
   });
 });
 
+/* ── a request that gets NO answer at all (a dropped connection) ──────────────────── */
+
+describe("JobPostingChat — a request that gets no answer at all", () => {
+  const RETRY = "Could not reach the server. Please retry.";
+  const dropped = () => new TypeError("Failed to fetch");
+
+  it("Start: says to retry and the button stops spinning — no uncaught error", async () => {
+    startJobPostingChatAction.mockRejectedValueOnce(dropped());
+    const acc = render({ resumable: [] });
+    button(acc, "Start chat")?.onClick?.();
+    await flush();
+    expect(setters[2]).toHaveBeenLastCalledWith(RETRY); // error
+    expect(setters[7]).toHaveBeenLastCalledWith(null); // acting
+  });
+
+  it("Send: says to retry and keeps the payer's own line in the transcript", async () => {
+    sendJobPostingChatMessageAction.mockRejectedValueOnce(dropped());
+    const acc = render({ convo: CONVO });
+    button(acc, "6-10")?.onClick?.();
+    await flush();
+    expect(setters[2]).toHaveBeenLastCalledWith(RETRY);
+    expect(setters[7]).toHaveBeenLastCalledWith(null);
+    const shown = setters[0]!.mock.calls[0]![0] as { lines: { role: string; text: string }[] };
+    expect(shown.lines.at(-1)).toEqual({ role: "payer", text: "6-10" });
+  });
+});
+
 /* ── 1b. ONE primary on the choose screen (F18) ───────────────────────────────────── */
 
 describe("choose screen — ONE primary action (F18)", () => {

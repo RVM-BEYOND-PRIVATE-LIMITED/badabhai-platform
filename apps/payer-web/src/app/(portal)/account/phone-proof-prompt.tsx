@@ -3,13 +3,19 @@
 import { useEffect, useState, useTransition } from "react";
 import { Badge, Button, Input, Toast } from "../../../components/ds";
 import { maskLast4 } from "../../../lib/masking";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 import { requestPhoneProofAction, verifyPhoneProofAction } from "./phone-proof-actions";
-import type { PhoneProofFailureReason } from "./phone-proof-actions";
+import type {
+  PhoneProofFailureReason,
+  RequestPhoneProofResult,
+  VerifyPhoneProofResult,
+} from "./phone-proof-actions";
 import {
   PHONE_PROOF_CODE_ERROR,
   PHONE_PROOF_CODE_HELPER,
   PHONE_PROOF_CONFIRMED,
   PHONE_PROOF_PROMPT,
+  PHONE_PROOF_UNAVAILABLE,
   PHONE_PROOF_VERIFIED,
 } from "./messages";
 
@@ -34,6 +40,13 @@ export interface PhoneProofPromptProps {
 }
 
 type Step = "idle" | "sent";
+
+/** A request that got no answer (the action's promise rejected): the action's own "unavailable". */
+const UNREACHABLE: { ok: false; error: string; reason: PhoneProofFailureReason } = {
+  ok: false,
+  error: PHONE_PROOF_UNAVAILABLE,
+  reason: "unavailable",
+};
 
 /** A random UUID for `Idempotency-Key` (PII-free; one per verify attempt). */
 function mintAttemptKey(): string {
@@ -71,7 +84,15 @@ export function PhoneProofPrompt({ proven, phoneLast4 }: PhoneProofPromptProps) 
     if (pending) return;
     setError(null);
     startTransition(async () => {
-      const res = await requestPhoneProofAction();
+      let res: RequestPhoneProofResult;
+      try {
+        res = await requestPhoneProofAction();
+      } catch (err) {
+        rethrowNavigation(err);
+        // A rejected Server Action promise (offline / deploy mid-session) is the action's own
+        // "unavailable" — not a throw to the error boundary.
+        res = UNREACHABLE;
+      }
       if (res.ok) {
         setStep("sent");
         setCooldown(res.resendInSeconds);
@@ -105,7 +126,15 @@ export function PhoneProofPrompt({ proven, phoneLast4 }: PhoneProofPromptProps) 
     setAttemptCode(submitted);
 
     startTransition(async () => {
-      const res = await verifyPhoneProofAction({ code: submitted, idempotencyKey: key });
+      let res: VerifyPhoneProofResult;
+      try {
+        res = await verifyPhoneProofAction({ code: submitted, idempotencyKey: key });
+      } catch (err) {
+        rethrowNavigation(err);
+        // A lost answer: the code may have been used. "unavailable" KEEPS the key, so a retry of
+        // this code replays the first attempt (see handleRetryState).
+        res = UNREACHABLE;
+      }
       if (res.ok) {
         setProvenNow(true);
         setError(null);

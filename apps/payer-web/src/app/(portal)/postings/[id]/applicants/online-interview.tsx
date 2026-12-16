@@ -9,6 +9,11 @@ import {
   scheduleOnlineInterviewAction,
   type OnlineInterviewResult,
 } from "./online-interview-actions";
+import { NETWORK_ERROR_MESSAGE } from "../../../../../lib/api-error-messages";
+import { rethrowNavigation } from "../../../../../lib/navigation-signal";
+
+/** The answer when the request got none at all (a dropped connection): the plain retry line. */
+const NO_ANSWER: OnlineInterviewResult = { ok: false, kind: "error", message: NETWORK_ERROR_MESSAGE };
 
 const DURATIONS = [30, 45, 60, 90, 120];
 
@@ -95,7 +100,16 @@ export function OnlineInterview({
   useEffect(() => {
     let alive = true;
     void (async () => {
-      const res = await getOnlineInterviewAction({ jobId: jobPostingId, workerId });
+      let res: OnlineInterviewResult;
+      try {
+        res = await getOnlineInterviewAction({ jobId: jobPostingId, workerId });
+      } catch (err) {
+        rethrowNavigation(err);
+        // No answer at all: draw nothing, as for a row the feature does not apply to (most rows),
+        // rather than a failure line on every card. A reload reads it again.
+        if (alive) setState("hidden");
+        return;
+      }
       if (!alive) return;
       if (!res.ok) {
         if (res.kind === "hidden" || res.kind === "not_campus") {
@@ -138,12 +152,18 @@ export function OnlineInterview({
     }
     setBusy(true);
     setError(null);
-    const res = await scheduleOnlineInterviewAction({
-      jobId: jobPostingId,
-      workerId,
-      interviewAt: iso,
-      durationMinutes: duration,
-    });
+    let res: OnlineInterviewResult;
+    try {
+      res = await scheduleOnlineInterviewAction({
+        jobId: jobPostingId,
+        workerId,
+        interviewAt: iso,
+        durationMinutes: duration,
+      });
+    } catch (err) {
+      rethrowNavigation(err);
+      res = NO_ANSWER;
+    }
     setBusy(false);
     if (!res.ok) {
       if (res.kind === "hidden") {
@@ -162,7 +182,13 @@ export function OnlineInterview({
   async function cancel(): Promise<void> {
     setBusy(true);
     setError(null);
-    const res = await cancelOnlineInterviewAction({ jobId: jobPostingId, workerId });
+    let res: OnlineInterviewResult;
+    try {
+      res = await cancelOnlineInterviewAction({ jobId: jobPostingId, workerId });
+    } catch (err) {
+      rethrowNavigation(err);
+      res = NO_ANSWER;
+    }
     setBusy(false);
     setConfirmCancel(false);
     if (!res.ok) {

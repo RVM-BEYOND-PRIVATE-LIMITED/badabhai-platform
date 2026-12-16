@@ -3,7 +3,13 @@
 import { useRef, useState, useTransition } from "react";
 import type { CompanyLogo } from "../../../lib/contracts";
 import { Avatar, Button, InlineNotice } from "../../../components/ds";
-import { removeCompanyLogoAction, uploadCompanyLogoAction } from "./company-logo-actions";
+import { NETWORK_ERROR_MESSAGE } from "../../../lib/api-error-messages";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
+import {
+  removeCompanyLogoAction,
+  uploadCompanyLogoAction,
+  type CompanyLogoResult,
+} from "./company-logo-actions";
 
 /**
  * #3116 — the company logo: a preview, "Upload / Replace" and "Remove". The image is stored in the
@@ -41,7 +47,15 @@ export function CompanyLogoPanel({
     const data = new FormData();
     data.set("logo", file);
     startTransition(async () => {
-      const result = await uploadCompanyLogoAction(data);
+      let result: CompanyLogoResult;
+      try {
+        result = await uploadCompanyLogoAction(data);
+      } catch (err) {
+        rethrowNavigation(err);
+        // A rejected Server Action promise (offline / deploy mid-session) is a failed upload: say
+        // so and keep the chosen file, instead of throwing the page to the error boundary.
+        result = { ok: false, error: NETWORK_ERROR_MESSAGE };
+      }
       if (!result.ok) {
         setError(result.error);
         return;
@@ -57,7 +71,14 @@ export function CompanyLogoPanel({
     setError(null);
     setSaved(false);
     startTransition(async () => {
-      const result = await removeCompanyLogoAction();
+      let result: CompanyLogoResult;
+      try {
+        result = await removeCompanyLogoAction();
+      } catch (err) {
+        rethrowNavigation(err);
+        // Same for a dropped remove: the logo stays as shown and the panel says why.
+        result = { ok: false, error: NETWORK_ERROR_MESSAGE };
+      }
       if (!result.ok) {
         setError(result.error);
         return;

@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import type { ReactElement, ReactNode } from "react";
 import type * as ReactModule from "react";
 import type { MatchSelection } from "./match-skill-picker";
+import { POSTINGS_UNREACHABLE_MESSAGE } from "../../../../lib/postings-messages";
 
 /**
  * THE RELATED-SKILL AFFORDANCE (#2104 / ADR-0050 Q2).
@@ -32,13 +33,15 @@ const useState = vi.fn((initial: unknown) => {
   ];
 });
 
+// A no-op unless a test runs the effect (the live reach read) itself.
+const useEffect = vi.fn((_fn: () => void): void => undefined);
 vi.mock("react", async () => {
   const actual = await vi.importActual<typeof ReactModule>("react");
   return {
     ...actual,
     useState: (initial: unknown) => useState(initial),
     useRef: (initial: unknown) => ({ current: initial }),
-    useEffect: () => undefined,
+    useEffect: (fn: () => void) => useEffect(fn),
   };
 });
 // The live reach read is the picker's own I/O; this file asserts only what it RENDERS.
@@ -191,5 +194,24 @@ describe("MatchSkillPicker — relatedUnticks={false} (the agency form, ADR-0050
     posted.onClick!();
     // Pressing a picked skill un-picks it (and carries no untick).
     expect(onChange).toHaveBeenCalledWith({ matchSkillIds: [], untickedRelatedIds: [] });
+  });
+});
+
+describe("MatchSkillPicker — a dropped connection (the reach read's promise rejects)", () => {
+  it("reads as a failed preview: the counter stops loading, says so, and keeps the last good count", async () => {
+    const { previewReachAction } = await import("./match-actions");
+    vi.mocked(previewReachAction).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    useEffect.mockImplementationOnce((fn) => fn());
+    const onPreviewChange = vi.fn();
+    const first = useState.mock.results.length;
+    stateQueue = [PREVIEW];
+    stateCursor = 0;
+    MatchSkillPicker({ vocabulary: VOCAB, selection: SELECTION, onChange: vi.fn(), onPreviewChange });
+    const setter = (i: number) => useState.mock.results[first + i]!.value[1] as ReturnType<typeof vi.fn>;
+    // useState order: preview, error, loading.
+    await vi.waitFor(() => expect(setter(2)).toHaveBeenLastCalledWith(false));
+    expect(setter(1)).toHaveBeenLastCalledWith(POSTINGS_UNREACHABLE_MESSAGE);
+    expect(setter(0)).not.toHaveBeenCalled();
+    expect(onPreviewChange).toHaveBeenLastCalledWith(null);
   });
 });

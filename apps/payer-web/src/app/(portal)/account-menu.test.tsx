@@ -55,6 +55,11 @@ vi.mock("react", async () => {
 // real server round-trip (parity with how layout.test mocks ./logout-button).
 const logoutAction = vi.fn();
 vi.mock("./logout-action", () => ({ logoutAction: () => logoutAction() }));
+// The portal's ToastProvider: a sign-out that got no answer is said through it.
+const toastShow = vi.fn();
+vi.mock("../../components/ds/toast-provider", () => ({
+  useToast: () => ({ show: (t: unknown) => toastShow(t), dismiss: vi.fn() }),
+}));
 // The posting drafts' sign-out sweep (its storage rules are lib/posting-draft.test.ts's).
 const clearAllPostingDrafts = vi.fn();
 vi.mock("../../lib/posting-draft", () => ({
@@ -70,6 +75,7 @@ vi.mock("next/link", () => ({
 }));
 
 const { AccountMenu } = await import("./account-menu");
+const { NETWORK_ERROR_MESSAGE } = await import("../../lib/api-error-messages");
 const { NAV_PENDING_DELAY_MS, resetNavigationForTests, shownNavigation } = await import(
   "../../components/nav-pending-store"
 );
@@ -141,7 +147,8 @@ beforeEach(() => {
   effects = [];
   useState.mockClear();
   startTransition.mockClear();
-  logoutAction.mockClear();
+  logoutAction.mockReset();
+  toastShow.mockReset();
   clearAllPostingDrafts.mockClear();
   resetNavigationForTests();
 });
@@ -282,6 +289,29 @@ describe("AccountMenu — Sign out menu item", () => {
     expect(clearAllPostingDrafts.mock.invocationCallOrder[0]!).toBeLessThan(
       logoutAction.mock.invocationCallOrder[0]!,
     );
+  });
+
+  it("a sign-out that gets no answer (offline / deploy mid-session) stays here and says so", async () => {
+    logoutAction.mockRejectedValue(new TypeError("Failed to fetch"));
+    (signOutItem(menuitems())!["onClick"] as () => void)();
+    // The transition settles (the item is enabled again) instead of throwing to the error boundary.
+    await expect(startTransition.mock.results[0]!.value).resolves.toBeUndefined();
+    expect(toastShow).toHaveBeenCalledTimes(1);
+    expect(toastShow).toHaveBeenCalledWith({
+      tone: "danger",
+      title: "Couldn’t sign out",
+      message: NETWORK_ERROR_MESSAGE,
+    });
+  });
+
+  it("the action's own redirect('/login') still goes through (never caught as a failure)", async () => {
+    const redirect = Object.assign(new Error("NEXT_REDIRECT"), {
+      digest: "NEXT_REDIRECT;replace;/login;307;",
+    });
+    logoutAction.mockRejectedValue(redirect);
+    (signOutItem(menuitems())!["onClick"] as () => void)();
+    await expect(startTransition.mock.results[0]!.value).rejects.toBe(redirect);
+    expect(toastShow).not.toHaveBeenCalled();
   });
 
   it("while signing out — the action ends in redirect('/login') — the shell says 'Opening Sign in…'", () => {

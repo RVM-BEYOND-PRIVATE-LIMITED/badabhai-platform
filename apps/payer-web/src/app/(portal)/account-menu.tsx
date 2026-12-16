@@ -4,8 +4,11 @@ import { useCallback, useEffect, useId, useRef, useState, useTransition } from "
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ACTION_ICON, Icon } from "@badabhai/icons";
 import { Avatar, Badge } from "../../components/ds";
+import { useToast } from "../../components/ds/toast-provider";
 import { useNavigationCue } from "../../components/nav-pending";
 import { PortalLink } from "../../components/portal-link";
+import { NETWORK_ERROR_MESSAGE } from "../../lib/api-error-messages";
+import { rethrowNavigation } from "../../lib/navigation-signal";
 import { clearAllPostingDrafts } from "../../lib/posting-draft";
 import { logoutAction } from "./logout-action";
 
@@ -65,6 +68,7 @@ export function AccountMenu({ orgName, email, role, status }: AccountMenuProps) 
   const panelId = `account-menu-${reactId}`;
   const [open, setOpen] = useState(false);
   const [signingOut, startSignOut] = useTransition();
+  const toast = useToast();
   // Sign out ends in the action's `redirect("/login")`: a navigation with no router call. The
   // menu closes as it starts, so its "Signing out…" is out of sight — the shell's bar and its
   // "Opening Sign in…" line say it from the action's own transition until /login has rendered.
@@ -169,7 +173,20 @@ export function AccountMenu({ orgName, email, role, status }: AccountMenuProps) 
             // A shared browser must not hand this payer's unpublished posting drafts to whoever
             // signs in next (lib/posting-draft.ts — the drafts are kept per payer, on this device).
             clearAllPostingDrafts();
-            startSignOut(() => logoutAction());
+            startSignOut(async () => {
+              try {
+                await logoutAction();
+              } catch (err) {
+                rethrowNavigation(err); // the action's redirect("/login") — the normal way out
+                // No answer (offline / deploy mid-session): the payer stays here and is told, not
+                // thrown to the error boundary. The menu item is enabled again for a retry.
+                toast.show({
+                  tone: "danger",
+                  title: "Couldn’t sign out",
+                  message: NETWORK_ERROR_MESSAGE,
+                });
+              }
+            });
           }}
         >
           <Icon name="sign-out" />

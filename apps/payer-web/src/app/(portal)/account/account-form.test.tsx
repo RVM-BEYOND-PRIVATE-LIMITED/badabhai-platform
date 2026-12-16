@@ -146,6 +146,38 @@ describe("AccountForm — #2583: a save is the portal's one success toast", () =
   });
 });
 
+describe("AccountForm — a dropped connection (the action's promise rejects)", () => {
+  it("shows the neutral save error, ends the save and keeps what was typed", async () => {
+    updateAccountAction.mockRejectedValue(new TypeError("Failed to fetch"));
+    let run: unknown;
+    useTransition.mockImplementationOnce(() => [false, (cb) => void (run = cb())]);
+    submit(render({ orgValue: "Acme CNC Works", phoneValue: "98765 43210" }));
+    // The transition settles (React drops `pending`) instead of rejecting to the error boundary.
+    await expect(run).resolves.toBeUndefined();
+    const setter = (slot: number) => useState.mock.results[slot]!.value[1] as ReturnType<typeof vi.fn>;
+    expect(setter(3)).toHaveBeenLastCalledWith(ACCOUNT_SAVE_ERROR);
+    // Nothing typed is cleared (the new-phone input is reset only by a completed save).
+    expect(setter(0)).not.toHaveBeenCalled();
+    expect(setter(1)).not.toHaveBeenCalled();
+    expect(toastShow).not.toHaveBeenCalled();
+
+    // The next frame: the one neutral Toast, the typed values, and Save ready to retry.
+    const tree = render({
+      orgValue: "Acme CNC Works",
+      phoneValue: "98765 43210",
+      error: ACCOUNT_SAVE_ERROR,
+    });
+    const danger = findAll(tree, Toast).filter((t) => p(t).tone === "danger");
+    expect(textOf(p(danger[0]!).children as ReactNode)).toBe(ACCOUNT_SAVE_ERROR);
+    const inputs = findAll(tree, Input);
+    expect(p(inputs.find((el) => p(el).id === "account-org")!).value).toBe("Acme CNC Works");
+    expect(p(inputs.find((el) => p(el).id === "account-phone")!).value).toBe("98765 43210");
+    const save = findAll(tree, Button).find((b) => p(b).type === "submit")!;
+    expect(p(save).disabled).toBe(false);
+    expect(p(save).loading).toBe(false);
+  });
+});
+
 describe("AccountForm — edit affordances", () => {
   it("renders on the shared `form` spine (the page owns the panel surface around it)", () => {
     const tree = render({});

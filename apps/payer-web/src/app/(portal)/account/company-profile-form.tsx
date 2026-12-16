@@ -19,9 +19,15 @@ import { useToast } from "../../../components/ds/toast-provider";
 import { sitePageHref } from "../../../lib/site-links";
 import { normalizePhoneInput } from "../../login/identifier";
 import { usePortalNavigation } from "../../../components/portal-navigation";
-import { saveCompanyProfileAction, updateCompanyProfileAction } from "./company-profile-actions";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
+import {
+  saveCompanyProfileAction,
+  updateCompanyProfileAction,
+  type SaveCompanyProfileResult,
+} from "./company-profile-actions";
 import {
   COMPANY_PROFILE_NO_CHANGES,
+  COMPANY_PROFILE_SAVE_ERROR,
   COMPANY_PROFILE_SAVED,
   COMPANY_PROFILE_UPDATED,
 } from "./company-profile-messages";
@@ -95,6 +101,13 @@ const SIZE_ERROR = "Choose your company size.";
 const AGENCY_TYPE_ERROR = "Choose your agency type.";
 const RECRUITER_ERROR = "Enter a whole number of recruiters (0–100,000).";
 const TERMS_ERROR = "Accept the terms of service and privacy policy to continue.";
+
+/** A save whose request got no answer (the action's promise rejected): the one neutral failure. */
+const UNREACHABLE: SaveCompanyProfileResult = {
+  ok: false,
+  duplicateGstin: false,
+  error: COMPANY_PROFILE_SAVE_ERROR,
+};
 
 /** Field id used for the first-invalid focus move. */
 const FIELD_ID: Record<keyof FormValues, string> = {
@@ -429,7 +442,15 @@ export function CompanyProfileForm({
         return;
       }
       startTransition(async () => {
-        const res = await updateCompanyProfileAction(patch);
+        let res: SaveCompanyProfileResult;
+        try {
+          res = await updateCompanyProfileAction(patch);
+        } catch (err) {
+          rethrowNavigation(err);
+          // A rejected Server Action promise (offline / deploy mid-session) is a failed save like
+          // any other — not a throw to the error boundary that loses the edits.
+          res = UNREACHABLE;
+        }
         if (res.ok) {
           toast.show({ tone: "success", message: COMPANY_PROFILE_UPDATED });
           // Re-read profile from the PATCH response so the summary shows the saved values.
@@ -448,7 +469,13 @@ export function CompanyProfileForm({
 
     const payload = buildPayload(values, kind);
     startTransition(async () => {
-      const res = await saveCompanyProfileAction(payload);
+      let res: SaveCompanyProfileResult;
+      try {
+        res = await saveCompanyProfileAction(payload);
+      } catch (err) {
+        rethrowNavigation(err);
+        res = UNREACHABLE; // as above: the form keeps everything typed
+      }
       if (res.ok) {
         toast.show({ tone: "success", message: COMPANY_PROFILE_SAVED });
         // Write-only fields are not echoed back, so clear them; keep non-PII values on screen.

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement, ReactNode } from "react";
 import type { AgencyJob } from "../../../../../../lib/contracts";
+import { NETWORK_ERROR_MESSAGE } from "../../../../../../lib/api-error-messages";
 
 /**
  * The agency EDIT page's form host (final sweep F02). It replaced the inline row editor on the
@@ -128,6 +129,17 @@ describe("EditAgencyPosting — the save", () => {
     await expect(form().onSubmit(INPUT)).resolves.toEqual({
       ok: false,
       error: "That posting could not be found.",
+    });
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("a dropped connection (the action's promise rejects) is a refused save: said, and stays on the page", async () => {
+    // The form shows a refused result in its error slot and keeps every edit; a rejection thrown
+    // out of onSubmit instead left "Save changes" spinning for good.
+    updateAgencyJobAction.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await expect(form().onSubmit(INPUT)).resolves.toEqual({
+      ok: false,
+      error: NETWORK_ERROR_MESSAGE,
     });
     expect(navigate).not.toHaveBeenCalled();
   });

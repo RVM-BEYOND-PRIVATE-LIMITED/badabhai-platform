@@ -6,6 +6,7 @@ import { AgencyJobForm } from "../../dashboard/agency-job-form";
 import { usePortalNavigation } from "../../../../../components/portal-navigation";
 import { createAgencyJobAction } from "../../dashboard/jobs-actions";
 import { agencyErrorMessage } from "../../../../../lib/agency-messages";
+import { rethrowNavigation } from "../../../../../lib/navigation-signal";
 
 /**
  * The agency's CREATE form on its own page (`/agency/jobs/new`). The form, its worker-card gap
@@ -42,7 +43,15 @@ export function NewAgencyPosting({
       submitLabel="Publish posting"
       onCancel={() => navigate("/agency/jobs", { pendingLabel: "Postings" })}
       onSubmit={async (input) => {
-        const res = await createAgencyJobAction(input);
+        let res: Awaited<ReturnType<typeof createAgencyJobAction>>;
+        try {
+          res = await createAgencyJobAction(input);
+        } catch (err) {
+          rethrowNavigation(err);
+          // A rejected Server Action promise (offline / deploy mid-session) is a failed publish:
+          // the form says so and keeps what was typed, instead of spinning for good.
+          return { ok: false, error: agencyErrorMessage("network_error") };
+        }
         if (!res.ok) return { ok: false, error: agencyErrorMessage(res.error) };
         navigate(`/agency/jobs/${res.job.id}`, { pendingLabel: res.job.title });
         return { ok: true };

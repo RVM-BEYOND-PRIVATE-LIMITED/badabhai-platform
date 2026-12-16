@@ -62,6 +62,7 @@ import { usePostingDraft } from "../../../../../components/use-posting-draft";
 import { DraftRestoredNotice } from "../../../../../components/draft-restored-notice";
 import { LeaveDraftDialog } from "../../../../../components/leave-draft-dialog";
 import { postingsErrorMessage } from "../../../../../lib/postings-messages";
+import { rethrowNavigation } from "../../../../../lib/navigation-signal";
 
 /**
  * Edit a posting (EMPLOYER self-serve; LIVE `PATCH /payer/job-postings/:id`). Every card field +
@@ -495,7 +496,9 @@ export function EditPostingForm({
     const v = read.values;
     const count = parseWholeNumber(fields.vacancies);
     startTransition(async () => {
-      const res = await updatePostingAction({
+      let res: Awaited<ReturnType<typeof updatePostingAction>>;
+      try {
+        res = await updatePostingAction({
         postingId,
         roleTitle: v.title,
         // #2645 — only a role the payer moved (to one of the 16, checked above) is sent.
@@ -542,6 +545,13 @@ export function EditPostingForm({
             }
           : {}),
       });
+      } catch (err) {
+        rethrowNavigation(err);
+        // No answer at all (a dropped connection): the rejection would throw this transition to
+        // the error boundary and lose every field. Say so here; the form keeps what was typed.
+        setError(postingsErrorMessage("server_unreachable"));
+        return;
+      }
       if (res.ok) {
         setNavigating(true);
         draft.discard();

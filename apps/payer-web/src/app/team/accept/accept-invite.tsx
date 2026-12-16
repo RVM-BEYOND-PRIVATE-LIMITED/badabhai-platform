@@ -4,6 +4,8 @@ import { useState, useTransition } from "react";
 import { ACTION_ICON, Icon } from "@badabhai/icons";
 import { Button } from "../../../components/ds";
 import { PortalLink } from "../../../components/portal-link";
+import { NETWORK_ERROR_MESSAGE } from "../../../lib/api-error-messages";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 import { acceptInviteAction } from "../../(portal)/team/actions";
 
 /**
@@ -27,7 +29,14 @@ export function AcceptInvite({ token }: { token: string }) {
   function onAccept() {
     setResult(null);
     startTransition(async () => {
-      setResult(await acceptInviteAction({ token }));
+      try {
+        setResult(await acceptInviteAction({ token }));
+      } catch (err) {
+        rethrowNavigation(err);
+        // No answer (offline / deploy mid-session): a failed accept in the same band, not a throw
+        // to the error boundary.
+        setResult({ ok: false, message: NETWORK_ERROR_MESSAGE });
+      }
     });
   }
 

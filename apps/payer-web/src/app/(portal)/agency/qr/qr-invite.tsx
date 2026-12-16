@@ -70,7 +70,15 @@ export function AgencyQrInvite() {
     startTransition(async () => {
       // No campaign tag on this path: a printed sheet is public, and a stored "who is this
       // for?" label would turn a cardinality into an assertion about a person.
-      const res = await createInviteAction({});
+      let res: Awaited<ReturnType<typeof createInviteAction>>;
+      try {
+        res = await createInviteAction({});
+      } catch (err) {
+        rethrowNavigation(err);
+        // A rejected Server Action promise (offline / deploy mid-session) is a failed mint like
+        // any other — not a throw to the error boundary that loses the typed poster copy.
+        res = { ok: false, error: "network_error" };
+      }
       if (!res.ok) {
         setSheet(null);
         setError(agencyErrorMessage(res.error));

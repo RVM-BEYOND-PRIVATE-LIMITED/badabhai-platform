@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import type { ReactElement, ReactNode } from "react";
 import type * as ReactModule from "react";
 import { QRCodeSVG } from "qrcode.react";
+import { NETWORK_ERROR_MESSAGE } from "../../../../lib/api-error-messages";
 
 /**
  * AGENCY QR INVITE tests — the ABSOLUTE-URL property is the load-bearing one.
@@ -451,5 +452,26 @@ describe("AgencyQrInvite — sharing the sheet without printing it", () => {
     // The blob is not left pinned in memory once the click has been dispatched.
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:fake");
     vi.unstubAllGlobals();
+  });
+});
+
+describe("AgencyQrInvite — a dropped connection (the action's promise rejects)", () => {
+  it("says so inline, ends the transition (no spinner), and keeps the typed poster copy", async () => {
+    withWindow(ORIGIN);
+    createInviteAction.mockReset().mockRejectedValue(new TypeError("Failed to fetch"));
+    let transition: unknown;
+    useTransition.mockImplementationOnce(() => [
+      false,
+      (cb) => {
+        transition = cb();
+      },
+    ]);
+    const tree = render(null);
+    collect(tree).forms[0]!.onSubmit!({ preventDefault: () => {} });
+    // The transition settles (so `pending` clears) instead of throwing to the error boundary.
+    await expect(transition).resolves.toBeUndefined();
+    // setters (source order): sheet, error, campaign, location, headline, …
+    expect(setters[1]).toHaveBeenLastCalledWith(NETWORK_ERROR_MESSAGE);
+    for (const typed of [2, 3, 4]) expect(setters[typed], String(typed)).not.toHaveBeenCalled();
   });
 });

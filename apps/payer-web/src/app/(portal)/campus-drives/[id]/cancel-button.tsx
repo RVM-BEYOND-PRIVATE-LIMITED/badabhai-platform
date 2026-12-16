@@ -3,7 +3,9 @@
 import { useState, useTransition } from "react";
 import { Button, Dialog, InlineNotice } from "../../../../components/ds";
 import { usePortalNavigation } from "../../../../components/portal-navigation";
+import { NETWORK_ERROR_MESSAGE } from "../../../../lib/api-error-messages";
 import { campusDriveErrorCopy } from "../../../../lib/campus-drive-messages";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 import { cancelCampusDriveAction } from "../actions";
 
 /**
@@ -21,7 +23,16 @@ export function CancelCampusDriveButton({ id }: { id: string }) {
     setAsking(false);
     setError(null);
     startTransition(async () => {
-      const res = await cancelCampusDriveAction(id);
+      let res: Awaited<ReturnType<typeof cancelCampusDriveAction>>;
+      try {
+        res = await cancelCampusDriveAction(id);
+      } catch (err) {
+        rethrowNavigation(err);
+        // No answer (offline / deploy mid-session): say so instead of throwing to the error
+        // boundary. A repeat cancel is a 200 server-side, so a retry is safe.
+        setError(NETWORK_ERROR_MESSAGE);
+        return;
+      }
       if (res.ok) {
         navigate(`/campus-drives/${id}`, { pendingLabel: "Campus drive request", refresh: true });
       } else {

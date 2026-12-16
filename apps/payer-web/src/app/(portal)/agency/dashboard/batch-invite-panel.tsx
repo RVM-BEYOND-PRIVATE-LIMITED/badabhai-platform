@@ -152,17 +152,26 @@ export function AgencyBatchInvitePanel() {
     setContextError(ctxErr);
     if (countErr || tagErr || ctxErr) return;
     startTransition(async () => {
-      const res = await createInviteBatchAction({
-        // CARDINALITY ONLY — a number plus optional SCALAR metadata that applies to all N.
-        // Never a list, and never one value per invite.
-        count: Number(count.trim()),
-        campaign: campaign.trim() || undefined,
-        medium: medium || undefined,
-        context:
-          role.trim() || city.trim()
-            ? { role: role.trim() || undefined, city: city.trim() || undefined }
-            : undefined,
-      });
+      let res: Awaited<ReturnType<typeof createInviteBatchAction>>;
+      try {
+        res = await createInviteBatchAction({
+          // CARDINALITY ONLY — a number plus optional SCALAR metadata that applies to all N.
+          // Never a list, and never one value per invite.
+          count: Number(count.trim()),
+          campaign: campaign.trim() || undefined,
+          medium: medium || undefined,
+          context:
+            role.trim() || city.trim()
+              ? { role: role.trim() || undefined, city: city.trim() || undefined }
+              : undefined,
+        });
+      } catch (err) {
+        rethrowNavigation(err);
+        // A rejected Server Action promise (offline / deploy mid-session) would throw the panel to
+        // the error boundary — taking the links already on screen with it. Say so inline instead.
+        setError(agencyErrorMessage("network_error"));
+        return;
+      }
       if (res.ok) {
         setInvites(res.invites);
       } else {
