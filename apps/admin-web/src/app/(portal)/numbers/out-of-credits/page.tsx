@@ -271,6 +271,17 @@ export default async function OutOfCreditsPage({
             columns={COLUMNS}
             rows={page.rows}
             rowKey={(row) => row.payer_id}
+            rowLink={{
+              column: "company",
+              href: (row) => customerHref(row.payer_id),
+              name: (row) =>
+                (row.org_name === undefined ? null : displayName(row.org_name)) ??
+                `company ${shortId(row.payer_id)}`,
+              label: (row) =>
+                row.org_name === undefined || displayName(row.org_name) === null
+                  ? `Company ${shortId(row.payer_id)}`
+                  : undefined,
+            }}
             pager={
               <Pager
                 basePath="/numbers/out-of-credits"
@@ -368,15 +379,10 @@ const COLUMNS: readonly GridColumn<OutOfCreditsRow>[] = [
     header: "Company",
     text: "truncate",
     rowHeader: true,
+    // The row's link (UI revamp P2a): the whole row opens the company, so the name is its text.
     cell: (row) => {
       const name = row.org_name === undefined ? null : displayName(row.org_name);
-      return name ? (
-        <Link href={customerHref(row.payer_id)}>{name}</Link>
-      ) : (
-        <span className="mono" title={row.payer_id}>
-          {shortId(row.payer_id)}
-        </span>
-      );
+      return name ?? <span className="mono">{shortId(row.payer_id)}</span>;
     },
     title: (row) => (row.org_name === undefined ? row.payer_id : (row.org_name ?? row.payer_id)),
   },

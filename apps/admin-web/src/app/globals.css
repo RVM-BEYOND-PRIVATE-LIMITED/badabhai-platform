@@ -4117,7 +4117,8 @@ textarea.field__input {
 .grid__col--date {
   width: max(calc(12ch + 2 * var(--grid-pad-inline)), var(--col-head-w));
 }
-.grid__col--number {
+.grid__col--number,
+.grid__col--tag {
   width: max(calc(8ch + 2 * var(--grid-pad-inline)), var(--col-head-w));
 }
 .grid__col--money,
@@ -4126,6 +4127,13 @@ textarea.field__input {
 }
 .grid__col--actions {
   width: max(calc(12rem + 2 * var(--grid-pad-inline)), var(--col-head-w));
+}
+/* FIGURES LINE UP (UI revamp P2a): a date, number or money column (`isFigureWidth`,
+   data-grid-model.ts) draws its header and cells at the column's end in tabular figures, so a
+   column of counts or sums scans digit under digit. Text, tags, statuses and ids stay at the start. */
+.grid__table :is(th, td).grid__cell--num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
 }
 /* One ⋯ button (`RowMenu`): the small control and its two cell paddings. */
 .grid__col--menu {

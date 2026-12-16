@@ -182,7 +182,7 @@ export default async function CompaniesPage({
     {
       id: "kind",
       header: "Kind",
-      width: "number",
+      width: "tag",
       cell: (row) => COMPANY_KIND_LABELS[row.kind],
     },
     {

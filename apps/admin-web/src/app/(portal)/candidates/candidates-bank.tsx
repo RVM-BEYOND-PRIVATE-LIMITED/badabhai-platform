@@ -674,7 +674,7 @@ export function bankColumns(
     {
       id: "resume",
       header: "Resume",
-      width: "number",
+      width: "tag",
       group: "Activity",
       sort: sort("resume_count"),
       cell: (row) =>

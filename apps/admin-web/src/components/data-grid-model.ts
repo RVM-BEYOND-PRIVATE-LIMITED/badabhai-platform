@@ -17,8 +17,13 @@
  *                 button: an event's actor or subject.
  *  - `status`   — one status pill of up to 10 characters.
  *  - `date`     — "3d ago" / "19 Aug 2026" (12ch).
- *  - `number`   — a count, a delta or a short code (8ch).
+ *  - `number`   — a count, a delta, years or months: a FIGURE (8ch).
  *  - `money`    — a ₹ figure or a pay band (14ch).
+ *  - `tag`      — a short code or label that is not a figure: a kind, a band, a build, a
+ *                 version (8ch, the width `number` had for them).
+ *
+ * `date`, `number` and `money` are FIGURES (UI revamp P2a): their cells and header sit at the
+ * end of the column in tabular figures, so values scan down a column digit under digit.
  *  - `short`    — a short label: a language, a build, a pack, a provider (14ch).
  *  - `actions`  — a stacked cluster of row controls (the admin directory's).
  *  - `menu`     — one ⋯ button that opens the row's actions (`RowMenu`): the actions stay one
@@ -34,6 +39,7 @@ export type GridColumnWidth =
   | "date"
   | "number"
   | "money"
+  | "tag"
   | "short"
   | "actions"
   | "menu";
@@ -133,11 +139,20 @@ export const GRID_WIDTH_REM: Readonly<Record<GridColumnWidth, number>> = {
   status: 8.5,
   date: 8,
   number: 6,
+  tag: 6,
   money: 9,
   short: 9,
   actions: 13.5,
   menu: 3.75,
 };
+
+/** The kinds whose cells are figures: end-aligned, in tabular figures (UI revamp P2a). */
+const FIGURE_WIDTHS: ReadonlySet<GridColumnWidth> = new Set(["date", "number", "money"]);
+
+/** Whether a column of this kind holds figures, which line up at the column's end. */
+export function isFigureWidth(width: GridColumnWidth): boolean {
+  return FIGURE_WIDTHS.has(width);
+}
 
 /** A wrapping text column (a worker's message) keeps a reading width before the grid scrolls. */
 export const GRID_WRAP_MIN_REM = 14;

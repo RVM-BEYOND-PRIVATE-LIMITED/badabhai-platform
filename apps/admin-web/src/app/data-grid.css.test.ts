@@ -143,10 +143,12 @@ describe("widths by kind — ID 10ch, status 10ch, date 12ch", () => {
     expect(decl(top(".grid__col").body, "--col-head-w")).toBe(
       "calc(var(--col-head, 0rem) + 2 * var(--grid-pad-inline))",
     );
-    const kinds = ["id", "customer", "typed-id", "status", "date", "number", "actions"];
+    const kinds = ["id", "customer", "typed-id", "status", "date", "actions"];
     for (const kind of kinds) {
       expect(width(`.grid__col--${kind}`), kind).toMatch(/^max\(.*, var\(--col-head-w\)\)$/);
     }
+    // A tag (a short code or label) is drawn at the number column's width (UI revamp P2a).
+    expect(width(".grid__col--number, .grid__col--tag")).toMatch(/^max\(calc\(8ch \+.*, var\(--col-head-w\)\)$/);
     expect(width(".grid__col--money, .grid__col--short")).toMatch(/^max\(calc\(14ch \+.*, var\(--col-head-w\)\)$/);
     // A text column has no width of its own: it shares what the fixed kinds leave.
     expect(ALL.some((r) => r.selector.includes(".grid__col--fill"))).toBe(false);
@@ -180,6 +182,15 @@ describe("widths by kind — ID 10ch, status 10ch, date 12ch", () => {
     expect(at("td.grid__cell--wrap,\nth.grid__cell--wrap")).toBeGreaterThan(at(".table th,\n.table td"));
     const message = rules(whole).find((r) => r.selector === ".table--prose .cell--message");
     expect(decl(message!.body, "white-space")).toBe("pre-wrap");
+  });
+});
+
+describe("figures line up at the column's end (UI revamp P2a)", () => {
+  // (0,2,1): it beats `.table th, .table td` (0,1,1), which sets every cell's text-align: left.
+  it("a figure cell and its header sit at the end, in tabular figures", () => {
+    const num = top(".grid__table :is(th, td).grid__cell--num");
+    expect(decl(num.body, "text-align")).toBe("end");
+    expect(decl(num.body, "font-variant-numeric")).toBe("tabular-nums");
   });
 });
 

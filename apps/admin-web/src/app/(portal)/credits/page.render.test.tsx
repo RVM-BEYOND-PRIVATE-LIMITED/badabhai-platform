@@ -490,7 +490,7 @@ describe("the credit tables set their figures in the UI face (A1, #2571)", () =>
       formatCount(500),
       formatDelta(100),
     ]) {
-      expect(out).toContain(`<td class="ui-num">${figure}</td>`);
+      expect(out).toContain(`<td class="grid__cell--num ui-num">${figure}</td>`);
     }
   });
 });

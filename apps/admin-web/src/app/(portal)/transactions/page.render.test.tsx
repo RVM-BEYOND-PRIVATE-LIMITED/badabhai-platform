@@ -330,7 +330,8 @@ describe("valid filters with a refused cursor get the cursor's copy", () => {
 describe("the orders table sets its figures in the UI face (A1, #2571)", () => {
   it("renders the ₹ amount and the credits granted with tabular figures, not mono", async () => {
     const out = await render();
-    expect(out).toContain(`<td class="ui-num">${formatRupees(1500)}</td>`);
-    expect(out).toContain(`<td class="ui-num">${formatCount(100)}</td>`);
+    // P2a: a figure column also sits at the column's end (`grid__cell--num`).
+    expect(out).toContain(`<td class="grid__cell--num ui-num">${formatRupees(1500)}</td>`);
+    expect(out).toContain(`<td class="grid__cell--num ui-num">${formatCount(100)}</td>`);
   });
 });

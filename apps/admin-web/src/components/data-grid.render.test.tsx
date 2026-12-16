@@ -135,8 +135,11 @@ describe("columns", () => {
     ];
     const out = grid({ columns });
     expect(out).toContain('<th scope="col" title="Published as"><span class="grid__head">Published as</span></th>');
-    // A fixed kind is drawn as wide as its header, so it is never cut and needs no title.
-    expect(out).toContain('<th scope="col"><span class="grid__head">Questions settled</span></th>');
+    // A fixed kind is drawn as wide as its header, so it is never cut and needs no title. (A
+    // figure column's header also sits at the column's end: `grid__cell--num`, P2a.)
+    expect(out).toContain(
+      '<th scope="col" class="grid__cell--num"><span class="grid__head">Questions settled</span></th>',
+    );
     // …nor does a short label in a text column.
     expect(out).toContain('<th scope="col"><span class="grid__head">Name</span></th>');
   });

@@ -21,6 +21,7 @@ import {
   gridMinWidthRem,
   headerMayCut,
   headerWidthRem,
+  isFigureWidth,
   visibleColumns,
   type GridColumnMeta,
 } from "./data-grid-model";
@@ -344,14 +345,16 @@ function HeaderCell({ column }: { column: GridColumnMeta }) {
   const sort = column.sort;
   const title = headerMayCut(column) ? column.header : undefined;
   const label = <span className="grid__head">{column.header}</span>;
+  // A figure column's header sits at its end, over the figures (UI revamp P2a).
+  const className = isFigureWidth(column.width) ? "grid__cell--num" : undefined;
   if (!sort)
     return (
-      <th scope="col" title={title}>
+      <th scope="col" title={title} className={className}>
         {label}
       </th>
     );
   return (
-    <th scope="col" aria-sort={sort.direction} title={title}>
+    <th scope="col" aria-sort={sort.direction} title={title} className={className}>
       {sort.onSelect ? (
         <button
           type="button"
@@ -386,6 +389,8 @@ function cellClass(column: GridColumnMeta, link: boolean): string | undefined {
     column.rowHeader ? "table__rowhead" : null,
     column.text === "truncate" ? "grid__cell--truncate" : null,
     column.text === "wrap" ? "grid__cell--wrap" : null,
+    // A figure (a date, a count, a sum) sits at the column's end in tabular figures (P2a).
+    isFigureWidth(column.width) ? "grid__cell--num" : null,
     link ? "grid__cell--link" : null,
     column.className ?? null,
   ].filter(Boolean);
