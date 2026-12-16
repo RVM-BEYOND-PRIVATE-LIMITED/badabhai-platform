@@ -116,6 +116,33 @@ describe("a super_admin, who holds read_identity", () => {
     expect(controls).not.toContain("aaaaaaaa…");
   });
 
+  it("puts a row's controls behind ONE row-menu button, in the narrow menu column (UI revamp P2b)", async () => {
+    const { AdminRowActions } =
+      await vi.importActual<typeof RowActionsModule>("./admin-row-actions");
+    const handle = shortId(ADMIN_ID);
+    const controls = renderToStaticMarkup(
+      <AdminRowActions
+        admin={{ id: ADMIN_ID, role: "ops_admin", status: "active", is_self: false }}
+        mayReadEvents={false}
+      />,
+    );
+    // The disclosure's button, named for the row; the panel holds the same controls as before.
+    expect(controls).toContain(`aria-label="Actions for admin ${handle}"`);
+    expect(controls).toContain('aria-expanded="false"');
+    expect(controls).toContain('class="row-menu__panel"');
+    expect(controls.indexOf("row-menu__panel")).toBeLessThan(controls.indexOf("New role for admin"));
+    // Your own row offers nothing, in one word, and says why to assistive tech.
+    const self = renderToStaticMarkup(
+      <AdminRowActions
+        admin={{ id: ADMIN_ID, role: "super_admin", status: "active", is_self: true }}
+        mayReadEvents={false}
+      />,
+    );
+    expect(self).toContain('You<span class="sr-only">r own account</span>');
+    expect(self).not.toContain("row-menu");
+    expect(await render()).toContain('class="grid__col grid__col--menu"');
+  });
+
   it("does not link a row's id to EVERY admin's events (owner brief 2026-10-01)", async () => {
     // Every row linked to the same /events?subjectType=admin_session: a label naming THIS admin
     // over a target holding everyone's sessions. There is no per-admin timeline to link instead.

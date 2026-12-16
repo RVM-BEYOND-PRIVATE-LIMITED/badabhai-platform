@@ -1549,6 +1549,25 @@ details[open] > summary > .disclosure__caret {
   display: flex;
   gap: var(--space-3);
 }
+/* MORE FILTERS (UI revamp P2b): a list's common filters and Apply sit in one row; the rest fold
+   under a "More filters" disclosure across the whole panel, open whenever one of them is set.
+   The candidate bank's `.bank-filters__more` is the same pattern. */
+.filters__more {
+  grid-column: 1 / -1;
+}
+.filters__more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--icon-gap);
+  cursor: pointer;
+  list-style: none;
+}
+.filters__more > summary::-webkit-details-marker {
+  display: none;
+}
+.filters__more-grid {
+  margin-block-start: var(--space-3);
+}
 
 .pager {
   margin-top: var(--space-5);
@@ -6676,6 +6695,22 @@ button.pager__step:hover {
 .summary-bar__seg--bad { background: var(--red-500); }
 .summary-bar__seg--brand { background: var(--navy-700); }
 .summary-bar__seg--neutral { background: var(--navy-300); }
+
+/* METRIC STRIP (UI revamp P2b): on a LIST page the summary cards are a compact strip above the
+   list, one row on a desktop (Companies' six, Candidates', Out-of-credits'): smaller tiles, the
+   value a step down from the dashboard's KPI size. The dashboard keeps its full cards. */
+.page--list .summary-strip {
+  grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr));
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.page--list .summary-card {
+  padding: var(--space-3) var(--space-4);
+  gap: var(--space-1);
+}
+.page--list .summary-card__value {
+  font-size: var(--text-xl);
+}
 
 /* ---- horizontal bars ---- */
 .hbars { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }

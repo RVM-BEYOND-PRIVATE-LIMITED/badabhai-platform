@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AdminActionButton } from "../../../components/admin-action-button";
+import { RowMenu } from "../../../components/row-menu";
 import {
   ALL_ADMIN_ACTIONS_LINK,
   AdminActionResultBanner,
@@ -61,8 +62,13 @@ export function AdminRowActions({
   // assistive tech ("Suspend admin aaaa…0001"). The id is the handle the row shows.
   const subject = `admin ${shortId(admin.id)}`;
 
+  // One word in the row menu's narrow column (UI revamp P2b); the rest is read to assistive tech.
   if (admin.is_self) {
-    return <span className="table__meta">Your own account</span>;
+    return (
+      <span className="table__meta" title="Your own account: no actions on yourself here">
+        You<span className="sr-only">r own account</span>
+      </span>
+    );
   }
 
   function handleSettled(o: AdminActionOutcome) {
@@ -71,54 +77,56 @@ export function AdminRowActions({
   }
 
   return (
-    <div className="row-actions">
-      <div className="admin-action">
-        <label className="field" htmlFor={roleId}>
-          <span className="sr-only">New role for {subject}</span>
-          <select
-            id={roleId}
-            className="field__input"
-            value={role}
-            onChange={(e) => setRole(e.target.value as AdminRole)}
-          >
-            {ADMIN_ROLES.map((r) => (
-              <option key={r} value={r}>
-                {ROLE_LABELS[r]}
-              </option>
-            ))}
-          </select>
-        </label>
+    <RowMenu label={`Actions for ${subject}`}>
+      <div className="row-actions">
+        <div className="admin-action">
+          <label className="field" htmlFor={roleId}>
+            <span className="sr-only">New role for {subject}</span>
+            <select
+              id={roleId}
+              className="field__input"
+              value={role}
+              onChange={(e) => setRole(e.target.value as AdminRole)}
+            >
+              {ADMIN_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {ROLE_LABELS[r]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <AdminActionButton
+            label="Change role"
+            icon="user-switch"
+            subject={subject}
+            confirmLabel={`Confirm ${ROLE_LABELS[role]}?`}
+            variant="primary"
+            disabled={role === admin.role}
+            action={() => changeAdminRoleAction(admin.id, role)}
+            onSettled={handleSettled}
+          />
+        </div>
         <AdminActionButton
-          label="Change role"
-          icon="user-switch"
+          label="Reset MFA"
+          icon="key"
           subject={subject}
-          confirmLabel={`Confirm ${ROLE_LABELS[role]}?`}
-          variant="primary"
-          disabled={role === admin.role}
-          action={() => changeAdminRoleAction(admin.id, role)}
+          confirmLabel="Confirm MFA reset?"
+          variant="danger"
+          action={() => resetAdminMfaAction(admin.id)}
           onSettled={handleSettled}
         />
+        <AdminActionButton
+          label="Suspend"
+          icon={ACTION_ICON.suspend}
+          subject={subject}
+          confirmLabel="Confirm suspend?"
+          variant="danger"
+          disabled={admin.status === "suspended"}
+          action={() => suspendAdminAction(admin.id)}
+          onSettled={handleSettled}
+        />
+        {outcome && <AdminActionResultBanner outcome={outcome} eventsLink={eventsLink} />}
       </div>
-      <AdminActionButton
-        label="Reset MFA"
-        icon="key"
-        subject={subject}
-        confirmLabel="Confirm MFA reset?"
-        variant="danger"
-        action={() => resetAdminMfaAction(admin.id)}
-        onSettled={handleSettled}
-      />
-      <AdminActionButton
-        label="Suspend"
-        icon={ACTION_ICON.suspend}
-        subject={subject}
-        confirmLabel="Confirm suspend?"
-        variant="danger"
-        disabled={admin.status === "suspended"}
-        action={() => suspendAdminAction(admin.id)}
-        onSettled={handleSettled}
-      />
-      {outcome && <AdminActionResultBanner outcome={outcome} eventsLink={eventsLink} />}
-    </div>
+    </RowMenu>
   );
 }

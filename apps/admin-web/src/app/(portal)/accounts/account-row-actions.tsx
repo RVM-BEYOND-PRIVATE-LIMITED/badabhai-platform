@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Icon } from "@badabhai/icons";
 import { Dialog } from "../../../components/dialog";
 import { ConfirmDialog } from "../../../components/confirm-dialog";
+import { RowMenu } from "../../../components/row-menu";
 import { OneTimeSecret } from "../../../components/one-time-secret";
 import { FieldError, FormSummary, useFormValidation } from "../../../components/form-feedback";
 import {
@@ -99,156 +100,158 @@ export function AccountRowActions({
   }
 
   return (
-    <div className="row-actions">
-      <button
-        className="btn btn--ghost btn--sm"
-        type="button"
-        onClick={() => setIssueOpen(true)}
-      >
-        <Icon name="key" />
-        <span>Issue password</span>
-        <span className="sr-only"> for {subject}</span>
-      </button>
-      <button
-        className="btn btn--ghost btn--sm"
-        type="button"
-        onClick={() => setRevokeOpen(true)}
-        disabled={account.password_state === "revoked" || account.password_state === "none"}
-      >
-        <Icon name="prohibit" />
-        <span>Revoke password</span>
-        <span className="sr-only"> for {subject}</span>
-      </button>
+    <RowMenu label={`Actions for ${subject}`}>
+      <div className="row-actions">
+        <button
+          className="btn btn--ghost btn--sm"
+          type="button"
+          onClick={() => setIssueOpen(true)}
+        >
+          <Icon name="key" />
+          <span>Issue password</span>
+          <span className="sr-only"> for {subject}</span>
+        </button>
+        <button
+          className="btn btn--ghost btn--sm"
+          type="button"
+          onClick={() => setRevokeOpen(true)}
+          disabled={account.password_state === "revoked" || account.password_state === "none"}
+        >
+          <Icon name="prohibit" />
+          <span>Revoke password</span>
+          <span className="sr-only"> for {subject}</span>
+        </button>
 
-      {notice ? <AdminActionResultBanner outcome={notice} eventsLink={eventsLink} /> : null}
+        {notice ? <AdminActionResultBanner outcome={notice} eventsLink={eventsLink} /> : null}
 
-      <Dialog
-        open={issueOpen}
-        onClose={closeIssue}
-        title="Issue a one-time password"
-        description={`The customer must replace it at first sign-in. It is shown once.`}
-        footer={
-          secret ? (
-            <button
-              className="btn btn--primary"
-              type="button"
-              onClick={closeIssue}
-              disabled={!shared}
-            >
-              <span>Done</span>
-            </button>
-          ) : (
-            <>
-              <button
-                className="btn btn--ghost"
-                type="button"
-                onClick={closeIssue}
-                disabled={pending}
-              >
-                Cancel
-              </button>
+        <Dialog
+          open={issueOpen}
+          onClose={closeIssue}
+          title="Issue a one-time password"
+          description={`The customer must replace it at first sign-in. It is shown once.`}
+          footer={
+            secret ? (
               <button
                 className="btn btn--primary"
                 type="button"
-                onClick={issue}
-                disabled={pending}
+                onClick={closeIssue}
+                disabled={!shared}
               >
-                <span>{pending ? "Working…" : "Issue password"}</span>
+                <span>Done</span>
               </button>
+            ) : (
+              <>
+                <button
+                  className="btn btn--ghost"
+                  type="button"
+                  onClick={closeIssue}
+                  disabled={pending}
+                >
+                  Cancel
+                </button>
+                <button
+                  className="btn btn--primary"
+                  type="button"
+                  onClick={issue}
+                  disabled={pending}
+                >
+                  <span>{pending ? "Working…" : "Issue password"}</span>
+                </button>
+              </>
+            )
+          }
+        >
+          {secret ? (
+            <>
+              {outcome ? (
+                <AdminActionResultBanner outcome={outcome} eventsLink={eventsLink} />
+              ) : null}
+              <OneTimeSecret
+                title="Temporary password"
+                body="Shown once. Hand it to the customer yourself; they must replace it at their first sign-in."
+                value={secret}
+                inputLabel={`Temporary password for ${subject}`}
+                copyLabel="Copy password"
+                mono
+              />
+              <label className="field field--check">
+                <input
+                  type="checkbox"
+                  checked={shared}
+                  onChange={(e) => setShared(e.target.checked)}
+                />
+                <span className="field__label">
+                  I have shared this password securely with the customer
+                </span>
+              </label>
             </>
-          )
-        }
-      >
-        {secret ? (
-          <>
-            {outcome ? (
-              <AdminActionResultBanner outcome={outcome} eventsLink={eventsLink} />
-            ) : null}
-            <OneTimeSecret
-              title="Temporary password"
-              body="Shown once. Hand it to the customer yourself; they must replace it at their first sign-in."
-              value={secret}
-              inputLabel={`Temporary password for ${subject}`}
-              copyLabel="Copy password"
-              mono
-            />
-            <label className="field field--check">
-              <input
-                type="checkbox"
-                checked={shared}
-                onChange={(e) => setShared(e.target.checked)}
-              />
-              <span className="field__label">
-                I have shared this password securely with the customer
-              </span>
-            </label>
-          </>
-        ) : (
-          <form
-            className={validation.shaking ? "form form--shake" : "form"}
-            onSubmit={(e) => e.preventDefault()}
-            noValidate
-          >
-            <FormSummary errors={validation.visible} />
-            <label className="field" htmlFor={`${ids}-issue-reason`}>
-              <span className="field__label">
-                Why are you issuing a new password?<span className="req">*</span>
-              </span>
-              <textarea
-                id={`${ids}-issue-reason`}
-                className="field__input"
-                rows={3}
-                required
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                onBlur={() => validation.onBlur("reason")}
-                aria-invalid={
-                  validation.errors.reason
-                    ? true
-                    : reason !== "" && !reasonValid
+          ) : (
+            <form
+              className={validation.shaking ? "form form--shake" : "form"}
+              onSubmit={(e) => e.preventDefault()}
+              noValidate
+            >
+              <FormSummary errors={validation.visible} />
+              <label className="field" htmlFor={`${ids}-issue-reason`}>
+                <span className="field__label">
+                  Why are you issuing a new password?<span className="req">*</span>
+                </span>
+                <textarea
+                  id={`${ids}-issue-reason`}
+                  className="field__input"
+                  rows={3}
+                  required
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  onBlur={() => validation.onBlur("reason")}
+                  aria-invalid={
+                    validation.errors.reason
                       ? true
-                      : undefined
-                }
-                aria-describedby={
-                  validation.errors.reason ? `${ids}-issue-reason-error` : undefined
-                }
-              />
-              <FieldError id={`${ids}-issue-reason-error`}>
-                {validation.errors.reason}
-              </FieldError>
-            </label>
-            {outcome && !outcome.ok ? (
-              <AdminActionResultBanner
-                outcome={outcome}
-                eventsLink={eventsLink}
-                onRetry={issue}
-              />
-            ) : null}
-          </form>
-        )}
-      </Dialog>
+                      : reason !== "" && !reasonValid
+                        ? true
+                        : undefined
+                  }
+                  aria-describedby={
+                    validation.errors.reason ? `${ids}-issue-reason-error` : undefined
+                  }
+                />
+                <FieldError id={`${ids}-issue-reason-error`}>
+                  {validation.errors.reason}
+                </FieldError>
+              </label>
+              {outcome && !outcome.ok ? (
+                <AdminActionResultBanner
+                  outcome={outcome}
+                  eventsLink={eventsLink}
+                  onRetry={issue}
+                />
+              ) : null}
+            </form>
+          )}
+        </Dialog>
 
-      <ConfirmDialog
-        open={revokeOpen}
-        onClose={() => setRevokeOpen(false)}
-        tier="destructive"
-        targetName={subject}
-        title="Revoke password sign-in"
-        description="The customer can still sign in with an emailed code. Every password session is signed out."
-        changes={[
-          {
-            label: "Password sign-in",
-            before: PASSWORD_STATE_LABELS[account.password_state],
-            after: "Revoked",
-          },
-        ]}
-        confirmLabel="Revoke password"
-        onConfirm={({ text }) => revokePayerPasswordAction(account.id, text)}
-        onSettled={(result) => {
-          setNotice(result);
-          if (result.ok) router.refresh();
-        }}
-      />
-    </div>
+        <ConfirmDialog
+          open={revokeOpen}
+          onClose={() => setRevokeOpen(false)}
+          tier="destructive"
+          targetName={subject}
+          title="Revoke password sign-in"
+          description="The customer can still sign in with an emailed code. Every password session is signed out."
+          changes={[
+            {
+              label: "Password sign-in",
+              before: PASSWORD_STATE_LABELS[account.password_state],
+              after: "Revoked",
+            },
+          ]}
+          confirmLabel="Revoke password"
+          onConfirm={({ text }) => revokePayerPasswordAction(account.id, text)}
+          onSettled={(result) => {
+            setNotice(result);
+            if (result.ok) router.refresh();
+          }}
+        />
+      </div>
+    </RowMenu>
   );
 }
