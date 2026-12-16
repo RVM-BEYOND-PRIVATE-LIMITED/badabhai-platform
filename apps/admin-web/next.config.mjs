@@ -33,6 +33,11 @@ const LEGACY_ROUTE_REDIRECTS = [
     permanent: true,
   },
   { source: "/postings/:path*", destination: "/jobs/:path*", permanent: false },
+  // #3241 — the dashboard is "/" ((portal)/page.tsx). "/dashboard" has only a data route under it,
+  // yet links arrive with it: Campus's "BadaBhai admin" switch sends return_to=/dashboard, and a
+  // Campus sign-in that landed there was a 404 (16 Dec). Exact path only: /dashboard/data stays.
+  // Not permanent: a real /dashboard page may exist one day.
+  { source: "/dashboard", destination: "/", permanent: false },
 ];
 
 /** @type {import('next').NextConfig} */
