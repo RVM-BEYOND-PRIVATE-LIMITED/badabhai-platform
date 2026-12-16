@@ -7,7 +7,16 @@ import type { OrgRole } from "../../../lib/auth/org-roles";
 import { Badge, Button, Dialog, Input } from "../../../components/ds";
 import { useToast } from "../../../components/ds/toast-provider";
 import { RetryButton } from "../../../components/retry-button";
-import { inviteMemberAction, removeMemberAction } from "./actions";
+import { inviteMemberAction, removeMemberAction, type TeamActionResult } from "./actions";
+import { NETWORK_ERROR_MESSAGE } from "../../../lib/api-error-messages";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
+
+/**
+ * The outcome when a request got no answer at all (a dropped connection): the Server Action's
+ * promise rejects instead of answering, and inside a transition that rejection would replace the
+ * page with the error boundary — losing the typed email. It is reported as a refusal instead.
+ */
+const NO_ANSWER: TeamActionResult = { ok: false, message: NETWORK_ERROR_MESSAGE };
 
 /**
  * Client TEAM-management UI (Owner-only), wired to the LIVE org API (ADR-0027 / B5.5). Runs in the
@@ -103,7 +112,13 @@ export function TeamManager({ members }: { members: OrgMemberView[] | null }) {
     e.preventDefault();
     setMessage(null);
     startTransition(async () => {
-      const res = await inviteMemberAction({ email });
+      let res: TeamActionResult;
+      try {
+        res = await inviteMemberAction({ email });
+      } catch (err) {
+        rethrowNavigation(err);
+        res = NO_ANSWER;
+      }
       report(res);
       if (res.ok) setEmail("");
     });
@@ -120,7 +135,13 @@ export function TeamManager({ members }: { members: OrgMemberView[] | null }) {
     setMessage(null);
     setConfirming(null);
     startTransition(async () => {
-      const res = await removeMemberAction({ memberId: member.memberId });
+      let res: TeamActionResult;
+      try {
+        res = await removeMemberAction({ memberId: member.memberId });
+      } catch (err) {
+        rethrowNavigation(err);
+        res = NO_ANSWER;
+      }
       report(res);
       // The action revalidated /team: focus waits for the refreshed list to drop the row.
       if (res.ok && focusBack.current !== null) {

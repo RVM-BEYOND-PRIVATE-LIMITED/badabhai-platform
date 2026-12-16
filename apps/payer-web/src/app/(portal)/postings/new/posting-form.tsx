@@ -50,6 +50,8 @@ import { bandForVacancies, baseApplicantQuotaForBand } from "../../../../lib/pri
 import { Badge, Button, InlineNotice, Input, Select, Textarea } from "../../../../components/ds";
 import { LeaveDraftDialog } from "../../../../components/leave-draft-dialog";
 import { postingsErrorMessage } from "../../../../lib/postings-messages";
+import { NETWORK_ERROR_MESSAGE } from "../../../../lib/api-error-messages";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 import { JobCardPreview } from "../../../../components/job-card-preview";
 import { ChipEditor } from "../../../../components/chip-editor";
 import {
@@ -499,33 +501,42 @@ export function PostingForm({
     // (`derivedMatchSkills`), and the trade is required above (#2645).
     const v = read.values;
     startTransition(async () => {
-      const res = await createPostingAction({
-        roleKind: v.roleKind ?? "",
-        roleTitle: v.title,
-        locationLabel: fields.locationLabel,
-        description: fields.description,
-        vacancies: openingsOf(fields.vacancies) ?? 0,
-        city: v.city ?? "",
-        area: v.area ?? "",
-        payMin: v.payMin,
-        payMax: v.payMax,
-        payType: v.payType,
-        minExperienceYears: v.minExperienceYears,
-        maxExperienceYears: v.maxExperienceYears,
-        shift: v.shift,
-        neededBy: v.neededBy,
-        requirements: v.requirements,
-        benefits: v.benefits,
-        // ALWAYS the trade form (#2645) — `{}` when no chip is picked — so the server derives the
-        // match set from the trade; the rung only when one is picked (it is display-only).
-        tradeLevel: trade.tradeLevel || undefined,
-        tradeAnswers: trade.answers,
-        matchSkillIds: activeMatchSkillIds,
-        untickedRelatedIds: [],
-        ...(postingOptions && choiceRef.current
-          ? { postingChoice: choiceRef.current, surface: "web" as const }
-          : {}),
-      });
+      let res: Awaited<ReturnType<typeof createPostingAction>>;
+      try {
+        res = await createPostingAction({
+          roleKind: v.roleKind ?? "",
+          roleTitle: v.title,
+          locationLabel: fields.locationLabel,
+          description: fields.description,
+          vacancies: openingsOf(fields.vacancies) ?? 0,
+          city: v.city ?? "",
+          area: v.area ?? "",
+          payMin: v.payMin,
+          payMax: v.payMax,
+          payType: v.payType,
+          minExperienceYears: v.minExperienceYears,
+          maxExperienceYears: v.maxExperienceYears,
+          shift: v.shift,
+          neededBy: v.neededBy,
+          requirements: v.requirements,
+          benefits: v.benefits,
+          // ALWAYS the trade form (#2645) — `{}` when no chip is picked — so the server derives the
+          // match set from the trade; the rung only when one is picked (it is display-only).
+          tradeLevel: trade.tradeLevel || undefined,
+          tradeAnswers: trade.answers,
+          matchSkillIds: activeMatchSkillIds,
+          untickedRelatedIds: [],
+          ...(postingOptions && choiceRef.current
+            ? { postingChoice: choiceRef.current, surface: "web" as const }
+            : {}),
+        });
+      } catch (err) {
+        rethrowNavigation(err);
+        // A rejected Server Action promise (offline / deploy mid-session) must not throw the form
+        // to the error boundary: say so in the banner and keep everything typed for a retry.
+        setError(postingsErrorMessage("server_unreachable"));
+        return;
+      }
       if (res.ok) {
         setNavigating(true);
         draft.discard();
@@ -542,7 +553,15 @@ export function PostingForm({
         // PL-K20 (P-03): checkout.js is loaded first, and the outcome is said in a toast, which
         // the portal shell keeps across the move to the applicants page.
         if (res.checkout) {
-          const order = await createPostingCheckoutAction(res.checkout);
+          let order: Awaited<ReturnType<typeof createPostingCheckoutAction>>;
+          try {
+            order = await createPostingCheckoutAction(res.checkout);
+          } catch (err) {
+            rethrowNavigation(err);
+            // The job is live either way; a dropped connection here is a checkout that didn't start
+            // (the payment window never opened) — said below, then on to the applicants.
+            order = { ok: false, error: NETWORK_ERROR_MESSAGE };
+          }
           if (order.ok) {
             const outcome = await payInCheckout(order, "Starter pack");
             toast.show(

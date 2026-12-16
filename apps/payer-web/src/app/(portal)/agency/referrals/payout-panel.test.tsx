@@ -3,6 +3,7 @@ import type { ReactElement, ReactNode } from "react";
 import type * as ReactModule from "react";
 import { Button } from "../../../../components/ds";
 import type { AgencyEarnings, AgencyPayout } from "../../../../lib/contracts";
+import { NETWORK_ERROR_MESSAGE } from "../../../../lib/api-error-messages";
 
 /**
  * PayoutPanel tests — the request button is DISABLED with a mapped reason when
@@ -123,6 +124,27 @@ describe("PayoutPanel — request flow", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(refresh).toHaveBeenCalled();
+  });
+});
+
+describe("PayoutPanel — a dropped connection (the action's promise rejects)", () => {
+  it("shows the network line as the error outcome, ends the transition, and claims no payout", async () => {
+    requestPayoutAction.mockReset().mockRejectedValue(new TypeError("Failed to fetch"));
+    let transition: unknown;
+    useTransition.mockImplementationOnce(() => [
+      false,
+      (cb) => {
+        transition = cb();
+      },
+    ]);
+    const first = useState.mock.results.length;
+    const { buttons } = collect(render(BASE));
+    (buttons[0]!.props.onClick as () => void)();
+    // The transition settles (so "Requesting…" clears) instead of throwing to the error boundary.
+    await expect(transition).resolves.toBeUndefined();
+    const setOutcome = useState.mock.results[first]!.value[1] as ReturnType<typeof vi.fn>;
+    expect(setOutcome).toHaveBeenLastCalledWith({ kind: "error", message: NETWORK_ERROR_MESSAGE });
+    expect(refresh).not.toHaveBeenCalled();
   });
 });
 

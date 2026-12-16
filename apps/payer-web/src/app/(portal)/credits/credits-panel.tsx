@@ -180,11 +180,19 @@ export function CreditsPanel({
     const idempotencyKey = idempotencyKeyFor(pack);
     startTransition(async () => {
       // The price sent back is the one the dialog showed for this pack (#2085).
-      const res = await topUpAction({
-        packCode: pack.code,
-        idempotencyKey,
-        expectedPriceInr: pack.priceInr,
-      });
+      let res: Awaited<ReturnType<typeof topUpAction>>;
+      try {
+        res = await topUpAction({
+          packCode: pack.code,
+          idempotencyKey,
+          expectedPriceInr: pack.priceInr,
+        });
+      } catch (err) {
+        rethrowNavigation(err);
+        // No answer (offline / deploy mid-session): the outcome is UNKNOWN — the server may have
+        // added the credits. Treated as the failure below, which KEEPS the key: a retry replays it.
+        res = { ok: false, error: "network_error" };
+      }
       setPendingCode(null);
       if (res.ok) {
         // TERMINAL success — the purchase is DONE. Drop the key so a genuine next buy mints a fresh one.

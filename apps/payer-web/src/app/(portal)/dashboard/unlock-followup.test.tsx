@@ -48,6 +48,7 @@ const { UnlockFollowup } = await import("./unlock-followup");
 const { UnlockFollowupList } = await import("./unlock-followup-list");
 const { Button, Card } = await import("../../../components/ds");
 const { RetryButton } = await import("../../../components/retry-button");
+const { NETWORK_ERROR_MESSAGE } = await import("../../../lib/api-error-messages");
 
 const U1 = "11111111-0000-4000-8000-000000000001";
 const U2 = "22222222-0000-4000-8000-000000000002";
@@ -189,6 +190,38 @@ describe("client half — answering removes the row", () => {
 
     tree = renderList(ITEMS);
     expect(findByType(tree, Card)).toHaveLength(1);
+  });
+
+  it("a dropped connection (the action's promise rejects) keeps the row and the SAME key", async () => {
+    // The answer may have been saved by the lost request: only a replay of its key is safe.
+    actions.recordUnlockOutcomeAction
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({
+        ok: true,
+        unlockId: U1,
+        outcome: "hired",
+        previousOutcome: null,
+        answeredAt: "2026-10-10T09:00:00.000Z",
+        changed: true,
+      });
+
+    let tree = renderList(ITEMS);
+    click(button(tree, "Hired")[0]);
+    // settle() would reject if the transition threw (the error boundary in the browser).
+    await h.settle();
+    tree = renderList(ITEMS);
+    expect(findByType(tree, Card)).toHaveLength(2);
+    expect(textOf(tree)).toContain(NETWORK_ERROR_MESSAGE);
+    // No longer busy: every answer can be pressed again.
+    expect(findByType(tree, Button).every((b) => propsOf(b).disabled === false)).toBe(true);
+
+    click(button(tree, "Hired")[0]);
+    await h.settle();
+    const calls = actions.recordUnlockOutcomeAction.mock.calls.map(
+      (c) => c[0] as { idempotencyKey: string },
+    );
+    expect(calls.map((c) => c.idempotencyKey)).toEqual(["intent-key-1", "intent-key-1"]);
+    expect(findByType(renderList(ITEMS), Card)).toHaveLength(1);
   });
 
   it("a different outcome is a new intent and mints a new key", async () => {

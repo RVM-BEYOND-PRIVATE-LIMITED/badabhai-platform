@@ -3,6 +3,8 @@
 import { useRef, useState } from "react";
 import { Icon } from "@badabhai/icons";
 import { draftDescriptionAction } from "./voice-description-action";
+import { NETWORK_ERROR_MESSAGE } from "../../../lib/api-error-messages";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 /**
  * The mic toggle beside the job Description field (#2720).
@@ -84,11 +86,19 @@ export function VoiceDescriptionButton({
   async function draft(spokenText: string): Promise<void> {
     move("drafting");
     setMessage("");
-    const result = await draftDescriptionAction({
-      spokenText,
-      ...(tradeLabel ? { tradeLabel } : {}),
-      ...(roleLabel ? { roleLabel } : {}),
-    });
+    let result: Awaited<ReturnType<typeof draftDescriptionAction>>;
+    try {
+      result = await draftDescriptionAction({
+        spokenText,
+        ...(tradeLabel ? { tradeLabel } : {}),
+        ...(roleLabel ? { roleLabel } : {}),
+      });
+    } catch (err) {
+      rethrowNavigation(err);
+      // A rejected Server Action promise (offline / deploy mid-session) is a failed draft: never
+      // stuck on "Drafting…", and the note heard stays for Retry.
+      result = { ok: false, error: NETWORK_ERROR_MESSAGE };
+    }
     if (!result.ok) {
       move("failed");
       setMessage(result.error);

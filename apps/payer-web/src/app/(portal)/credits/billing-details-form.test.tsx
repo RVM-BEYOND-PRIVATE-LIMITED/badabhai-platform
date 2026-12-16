@@ -200,3 +200,28 @@ describe("BillingDetailsForm — checked in the browser, refused per field", () 
     expect(textOf(notices[0]!)).toContain(COPY.checkFields);
   });
 });
+
+describe("BillingDetailsForm — a dropped connection (the action's promise rejects)", () => {
+  it("says the save failed, is no longer busy, and keeps every typed value", async () => {
+    saveBillingDetailsAction.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const typed = { stateCode: "27", gstin: GSTIN_MH, legalName: "Acme", address: "Pune" };
+    // `submit` waits a tick: an unguarded rejection here would surface as an unhandled error.
+    await submit(render({ initial: NOTHING_SAVED }, typed));
+    expect(saveBillingDetailsAction).toHaveBeenCalledTimes(1);
+    expect(setters.busy!.mock.calls.map((c) => c[0])).toEqual([true, false]);
+    expect(setters.error).toHaveBeenLastCalledWith(COPY.saveFailed);
+    expect(setters.message).toHaveBeenLastCalledWith(null);
+    // Nothing typed is touched, nothing is marked saved, and the form stays open.
+    for (const slot of ["stateCode", "gstin", "legalName", "address", "saved", "open"] as const) {
+      expect(setters[slot], slot).not.toHaveBeenCalled();
+    }
+
+    const tree = render({ initial: NOTHING_SAVED }, { ...typed, error: COPY.saveFailed });
+    const notices = all(tree).filter((e) => e.type === InlineNotice);
+    expect(textOf(notices[0]!)).toContain(COPY.saveFailed);
+    expect(byId(tree, "billing-gstin")!.props.value).toBe(GSTIN_MH);
+    expect(byId(tree, "billing-legal-name")!.props.value).toBe("Acme");
+    const save = all(tree).find((e) => e.props.type === "submit")!;
+    expect(save.props.disabled).toBe(false);
+  });
+});

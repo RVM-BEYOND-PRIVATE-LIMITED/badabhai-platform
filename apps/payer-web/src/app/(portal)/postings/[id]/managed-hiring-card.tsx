@@ -10,6 +10,8 @@ import {
   requestCallbackAction,
 } from "./managed-hiring-actions";
 import type { ManagedHiringOrder, ManagedHiringQuote } from "../../../../lib/managed-hiring";
+import { NETWORK_ERROR_MESSAGE } from "../../../../lib/api-error-messages";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 
 function inr(paise: number): string {
   return `₹${Math.round(paise / 100).toLocaleString("en-IN")}`;
@@ -43,11 +45,19 @@ export function ManagedHiringCard({
     setBusy(true);
     setError(null);
     setOutcome(null);
-    const res = await buyManagedHiringAction({
-      jobPostingId,
-      expectedPriceInr: quote.price.price_inr,
-      idempotencyKey: crypto.randomUUID(),
-    });
+    let res: Awaited<ReturnType<typeof buyManagedHiringAction>>;
+    try {
+      res = await buyManagedHiringAction({
+        jobPostingId,
+        expectedPriceInr: quote.price.price_inr,
+        idempotencyKey: crypto.randomUUID(),
+      });
+    } catch (err) {
+      rethrowNavigation(err);
+      // A rejected Server Action promise (offline / deploy mid-session): whether the order was
+      // prepared is unknown, and the payment window never opened. Same path as a refused prepare.
+      res = { ok: false, error: NETWORK_ERROR_MESSAGE };
+    }
     if (!res.ok) {
       setBusy(false);
       setError(res.error);
@@ -74,7 +84,14 @@ export function ManagedHiringCard({
 
   async function call(): Promise<void> {
     setBusy(true);
-    const res = await requestCallbackAction(jobPostingId);
+    let res: Awaited<ReturnType<typeof requestCallbackAction>>;
+    try {
+      res = await requestCallbackAction(jobPostingId);
+    } catch (err) {
+      rethrowNavigation(err);
+      // A rejected Server Action promise must not leave "Request a call" spinning for good.
+      res = { ok: false, error: NETWORK_ERROR_MESSAGE };
+    }
     setBusy(false);
     if (!res.ok) {
       setError(res.error);

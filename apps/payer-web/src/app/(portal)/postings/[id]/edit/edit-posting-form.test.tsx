@@ -385,6 +385,24 @@ describe("EditPostingForm — outcomes", () => {
     expect(setters[5]).toHaveBeenCalledWith("No changes to save.");
   });
 
+  it("a save that gets NO answer at all (offline / dropped connection) shows the retry line, stays on the form", async () => {
+    updatePostingAction.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      await submit(render({ roleTitle: "CNC Setter" }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(updatePostingAction).toHaveBeenCalledTimes(1);
+      expect(setters[5]).toHaveBeenCalledWith("Could not reach the server. Please retry.");
+      // Nothing navigates and the typed fields are never reset — Save again re-sends them.
+      expect(navigate).not.toHaveBeenCalled();
+      expect(setters[0]).not.toHaveBeenCalled();
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+  });
+
   it("a publish that reports its reach lands on the detail with ?reached=N (Reached N workers)", async () => {
     updatePostingAction.mockResolvedValue({ ok: true, posting: SAVED, reached: 42 });
     await submit(render({}));

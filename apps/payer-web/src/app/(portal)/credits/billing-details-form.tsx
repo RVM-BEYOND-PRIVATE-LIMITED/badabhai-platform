@@ -6,6 +6,7 @@ import { saveBillingDetailsAction } from "./invoice-actions";
 import { Button, Input, Select, Textarea } from "../../../components/ds";
 import { InlineNotice } from "../../../components/ds/feedback";
 import type { BillingDetails } from "../../../lib/invoices";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 import { BILLING_DETAILS_ANCHOR, BILLING_DETAILS_COPY as COPY } from "./billing-details-messages";
 import {
   billingDetailsErrors,
@@ -78,7 +79,15 @@ export function BillingDetailsForm({
       return;
     }
     setBusy(true);
-    const res = await saveBillingDetailsAction(input);
+    let res: Awaited<ReturnType<typeof saveBillingDetailsAction>>;
+    try {
+      res = await saveBillingDetailsAction(input);
+    } catch (err) {
+      rethrowNavigation(err);
+      // A rejected Server Action promise (offline / deploy mid-session) is a failed save like any
+      // other: Save is enabled again, the banner says so, and the typed details stay.
+      res = { ok: false, error: COPY.saveFailed };
+    }
     setBusy(false);
     if (!res.ok) {
       setFieldErrors(res.fieldErrors ?? {});

@@ -105,14 +105,22 @@ export function AgencyInvitePanel() {
     setContextError(ctxErr);
     if (tagErr || ctxErr) return;
     startTransition(async () => {
-      const res = await createInviteAction({
-        campaign: campaign.trim() || undefined,
-        medium: medium || undefined,
-        context:
-          role.trim() || city.trim()
-            ? { role: role.trim() || undefined, city: city.trim() || undefined }
-            : undefined,
-      });
+      let res: Awaited<ReturnType<typeof createInviteAction>>;
+      try {
+        res = await createInviteAction({
+          campaign: campaign.trim() || undefined,
+          medium: medium || undefined,
+          context:
+            role.trim() || city.trim()
+              ? { role: role.trim() || undefined, city: city.trim() || undefined }
+              : undefined,
+        });
+      } catch (err) {
+        rethrowNavigation(err);
+        // A rejected Server Action promise (offline / deploy mid-session) is a failed mint like
+        // any other — not a throw to the error boundary that loses the typed options.
+        res = { ok: false, error: "network_error" };
+      }
       if (res.ok) {
         setInvite({ code: res.code, link: res.link });
       } else {

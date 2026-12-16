@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import type { ReactElement, ReactNode } from "react";
 import type * as ReactModule from "react";
+import { NETWORK_ERROR_MESSAGE } from "../../../../lib/api-error-messages";
 
 /**
  * AGENCY-BATCH-INVITE-PANEL tests — the FORM IS THE BOUNDARY.
@@ -488,5 +489,27 @@ describe("revealFragmentTarget — a client-side link to #batch-invites opens th
   it("is the panel's details ref", () => {
     const details = elementsOf(render("10")).find((e) => e.type === "details")! as ReactElement<{ ref?: unknown }>;
     expect(details.props.ref ?? (details as unknown as { ref?: unknown }).ref).toBe(revealFragmentTarget);
+  });
+});
+
+describe("AgencyBatchInvitePanel — a dropped connection (the action's promise rejects)", () => {
+  it("says so inline, ends the transition (no spinner), and keeps the typed values and earlier links", async () => {
+    createInviteBatchAction.mockReset().mockRejectedValue(new TypeError("Failed to fetch"));
+    let transition: unknown;
+    useTransition.mockImplementationOnce(() => [
+      false,
+      (cb) => {
+        transition = cb();
+      },
+    ]);
+    const tree = renderState(["10", null, "pune-gate-2", null, MINTED, false, null, null]);
+    submit(tree);
+    // The transition settles (so `pending` clears) instead of throwing to the error boundary.
+    await expect(transition).resolves.toBeUndefined();
+    // setters (source order): 0 = setCount, 2 = setCampaign, 4 = setInvites, 6 = setError.
+    expect(setters[6]).toHaveBeenLastCalledWith(NETWORK_ERROR_MESSAGE);
+    expect(setters[4]).not.toHaveBeenCalled();
+    expect(setters[0]).not.toHaveBeenCalled();
+    expect(setters[2]).not.toHaveBeenCalled();
   });
 });

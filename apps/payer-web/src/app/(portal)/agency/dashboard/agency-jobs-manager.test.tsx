@@ -4,6 +4,7 @@ import type * as ReactModule from "react";
 import type { AgencyJob } from "../../../../lib/contracts";
 import { Button } from "../../../../components/ds";
 import { linkCues } from "../../../../../test/link-cues";
+import { NETWORK_ERROR_MESSAGE } from "../../../../lib/api-error-messages";
 
 /**
  * AGENCY-JOBS-MANAGER tests — A11Y-OF-FAILURE (B8) + guardrails (faceless / no-oracle) + the row's
@@ -424,5 +425,31 @@ describe("the navigation pending cue on an agency posting row (components/portal
     expect(cues.get(`/agency/jobs/${JOB.id}/edit`)).toEqual(["Edit posting"]);
     // …and no link on the row goes without one.
     expect([...cues].filter(([, labels]) => labels.length === 0)).toEqual([]);
+  });
+});
+
+describe("AgencyJobsManager — a dropped connection (the action's promise rejects)", () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  it("clears the row's busy state and shows the network line in its error slot", async () => {
+    vi.mocked(actions.pauseAgencyJobAction).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const first = useState.mock.results.length;
+    const tree = render([JOB, JOB2], {}, { [JOB2.id]: "close" });
+    // useState order: rows, busyById, errorById.
+    const setBusy = useState.mock.results[first + 1]!.value[1] as ReturnType<typeof vi.fn>;
+    const setErrors = useState.mock.results[first + 2]!.value[1] as ReturnType<typeof vi.fn>;
+    const [pause1] = lifecycleButtons(tree);
+    pause1!.onClick();
+    await flush();
+    const busy = setBusy.mock.calls.reduce((acc: Busy, [u]) => (u as (b: Busy) => Busy)(acc), {
+      [JOB2.id]: "close",
+    } as Busy);
+    expect(busy).toEqual({ [JOB2.id]: "close" });
+    const errors = setErrors.mock.calls.reduce(
+      (acc: Record<string, string | null>, [u]) =>
+        (u as (e: Record<string, string | null>) => Record<string, string | null>)(acc),
+      {},
+    );
+    expect(errors).toEqual({ [JOB.id]: NETWORK_ERROR_MESSAGE });
   });
 });

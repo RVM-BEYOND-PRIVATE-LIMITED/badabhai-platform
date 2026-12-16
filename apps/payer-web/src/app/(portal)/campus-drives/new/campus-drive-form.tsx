@@ -11,6 +11,7 @@ import {
 } from "../../../../components/ds";
 import { usePortalNavigation } from "../../../../components/portal-navigation";
 import { campusDriveErrorCopy, missingStepLabel } from "../../../../lib/campus-drive-messages";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 import type {
   AudienceBranchOption,
   PostingSummary,
@@ -64,17 +65,25 @@ export function CampusDriveForm({
     if (idempotencyKey.current === null) idempotencyKey.current = crypto.randomUUID();
     const count = Number.parseInt(openings, 10);
     startTransition(async () => {
-      const res = await createCampusDriveAction({
-        jobPostingId: jobPostingId === "" ? undefined : jobPostingId,
-        branchIds,
-        preferredFrom,
-        preferredTo,
-        openings: Number.isFinite(count) ? count : 0,
-        rolesNote: rolesNote.trim() === "" ? undefined : rolesNote,
-        contactName,
-        contactPhone,
-        idempotencyKey: idempotencyKey.current!,
-      });
+      let res: CreateCampusDriveResult;
+      try {
+        res = await createCampusDriveAction({
+          jobPostingId: jobPostingId === "" ? undefined : jobPostingId,
+          branchIds,
+          preferredFrom,
+          preferredTo,
+          openings: Number.isFinite(count) ? count : 0,
+          rolesNote: rolesNote.trim() === "" ? undefined : rolesNote,
+          contactName,
+          contactPhone,
+          idempotencyKey: idempotencyKey.current!,
+        });
+      } catch (err) {
+        rethrowNavigation(err);
+        // No answer (offline / deploy mid-session): the request may or may not exist. A failure
+        // like the action's own — the key is KEPT, so sending again replays this same request.
+        res = { ok: false, reason: "failed" };
+      }
       if (res.ok) {
         // A success means the key's job is done; the page navigates to the request.
         idempotencyKey.current = null;

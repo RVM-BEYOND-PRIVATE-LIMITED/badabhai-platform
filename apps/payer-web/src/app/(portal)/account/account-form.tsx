@@ -9,6 +9,7 @@ import { updateAccountAction } from "./actions";
 import { ACCOUNT_SAVE_ERROR, ORG_NAME_ERROR, PHONE_ERROR, SAVED_CONFIRMATION } from "./messages";
 import { PhoneProofPrompt } from "./phone-proof-prompt";
 import { normalizePhoneInput } from "../../login/identifier";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 
 /**
  * Account edit form (PROF-4) — a payer changes their OWN org name + contact phone.
@@ -110,7 +111,15 @@ export function AccountForm({ orgName, phoneLast4, phoneProof }: AccountFormProp
     if (phoneChanged) payload.phone = normalizePhoneInput(phoneValue) ?? phoneValue.trim();
 
     startTransition(async () => {
-      const res = await updateAccountAction(payload);
+      let res: Awaited<ReturnType<typeof updateAccountAction>>;
+      try {
+        res = await updateAccountAction(payload);
+      } catch (err) {
+        rethrowNavigation(err);
+        // A rejected Server Action promise (offline / deploy mid-session) is a failed save like any
+        // other — not a throw to the error boundary that loses what was typed.
+        res = { ok: false, error: ACCOUNT_SAVE_ERROR };
+      }
       if (res.ok) {
         toast.show({ tone: "success", message: SAVED_CONFIRMATION });
         // Clear the one-shot new-phone input so it reflects "no pending change" post-save.

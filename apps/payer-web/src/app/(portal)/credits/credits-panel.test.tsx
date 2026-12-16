@@ -863,3 +863,36 @@ describe("credits panel — #2744: real mode says 'paid' only after the server c
     for (const b of buys) expect((b.props as { disabled?: boolean }).disabled).toBe(true);
   });
 });
+
+/**
+ * A request that gets NO answer (offline, a dropped connection, a deploy mid-session) rejects the
+ * top-up's promise. The outcome is UNKNOWN — the server may have added the credits — so it is the
+ * failure path: said in the panel, the pack no longer busy, and the key KEPT for a replay.
+ */
+describe("credits panel — a dropped connection (the top-up's promise rejects)", () => {
+  /** Every transition's promise: React drops `pending` once it settles. */
+  let runs: unknown[] = [];
+  beforeEach(() => {
+    runs = [];
+    useTransition.mockImplementation(() => [false, (cb) => void runs.push(cb())]);
+  });
+  afterEach(() => {
+    useTransition.mockImplementation(() => [false, (cb) => cb()]);
+  });
+
+  it("says it could not reach BadaBhai, clears the busy pack, and a retry REUSES the key", async () => {
+    const { NETWORK_ERROR_MESSAGE } = await import("../../../lib/api-error-messages");
+    topUpAction.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await confirmBuy(PACK_A);
+    // Settled, not thrown to the error boundary.
+    await expect(Promise.all(runs)).resolves.toEqual([undefined]);
+    expect(argsOf(stateSetters[0]!)).toEqual([PACK_A.code, null]); // busy, then not
+    expect(argsOf(stateSetters[ERROR_IDX]!)).toEqual([null, NETWORK_ERROR_MESSAGE]);
+    expect(toastShow).not.toHaveBeenCalled();
+    expect(routerRefresh).not.toHaveBeenCalled();
+
+    topUpAction.mockResolvedValueOnce({ ok: true, balance: 50, creditsAdded: 50 });
+    await confirmBuy(PACK_A);
+    expect(sentKeys()).toEqual(["key-1", "key-1"]);
+  });
+});

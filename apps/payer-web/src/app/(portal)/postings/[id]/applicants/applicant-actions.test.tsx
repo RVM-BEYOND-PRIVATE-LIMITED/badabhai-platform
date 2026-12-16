@@ -775,6 +775,44 @@ describe("ApplicantActions — (c) a contactError is inline, retryable, cause-fr
   });
 });
 
+describe("ApplicantActions — a dropped connection (no answer at all) never strands a row busy", () => {
+  const dropped = () => new TypeError("Failed to fetch");
+  const granted = { kind: "granted", unlockId: "44444444-4444-4444-8444-444444444444", expiresAt: "2026-07-01T00:00:00.000Z" };
+  /** The row after every patch the handler made, applied in order over `seed`. */
+  function patchedRow(seed: Record<string, unknown> = {}): Record<string, unknown> {
+    const rows = setters[0]!.mock.calls.reduce(
+      (acc, [u]) => (typeof u === "function" ? (u as (p: unknown) => unknown)(acc) : u),
+      { [WORKER]: seed } as unknown,
+    ) as Record<string, Record<string, unknown>>;
+    return rows[WORKER]!;
+  }
+
+  it("an unlock: not busy, the retry line, and the neutral result — the same as a refused unlock", async () => {
+    unlockAction.mockRejectedValueOnce(dropped());
+    const { buttons } = collect(render({ confirmWorker: WORKER }));
+    buttons.find((b) => b.text === "Unlock")!.onClick!();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(patchedRow()).toMatchObject({ busy: false, unlockError: "Couldn't reach BadaBhai. Please retry." });
+    expect(setters[5]).toHaveBeenCalledWith("unavailable");
+  });
+
+  it("opening a contact: not busy, the retry line", async () => {
+    revealContactAction.mockRejectedValueOnce(dropped());
+    const seed = { ...baseRow, unlock: granted };
+    const { buttons } = collect(render({ rows: { [WORKER]: seed } }));
+    await buttons.find((b) => b.text === "Open contact")!.onClick!();
+    expect(patchedRow(seed)).toMatchObject({ contactBusy: false, contactError: "Couldn't reach BadaBhai. Please retry." });
+  });
+
+  it("the masked résumé: not busy, the retry line", async () => {
+    maskedResumeAction.mockRejectedValueOnce(dropped());
+    const seed = routedRowState()[WORKER];
+    const { buttons } = collect(render({ rows: routedRowState() }));
+    await buttons.find((b) => b.text.includes("View masked resume"))!.onClick!();
+    expect(patchedRow(seed)).toMatchObject({ resumeBusy: false, resumeError: "Couldn't reach BadaBhai. Please retry." });
+  });
+});
+
 describe("ApplicantActions — (e) one neutral 'currently engaged' state; identical copy unknown vs cap", () => {
   it("two distinct deny causes collapse to byte-identical rendered copy (no oracle)", () => {
     // The wire collapses EVERY cause to {status:"unavailable"} before the mapper, so 'unknown'

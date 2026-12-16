@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement, ReactNode } from "react";
 import type { AgencyJob } from "../../../../../lib/contracts";
+import { NETWORK_ERROR_MESSAGE } from "../../../../../lib/api-error-messages";
 
 /**
  * The agency CREATE page's form host. Both of its ways off the page are BUTTONS that navigate —
@@ -77,6 +78,17 @@ describe("NewAgencyPosting — leaving the page shows the navigation cue", () =>
   it("a refused create hands the reason back and stays on the page", async () => {
     createAgencyJobAction.mockResolvedValueOnce({ ok: false, error: "Enter a city." });
     await expect(form().onSubmit(INPUT)).resolves.toEqual({ ok: false, error: "Enter a city." });
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("a dropped connection (the action's promise rejects) is a refused create: said, and stays on the page", async () => {
+    // The form shows a refused result in its error slot and keeps every typed field; a rejection
+    // thrown out of onSubmit instead left "Publish posting" spinning for good.
+    createAgencyJobAction.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await expect(form().onSubmit(INPUT)).resolves.toEqual({
+      ok: false,
+      error: NETWORK_ERROR_MESSAGE,
+    });
     expect(navigate).not.toHaveBeenCalled();
   });
 

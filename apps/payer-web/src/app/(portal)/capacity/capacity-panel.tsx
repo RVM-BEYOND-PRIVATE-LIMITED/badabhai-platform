@@ -9,6 +9,7 @@ import { formatInr } from "../../../lib/format";
 import type { ChargedPrice } from "../../../lib/pricing-config";
 import { earlierPurchaseMessage, priceChangedMessage } from "../../../lib/purchase-messages";
 import { creditsErrorMessage } from "../../../lib/credits-messages";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 import { upgradeCapacityAction } from "./actions";
 
 /**
@@ -144,11 +145,19 @@ export function CapacityPanel({
     startTransition(async () => {
       // The tier CODE (XT5 / XB-A) and the price this dialog showed (#2085) — never an amount
       // to charge, never the allowance.
-      const res = await upgradeCapacityAction({
-        tier: tier.code,
-        idempotencyKey,
-        expectedPriceInr: tier.priceInr,
-      });
+      let res: Awaited<ReturnType<typeof upgradeCapacityAction>>;
+      try {
+        res = await upgradeCapacityAction({
+          tier: tier.code,
+          idempotencyKey,
+          expectedPriceInr: tier.priceInr,
+        });
+      } catch (err) {
+        rethrowNavigation(err);
+        // No answer (offline / deploy mid-session): the outcome is UNKNOWN — the server may have
+        // recorded it. Treated as the failure below, which KEEPS the key: a retry replays it.
+        res = { ok: false, error: "network_error" };
+      }
       setPendingCode(null);
       if (res.ok) {
         // TERMINAL success — the purchase is DONE. Drop the key so a genuine next buy mints a fresh one.

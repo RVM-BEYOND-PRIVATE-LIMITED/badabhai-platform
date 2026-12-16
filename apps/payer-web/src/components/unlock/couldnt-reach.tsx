@@ -6,6 +6,8 @@ import {
   reportCouldntReachAction,
   type ReachCaseView,
 } from "./couldnt-reach-actions";
+import { NETWORK_ERROR_MESSAGE } from "../../lib/api-error-messages";
+import { rethrowNavigation } from "../../lib/navigation-signal";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -29,10 +31,16 @@ export function CouldntReach({
 
   useEffect(() => {
     let live = true;
-    void getReachCaseAction(unlockId).then((res) => {
-      if (!live || !res.ok) return;
-      setReachCase(res.reachCase);
-    });
+    void getReachCaseAction(unlockId).then(
+      (res) => {
+        if (!live || !res.ok) return;
+        setReachCase(res.reachCase);
+      },
+      (err: unknown) => {
+        rethrowNavigation(err);
+        // A rejected read (offline / deploy mid-session) is a failed read: no case shown, as above.
+      },
+    );
     return () => {
       live = false;
     };
@@ -46,7 +54,14 @@ export function CouldntReach({
 
   async function report(): Promise<void> {
     setBusy(true);
-    const res = await reportCouldntReachAction(unlockId);
+    let res: Awaited<ReturnType<typeof reportCouldntReachAction>>;
+    try {
+      res = await reportCouldntReachAction(unlockId);
+    } catch (err) {
+      rethrowNavigation(err);
+      // A rejected Server Action promise must not leave "Reporting…" stuck, or throw uncaught.
+      res = { ok: false, error: NETWORK_ERROR_MESSAGE };
+    }
     setBusy(false);
     if (!res.ok) {
       setError(res.error);

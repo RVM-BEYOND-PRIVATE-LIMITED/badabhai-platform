@@ -15,6 +15,7 @@ import {
 } from "../../../../lib/agency-view";
 import { bandLabel } from "../../../../lib/masking";
 import { agencyErrorMessage } from "../../../../lib/agency-messages";
+import { rethrowNavigation } from "../../../../lib/navigation-signal";
 import { Badge, Button, Card } from "../../../../components/ds";
 import { PortalLink } from "../../../../components/portal-link";
 import {
@@ -91,7 +92,15 @@ export function AgencyJobsManager({ jobs }: { jobs: AgencyJob[] }) {
     setError(id, null);
     setBusyById((prev) => ({ ...prev, [id]: action }));
     startTransition(async () => {
-      const res = await run();
+      let res: AgencyJobActionResult;
+      try {
+        res = await run();
+      } catch (err) {
+        rethrowNavigation(err);
+        // A rejected Server Action promise (offline / deploy mid-session) must not strand the row
+        // busy-forever or throw the page to the error boundary.
+        res = { ok: false, error: "network_error" };
+      }
       setBusyById((prev) => {
         const next = { ...prev };
         delete next[id];

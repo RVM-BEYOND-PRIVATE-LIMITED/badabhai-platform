@@ -3,6 +3,7 @@
 import { useTransition } from "react";
 import { Button } from "../../components/ds";
 import { useNavigationCue } from "../../components/nav-pending";
+import { rethrowNavigation } from "../../lib/navigation-signal";
 import { logoutAction } from "../(portal)/logout-action";
 
 /**
@@ -22,7 +23,15 @@ export function SetPasswordSignOut() {
       className="login-signout"
       onSubmit={(e) => {
         e.preventDefault();
-        startSignOut(() => logoutAction());
+        startSignOut(async () => {
+          try {
+            await logoutAction();
+          } catch (err) {
+            rethrowNavigation(err); // the action's redirect("/login") — the normal way out
+            // No answer (offline / deploy mid-session): stay on this step, not the error boundary.
+            // The transition ends, so the button reads "Sign out" again and can be retried.
+          }
+        });
       }}
     >
       <Button type="submit" variant="ghost" iconLeft="sign-out" loading={pending} disabled={pending}>

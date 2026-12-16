@@ -480,7 +480,12 @@ export function ApplicantActions(props: ApplicantActionsProps) {
     if (res.reason === "stage-not-open") {
       // A 400 on an outcome move: the switch is not open. Re-read the board's flags, so the
       // Selected / Hired controls follow reality at once.
-      void applicantStageOptionsAction().then((flags) => setStageFlags(flags));
+      void applicantStageOptionsAction()
+        .then((flags) => setStageFlags(flags))
+        .catch((err: unknown) => {
+          rethrowNavigation(err);
+          // No answer at all (a dropped connection): the board keeps the flags it has.
+        });
     }
     setStageNotice({ reason: res.reason, id: opaqueId(r.applicant.workerId), stage: from });
   }
@@ -513,7 +518,17 @@ export function ApplicantActions(props: ApplicantActionsProps) {
   // line (an unavailable view AND a transient error both surface the same no-cause toast, XB-C).
   async function runUnlock(workerId: string, postingId: string) {
     patch(workerId, { busy: true, unlockError: null });
-    const res = await unlockAction({ postingId, workerId });
+    let res: Awaited<ReturnType<typeof unlockAction>>;
+    try {
+      res = await unlockAction({ postingId, workerId });
+    } catch (err) {
+      rethrowNavigation(err);
+      // No answer at all (a dropped connection): the same neutral failure as a refused unlock, and
+      // the same retry — this row is already confirmed, so a retry does not re-prompt.
+      patch(workerId, { busy: false, unlockError: candidatesErrorMessage("network_error") });
+      setResult("unavailable");
+      return;
+    }
     if (res.ok) {
       patch(workerId, { busy: false, unlock: res.view, fresh: res.view.kind === "granted" });
       if (res.view.kind === "granted") void readContactFor(workerId, res.view.unlockId);
@@ -591,7 +606,14 @@ export function ApplicantActions(props: ApplicantActionsProps) {
 
   async function onRevealContact(unlockId: string, workerId: string) {
     patch(workerId, { contactBusy: true, contactError: null });
-    const res = await revealContactAction({ unlockId });
+    let res: Awaited<ReturnType<typeof revealContactAction>>;
+    try {
+      res = await revealContactAction({ unlockId });
+    } catch (err) {
+      rethrowNavigation(err);
+      patch(workerId, { contactBusy: false, contactError: candidatesErrorMessage("network_error") });
+      return;
+    }
     if (res.ok) patch(workerId, { contactBusy: false, contact: res.view });
     else patch(workerId, { contactBusy: false, contactError: candidatesErrorMessage(res.error) });
   }
@@ -599,7 +621,14 @@ export function ApplicantActions(props: ApplicantActionsProps) {
   async function onMaskedResume(unlockId: string, workerId: string, postingId: string) {
     patch(workerId, { resumeBusy: true, resumeError: null });
     // postingId = the disclosure's audit context: the posting this row's applicant applied to.
-    const res = await maskedResumeAction({ unlockId, workerId, postingId });
+    let res: Awaited<ReturnType<typeof maskedResumeAction>>;
+    try {
+      res = await maskedResumeAction({ unlockId, workerId, postingId });
+    } catch (err) {
+      rethrowNavigation(err);
+      patch(workerId, { resumeBusy: false, resumeError: candidatesErrorMessage("network_error") });
+      return;
+    }
     if (res.ok) patch(workerId, { resumeBusy: false, resume: res.view });
     else patch(workerId, { resumeBusy: false, resumeError: candidatesErrorMessage(res.error) });
   }

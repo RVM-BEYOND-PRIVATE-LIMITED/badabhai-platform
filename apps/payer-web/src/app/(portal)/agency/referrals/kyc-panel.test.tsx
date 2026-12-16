@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import type { ReactElement, ReactNode } from "react";
 import type * as ReactModule from "react";
 import type { AgencyKyc } from "../../../../lib/contracts";
+import { NETWORK_ERROR_MESSAGE } from "../../../../lib/api-error-messages";
 
 /**
  * KycPanel tests — client-side validation MIRRORS the DTO + MASKED-only status display.
@@ -150,5 +151,25 @@ describe("KycPanel — client validation mirrors the DTO", () => {
   it("an invalid PAN is rejected inline; the action is NEVER called", () => {
     submit(render(NOT_SUBMITTED, { ...VALID_FORM, pan: "NOPE" }));
     expect(submitKycAction).not.toHaveBeenCalled();
+  });
+
+  it("a dropped connection (the action's promise rejects) is said inline; the typed details stay", async () => {
+    submitKycAction.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    let transition: unknown;
+    useTransition.mockImplementationOnce(() => [
+      false,
+      (cb) => {
+        transition = cb();
+      },
+    ]);
+    const first = useState.mock.results.length;
+    submit(render(NOT_SUBMITTED, VALID_FORM));
+    // The transition settles (so `pending` clears) instead of throwing to the error boundary.
+    await expect(transition).resolves.toBeUndefined();
+    // useState order: current, form, errors, submitError.
+    const setter = (i: number) => useState.mock.results[first + i]!.value[1] as ReturnType<typeof vi.fn>;
+    expect(setter(3)).toHaveBeenLastCalledWith(NETWORK_ERROR_MESSAGE);
+    expect(setter(1)).not.toHaveBeenCalled(); // the form is never reset
+    expect(setter(0)).not.toHaveBeenCalled();
   });
 });

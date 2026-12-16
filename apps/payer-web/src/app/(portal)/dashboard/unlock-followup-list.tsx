@@ -5,6 +5,8 @@ import { Icon } from "@badabhai/icons";
 import { Button, Card, Toast } from "../../../components/ds";
 import type { ButtonProps } from "../../../components/ds";
 import type { UnlockCompanyOutcome } from "../../../lib/contracts";
+import { NETWORK_ERROR_MESSAGE } from "../../../lib/api-error-messages";
+import { rethrowNavigation } from "../../../lib/navigation-signal";
 import { isoDay } from "../../../lib/unlock-history";
 import { recordUnlockOutcomeAction } from "./actions";
 
@@ -77,11 +79,19 @@ export function UnlockFollowupList({ items }: { items: UnlockFollowupItem[] }) {
     }
 
     startTransition(async () => {
-      const result = await recordUnlockOutcomeAction({
-        unlockId: item.unlockId,
-        outcome,
-        idempotencyKey: key,
-      });
+      let result: Awaited<ReturnType<typeof recordUnlockOutcomeAction>>;
+      try {
+        result = await recordUnlockOutcomeAction({
+          unlockId: item.unlockId,
+          outcome,
+          idempotencyKey: key,
+        });
+      } catch (err) {
+        rethrowNavigation(err);
+        // No answer (offline / deploy mid-session): the answer may have been saved. Retryable —
+        // the row AND the key stay, so a retry replays it instead of writing twice.
+        result = { ok: false, reason: "unavailable", error: NETWORK_ERROR_MESSAGE };
+      }
       if (result.ok) {
         // Answer recorded: retire the key and drop the row.
         keys.current.delete(intent);

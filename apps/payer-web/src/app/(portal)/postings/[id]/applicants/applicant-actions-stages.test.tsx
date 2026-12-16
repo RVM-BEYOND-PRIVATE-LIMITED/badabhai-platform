@@ -862,6 +862,25 @@ describe("#2747 — Selected and Hired", () => {
     expect(applicantStageOptionsAction).toHaveBeenCalledTimes(1);
   });
 
+  it("a flags re-read that gets no answer at all keeps the board's flags — nothing is thrown", async () => {
+    setApplicantStageAction.mockResolvedValueOnce({ ok: false, reason: "stage-not-open" });
+    applicantStageOptionsAction.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      mountBoard(SAVED_ROWS, FLAGS);
+      button(cardOf(WA), "Mark selected")!.onClick!();
+      button(currentTree, "Confirm")!.onClick!();
+      await flush();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(applicantStageOptionsAction).toHaveBeenCalledTimes(1);
+      expect(unhandled).not.toHaveBeenCalled();
+      expect(toastText()).toContain("is back in New");
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+  });
+
   it("a 503 saved nothing: say try again", async () => {
     setApplicantStageAction.mockResolvedValueOnce({ ok: false, reason: "unavailable" });
     mountBoard(SAVED_ROWS, FLAGS);
