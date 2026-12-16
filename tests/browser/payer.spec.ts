@@ -52,4 +52,25 @@ test.describe("company portal: signed in (fake API)", () => {
     expect(button!.y).toBeGreaterThan(first!.y);
     expect(button!.y + button!.height).toBeLessThan(first!.y + first!.height);
   });
+
+  // UI revamp P4b — an applicant (per posting, and in the Applied inbox) is a compact row on a
+  // desktop: a stacked card was 340-460px with the unlock band under everything.
+  for (const [where, path] of [
+    ["on a posting", "/postings/33333333-3333-4333-8333-333333333301/applicants"],
+    ["in the Applied inbox", "/candidates/applied"],
+  ] as const) {
+    test(`on a desktop applicants ${where} are compact rows, the unlock band in a column on the right`, async ({
+      page,
+    }) => {
+      await page.goto(path, { waitUntil: "networkidle" });
+      const card = page.locator(".applicant").first();
+      await expect(card).toBeVisible();
+      const box = (await card.boundingBox())!;
+      expect(box.height).toBeLessThan(260);
+      const head = (await card.locator(".applicant__head").boundingBox())!;
+      const band = (await card.locator(".applicant__contact").boundingBox())!;
+      expect(band.x).toBeGreaterThanOrEqual(head.x + head.width);
+      expect(band.y).toBeLessThanOrEqual(head.y);
+    });
+  }
 });
