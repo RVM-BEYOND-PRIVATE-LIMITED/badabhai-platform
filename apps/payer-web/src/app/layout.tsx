@@ -46,7 +46,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       : resolvePayerTheme(themeCookie);
   const noFouc = createThemeNoFoucScript(THEME_COOKIE_NAME, serverPreference);
   return (
-    <html lang="en" data-theme={theme === "ink" ? "ink" : undefined}>
+    // UI revamp P6: the no-FOUC script sets `data-theme` from the OS preference before React
+    // hydrates (the system path), so this one attribute differs from the server HTML on purpose.
+    // suppressHydrationWarning covers this element's own attributes only, not its children.
+    <html lang="en" data-theme={theme === "ink" ? "ink" : undefined} suppressHydrationWarning>
       <head>
         {/* Mobile browser chrome matches the theme. The inline no-FOUC script (next) sets the
             content from the COMPUTED --surface-page token before paint, and the toggle keeps it

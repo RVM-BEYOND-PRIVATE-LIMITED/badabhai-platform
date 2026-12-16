@@ -101,9 +101,9 @@ export default async function FunnelPage({
       {failed || !funnel ? (
         <section className="panel">
           <div className="state state--error">
-            <h3 className="state__title" id="funnel-error-heading">
+            <h2 className="state__title" id="funnel-error-heading">
               The funnel could not be loaded
-            </h3>
+            </h2>
             <p className="state__body">
               The funnel read failed, so this screen is MISSING rather than empty — do not read its
               absence as zero drop-off.

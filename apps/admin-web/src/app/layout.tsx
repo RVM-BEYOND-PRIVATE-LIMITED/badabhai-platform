@@ -34,7 +34,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     : undefined;
 
   return (
-    <html lang="en" data-theme={theme === "ink" ? "ink" : undefined}>
+    // UI revamp P6: the no-FOUC script sets `data-theme` from the OS preference before React
+    // hydrates (the system path), so this one attribute differs from the server HTML on purpose.
+    // suppressHydrationWarning covers this element's own attributes only, not its children.
+    <html lang="en" data-theme={theme === "ink" ? "ink" : undefined} suppressHydrationWarning>
       <head>
         {/* Display + body faces. Roboto Mono is self-hosted (tokens.css) so IDs, ₹ amounts
             and timestamps render identically even with no network. */}

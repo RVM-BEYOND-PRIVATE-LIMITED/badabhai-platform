@@ -25,7 +25,7 @@ export default async function ForgotPasswordPage() {
   if (await currentSession()) redirect("/account");
 
   return (
-    <main className="auth-wrap">
+    <main className="auth-wrap" id="main">
       <div className="auth-shell">
         <header className="auth-brand">
           <BrandLockup />

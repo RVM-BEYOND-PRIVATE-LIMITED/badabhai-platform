@@ -177,6 +177,8 @@ describe("/plans — degraded reads", () => {
     const out = await html();
     expect(out).toContain('class="state state--error"');
     expect(textOf(out)).toContain("Service unavailable");
+    // UI revamp P6 (axe heading-order): the page's next heading under its <h1>, not a skipped h3.
+    expect(out).toMatch(/<h2 class="state__title"[^>]*>Service unavailable<\/h2>/);
     expect(out).toContain(">Retry</button>");
     expect(out).not.toContain("secret backend reason");
     expect(out).not.toMatch(/\bforbidden\b/i);

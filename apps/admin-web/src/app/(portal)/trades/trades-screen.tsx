@@ -240,7 +240,13 @@ export function TradesScreen({
             </div>
           </div>
         ) : (
-          <div className="tablewrap">
+          // UI revamp P6: the wrapper scrolls (its height is capped), and a read-only view has no
+          // control inside it, so the keyboard could not reach or scroll it. Focusable then; with
+          // the switches, the keyboard scrolls it by tabbing through them.
+          <div
+            className="tablewrap"
+            {...(canManage ? {} : { tabIndex: 0, role: "region", "aria-label": "Declared trades" })}
+          >
             <table className="table">
               <caption className="sr-only">Declared trades and their release switches</caption>
               <thead>

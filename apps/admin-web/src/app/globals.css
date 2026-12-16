@@ -446,6 +446,10 @@ span.btn {
   font-size: var(--text-sm);
   border: var(--border-hairline) solid var(--danger);
 }
+/* UI revamp P6: 3.01:1 on its own wash over the ink page. */
+[data-theme="ink"] .auth-error {
+  color: var(--red-300);
+}
 .auth-form {
   display: flex;
   flex-direction: column;
@@ -913,11 +917,13 @@ summary:has(> .disclosure__caret)::-webkit-details-marker {
   flex: 0 0 auto;
 }
 
+/* UI revamp P6: secondary text, not muted — --text-muted measured 4.22:1 on the sunken fill this
+   block always sits on (the AW-03 finding, on the empty line of a dashboard panel). */
 .empty {
   margin: 0;
   padding: var(--space-6);
   text-align: center;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-size: var(--text-sm);
   background: var(--surface-sunken);
   border-radius: var(--radius-md);
@@ -966,6 +972,11 @@ summary:has(> .disclosure__caret)::-webkit-details-marker {
 .state--error .state__icon {
   background: var(--danger-tint);
   color: var(--danger);
+}
+/* UI revamp P6: the error state's title and icon take the ink red, as `.alert--danger` does. */
+[data-theme="ink"] .state--error .state__title,
+[data-theme="ink"] .state--error .state__icon {
+  color: var(--red-300);
 }
 /* A one-line state (#2573): icon, sentence and its action on one row, wrapping on a phone. */
 .state--row {
@@ -1378,6 +1389,17 @@ summary:has(> .disclosure__caret)::-webkit-details-marker {
 .health__value--bad {
   color: var(--danger);
 }
+/* UI revamp P6: the three values are paper-tuned steps (green-600 measured 1.9:1 on the ink card).
+   Ink takes the light end of each ramp, as `.pill--warn` and `.alert--danger` do. */
+[data-theme="ink"] .health__value--ok {
+  color: var(--green-300);
+}
+[data-theme="ink"] .health__value--warn {
+  color: var(--amber-200);
+}
+[data-theme="ink"] .health__value--bad {
+  color: var(--red-300);
+}
 .dot {
   width: 0.5rem;
   height: 0.5rem;
@@ -1513,6 +1535,10 @@ summary:has(> .disclosure__caret)::-webkit-details-marker {
   margin-left: var(--space-2);
   font-size: var(--text-xs);
   color: var(--text-faint);
+}
+/* UI revamp P6: a hovered row takes the sunken fill, where --text-faint measured 4.22:1. */
+.table tbody tr:hover .table__meta {
+  color: var(--text-secondary);
 }
 .tag {
   display: inline-block;
@@ -1671,6 +1697,11 @@ summary:has(> .disclosure__caret)::-webkit-details-marker {
   line-height: 1.6;
   overflow-x: auto;
 }
+/* UI revamp P6: an inline code (a build id, a capability name) sat in muted help text and
+   inherited --text-muted onto its own sunken fill: 4.22:1. It names something to be read. */
+code.code {
+  color: var(--text-secondary);
+}
 
 .crumb {
   margin: 0 0 var(--space-2);
@@ -1815,6 +1846,14 @@ summary:has(> .disclosure__caret)::-webkit-details-marker {
   color: var(--danger-press);
   border-color: var(--danger);
 }
+/* UI revamp P6: the ok and bad pills had the warn pill's ink problem — paper-tuned text on a 22%
+   wash (ok measured 1.78:1). Same fix: the light end of each ramp. */
+[data-theme="ink"] .pill--ok {
+  color: var(--green-300);
+}
+[data-theme="ink"] .pill--bad {
+  color: var(--red-300);
+}
 /* Secondary text, not muted (final sweep AW-03): --text-muted measured 4.22:1 on the sunken fill —
    under AA for the 12px label of a status that is read ("skipped", "not done", "ended"). The
    secondary step is 7.0:1 there; the pill stays the quietest tone by its grey fill. */
@@ -1919,6 +1958,9 @@ summary:has(> .disclosure__caret)::-webkit-details-marker {
 }
 .mark--yes {
   color: var(--success-press);
+}
+[data-theme="ink"] .mark--yes {
+  color: var(--green-300);
 }
 /* Not granted is a muted minus, not a red cross: most cells are denials by design, and a wall
    of red would read as a wall of problems rather than as least-privilege working. The 60%
@@ -3648,6 +3690,10 @@ textarea.field__input {
   margin: 0;
   font-size: var(--text-sm);
   color: var(--danger);
+}
+/* UI revamp P6: --danger is paper-tuned (3.44:1 on the ink page). */
+[data-theme="ink"] .field__error {
+  color: var(--red-300);
 }
 
 /* The password input and its show/hide toggle on one row. The input takes the row; the toggle
@@ -6460,8 +6506,9 @@ button.pager__step:hover {
   align-items: center;
   min-block-size: var(--control-sm);
 }
+/* UI revamp P6: on the strip's sunken fill --text-muted measured 4.22:1. */
 .company-facts__label {
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
 }

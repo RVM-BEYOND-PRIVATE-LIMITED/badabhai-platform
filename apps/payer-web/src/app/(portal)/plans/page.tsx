@@ -109,7 +109,7 @@ export default async function PlansPage() {
             <span className="state__icon">
               <Icon name="warning-circle" />
             </span>
-            <h3 className="state__title">Service unavailable</h3>
+            <h2 className="state__title">Service unavailable</h2>
             <p className="state__body">
               We couldn&rsquo;t load your capacity right now. Nothing has changed — please retry.
             </p>

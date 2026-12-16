@@ -118,6 +118,27 @@ describe("whether the table fits its box — measured", () => {
     expect(observed[0]!.disconnected).toBe(true);
   });
 
+  it("a scroller with nothing to Tab to inside is a labelled keyboard stop (UI revamp P6)", () => {
+    const scroller = () =>
+      elements(draw()).find((el) => (el.props as { className?: string }).className === "grid__scroll")!
+        .props as Record<string, unknown>;
+    // The server render, and the first client render, are unchanged.
+    expect(scroller().tabIndex).toBeUndefined();
+
+    // A grid of plain text: nothing focusable inside, so the scroller itself takes focus.
+    draw();
+    h.refs[0]!.current = { querySelector: () => null };
+    h.effects[2]!(); // the check (after the fit measurement and the scroll reset)
+    expect(scroller()).toMatchObject({ tabIndex: 0, role: "region", "aria-label": "c" });
+
+    // A link or a button in a row: the keyboard scrolls through those, no extra stop.
+    draw();
+    h.refs[0]!.current = { querySelector: () => ({}) };
+    h.effects[2]!();
+    expect(scroller().tabIndex).toBeUndefined();
+    expect(scroller().role).toBeUndefined();
+  });
+
   it("without ResizeObserver it never claims to fit", () => {
     vi.stubGlobal("ResizeObserver", undefined);
     draw();

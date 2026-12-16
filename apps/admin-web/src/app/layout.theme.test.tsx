@@ -83,4 +83,11 @@ describe("admin root layout — closed means Light, cookie ignored", () => {
     expect(scripts(out)).toContain("bb_admin_theme");
     expect(scripts(out)).toContain("prefers-color-scheme: dark");
   });
+
+  // UI revamp P6: on that `system` path the script changes `data-theme` before hydration, so
+  // <html> suppresses the expected attribute mismatch React would otherwise report.
+  it("the root <html> suppresses the theme attribute's hydration warning", async () => {
+    prefs = { theme: "system", theme_open: true };
+    expect(html(await renderRoot()).props["suppressHydrationWarning"]).toBe(true);
+  });
 });

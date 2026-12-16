@@ -374,3 +374,23 @@ describe("gridColumnMeta — a page's columns as the client view takes them", ()
     expect(meta.find((c) => c.id === "id")?.text).toBeUndefined();
   });
 });
+
+// UI revamp P6: the evaluated cells cross to the client view inside arrays, and React checks an
+// array's elements for keys — every server-rendered grid with an element cell or trail logged
+// "Each child in a list should have a unique key" in development. Each carries its column's id.
+describe("cells handed to the client view", () => {
+  it("an element cell is keyed by its column id, a trail by the id and `:trail`; text stays text", () => {
+    const grid = DataGrid({ id: "keys", caption: "Keys", columns: COLUMNS, rows: ROWS, rowKey: (r) => r.id });
+    const rows = (grid as ReactElement<{ rows: { cells: unknown[]; trails: unknown[] }[] }>).props.rows;
+    const first = rows[0]!;
+    const idCell = first.cells[1];
+    expect(isValidElement(idCell) && idCell.key).toBe("id");
+    // The trail has a key of its own: with no title, the view renders `{cell}{trail}` as two
+    // siblings in one table cell, and two siblings keyed alike are React's "Encountered two
+    // children with the same key" (seen on /companies when both carried the column id).
+    const idTrail = first.trails[1];
+    expect(isValidElement(idTrail) && idTrail.key).toBe("id:trail");
+    expect(first.cells[0]).toBe("Ramesh Kumar");
+    expect(first.trails[0]).toBeUndefined();
+  });
+});

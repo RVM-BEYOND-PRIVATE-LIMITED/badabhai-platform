@@ -150,7 +150,7 @@ function Problem({ problem }: { problem: "off" | "unavailable" | "error" }) {
     return (
       <section className="panel">
         <div className="state">
-          <h3 className="state__title">Not switched on yet</h3>
+          <h2 className="state__title">Not switched on yet</h2>
           <p className="state__body">
             This deployment has not turned the numbers screen on. Nothing is wrong with your
             access.
@@ -163,7 +163,7 @@ function Problem({ problem }: { problem: "off" | "unavailable" | "error" }) {
     return (
       <section className="panel">
         <div className="state state--error">
-          <h3 className="state__title">Try again later</h3>
+          <h2 className="state__title">Try again later</h2>
           <p className="state__body">
             A migration this report reads has not been applied, so nothing was fetched.
           </p>
@@ -174,7 +174,7 @@ function Problem({ problem }: { problem: "off" | "unavailable" | "error" }) {
   return (
     <section className="panel">
       <div className="state state--error">
-        <h3 className="state__title">The report did not load</h3>
+        <h2 className="state__title">The report did not load</h2>
         <p className="state__body">This is a fault on our side. Retry reads it again.</p>
         <div className="state__actions">
           <Link className="btn btn--ghost" href="/numbers/launch-test-b">

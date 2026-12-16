@@ -142,4 +142,17 @@ describe("launch test B", () => {
     const out = await render();
     expect(out).toContain("Try again later");
   });
+
+  it("a page-level problem is the next heading under the page title (h2, not a skipped h3)", async () => {
+    for (const [status, title] of [
+      [404, "Not switched on yet"],
+      [503, "Try again later"],
+      [500, "The report did not load"],
+    ] as const) {
+      h.report = new h.RequestError(status);
+      const out = await render();
+      expect(out).toContain(`<h2 class="state__title">${title}</h2>`);
+      expect(out).not.toContain("<h3");
+    }
+  });
 });

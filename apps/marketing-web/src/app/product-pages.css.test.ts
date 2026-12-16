@@ -70,3 +70,12 @@ describe("price table", () => {
     expect(decl(head, "display")).toBeNull();
   });
 });
+
+// UI revamp P6: `.mkt-legal p` out-ranked `.mkt-eyebrow`, so the policy pages' eyebrow pill was
+// grey on Safety Yellow (4.48:1). Text on Safety Yellow is always Shift Blue.
+describe("policy pages", () => {
+  it("the eyebrow pill keeps Shift Blue text inside the policy-page shell", () => {
+    expect(decl(rule(".mkt-legal .mkt-eyebrow"), "color")).toBe("var(--text-on-brand)");
+    expect(decl(rule(".mkt-eyebrow"), "color")).toBe("var(--text-on-brand)");
+  });
+});

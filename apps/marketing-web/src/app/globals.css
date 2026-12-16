@@ -2343,6 +2343,11 @@ section[id],
   color: var(--text-secondary);
   line-height: var(--leading-relaxed);
 }
+/* UI revamp P6: `.mkt-legal p` out-ranks `.mkt-eyebrow`, so the policy pages' eyebrow pill was
+   grey on Safety Yellow (4.48:1, under AA). Text on Safety Yellow is always Shift Blue. */
+.mkt-legal .mkt-eyebrow {
+  color: var(--text-on-brand);
+}
 .mkt-legal ul {
   padding-left: var(--space-6);
   display: grid;
