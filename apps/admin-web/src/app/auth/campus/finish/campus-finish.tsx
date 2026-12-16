@@ -38,7 +38,12 @@ export function CampusFinish() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    void finishCampusAction().then((res) => {
+    // A rejected action (most often: a deploy landed between loading this page and finishing it,
+    // so the server no longer knows this page's action) must never crash the page: it reads as an
+    // expired sign-in, and the admin starts again.
+    void finishCampusAction()
+      .catch((): CampusFinishResult => ({ next: "expired" }))
+      .then((res) => {
       if (res.next === "signed_in") {
         router.replace(res.returnTo);
         router.refresh();
@@ -65,7 +70,12 @@ export function CampusFinish() {
     }
     setError(null);
     startTransition(async () => {
-      const res = await verifyCampusMfaAction({ code: totp, trustDevice });
+      // Same guard as above: a thrown action (a deploy in between) is "start again", never a crash.
+      const res = await verifyCampusMfaAction({ code: totp, trustDevice }).catch(() => ({
+        ok: false as const,
+        error: "BadaBhai admin was just updated, so this sign-in can't finish. Sign in with Campus again.",
+        restart: true,
+      }));
       if (res.ok) {
         router.replace(res.returnTo);
         router.refresh();
