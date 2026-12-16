@@ -42,6 +42,10 @@ export type { CardProps, BadgeProps, StatTileProps, AvatarProps } from "./displa
 export { Tooltip, ProgressBar, InlineNotice } from "./feedback";
 export type { TooltipProps, ProgressBarProps, InlineNoticeProps } from "./feedback";
 
+/* ---- States (shared: StateBlock, Skeleton, SkeletonList — UI revamp P1b) ---- */
+export { StateBlock, Skeleton, SkeletonList } from "./state";
+export type { StateBlockProps, SkeletonProps, SkeletonListProps } from "./state";
+
 /* ---- Brand (shared) ---- */
 export { BadaBhaiLogo } from "./logo";
 export type { BadaBhaiLogoProps } from "./logo";

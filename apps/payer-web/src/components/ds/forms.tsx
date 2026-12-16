@@ -107,7 +107,12 @@ const feedbackFor = (controlId: string, error?: string, hint?: string) =>
 
 /* ---------- Button ---------- */
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  /** Visual style. `primary` (brand) is the single CTA per screen. @default 'primary' */
+  /**
+   * Visual style, one of four kinds (UI revamp P1b): `primary` (brand) is the single CTA per
+   * screen; `secondary` outlined; `ghost` nothing until hover; `danger` destructive (muted at
+   * rest, solid on hover). `tonal` and `success` are older names kept as aliases: they draw as
+   * `secondary` and `primary`. @default 'primary'
+   */
   variant?: "primary" | "secondary" | "tonal" | "ghost" | "success" | "danger";
   /** @default 'md' */
   size?: "sm" | "md" | "lg";
