@@ -105,7 +105,7 @@ export default async function LoginPage({
         </div>
 
         <footer className="login-foot">
-          <span>© 2026 BadaBhai Technologies Private Limited. All rights reserved.</span>
+          <span>© 2026 BadaBhai Labs Private Limited. All rights reserved.</span>
         </footer>
       </div>
     </div>
