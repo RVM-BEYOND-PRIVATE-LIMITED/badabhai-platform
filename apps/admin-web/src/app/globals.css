@@ -513,7 +513,9 @@ span.btn {
 }
 .site-switch__item[aria-current="true"] {
   background: var(--color-brand-primary);
-  color: var(--text-on-brand);
+  /* On Shift Blue the text is --text-on-ink. --text-on-brand is the Shift Blue meant for text on
+     Safety Yellow, so it drew navy on navy: an empty box (16 Dec). */
+  color: var(--text-on-ink);
 }
 a.site-switch__item:hover,
 a.site-switch__item:focus-visible {
