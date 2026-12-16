@@ -1640,6 +1640,15 @@ summary:has(> .disclosure__caret)::-webkit-details-marker {
   gap: var(--space-3) var(--space-5);
   margin: 0;
 }
+/* UI revamp P3b: a key/value list right under a row of stat tiles (a worker's Activity, a posting's
+   State and reach) starts a step below them instead of touching their bottom edge. */
+.stats + .kv {
+  margin-top: var(--space-5);
+}
+/* The posting's admin-only edit form, folded under its panel's heading (jobs/[id]/job-admin-fields). */
+.job-admin__edit[open] > summary {
+  margin-bottom: var(--space-4);
+}
 .kv__k {
   font-size: var(--text-sm);
   color: var(--text-muted);

@@ -19,6 +19,7 @@ import {
   type InterviewMode,
 } from "../../../../lib/job-design-vocabulary";
 import { updateJobAdminFieldsAction } from "./job-admin-fields-actions";
+import { ACTION_ICON, Icon } from "@badabhai/icons";
 
 const NONE = "";
 
@@ -117,127 +118,135 @@ export function JobAdminFields({
 
       {outcome ? <AdminActionResultBanner outcome={outcome} eventsLink={null} /> : null}
 
-      <form className="form panel__body" onSubmit={submit} aria-busy={pending}>
-        <div className="form-grid">
-          <label className="field">
-            <span className="field__label">Employment type</span>
-            <select
-              className="field__input"
-              name="employment_type"
-              value={employment}
-              onChange={(e) => {
-                setEmployment(e.target.value);
-                setOutcome(null);
-              }}
-            >
-              <option value="">Not set</option>
-              {EMPLOYMENT_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {EMPLOYMENT_TYPE_LABELS[type]}
-                </option>
-              ))}
-            </select>
-          </label>
+      {/* UI revamp P3b: the form folds away. Every value it sets is in "Posting content" below,
+          so the page leads with the record; the fields open with one click to change them. */}
+      <details className="disclosure job-admin__edit">
+        <summary>
+          <Icon name={ACTION_ICON.disclosure} className="disclosure__caret" />
+          Edit interview and job details
+        </summary>
+        <form className="form panel__body" onSubmit={submit} aria-busy={pending}>
+          <div className="form-grid">
+            <label className="field">
+              <span className="field__label">Employment type</span>
+              <select
+                className="field__input"
+                name="employment_type"
+                value={employment}
+                onChange={(e) => {
+                  setEmployment(e.target.value);
+                  setOutcome(null);
+                }}
+              >
+                <option value="">Not set</option>
+                {EMPLOYMENT_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {EMPLOYMENT_TYPE_LABELS[type]}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-          <label className="field">
-            <span className="field__label">Interview mode</span>
-            <select
-              className="field__input"
-              name="interview_mode"
-              value={mode}
-              onChange={(e) => {
-                setMode(e.target.value);
-                setOutcome(null);
-              }}
-            >
-              <option value="">Not set</option>
-              {INTERVIEW_MODES.map((m) => (
-                <option key={m} value={m}>
-                  {INTERVIEW_MODE_LABELS[m]}
-                </option>
-              ))}
-            </select>
-            {mode ? <span className="field__help">{INTERVIEW_MODE_HINTS[mode as InterviewMode]}</span> : null}
-          </label>
+            <label className="field">
+              <span className="field__label">Interview mode</span>
+              <select
+                className="field__input"
+                name="interview_mode"
+                value={mode}
+                onChange={(e) => {
+                  setMode(e.target.value);
+                  setOutcome(null);
+                }}
+              >
+                <option value="">Not set</option>
+                {INTERVIEW_MODES.map((m) => (
+                  <option key={m} value={m}>
+                    {INTERVIEW_MODE_LABELS[m]}
+                  </option>
+                ))}
+              </select>
+              {mode ? <span className="field__help">{INTERVIEW_MODE_HINTS[mode as InterviewMode]}</span> : null}
+            </label>
 
-          {venue ? (
-            <label className="field field--wide">
-              <span className="field__label">Interview venue</span>
+            {venue ? (
+              <label className="field field--wide">
+                <span className="field__label">Interview venue</span>
+                <input
+                  className="field__input"
+                  name="interview_address"
+                  value={address}
+                  maxLength={300}
+                  placeholder="Where the walk-in or drive happens"
+                  onChange={(e) => {
+                    setAddress(e.target.value);
+                    setOutcome(null);
+                  }}
+                />
+                <span className="field__help">No phone number or email in the venue text.</span>
+              </label>
+            ) : null}
+
+            <label className="field">
+              <span className="field__label">Interview date and time</span>
               <input
                 className="field__input"
-                name="interview_address"
-                value={address}
-                maxLength={300}
-                placeholder="Where the walk-in or drive happens"
+                type="datetime-local"
+                name="interview_at"
+                value={at}
                 onChange={(e) => {
-                  setAddress(e.target.value);
+                  setAt(e.target.value);
                   setOutcome(null);
                 }}
               />
-              <span className="field__help">No phone number or email in the venue text.</span>
             </label>
-          ) : null}
 
-          <label className="field">
-            <span className="field__label">Interview date and time</span>
-            <input
-              className="field__input"
-              type="datetime-local"
-              name="interview_at"
-              value={at}
-              onChange={(e) => {
-                setAt(e.target.value);
-                setOutcome(null);
-              }}
-            />
-          </label>
+            <label className="field">
+              <span className="field__label">Work location note</span>
+              <input
+                className="field__input"
+                name="location_label"
+                value={locationLabel}
+                maxLength={200}
+                onChange={(e) => {
+                  setLocationLabel(e.target.value);
+                  setOutcome(null);
+                }}
+              />
+            </label>
+            <label className="field">
+              <span className="field__label">City</span>
+              <input
+                className="field__input"
+                name="city"
+                value={city}
+                maxLength={80}
+                onChange={(e) => {
+                  setCity(e.target.value);
+                  setOutcome(null);
+                }}
+              />
+            </label>
+            <label className="field">
+              <span className="field__label">Area / locality</span>
+              <input
+                className="field__input"
+                name="area"
+                value={area}
+                onChange={(e) => {
+                  setArea(e.target.value);
+                  setOutcome(null);
+                }}
+              />
+            </label>
+          </div>
 
-          <label className="field">
-            <span className="field__label">Work location note</span>
-            <input
-              className="field__input"
-              name="location_label"
-              value={locationLabel}
-              maxLength={200}
-              onChange={(e) => {
-                setLocationLabel(e.target.value);
-                setOutcome(null);
-              }}
-            />
-          </label>
-          <label className="field">
-            <span className="field__label">City</span>
-            <input
-              className="field__input"
-              name="city"
-              value={city}
-              maxLength={80}
-              onChange={(e) => {
-                setCity(e.target.value);
-                setOutcome(null);
-              }}
-            />
-          </label>
-          <label className="field">
-            <span className="field__label">Area / locality</span>
-            <input
-              className="field__input"
-              name="area"
-              value={area}
-              onChange={(e) => {
-                setArea(e.target.value);
-                setOutcome(null);
-              }}
-            />
-          </label>
-        </div>
-
-        <div className="form-actions">
-          <button className="btn btn--primary" type="submit" disabled={pending || !changed}>
-            {pending ? "Saving…" : "Save job details"}
-          </button>
-        </div>
-      </form>
+          <div className="form-actions">
+            <button className="btn btn--primary" type="submit" disabled={pending || !changed}>
+              {pending ? "Saving…" : "Save job details"}
+            </button>
+          </div>
+        </form>
+      </details>
 
       <ConfirmDialog
         open={confirming}

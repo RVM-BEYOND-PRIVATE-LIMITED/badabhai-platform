@@ -28,6 +28,8 @@ import { InfoPopover } from "../../../../components/info-popover";
 import { JobDetailHeader } from "./job-detail-header";
 import { JobAdminFields } from "./job-admin-fields";
 import { AdminOnlineInterview } from "./admin-online-interview";
+import { DataGrid, type GridColumn } from "../../../../components/data-grid";
+import type { ApplicationListItem } from "../../../../lib/entities";
 import { audienceLabel } from "../columns";
 import {
   employmentTypeLabel,
@@ -64,6 +66,66 @@ export const metadata = { title: "Posting details" };
  * misleading claim is one of the main reasons an operator opens this page, and a truncated
  * or prettified version would be the wrong thing to judge. It is already worker-visible.
  */
+/**
+ * UI revamp P3b: the posting's recent decisions on the console's data grid — 44px rows, the day at
+ * its column's end, the worker id with its copy button. A decision has no page of its own, so the
+ * row is not one link; the worker keeps theirs, and an applied worker keeps the online-interview
+ * control in its own cell.
+ */
+function jobDecisionColumns(jobId: string): GridColumn<ApplicationListItem>[] {
+  return [
+    {
+      id: "when",
+      header: "When",
+      width: "date",
+      cell: (a) => (
+        <time dateTime={a.created_at} title={timestampTitle(a.created_at)}>
+          {formatRelative(a.created_at)}
+        </time>
+      ),
+    },
+    {
+      id: "worker",
+      header: "Worker",
+      width: "id",
+      cell: (a) => (
+        <>
+          <Link className="link mono" href={`/candidates/${a.worker_id}`}>
+            {shortId(a.worker_id)}
+          </Link>
+          <CopyId id={a.worker_id} label="worker id" />
+        </>
+      ),
+    },
+    { id: "decision", header: "Decision", width: "status", cell: (a) => <StatusPill value={a.action} /> },
+    {
+      id: "reason",
+      header: "Skip reason",
+      className: "table__meta",
+      cell: (a) => a.reason?.replace(/_/g, " ") ?? "—",
+    },
+    {
+      id: "tier",
+      header: "Match tier",
+      className: "table__meta",
+      cell: (a) => matchTierLabel(a.match_tier),
+    },
+    { id: "surface", header: "Surface", width: "tag", className: "table__meta", cell: (a) => a.source_surface },
+    {
+      id: "interview",
+      header: "Online interview",
+      width: "short",
+      text: "wrap",
+      cell: (a) =>
+        a.action === "applied" ? (
+          <AdminOnlineInterview jobId={jobId} workerId={a.worker_id} />
+        ) : (
+          <span className="table__meta">—</span>
+        ),
+    },
+  ];
+}
+
 export default async function JobDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await requireCapability("read_entities");
   const { id } = await params;
@@ -401,52 +463,14 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
             </p>
           </div>
         ) : (
-          <div className="tablewrap">
-            <table className="table">
-              <caption className="sr-only">Recent decisions on this posting</caption>
-              <thead>
-                <tr>
-                  <th scope="col">When</th>
-                  <th scope="col">Worker</th>
-                  <th scope="col">Decision</th>
-                  <th scope="col">Skip reason</th>
-                  <th scope="col">Match tier</th>
-                  <th scope="col">Surface</th>
-                  <th scope="col">Online interview</th>
-                </tr>
-              </thead>
-              <tbody>
-                {decisions.items.map((a) => (
-                  <tr key={a.id}>
-                    <td>
-                      <time dateTime={a.created_at} title={timestampTitle(a.created_at)}>
-                        {formatRelative(a.created_at)}
-                      </time>
-                    </td>
-                    <td>
-                      <Link className="link mono" href={`/candidates/${a.worker_id}`}>
-                        {shortId(a.worker_id)}
-                      </Link>
-                      <CopyId id={a.worker_id} label="worker id" />
-                    </td>
-                    <td>
-                      <StatusPill value={a.action} />
-                    </td>
-                    <td className="table__meta">{a.reason?.replace(/_/g, " ") ?? "—"}</td>
-                    <td className="table__meta">{matchTierLabel(a.match_tier)}</td>
-                    <td className="table__meta">{a.source_surface}</td>
-                    <td>
-                      {a.action === "applied" ? (
-                        <AdminOnlineInterview jobId={job.id} workerId={a.worker_id} />
-                      ) : (
-                        <span className="table__meta">—</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataGrid
+            id="posting-decisions"
+            caption="Recent decisions on this posting"
+            columns={jobDecisionColumns(job.id)}
+            rows={decisions.items}
+            rowKey={(a) => a.id}
+            viewControls={false}
+          />
         )}
       </section>
     </div>

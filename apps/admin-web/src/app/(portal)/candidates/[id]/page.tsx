@@ -20,6 +20,8 @@ import { IdentityCapNotice } from "../../../../components/identity-notice";
 import { DetailList } from "../../../../components/detail-list";
 import { Stat } from "../../../../components/stat";
 import { WorkerDetailHeader } from "./worker-detail-header";
+import { DataGrid, type GridColumn } from "../../../../components/data-grid";
+import type { ApplicationListItem } from "../../../../lib/entities";
 import { ACTION_ICON, Icon } from "@badabhai/icons";
 
 export const dynamic = "force-dynamic";
@@ -41,6 +43,60 @@ export const metadata = { title: "Worker details" };
  * The most useful thing this page does is still link OUT — to the event timeline, which is where
  * the worker's actual history lives. The counters here are the summary; the spine is the record.
  */
+/**
+ * UI revamp P3b: the worker's recent decisions on the console's data grid — 44px rows, the day at
+ * its column's end, the posting id with its copy button. A decision has no page of its own, so the
+ * row is not one link; the posting keeps its own.
+ */
+const WORKER_DECISION_COLUMNS: readonly GridColumn<ApplicationListItem>[] = [
+  {
+    id: "when",
+    header: "When",
+    width: "date",
+    cell: (a) => (
+      <time dateTime={a.created_at} title={timestampTitle(a.created_at)}>
+        {formatRelative(a.created_at)}
+      </time>
+    ),
+  },
+  { id: "decision", header: "Decision", width: "status", cell: (a) => <StatusPill value={a.action} /> },
+  {
+    id: "posting",
+    header: "Posting",
+    width: "id",
+    cell: (a) =>
+      a.job_posting_id ? (
+        <>
+          <Link className="link mono" href={`/jobs/${a.job_posting_id}`}>
+            {shortId(a.job_posting_id)}
+          </Link>
+          <CopyId id={a.job_posting_id} label="posting id" />
+        </>
+      ) : (
+        // A pre-V1 decision points at the legacy `jobs` table, which has no portal screen.
+        // Saying so is better than a dead link.
+        <>
+          <span className="mono" title="Legacy job (pre-Matching-V1)">
+            {shortId(a.job_id)}
+          </span>
+          {a.job_id ? <CopyId id={a.job_id} label="job id" /> : null}
+        </>
+      ),
+  },
+  {
+    id: "reason",
+    header: "Skip reason",
+    className: "table__meta",
+    cell: (a) => a.reason?.replace(/_/g, " ") ?? "—",
+  },
+  {
+    id: "tier",
+    header: "Match tier",
+    className: "table__meta",
+    cell: (a) => matchTierLabel(a.match_tier),
+  },
+];
+
 export default async function WorkerDetailPage({
   params,
 }: {
@@ -250,55 +306,14 @@ export default async function WorkerDetailPage({
             </p>
           </div>
         ) : (
-          <div className="tablewrap">
-            <table className="table">
-              <caption className="sr-only">Recent posting decisions</caption>
-              <thead>
-                <tr>
-                  <th scope="col">When</th>
-                  <th scope="col">Decision</th>
-                  <th scope="col">Posting</th>
-                  <th scope="col">Skip reason</th>
-                  <th scope="col">Match tier</th>
-                </tr>
-              </thead>
-              <tbody>
-                {apps.items.map((a) => (
-                  <tr key={a.id}>
-                    <td>
-                      <time dateTime={a.created_at} title={timestampTitle(a.created_at)}>
-                        {formatRelative(a.created_at)}
-                      </time>
-                    </td>
-                    <td>
-                      <StatusPill value={a.action} />
-                    </td>
-                    <td>
-                      {a.job_posting_id ? (
-                        <>
-                          <Link className="link mono" href={`/jobs/${a.job_posting_id}`}>
-                            {shortId(a.job_posting_id)}
-                          </Link>
-                          <CopyId id={a.job_posting_id} label="posting id" />
-                        </>
-                      ) : (
-                        // A pre-V1 decision points at the legacy `jobs` table, which has no
-                        // portal screen. Saying so is better than a dead link.
-                        <>
-                          <span className="mono" title="Legacy job (pre-Matching-V1)">
-                            {shortId(a.job_id)}
-                          </span>
-                          {a.job_id ? <CopyId id={a.job_id} label="job id" /> : null}
-                        </>
-                      )}
-                    </td>
-                    <td className="table__meta">{a.reason?.replace(/_/g, " ") ?? "—"}</td>
-                    <td className="table__meta">{matchTierLabel(a.match_tier)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataGrid
+            id="worker-decisions"
+            caption="Recent posting decisions"
+            columns={WORKER_DECISION_COLUMNS}
+            rows={apps.items}
+            rowKey={(a) => a.id}
+            viewControls={false}
+          />
         )}
       </section>
     </div>
