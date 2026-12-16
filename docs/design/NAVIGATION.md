@@ -54,7 +54,7 @@ would be a door to a 404 for every role.
 with the brand caret; every group starts open. A navigation into a closed group opens it, so the
 current page is never hidden; only a group the operator toggled animates (180ms), so nothing moves
 on a page load. **The active marker glides**: the active row's wash and spine are one element under
-the rows, moved by `transform` (220ms, `--ease-glide`); without JS each active row draws its own.
+the rows, moved by `transform` (200ms, `--duration-base` on `--ease-glide`); without JS each active row draws its own.
 It is placed from the row's layout box (offsets summed up to the nav), never where the row is
 drawn, so a group still sliding open cannot leave it off its row, and before the browser paints.
 Only a new active row is glided to: when a group above it opens or closes, the marker moves in step
@@ -169,8 +169,8 @@ and a `?c=` in the address is ignored.
 - **States and motion.** A skeleton (1.4s sheen) while loading, announced by a status line outside
   it (the skeleton is aria-hidden, the view aria-busy and remounted per move); not found; a role
   that may not read records; a session that ended; an error with Retry. The drawer slides in over
-  220ms (A5); a move fades the content in over 140ms with no slide. All of it is zero under reduced
-  motion.
+  200ms (A5; 220ms before the UI revamp's P1); a move fades the content in over 150ms with no
+  slide. All of it is zero under reduced motion.
 - **Overlays stack.** The reveal's confirm opens over the drawer; only the topmost overlay answers
   Escape and Tab (`components/overlay-focus.ts`), so Escape closes the confirm alone. An overlay
   that outlives its trigger names where focus goes on close (`returnFocus`, asked as it closes);

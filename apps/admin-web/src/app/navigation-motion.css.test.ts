@@ -14,8 +14,8 @@ import {
 /**
  * A6 (#2576) — THE NAVIGATION'S MOTION, as the issue specifies it, pinned on the declared rules
  * (the node env has no layout engine; each was also watched in headless Chrome):
- *   active marker glides 220ms · a group opens/closes in 180ms · the avatar menu fades and scales
- *   0.98 → 1 from the top-right in 140ms · the palette fades in with an 8px drop in 160ms, and its
+ *   active marker glides 200ms (220ms before the UI revamp's P1) · a group opens/closes in 180ms ·
+ *   the avatar menu fades and scales 0.98 → 1 from the top-right in 150ms (was 140ms) · the palette fades in with an 8px drop in 160ms, and its
  *   highlight moves instantly. Opacity and transform only; every duration a token, so all of it is
  *   zero under prefers-reduced-motion. And all of it lives in ONE marked block of globals.css,
  *   appended after A4's; a lane appended after it is that lane's block, never read as this one.
@@ -86,18 +86,18 @@ describe("the A6 styles are ONE marked block of globals.css, after A4's", () => 
   });
 });
 
-describe("the active marker glides 220ms between rows", () => {
-  it("moves by transform alone, on the glide curve, over --duration-base (220ms)", () => {
+describe("the active marker glides 200ms between rows", () => {
+  it("moves by transform alone, on the glide curve, over --duration-base (200ms)", () => {
     const marker = top(".sidebar__marker")!;
     expect(decl(marker.body, "transition")).toBe(
       "transform var(--duration-base) var(--ease-glide)",
     );
     expect(decl(marker.body, "transform")).toBe("translateY(var(--nav-marker-y))");
-    expect(token("--duration-base")).toBe("220ms");
+    expect(token("--duration-base")).toBe("200ms");
   });
 
   it("glides only to a new row: the same row moved by the rows around it is followed in step", () => {
-    // A group above the active row opening or closing moves that row at once; a 220ms glide after
+    // A group above the active row opening or closing moves that row at once; a 200ms glide after
     // it would trail the wash across other rows (nav.tsx sets data-snap for that move).
     expect(decl(top(".sidebar__marker[data-snap]")!.body, "transition")).toBe("none");
     expect(decl(top(".sidebar__marker")!.body, "transition")).toBe(
@@ -146,12 +146,12 @@ describe("a group opens and closes in 180ms", () => {
   });
 });
 
-describe("the avatar menu fades and scales 0.98 → 1 from the top-right in 140ms", () => {
-  it("animates on opening over --duration-fast (140ms), on the enter curve", () => {
+describe("the avatar menu fades and scales 0.98 → 1 from the top-right in 150ms", () => {
+  it("animates on opening over --duration-fast (150ms), on the enter curve", () => {
     expect(decl(top(".avatar-menu__panel:not([hidden])")!.body, "animation")).toBe(
       "avatar-menu-in var(--duration-fast) var(--ease-enter)",
     );
-    expect(token("--duration-fast")).toBe("140ms");
+    expect(token("--duration-fast")).toBe("150ms");
     expect(decl(top(".avatar-menu__panel")!.body, "transform-origin")).toBe("top right");
   });
 

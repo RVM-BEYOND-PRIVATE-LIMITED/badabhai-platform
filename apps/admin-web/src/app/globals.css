@@ -51,11 +51,12 @@ body {
      stepped down below 1024px in the responsive block), so the crumb and the page title start
      on the same line. --admin-reading-max: the 1200px cap of a READING page (`.page--reading`);
      a data page is fluid. Not --content-max: the token layer re-points that one to 1440px.
-     --admin-btn-h: the console button, 40px (--space-8) — the dense register the 14px UI is
-     written in; a touch screen still gets 44px (the touch block). */
+     --admin-btn-h: the console button and field, --control-md — 36px for a mouse, the dense
+     register the 14px UI is written in (UI revamp P1; it was 40px), and 44px on a touch screen,
+     where the tokens keep the touch sizes and the touch block lifts every control. */
   --admin-gutter: var(--space-7);
   --admin-reading-max: 75rem;
-  --admin-btn-h: var(--space-8);
+  --admin-btn-h: var(--control-md);
 }
 
 /* A1 (#2571) — the scrollbar's space is reserved whether or not the page scrolls, so a short
@@ -213,6 +214,12 @@ span.btn {
 }
 .btn--block {
   width: 100%;
+}
+/* PRESS (UI revamp P1): a pressed button gives a little, 0.98 over --duration-fast. A span
+   `.btn` (the current value of a chip row) is text, not a control, so it never moves. Under
+   reduced motion --press-scale is 1. */
+.btn:is(a, button):active:not(:disabled) {
+  transform: scale(var(--press-scale));
 }
 /* Phase 2 — governed admin actions. The CONFIRM step of a two-click destructive action
    (suspend, force-close, flag, suspend admin). Uses the same danger tokens `.notice--bad` /
@@ -5942,7 +5949,7 @@ a.pager__step:hover {
 @keyframes bank-chip-in {
   from {
     opacity: 0;
-    transform: scale(0.9);
+    transform: scale(var(--motion-enter-scale));
   }
 }
 

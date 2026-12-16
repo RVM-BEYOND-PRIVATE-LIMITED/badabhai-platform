@@ -9,7 +9,8 @@ import { decl, parseRules, stripComments, tokenValue } from "../../test/css-rule
  * #2570 (F0) — the motion, press, skeleton, radius and breakpoint tokens in
  * @badabhai/design-tokens: declared with the issue's values, zeroed under prefers-reduced-motion,
  * built from existing brand steps only (no new colour), and the breakpoint constant in step with
- * the `@custom-media` declarations.
+ * the `@custom-media` declarations. UI revamp P1 (D5) moved the shared values: 150ms / 200ms on one
+ * curve, cubic-bezier(0.16, 1, 0.3, 1), and a 0.98 press.
  */
 const here = dirname(fileURLToPath(import.meta.url));
 const pkgDir = join(here, "..", "..", "..", "..", "packages", "design-tokens");
@@ -21,8 +22,8 @@ const REDUCED = parseRules(TOKENS).find(
 
 const DURATIONS: Record<string, string> = {
   "--duration-instant": "80ms",
-  "--duration-fast": "140ms",
-  "--duration-base": "220ms",
+  "--duration-fast": "150ms",
+  "--duration-base": "200ms",
   "--duration-slow": "320ms",
   "--duration-slower": "480ms",
   "--duration-press": "90ms",
@@ -36,7 +37,7 @@ const DISTANCES: Record<string, [string, string]> = {
   "--motion-rise": ["6px", "0px"],
   "--motion-enter-scale": ["0.98", "1"],
   "--press-depth": ["3px", "0px"],
-  "--press-scale": ["0.97", "1"],
+  "--press-scale": ["0.98", "1"],
   "--stagger-step": ["30ms", "0ms"],
 };
 
@@ -54,6 +55,13 @@ describe("#2570 · design-tokens motion and press tokens", () => {
   it("stagger caps at 8 items; an opacity fade keeps at most 120ms under reduced motion", () => {
     expect(tokenValue(TOKENS, "--stagger-max")).toBe("8");
     expect(Number.parseInt(decl(REDUCED, "--duration-fade")!, 10)).toBeLessThanOrEqual(120);
+  });
+
+  it("arrivals and glides share the revamp's one curve; exits and the stamp keep their own", () => {
+    expect(tokenValue(TOKENS, "--ease-out")).toBe("cubic-bezier(0.16, 1, 0.3, 1)");
+    expect(tokenValue(TOKENS, "--ease-enter")).toBe("var(--ease-out)");
+    expect(tokenValue(TOKENS, "--ease-glide")).toBe("cubic-bezier(0.16, 1, 0.3, 1)");
+    expect(tokenValue(TOKENS, "--duration-fade")).toBe("150ms");
   });
 
   it("enter, exit and glide easings exist beside the success-only stamp", () => {

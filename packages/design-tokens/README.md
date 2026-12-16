@@ -147,24 +147,26 @@ duration in any of its stylesheets: name a `--duration-*` token (or a `calc()` o
 | ---------------------- | ------ | ------------------------------------------------------ |
 | `--duration-press`     | 90ms   | press down                                             |
 | `--duration-instant`   | 80ms   | (existing)                                             |
-| `--duration-fast`      | 140ms  | hover, popover, press release                          |
+| `--duration-fast`      | 150ms  | hover, popover, press release                          |
 | `--duration-page`      | 200ms  | route / page enter                                     |
-| `--duration-base`      | 220ms  | panel, drawer, dialog                                  |
+| `--duration-base`      | 200ms  | panel, drawer, dialog                                  |
 | `--duration-sheet`     | 300ms  | bottom sheet                                           |
 | `--duration-slow`      | 320ms  | (existing)                                             |
 | `--duration-slower`    | 480ms  | (existing)                                             |
 | `--duration-celebrate` | 520ms  | success stamp, with `--ease-stamp`                     |
 | `--duration-count`     | 600ms  | number count-up                                        |
 | `--duration-shimmer`   | 1400ms | one skeleton sheen sweep                               |
-| `--duration-fade`      | 140ms  | opacity-only fade; the one motion reduced motion keeps |
+| `--duration-fade`      | 150ms  | opacity-only fade; the one motion reduced motion keeps |
 
 Easings: `--ease-enter` (= `--ease-out`) for arrivals, `--ease-exit` (= `--ease-in`) for exits,
 which run ~30% shorter than their enter; `--ease-glide` for an indicator sliding between
 positions; `--ease-stamp` for success moments only. `--ease-out` / `--ease-in` / `--ease-in-out`
-stay.
+stay. Since the UI revamp's P1, `--ease-out` and `--ease-glide` are one curve,
+`cubic-bezier(0.16, 1, 0.3, 1)`; `--ease-in-out` (loops: pulses, shimmer, spinners) and
+`--ease-in` (exits) are unchanged.
 
 Distances: `--motion-rise` 6px (max travel for an entering element), `--motion-enter-scale` 0.98
-(a dialog enters 0.98 → 1), `--press-depth` 3px, `--press-scale` 0.97, `--stagger-step` 30ms per
+(a dialog enters 0.98 → 1), `--press-depth` 3px, `--press-scale` 0.98, `--stagger-step` 30ms per
 item for the first `--stagger-max` (8) items; the rest enter together.
 
 **Reduced motion** (`prefers-reduced-motion: reduce`): every `--duration-*` becomes `0ms`,
@@ -190,6 +192,16 @@ released over `--duration-fast`.
 
 **Skeleton:** `--skeleton-base` (`--surface-sunken`) is the placeholder fill and
 `--skeleton-sheen` (`--surface-card`) the sweep across it, one pass per `--duration-shimmer`.
+
+## Control sizes: touch and mouse
+
+`--control-sm` / `--control-md` / `--control-lg` are **36 / 44 / 52px** in `:root`: the touch
+sizes, so a phone, a tablet or any touch screen keeps every target at 44px or more. A mouse —
+`@media (hover: hover) and (pointer: fine)`, no width condition — gets the dense desktop sizes
+**32 / 36 / 40px** (UI revamp P1, decision D4). Every rule that names a `--control-*` token
+follows the pointer; nothing is renamed. A size that must not follow it uses its own token:
+`--otp-cell-w` (52px) keeps the OTP cells wide on both. `--tap` (48px, the worker floor) does
+not change. `apps/payer-web/src/app/cta-tap-floor.test.ts` pins both sets.
 
 ## Radius and breakpoints
 

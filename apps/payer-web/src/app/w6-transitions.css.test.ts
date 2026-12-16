@@ -28,7 +28,8 @@ import {
  * The motion itself:
  *  - route change: the content fades in with a 6px rise over 200ms, no exit animation;
  *  - lists: the first 8 items rise in 30ms apart, on first render only;
- *  - the rail marker glides 320ms; the drawer scrim fades both ways in 220ms, no backdrop blur;
+ *  - the rail marker glides 320ms; the drawer scrim fades both ways in 200ms (220ms before the UI
+ *    revamp's P1), no backdrop blur;
  *  - row arrows nudge 4px only on hover or focus (they looped forever);
  *  - AI chat: each new bubble rises 180ms; the typing dots pulse only while a reply is awaited.
  */
@@ -383,7 +384,7 @@ describe("W6 · 2 — the rail marker glides 320ms, and only once it is placed",
   });
 });
 
-describe("W6 · 3 — the drawer scrim fades both ways in 220ms, with no backdrop blur", () => {
+describe("W6 · 3 — the drawer scrim fades both ways in 200ms, with no backdrop blur", () => {
   const scrimRules = ALL.filter((r) =>
     selectors(r).some((s) => subject(s).includes(".pshell__scrim")),
   );
@@ -398,7 +399,7 @@ describe("W6 · 3 — the drawer scrim fades both ways in 220ms, with no backdro
   });
 
   it("fades in over --duration-base easing in, and out over the same easing out — no keyframes", () => {
-    expect(ms("--duration-base")).toBe(220);
+    expect(ms("--duration-base")).toBe(200);
     const closed = rule(".pshell__scrim", DRAWER);
     const open = rule(".pshell--drawer-open .pshell__scrim", DRAWER);
     expect(decl(closed, "opacity")).toBe("0");

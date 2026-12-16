@@ -454,7 +454,7 @@ describe("CR-L1 — a removable chip's remove is a real, sized, named button", (
     expect(decl(d(".bb-chip--removable"), "cursor")).toBe("default");
     expect(D.filter((r) => r.selector === ".bb-chip:hover" || r.selector === ".bb-chip:active")).toEqual([]);
     expect(decl(d(".bb-chip:where(button):hover"), "background")).toBe("var(--surface-sunken)");
-    expect(decl(d(".bb-chip:where(button):active"), "transform")).toBe("scale(0.97)");
+    expect(decl(d(".bb-chip:where(button):active"), "transform")).toBe("scale(var(--press-scale))");
   });
 });
 

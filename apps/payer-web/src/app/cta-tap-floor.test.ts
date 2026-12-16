@@ -17,6 +17,10 @@ import { decl, parseRules, stripComments, tokenValue } from "../../test/css-rule
  * Source-level, over every non-test `.ts`/`.tsx` under `src/`: no string literal names a CTA
  * variant beside `bb-btn--sm`. (A class composed from separate pieces is the DS Button's job —
  * use the component.)
+ *
+ * The floor is a TOUCH floor. Since the UI revamp's P1 (decision D4) a mouse — `(hover: hover)
+ * and (pointer: fine)` in tokens.css — gets the dense desktop sizes (sm 32 · md 36 · lg 40); a
+ * phone, a tablet or any touch screen keeps md at 44px. A CTA still never drops to `sm` on either.
  */
 const here = dirname(fileURLToPath(import.meta.url));
 const SRC = join(here, "..");
@@ -74,7 +78,7 @@ describe("#2588 · no hand-rolled CTA below the tap floor", () => {
     expect(bad).toEqual([]);
   });
 
-  it("the size every one of them now takes is the 44px floor (md), and sm is not", () => {
+  it("the size every one of them now takes is the 44px touch floor (md), and sm is not", () => {
     const tokens = stripComments(
       readFileSync(
         join(here, "..", "..", "..", "..", "packages", "design-tokens", "tokens.css"),
@@ -93,5 +97,24 @@ describe("#2588 · no hand-rolled CTA below the tap floor", () => {
     expect(tokenValue(tokens, "--control-md")).toBe("44px");
     expect(decl(small, "height")).toBe("var(--control-sm)");
     expect(tokenValue(tokens, "--control-sm")).toBe("36px");
+  });
+
+  it("a mouse gets the desktop sizes, md still above sm (D4); touch keeps the floor above", () => {
+    const tokens = stripComments(
+      readFileSync(
+        join(here, "..", "..", "..", "..", "packages", "design-tokens", "tokens.css"),
+        "utf8",
+      ),
+    );
+    const mouse = parseRules(tokens).find(
+      (r) => r.at === "@media (hover: hover) and (pointer: fine)" && r.selector === ":root",
+    )!;
+    expect(mouse, "the mouse block in tokens.css").toBeDefined();
+    expect(decl(mouse, "--control-sm")).toBe("32px");
+    expect(decl(mouse, "--control-md")).toBe("36px");
+    expect(decl(mouse, "--control-lg")).toBe("40px");
+    // Only a mouse: the block names no width and no coarse pointer, so a touch screen at any width
+    // keeps the 44px md the base :root declares.
+    expect(mouse.at).not.toMatch(/width|coarse/);
   });
 });

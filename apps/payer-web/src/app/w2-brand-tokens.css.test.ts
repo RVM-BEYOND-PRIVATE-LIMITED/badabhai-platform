@@ -276,9 +276,9 @@ describe("W2 #2582 — hover", () => {
       .map((s) => s.trim().replace(/\s+/g, " "))
       .filter((s) => /^(transform|all)(\s|$)/.test(s) || s === "var(--transition-control)");
 
-  it("every hover lift runs on the fast (140ms) motion token, read from the moved element's transition", () => {
+  it("every hover lift runs on the fast (150ms) motion token, read from the moved element's transition", () => {
     // The control token counts as fast only because its own transform step is.
-    expect(tokenValue(TOKENS, "--duration-fast")).toBe("140ms");
+    expect(tokenValue(TOKENS, "--duration-fast")).toBe("150ms");
     expect(transformSteps(tokenValue(TOKENS, "--transition-control"))).toEqual([
       "transform var(--duration-fast) var(--ease-out)",
     ]);
