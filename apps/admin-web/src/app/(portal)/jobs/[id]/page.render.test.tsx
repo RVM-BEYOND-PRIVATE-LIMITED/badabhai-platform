@@ -28,6 +28,8 @@ const stub = vi.hoisted(() => {
     capabilities: ["read_entities"] as string[],
     /** The props the page handed the (stubbed) client header on the last render. */
     headerProps: null as null | { timelineHref: string | null; canForceClose: boolean },
+    /** The posting decisions the read returns (UI revamp P3b's grid test sets some). */
+    decisions: [] as unknown[],
   };
 });
 
@@ -51,7 +53,7 @@ vi.mock("../../../../lib/admin-http", () => ({
 
 vi.mock("../../../../lib/entities", () => ({
   getJobPosting: async () => stub.job,
-  listApplications: async () => ({ items: [], nextCursor: null }),
+  listApplications: async () => ({ items: stub.decisions, nextCursor: null }),
 }));
 
 // The header is a Client Component using `useRouter`, which needs an app-router context this
@@ -412,5 +414,33 @@ describe("the Customer row links the customer's own section", () => {
     expect(BASE).not.toHaveProperty("payer_role");
     const out = await render();
     expect(out).toContain(customerCell(PAYER, `/companies/${PAYER}`, null, "</dd>"));
+  });
+});
+
+describe("recent posting decisions on the data grid (UI revamp P3b)", () => {
+  it("draws the console's grid with the worker link; a skip has no online-interview control", async () => {
+    stub.decisions = [
+      {
+          id: "ap-1",
+          worker_id: "44444444-4444-4444-8444-44444444440a",
+          job_id: "10b00000-0000-4000-8000-000000000001",
+          job_posting_id: "10b00000-0000-4000-8000-000000000001",
+          action: "skipped",
+          reason: "too_far",
+          source_surface: "feed",
+          match_tier: 1,
+          engine_version: "v7",
+          created_at: "2026-12-10T06:00:00.000Z",
+        },
+    ];
+    try {
+      const html = await render();
+      expect(html).toContain('<caption class="sr-only">Recent decisions on this posting</caption>');
+      expect(html).toContain('<table class="table grid__table"');
+      expect(html).toContain('href="/candidates/44444444-4444-4444-8444-44444444440a"');
+      expect(html).not.toContain('class="grid__link"');
+    } finally {
+      stub.decisions = [];
+    }
   });
 });

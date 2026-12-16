@@ -26,6 +26,8 @@ const stub = vi.hoisted(() => {
     headerProps: null as null | { timelineHref: string | null; journeyHref: string | null },
     /** Set to make the posting-decisions read fail. */
     appsFailure: null as unknown,
+    /** The posting decisions the read returns (UI revamp P3b's grid test sets some). */
+    apps: [] as unknown[],
   };
 });
 
@@ -45,7 +47,7 @@ vi.mock("../../../../lib/entities", () => ({
   getWorker: async () => stub.worker,
   listApplications: async () => {
     if (stub.appsFailure) throw stub.appsFailure;
-    return { items: [], nextCursor: null };
+    return { items: stub.apps, nextCursor: null };
   },
 }));
 
@@ -277,5 +279,39 @@ describe("the posting decisions", () => {
     // One instruction per failure: a Retry button, so the copy no longer also says "reload".
     expect(out).not.toMatch(/reload/i);
     expect(out).not.toMatch(/job decisions?/i);
+  });
+});
+
+describe("recent posting decisions on the data grid (UI revamp P3b)", () => {
+  it("draws the console's grid: 44px rows, the day at its end, the posting link and its copy", async () => {
+    stub.apps = [
+      {
+        id: "ap-1",
+        worker_id: "44444444-4444-4444-8444-44444444440a",
+        job_id: "10b00000-0000-4000-8000-000000000001",
+        job_posting_id: "10b00000-0000-4000-8000-000000000001",
+        action: "skipped",
+        reason: "too_far",
+        source_surface: "feed",
+        match_tier: 1,
+        engine_version: "v7",
+        created_at: "2026-12-10T06:00:00.000Z",
+      },
+    ];
+    try {
+      const html = await render();
+      expect(html).toContain('<caption class="sr-only">Recent posting decisions</caption>');
+      expect(html).toContain('<table class="table grid__table"');
+      expect(html).toContain(
+        '<td class="grid__cell--num"><time dateTime="2026-12-10T06:00:00.000Z"',
+      );
+      expect(html).toContain('href="/jobs/10b00000-0000-4000-8000-000000000001"');
+      expect(html).toContain("too far");
+      // A decision has no page of its own: no row link, and no column chooser on a ten-row panel.
+      expect(html).not.toContain('class="grid__link"');
+      expect(html).not.toContain(">Columns<");
+    } finally {
+      stub.apps = [];
+    }
   });
 });
