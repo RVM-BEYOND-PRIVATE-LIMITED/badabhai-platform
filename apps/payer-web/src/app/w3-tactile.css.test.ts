@@ -35,12 +35,17 @@ const keyframes = (name: string): string => {
 
 describe("buttons — press edge, busy, disabled", () => {
   it("primary and secondary stand on the #2570 press edge, which collapses on :active", () => {
-    expect(decl(rule(".bb-btn--primary"), "box-shadow")).toBe("var(--shadow-press-primary)");
-    expect(decl(rule(".bb-btn--primary:active"), "box-shadow")).toBe(
+    // UI revamp P1b: each rule also carries its older alias (success → primary, tonal → secondary).
+    expect(decl(rule(".bb-btn--primary, .bb-btn--success"), "box-shadow")).toBe(
+      "var(--shadow-press-primary)",
+    );
+    expect(decl(rule(".bb-btn--primary:active, .bb-btn--success:active"), "box-shadow")).toBe(
       "var(--shadow-press-primary-pressed)",
     );
-    expect(decl(rule(".bb-btn--secondary"), "box-shadow")).toBe("var(--shadow-press-secondary)");
-    expect(decl(rule(".bb-btn--secondary:active"), "box-shadow")).toBe(
+    expect(decl(rule(".bb-btn--secondary, .bb-btn--tonal"), "box-shadow")).toBe(
+      "var(--shadow-press-secondary)",
+    );
+    expect(decl(rule(".bb-btn--secondary:active, .bb-btn--tonal:active"), "box-shadow")).toBe(
       "var(--shadow-press-secondary-pressed)",
     );
   });

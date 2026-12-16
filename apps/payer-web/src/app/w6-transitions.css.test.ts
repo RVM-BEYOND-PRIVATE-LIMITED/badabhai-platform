@@ -438,9 +438,16 @@ describe("W6 · 4 — row arrows nudge 4px only on hover or focus; nothing loops
     const looping = ALL.filter((r) =>
       ["animation", "animation-iteration-count"].some((p) => /\binfinite\b/.test(decl(r, p) ?? "")),
     ).flatMap(selectors);
-    // …the AI chat's typing dots among them (W6 · 6), drawn only while a reply is awaited.
+    // …the AI chat's typing dots among them (W6 · 6), drawn only while a reply is awaited, and
+    // the loading skeleton's sheen (UI revamp P1b), drawn only while a list loads.
     expect([...new Set(looping)].sort()).toEqual(
-      [".bb-btn__spinner", ".bb-spinner", ".nav-pending--on", ".ai-chat__dot"].sort(),
+      [
+        ".bb-btn__spinner",
+        ".bb-spinner",
+        ".nav-pending--on",
+        ".ai-chat__dot",
+        ".bb-skeleton::after",
+      ].sort(),
     );
     expect(GLOBALS).not.toContain("arrow-nudge");
   });

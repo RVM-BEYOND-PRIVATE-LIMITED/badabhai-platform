@@ -183,14 +183,31 @@ h3 {
 .btn--primary:active:not(:disabled) {
   background: var(--brand-press);
 }
+/* FOUR KINDS (UI revamp P1b): primary (above) · secondary · tertiary · danger (destructive).
+   SECONDARY — a neutral surface with a 1px border and a clean hover fill: the console's everyday
+   button. `.btn--ghost` is its old name and draws the same; screens move to `.btn--secondary`
+   (or to `.btn--tertiary`) as the revamp reaches them. */
+.btn--secondary,
 .btn--ghost {
+  background: var(--surface-card);
+  color: var(--text-primary);
+  border-color: var(--border-default);
+}
+.btn--secondary:hover:not(:disabled),
+.btn--ghost:hover:not(:disabled) {
+  background: var(--surface-sunken);
+  border-color: var(--border-strong);
+}
+/* TERTIARY — the brief's "ghost": no fill and no border until hover, for compact row actions and
+   toolbar controls that should not compete with the row. */
+.btn--tertiary {
   background: transparent;
   color: var(--text-secondary);
-  border-color: var(--divider);
+  border-color: transparent;
 }
-.btn--ghost:hover:not(:disabled) {
+.btn--tertiary:hover:not(:disabled) {
+  background: var(--surface-sunken);
   color: var(--text-primary);
-  border-color: var(--border-strong);
 }
 /* A SELECTED filter chip (`filterChipClass`, components/filter-chip.ts) — a state, not an action
    (final sweep AW-11). Selected chips used to reuse `.btn--primary`, so a screen showed up to five
@@ -223,17 +240,27 @@ span.btn {
 }
 /* Phase 2 — governed admin actions. The CONFIRM step of a two-click destructive action
    (suspend, force-close, flag, suspend admin). Uses the same danger tokens `.notice--bad` /
-   `.pill--bad` / `.state--error` already carry — no new colour is introduced. */
+   `.pill--bad` / `.state--error` already carry — no new colour is introduced.
+   DANGER (destructive), UI revamp P1b: MUTED at rest — the danger tint with danger text — and
+   SOLID on hover, focus and press, so an irreversible action reads as one without shouting
+   before the pointer reaches it. Ink takes the light end of the red ramp for the text, as
+   `.alert--danger` does (--danger is paper-tuned). */
 .btn--danger {
+  background: var(--danger-tint);
+  color: var(--danger);
+  border-color: transparent;
+}
+[data-theme="ink"] .btn--danger {
+  color: var(--red-300);
+}
+.btn--danger:is(:hover, :focus-visible):not(:disabled) {
   background: var(--danger);
   color: var(--text-inverse);
   border-color: var(--danger-press);
 }
-.btn--danger:hover:not(:disabled) {
-  background: var(--danger-press);
-}
 .btn--danger:active:not(:disabled) {
   background: var(--danger-press);
+  color: var(--text-inverse);
 }
 /* ICON SIZE PER CONTROL SIZE — the shared icon tokens (@badabhai/icons/icons.css), the same scale
    payer-web's buttons use: md 20, sm 16. The flex row centres the 1em glyph box on the label
@@ -943,6 +970,11 @@ details[open] > summary > .disclosure__caret {
 }
 .state--row .state__icon {
   font-size: var(--icon-size-sm);
+}
+/* A glyph in a stacked state block (`StateBlock`, components/state-block.tsx) draws at the md
+   icon size; the badge's caption size above is for a word in the badge. */
+.state:not(.state--row) .state__icon:has(> .ph-fill) {
+  font-size: var(--icon-size-md);
 }
 .state__actions {
   display: flex;
@@ -4908,11 +4940,21 @@ a.pager__step:hover {
   overflow-wrap: anywhere;
 }
 .toast .btn--ghost,
+.toast .btn--secondary,
 .toast .iconbtn {
   color: var(--text-on-ink);
 }
-.toast .btn--ghost {
+/* On the navy toast the secondary button keeps no fill of its own (the page's card surface would
+   be a white block on navy); its hover is the navy hover step. */
+.toast .btn--ghost,
+.toast .btn--secondary {
+  background: transparent;
   border-color: var(--text-on-ink-muted);
+}
+.toast .btn--ghost:hover:not(:disabled),
+.toast .btn--secondary:hover:not(:disabled) {
+  background: var(--surface-ink-hover);
+  border-color: var(--text-on-ink);
 }
 .toast__timer {
   position: absolute;
@@ -5655,6 +5697,33 @@ a.pager__step:hover {
   to {
     transform: translateX(100%);
   }
+}
+/* A LIST THAT IS LOADING (`SkeletonRows`, components/skeleton.tsx; UI revamp P1b): rows at the
+   grid's row height and hairline, a name bar then shorter facts. */
+.skeleton-rows {
+  display: grid;
+}
+.skeleton-rows__row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+  min-block-size: var(--row-h);
+  padding-inline: var(--space-3);
+  border-block-end: var(--border-hairline) solid var(--divider);
+}
+.skeleton-rows__cell:nth-child(4n + 1) > .skeleton {
+  inline-size: 70%;
+}
+.skeleton-rows__cell:nth-child(4n + 2) > .skeleton {
+  inline-size: 45%;
+}
+.skeleton-rows__cell:nth-child(4n + 3) > .skeleton {
+  inline-size: 55%;
+}
+.skeleton-rows__cell:nth-child(4n + 4) > .skeleton {
+  inline-size: 35%;
 }
 /* Reduced motion: the token is already 0ms; the sheen is also taken away, so the placeholder
    holds still as a plain block rather than flickering through a zero-length loop. */

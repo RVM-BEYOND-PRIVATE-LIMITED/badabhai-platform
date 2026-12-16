@@ -95,34 +95,37 @@
 .bb-btn--lg { height: var(--control-lg); min-height: var(--control-lg); padding: 0 var(--space-6); font-size: var(--text-md); }
 .bb-btn--block { display: flex; width: 100%; }
 
-/* primary — marigold, the one CTA */
+/* FOUR KINDS (UI revamp P1b): primary · secondary · ghost · danger (destructive). Two older
+   names stay as aliases so nothing breaks: `tonal` draws as secondary, `success` as primary. */
+
+/* primary — marigold, the one CTA (its alias: success) */
 /* PRESS (#2583, tokens #2570): primary and secondary stand on a solid edge (--shadow-press-*)
    that collapses as the button sinks --press-depth onto it — down over --duration-press, back
    up over --duration-fast. Every other variant sinks the same distance without an edge. Under
    reduced motion the depth, scale and durations are 0: the colour change alone shows the press. */
 .bb-btn:active { transform: translateY(var(--press-depth)) scale(var(--press-scale)); transition-duration: var(--duration-press); }
-.bb-btn--primary { background: var(--brand); color: var(--text-on-brand); box-shadow: var(--shadow-press-primary); }
-.bb-btn--primary:hover { background: var(--brand-hover); }
-.bb-btn--primary:active { background: var(--brand-press); box-shadow: var(--shadow-press-primary-pressed); }
+.bb-btn--primary, .bb-btn--success { background: var(--brand); color: var(--text-on-brand); box-shadow: var(--shadow-press-primary); }
+.bb-btn--primary:hover, .bb-btn--success:hover { background: var(--brand-hover); }
+.bb-btn--primary:active, .bb-btn--success:active { background: var(--brand-press); box-shadow: var(--shadow-press-primary-pressed); }
 
-/* secondary — outlined, ink */
-.bb-btn--secondary { background: var(--surface-card); color: var(--text-primary); border-color: var(--border-strong); box-shadow: var(--shadow-press-secondary); }
-.bb-btn--secondary:hover { background: var(--surface-sunken); border-color: var(--ink-400); }
-.bb-btn--secondary:active { background: var(--surface-inset); box-shadow: var(--shadow-press-secondary-pressed); }
+/* secondary — outlined, ink (its alias: tonal) */
+.bb-btn--secondary, .bb-btn--tonal { background: var(--surface-card); color: var(--text-primary); border-color: var(--border-strong); box-shadow: var(--shadow-press-secondary); }
+.bb-btn--secondary:hover, .bb-btn--tonal:hover { background: var(--surface-sunken); border-color: var(--ink-400); }
+.bb-btn--secondary:active, .bb-btn--tonal:active { background: var(--surface-inset); box-shadow: var(--shadow-press-secondary-pressed); }
 
-/* tonal — soft marigold */
-.bb-btn--tonal { background: var(--brand-tint-2); color: var(--text-accent); }
-.bb-btn--tonal:hover { background: var(--marigold-200); }
-
-/* ghost */
+/* ghost — nothing until hover */
 .bb-btn--ghost { background: transparent; color: var(--text-primary); }
 .bb-btn--ghost:hover { background: var(--surface-sunken); }
 
-/* success / danger */
-.bb-btn--success { background: var(--success); color: var(--text-on-brand); box-shadow: var(--shadow-sm); }
-.bb-btn--success:hover { background: var(--success-press); }
-.bb-btn--danger { background: var(--danger); color: var(--text-on-brand); box-shadow: var(--shadow-sm); }
-.bb-btn--danger:hover { background: var(--danger-press); }
+/* danger (destructive) — MUTED at rest (the danger tint, danger text), SOLID on hover, keyboard
+   focus and press, so an irreversible action reads as one without shouting before the pointer
+   reaches it. Ink takes the light end of the red ramp for the resting text (--danger is
+   paper-tuned, 3.11:1 on the ink card). The ink rule sits before the solid states, which win by
+   source order at the same specificity. */
+.bb-btn--danger { background: var(--danger-tint); color: var(--danger); box-shadow: none; }
+[data-theme="ink"] .bb-btn--danger { color: var(--red-300); }
+.bb-btn--danger:is(:hover, :focus-visible) { background: var(--danger); color: var(--text-inverse); }
+.bb-btn--danger:active { background: var(--danger-press); color: var(--text-inverse); }
 
 /* THE spinner — the one busy indicator in payer-web (#2583). It turns; under reduced motion it
    does not move, it pulses slowly (opacity only) so "working" still reads. --duration-fade is
@@ -1055,9 +1058,9 @@
 
 /* JUL31 contrast fix — `--text-on-brand` is deep-blue for the HALDI CTA (blue-on-yellow
    is high-contrast). Non-haldi SOLID fills (success/danger/neutral/info + the red nav
-   badge + the dark user chat-play) need white text to stay AA on saturated/dark grounds. */
-.bb-btn--success,
-.bb-btn--danger,
+   badge + the dark user chat-play) need white text to stay AA on saturated/dark grounds.
+   (The buttons left this list in the UI revamp's P1b: `success` draws as primary, navy on
+   yellow, and danger sets its own text for its muted and solid states.) */
 .bb-badge--solid.bb-badge--success,
 .bb-badge--solid.bb-badge--danger,
 .bb-badge--solid.bb-badge--neutral,
@@ -1066,3 +1069,23 @@
 .bb-chat--user .bb-chat__play {
   color: var(--text-inverse);
 }
+
+/* ---------- Skeleton (UI revamp P1b; components/ds/state.tsx) ---------- */
+/* A loading placeholder: the --skeleton-base fill, swept by one band of --skeleton-sheen per
+   --duration-shimmer (a progress indicator). Under reduced motion the sweep is removed and the
+   bar holds still, rather than flickering through a zero-length loop. */
+.bb-skeleton { position: relative; display: block; overflow: hidden; border-radius: var(--radius-sm); background: var(--skeleton-base); }
+.bb-skeleton--line { block-size: var(--space-4); inline-size: 60%; }
+.bb-skeleton--title { block-size: var(--space-5); inline-size: 40%; }
+.bb-skeleton--block { block-size: var(--space-14); inline-size: 100%; border-radius: var(--radius-lg); }
+.bb-skeleton::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, var(--skeleton-sheen), transparent);
+  transform: translateX(-100%);
+  animation: bb-skeleton-sheen var(--duration-shimmer) var(--ease-in-out) infinite;
+}
+@keyframes bb-skeleton-sheen { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .bb-skeleton::after { animation: none; } }
+/* A list that is loading: rows a hairline apart, each a title bar over a shorter line. */
+.bb-skeleton-list { display: grid; }
+.bb-skeleton-list__row { display: grid; gap: var(--space-2); padding-block: var(--space-4); border-block-end: var(--border-hairline) solid var(--divider); }
