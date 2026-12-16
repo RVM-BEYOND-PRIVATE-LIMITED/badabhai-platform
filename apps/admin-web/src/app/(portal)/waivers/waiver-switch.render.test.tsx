@@ -33,6 +33,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("the waiver switch as a slim band (UI revamp P3a)", () => {
+  it("is a panel with the band's class, its state and button beside its title", () => {
+    const html = renderToStaticMarkup(
+      <WaiverSwitch scope="company" companyId="c-1" active={true} setBy="Asha Ops" />,
+    );
+    expect(html).toContain('<section class="panel waiver-switch"');
+    expect(html).toContain("<strong>On</strong> · set by Asha Ops");
+    expect(html).toContain(">Clear the waiver</button>");
+  });
+});
+
 describe("the waiver switch's end date", () => {
   it("shows an optional date input when setting, with today in India as the floor", () => {
     const html = renderToStaticMarkup(

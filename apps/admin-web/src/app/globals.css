@@ -561,6 +561,14 @@ a.site-switch__item:focus-visible {
 details[open] > summary > .disclosure__caret {
   transform: none;
 }
+/* UI revamp P3a: wherever the brand caret leads a <summary>, the browser's own triangle goes, so a
+   disclosure never shows two ("▸ ▾ View as table" on every dashboard chart). */
+summary:has(> .disclosure__caret) {
+  list-style: none;
+}
+summary:has(> .disclosure__caret)::-webkit-details-marker {
+  display: none;
+}
 /* …and the same reading on a button disclosure (`FilterPanel`'s toggle): open is `aria-expanded`. */
 [aria-expanded="true"] > .disclosure__caret {
   transform: none;
@@ -1549,6 +1557,34 @@ details[open] > summary > .disclosure__caret {
   display: flex;
   gap: var(--space-3);
 }
+/* WAIVER SWITCH ON ONE LINE (UI revamp P3a; waivers/waiver-switch.tsx): what the waiver is on the
+   left, its state and its one button on the right, in a slim band rather than a full panel (on a
+   company it was 175px tall for an on/off fact). Its result message takes a line of its own. */
+.waiver-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  padding-block: var(--space-4);
+}
+.waiver-switch > .panel__head {
+  flex: 1 1 24rem;
+  margin-bottom: 0;
+}
+.waiver-switch > .panel__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.waiver-switch > .panel__body > .kv__v {
+  margin: 0;
+}
+.waiver-switch > .panel__body > .field__help {
+  flex-basis: 100%;
+}
+
 /* ONE ROW OF FILTERS (UI revamp P2d): on a desktop a filter bar's fields share the row and Apply
    takes only its own width, so four fields and Apply fit one row at 1440 (Apply used to take a
    whole 13rem track and wrap onto a row of its own). The candidate bank's panel, with its own
@@ -1708,6 +1744,21 @@ details[open] > summary > .disclosure__caret {
   display: flex;
   gap: var(--space-3);
   flex-wrap: wrap;
+  /* UI revamp P3a: no action stretches to its neighbour's height (company detail's "View event
+     timeline" was drawn 80px tall beside a stacked cluster). */
+  align-items: center;
+}
+/* …and a cluster of actions handed to the header as `.row-actions` (company detail's Edit, Suspend,
+   Grant credits, More) lays out in the header's row, not stacked as it is in a table cell. A result
+   banner still takes a line of its own under them. */
+.page__actions > .row-actions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+}
+.page__actions > .row-actions > .alert {
+  flex-basis: 100%;
 }
 
 /* Denser stat tiles for detail panels: tighter padding only. The TRACKS and the GAP stay the
