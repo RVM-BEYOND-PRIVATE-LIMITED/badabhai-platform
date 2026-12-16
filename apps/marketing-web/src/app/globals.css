@@ -2370,28 +2370,220 @@ section[id],
   border-collapse: collapse;
   background: var(--surface-card);
   border: var(--border-hairline) solid var(--border-subtle);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   overflow: hidden;
 }
 .mkt-price-table th,
 .mkt-price-table td {
   text-align: left;
   vertical-align: top;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--space-5);
   border-bottom: var(--border-hairline) solid var(--border-subtle);
   color: var(--text-secondary);
-  line-height: var(--leading-relaxed);
+  line-height: var(--leading-normal);
 }
 .mkt-price-table th {
   color: var(--text-heading);
   font-weight: var(--weight-bold);
+  background: var(--surface-sunken);
+}
+.mkt-price-table tbody tr:last-child td {
+  border-bottom: 0;
 }
 .mkt-price-table td:nth-child(2) {
   color: var(--text-heading);
   font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* UI revamp P5b — on a phone each row is a small card: what you get and the price on one line,
+   the details under them. Three columns at 390px wrapped every cell to one or two words a line.
+   The header row stays for screen readers only; the markup carries explicit table roles, because
+   a `display` change can drop a table's semantics in some browsers. */
+@media (max-width: 599px) {
+  .mkt-price-table,
+  .mkt-price-table tbody {
+    display: block;
+  }
+  .mkt-price-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .mkt-price-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: var(--space-1) var(--space-4);
+    padding: var(--space-4);
+    border-bottom: var(--border-hairline) solid var(--border-subtle);
+  }
+  .mkt-price-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .mkt-price-table td {
+    padding: 0;
+    border-bottom: 0;
+  }
+  .mkt-price-table td:first-child {
+    color: var(--text-heading);
+    font-weight: var(--weight-semibold);
+  }
+  .mkt-price-table td:nth-child(2) {
+    text-align: right;
+    white-space: normal;
+  }
+  .mkt-price-table td:nth-child(3) {
+    grid-column: 1 / -1;
+    font-size: var(--text-sm);
+  }
 }
 .mkt-table-scroll {
   overflow-x: auto;
+}
+
+/* ------------------------------------------------------------------
+ * PRODUCT PAGES — /employers, /workers and /pricing (UI revamp P5b)
+ * The home page's section shell: one `mkt-section` with a section head
+ * (eyebrow, title, sub) and cards on the page surface, with the same
+ * words as before. On a desktop /employers and /workers put the copy on
+ * the left and their card on the right, as the hero does.
+ * ------------------------------------------------------------------ */
+
+.mkt-page__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-7);
+  align-items: start;
+}
+.mkt-page__grid > .mkt-section__head {
+  margin-bottom: 0;
+}
+@media (min-width: 960px) {
+  .mkt-page__grid {
+    grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+    gap: var(--space-10);
+  }
+}
+
+.mkt-page__cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  margin-top: var(--space-7);
+}
+@media (min-width: 960px) {
+  .mkt-page__cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-5);
+    margin-top: var(--space-9);
+  }
+}
+
+.mkt-page-card {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  padding: var(--space-6);
+  background: var(--surface-card);
+  border: var(--border-hairline) solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+}
+@media (min-width: 960px) {
+  .mkt-page-card {
+    padding: var(--space-7);
+  }
+}
+.mkt-page-card__icon {
+  display: inline-grid;
+  place-items: center;
+  width: var(--space-9);
+  height: var(--space-9);
+  border-radius: var(--radius-lg);
+  background: var(--surface-ink);
+  color: var(--brand);
+}
+.mkt-page-card__icon .ph-fill {
+  font-size: var(--text-xl);
+}
+.mkt-page-card__title {
+  font-size: var(--text-xl);
+  line-height: var(--leading-snug);
+  color: var(--text-heading);
+}
+.mkt-page-card__text,
+.mkt-page-card__list li {
+  color: var(--text-secondary);
+  line-height: var(--leading-relaxed);
+}
+.mkt-page-card__list {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: grid;
+  gap: var(--space-2);
+}
+.mkt-page-card strong {
+  color: var(--text-heading);
+  white-space: nowrap;
+}
+.mkt-page-card a[href^="tel:"] {
+  white-space: nowrap;
+}
+.mkt-page-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding-top: var(--space-4);
+  border-top: var(--border-hairline) solid var(--border-subtle);
+  color: var(--text-secondary);
+  line-height: var(--leading-relaxed);
+}
+
+/* /employers "Start here": the company login is the card's primary button; the other lines keep
+   their words and links, each behind a small icon tile, split by hairlines. */
+.mkt-start {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.mkt-start__lead {
+  padding-bottom: var(--space-4);
+}
+.mkt-start__cta {
+  width: 100%;
+  white-space: normal;
+  text-align: center;
+  padding-block: var(--space-2);
+  line-height: var(--leading-snug);
+}
+.mkt-start__item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding-block: var(--space-4);
+  border-top: var(--border-hairline) solid var(--border-subtle);
+  color: var(--text-secondary);
+  line-height: var(--leading-relaxed);
+}
+.mkt-start__item:last-child {
+  padding-bottom: 0;
+}
+.mkt-start__item a {
+  font-weight: var(--weight-semibold);
+}
+.mkt-start__icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--space-7);
+  height: var(--space-7);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  color: var(--text-heading);
 }
 
 /* ------------------------------------------------------------------

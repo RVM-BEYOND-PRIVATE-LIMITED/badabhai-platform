@@ -180,4 +180,75 @@ test.describe("marketing landing", () => {
     expect(await resting()).toBe(true);
     expect((await card.boundingBox())!.y).toBe(before!.y);
   });
+
+  // UI revamp P5b — /employers, /workers and /pricing on the home page's section shell: the
+  // copy with its card beside it on a desktop (below it on a phone), and a price table whose
+  // prices hold one line on a desktop and whose rows are small cards on a phone.
+  test("the product pages put their card beside the copy on a desktop and below it on a phone", async ({
+    page,
+  }, testInfo) => {
+    const desktop = testInfo.project.name === "marketing-desktop";
+    for (const path of ["/employers", "/workers"]) {
+      await page.goto(path, { waitUntil: "networkidle" });
+      const head = (await page.locator(".mkt-page__head").boundingBox())!;
+      const card = (await page.locator(".mkt-page__grid > .mkt-page-card").boundingBox())!;
+      if (desktop) {
+        expect(card.x, path).toBeGreaterThan(head.x + head.width);
+        expect(Math.abs(card.y - head.y), path).toBeLessThan(8);
+      } else {
+        expect(card.y, path).toBeGreaterThanOrEqual(head.y + head.height);
+      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        `${path} scrolls sideways`,
+      ).toBe(true);
+    }
+    await page.goto("/employers", { waitUntil: "networkidle" });
+    const lg = await page.evaluate(() =>
+      Number.parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue("--control-lg"),
+      ),
+    );
+    const login = (await page
+      .getByRole("link", { name: "Company login — open the live hiring portal" })
+      .boundingBox())!;
+    // One line on a desktop; on a phone the label may wrap inside the button, never below lg.
+    if (desktop) expect(Math.round(login.height)).toBe(lg);
+    else expect(Math.round(login.height)).toBeGreaterThanOrEqual(lg);
+  });
+
+  test("the price table keeps each price on one line on a desktop and makes each row a card on a phone", async ({
+    page,
+  }, testInfo) => {
+    const desktop = testInfo.project.name === "marketing-desktop";
+    await page.goto("/pricing", { waitUntil: "networkidle" });
+    const rows = page.locator(".mkt-price-table tbody tr");
+    await expect(rows).toHaveCount(7);
+    for (let i = 0; i < 7; i += 1) {
+      const cells = rows.nth(i).locator("td");
+      const item = (await cells.nth(0).boundingBox())!;
+      const price = (await cells.nth(1).boundingBox())!;
+      const details = (await cells.nth(2).boundingBox())!;
+      // The item and its price start on the same line either way.
+      expect(Math.abs(price.y - item.y), `row ${i}`).toBeLessThan(2);
+      if (desktop) {
+        expect(details.x, `row ${i}`).toBeGreaterThan(price.x);
+        // Tabular figures that never wrap: the price text is one 24px line however tall the row
+        // (a cell stretches to its row, so measure the text, not the cell).
+        const priceText = await cells.nth(1).evaluate((td) => {
+          const range = document.createRange();
+          range.selectNodeContents(td);
+          return range.getBoundingClientRect().height;
+        });
+        expect(priceText, `row ${i}`).toBeLessThan(30);
+      } else {
+        expect(details.y, `row ${i}`).toBeGreaterThanOrEqual(item.y + item.height - 1);
+        expect(details.x, `row ${i}`).toBeLessThanOrEqual(item.x + 1);
+      }
+    }
+    expect(
+      await page.locator(".mkt-table-scroll").evaluate((el) => el.scrollWidth <= el.clientWidth),
+      "the price table scrolls sideways",
+    ).toBe(true);
+  });
 });
