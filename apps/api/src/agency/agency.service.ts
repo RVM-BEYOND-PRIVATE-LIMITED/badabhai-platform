@@ -3,6 +3,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
@@ -18,6 +19,7 @@ import type {
 import type { TradeFormKindName } from "@badabhai/types";
 import type { RequestContext } from "../common/request-context";
 import { EventsService, type EmitParams } from "../events/events.service";
+import { CompanyApprovalService } from "../company-approval/company-approval.service";
 import { ConsentRepository } from "../consent/consent.repository";
 import { readOwnedById, assertOwnedRows } from "../payers/payer-scope";
 import { PayerTenantScopeService } from "../payers/payer-tenant-scope.service";
@@ -238,17 +240,33 @@ export class AgencyService {
     private readonly postingTrades: PostingTradesService,
     // ADR-0053 — the payer tenant resolver (PayersModule, already imported for the guards).
     private readonly tenancy: PayerTenantScopeService,
+    // #3285 — an agency job opens on create, so creating and resuming one are publishes: refused
+    // while the agency is not approved (switch on). Optional only so hand-built instances compile;
+    // Nest always injects it (@Global module).
+    @Optional() private readonly companyApproval?: CompanyApprovalService,
   ) {}
 
   // ───────────────────────────── Demand CRUD on jobs ─────────────────────────────
 
-  /** Create an OWNED job (payer_id = the tenant key, status='open'). Emits job.created. */
+  /**
+   * Create an OWNED job (payer_id = the tenant key, status='open'). Emits job.created. #3285: an
+   * agency job has no draft, so this is a publish, refused while the agency is not approved.
+   */
   async createJob(
     actorPayerId: string,
     dto: CreateAgencyJobDto,
     ctx: RequestContext,
   ): Promise<AgencyJobView> {
     const scope = await this.tenancy.resolve(actorPayerId);
+    await this.companyApproval?.assertMayPublish(
+      {
+        payerId: scope.tenantKey,
+        action: "agency_job_create",
+        target: { type: "job", id: null },
+        actor: { actor_type: "payer", actor_id: scope.actorPayerId },
+      },
+      ctx,
+    );
     // Migration 0141 — when the poster used the trade form, its chips are the match input
     // and the server derives the set; a client cannot widen it through this path.
     const tradeSelection =
@@ -689,6 +707,16 @@ export class AgencyService {
     if (current.status !== "paused") {
       throw new BadRequestException("Job is not paused");
     }
+    // #3285 — refused while the agency is not approved (switch on), before the transition.
+    await this.companyApproval?.assertMayPublish(
+      {
+        payerId: scope.tenantKey,
+        action: "agency_job_resume",
+        target: { type: "job", id: jobId },
+        actor: { actor_type: "payer", actor_id: scope.actorPayerId },
+      },
+      ctx,
+    );
 
     const resumed = await this.jobsRepo.resumeOwnedIfPaused(jobId, scope.tenantKey, new Date());
     if (!resumed) {

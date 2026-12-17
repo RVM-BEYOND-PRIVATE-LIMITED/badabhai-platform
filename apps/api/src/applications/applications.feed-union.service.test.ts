@@ -227,12 +227,14 @@ describe("union feed — the posting arm's inputs", () => {
       wantedSkillIds: ["mskill_vmc_operator", "mskill_cnc_turner"],
     });
     // The jobs arm still gets exactly what it got before the union existed.
-    expect(repo.findOpenJobs).toHaveBeenCalledWith(WORKER, 20, {
-      tradeKey: "cnc_operator",
-      city: "Pune",
-      shift: "night",
-      payMin: 20000,
-    });
+    // #3285 — no keyset position; the company-approval option is absent on a hand-built service.
+    expect(repo.findOpenJobs).toHaveBeenCalledWith(
+      WORKER,
+      20,
+      { tradeKey: "cnc_operator", city: "Pune", shift: "night", payMin: 20000 },
+      undefined,
+      undefined,
+    );
   });
 
   it("passes an EMPTY wanted set through as-is — the #1240 'unprofiled sees all' case", async () => {

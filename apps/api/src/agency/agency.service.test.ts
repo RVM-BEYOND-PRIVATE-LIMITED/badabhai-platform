@@ -4,6 +4,8 @@ import { BadRequestException, ForbiddenException, NotFoundException } from "@nes
 import type { JobPayType, JobStatus } from "@badabhai/db";
 import { TRADE_FORM_KINDS_ALL } from "@badabhai/types";
 import { AgencyService } from "./agency.service";
+import type { CompanyApprovalService } from "../company-approval/company-approval.service";
+import { approvalHarness } from "../company-approval/company-approval.test-support";
 import { CreateAgencyJobSchema, UpdateAgencyJobSchema } from "./agency.dto";
 import { MatchSkillsService } from "../match/match-skills.service";
 import type { MatchConfigService } from "../match/match-config.service";
@@ -90,6 +92,8 @@ function jobRow(overrides: Partial<JobRow> = {}): JobRow {
 
 function make(opts?: {
   ownedJob?: JobRow | undefined;
+  /** #3285 — the company-approval gate (default: absent, as a hand-built instance). */
+  companyApproval?: CompanyApprovalService;
   invite?:
     | { id: string; inviterPayerId: string; invitedWorkerId: string | null; status: string }
     | undefined;
@@ -179,6 +183,7 @@ function make(opts?: {
     matchSkills,
     (opts?.postingTrades ?? {}) as never, // PostingTradesService
     opts?.tenancy ?? defaultModeResolver(),
+    opts?.companyApproval,
   );
   return { svc, emit, jobsRepo, invitesRepo, consent };
 }
@@ -1498,5 +1503,79 @@ describe("migration 0141 — the trade form derives the agency job's match set",
     });
     expect(view.tradeLevel).toBe("setter");
     expect(view.tradeAnswers).toEqual({ controller_brand: ["fanuc"] });
+  });
+});
+
+describe("#3285 — an agency not approved by an admin cannot open a job (COMPANY_APPROVAL_GATE_ENABLED)", () => {
+  const dto = () => CreateAgencyJobSchema.parse({ trade_key: "cnc_operator", title: TITLE, city: CITY });
+  const gate = (enabled: boolean, status: "pending" | "verified" | "rejected" | "suspended") =>
+    approvalHarness({ enabled, company: { role: "agent", verificationStatus: status } });
+
+  it("switch OFF: a pending agency creates an open job as today", async () => {
+    const approval = gate(false, "pending");
+    const { svc, jobsRepo } = make({ companyApproval: approval.service });
+    const view = await svc.createJob(PAYER_A, dto(), CTX);
+    expect(view.status).toBe("open");
+    expect(jobsRepo.create).toHaveBeenCalledTimes(1);
+    expect(approval.find).not.toHaveBeenCalled();
+  });
+
+  it("switch ON: a verified agency creates an open job", async () => {
+    const approval = gate(true, "verified");
+    const { svc, jobsRepo } = make({ companyApproval: approval.service });
+    await svc.createJob(PAYER_A, dto(), CTX);
+    expect(jobsRepo.create).toHaveBeenCalledTimes(1);
+    expect(approval.emitted).toEqual([]);
+  });
+
+  it.each(["pending", "rejected", "suspended"] as const)(
+    "switch ON: a %s agency's create (an agency job opens at once) is a 403 before the insert",
+    async (status) => {
+      const approval = gate(true, status);
+      const { svc, jobsRepo, emit } = make({ companyApproval: approval.service });
+      const err = await svc.createJob(PAYER_A, dto(), CTX).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ForbiddenException);
+      expect((err as ForbiddenException).getResponse()).toMatchObject({
+        reason: "company_not_approved",
+        company_status: status,
+      });
+      expect(jobsRepo.create).not.toHaveBeenCalled();
+      expect(emit).not.toHaveBeenCalled();
+      expect(approval.emitted[0]).toMatchObject({
+        event_name: "payer.publish_refused_unapproved",
+        actor: { actor_type: "payer", actor_id: PAYER_A },
+        payload: {
+          payer_id: PAYER_A,
+          company_kind: "agency",
+          verification_status: status,
+          action: "agency_job_create",
+          target_type: "job",
+          target_id: null,
+        },
+      });
+    },
+  );
+
+  it("switch ON: a suspended agency's resume is a 403 before the transition", async () => {
+    const approval = gate(true, "suspended");
+    const { svc, jobsRepo } = make({
+      ownedJob: jobRow({ status: "paused" }),
+      companyApproval: approval.service,
+    });
+    await expect(svc.resumeJob(PAYER_A, JOB_ID, CTX)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(jobsRepo.resumeOwnedIfPaused).not.toHaveBeenCalled();
+    expect(approval.emitted[0]).toMatchObject({
+      payload: { action: "agency_job_resume", target_type: "job", target_id: JOB_ID },
+    });
+  });
+
+  it("switch OFF: a rejected agency resumes as today", async () => {
+    const approval = gate(false, "rejected");
+    const { svc } = make({
+      ownedJob: jobRow({ status: "paused" }),
+      companyApproval: approval.service,
+    });
+    const view = await svc.resumeJob(PAYER_A, JOB_ID, CTX);
+    expect(view.status).toBe("open");
   });
 });

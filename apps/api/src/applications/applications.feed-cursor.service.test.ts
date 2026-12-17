@@ -200,7 +200,8 @@ describe("legacy /feed paging (union off) — keyset on (posted_at DESC, id ASC)
     const { jobs } = fixtures();
     const { svc, repo } = setup({ jobs });
     const page = await svc.getFeed(WORKER, 5, {}, CTX);
-    expect(repo.findOpenJobs.mock.calls[0]).toHaveLength(3);
+    // #3285: no keyset position (the 4th argument); the 5th is the company-approval option.
+    expect(repo.findOpenJobs.mock.calls[0]!.slice(0, 4)).toEqual([WORKER, 5, {}, undefined]);
     expect(page.jobs.map((j) => j.job_id)).toEqual(readArm(jobs, 5).map((j) => j.id));
     expect(page.jobs.map((j) => j.rank)).toEqual([1, 2, 3, 4, 5]);
   });
@@ -289,7 +290,8 @@ describe("union /feed paging — both arms resume after their OWN last served ca
 
     await svc.getFeed(WORKER, 2, {}, CTX, cursor);
     // The jobs arm, having served nothing, is read from its head; the posting arm resumes.
-    expect(repo.findOpenJobs.mock.calls[1]).toHaveLength(3);
+    // #3285: no keyset position (the 4th argument); the 5th is the company-approval option.
+    expect(repo.findOpenJobs.mock.calls[1]![3]).toBeUndefined();
     expect(repo.findOpenPostingsForFeed.mock.calls[1]![3]).toEqual({
       postedKey: key(4000),
       id: uuid("b", 2),
@@ -300,8 +302,9 @@ describe("union /feed paging — both arms resume after their OWN last served ca
     const { jobs, postings } = fixtures();
     const { svc, repo } = setup({ jobs, postings, union: true });
     await svc.getFeed(WORKER, 5, {}, CTX);
-    expect(repo.findOpenJobs.mock.calls[0]).toHaveLength(3);
-    expect(repo.findOpenPostingsForFeed.mock.calls[0]).toHaveLength(3);
+    // #3285: no keyset position (the 4th argument); the 5th is the company-approval option.
+    expect(repo.findOpenJobs.mock.calls[0]![3]).toBeUndefined();
+    expect(repo.findOpenPostingsForFeed.mock.calls[0]![3]).toBeUndefined();
   });
 });
 

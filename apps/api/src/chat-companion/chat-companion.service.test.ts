@@ -601,7 +601,7 @@ describe("digest_key — what the app compares on a tab refocus", () => {
 
 describe("the companion's reach", () => {
   it("is constructed from repositories, the history projection and the INERT v2 layer", () => {
-    // Thirteen collaborators: eight read-only or the event spine (the eighth is #2201's
+    // Fourteen collaborators: eight read-only or the event spine (the eighth is #2201's
     // WorkerAttributesRepository, read-only, for the gap nudge), plus (ADR-0046 T6) the v2
     // orchestrator and (T7/T8) the edit service. The two v2 collaborators reach a model only
     // through AiService, only from the v2 branches, and only while their flags are on — every v1
@@ -609,8 +609,9 @@ describe("the companion's reach", () => {
     // a V1 read through MatchFeedService.getFeed / ApplicationsService.getFeed /
     // JobsService.searchJobs / ChatService still fails here first. #2297 adds two: the stored
     // conversation (its own tables, no model) and the rolling summary fold (the brain only). #2391
-    // adds the profiling chat's lines, read-only (no ChatRepository, no transcript writer).
-    expect(ChatCompanionService.length).toBe(13);
+    // adds the profiling chat's lines, read-only (no ChatRepository, no transcript writer). #3285
+    // adds the company-approval switch read (no table of its own read here, no model).
+    expect(ChatCompanionService.length).toBe(14);
   });
 });
 

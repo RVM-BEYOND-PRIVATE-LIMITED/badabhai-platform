@@ -3,12 +3,17 @@ import { sql } from "drizzle-orm";
 import {
   approvedForRvmStudents,
   notHiddenStudent,
+  orPostingCompanyHidden,
   reachesRvmStudents,
   studentVisibilityPresent,
   type Database,
   type InstituteCode,
 } from "@badabhai/db";
 import { DATABASE } from "../database/database.module";
+import {
+  hidesUnapproved,
+  type CompanyJobsVisibility,
+} from "../company-approval/company-jobs-visibility";
 
 const RVM: InstituteCode = "rvm";
 
@@ -47,10 +52,17 @@ function stringList(value: unknown): string[] {
 export class CampusGroup1Repository {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
 
-  /** The posting's gate facts and skill sets, or undefined for an unknown id. */
-  async posting(postingId: string): Promise<Group1Posting | undefined> {
+  /**
+   * The posting's gate facts and skill sets, or undefined for an unknown id. #3285: with the
+   * company-approval gate on, a rejected or suspended company's posting reads as hidden.
+   */
+  async posting(
+    postingId: string,
+    visibility?: CompanyJobsVisibility,
+  ): Promise<Group1Posting | undefined> {
+    const companyHidden = orPostingCompanyHidden("jp", hidesUnapproved(visibility));
     const rows = (await this.db.execute(sql`
-      SELECT jp.status, (jp.hidden_at IS NOT NULL) AS hidden,
+      SELECT jp.status, (jp.hidden_at IS NOT NULL${companyHidden}) AS hidden,
              ${reachesRvmStudents(sql`jp.audience`)} AS reaches_rvm,
              ${approvedForRvmStudents("jp")} AS approved,
              jp.match_skill_ids, jp.reach_skill_ids

@@ -1,8 +1,12 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { sql as dsql } from "drizzle-orm";
-import { reachesBadaBhaiWorkers, type Database } from "@badabhai/db";
+import { andPostingCompanyShown, reachesBadaBhaiWorkers, type Database } from "@badabhai/db";
 import type { LevelNeededSpec } from "@badabhai/taxonomy";
 import { DATABASE } from "../database/database.module";
+import {
+  hidesUnapproved,
+  type CompanyJobsVisibility,
+} from "../company-approval/company-jobs-visibility";
 import type { TenantKey } from "../payers/payer-tenant-scope";
 
 /** One candidate feed card, straight off the `job_reach ⋈ job_postings` join. */
@@ -215,7 +219,12 @@ export class MatchFeedRepository {
     limit: number,
     filters: MatchFeedFilters,
     after?: MatchFeedKey,
+    // #3285 — the read service's company-approval option (absent: today's read).
+    visibility?: CompanyJobsVisibility,
   ): Promise<MatchFeedRow[]> {
+    // #3285 — a rejected or suspended company's jobs are hidden (read-time; `job_reach` is kept, so
+    // approving the company again brings them back). Empty while the switch is off.
+    const companyShown = andPostingCompanyShown("jp", hidesUnapproved(visibility));
     const rows = await this.db.execute<{
       job_posting_id: string;
       payer_key: string;
@@ -278,7 +287,7 @@ export class MatchFeedRepository {
         AND jp.hidden_at IS NULL
         -- #2746 — the read half of the audience lock. Reach never materializes an RVM-only
         -- posting; this keeps a leftover row (an audience change racing a publish) off the deck.
-        AND ${reachesBadaBhaiWorkers("jp")}
+        AND ${reachesBadaBhaiWorkers("jp")}${companyShown}
         -- ADR-0050 §4.4 — a twin is served only while its SOURCE is open: defence in depth
         -- against a twin that went stale while the sync was down. Source status always wins.
         AND (jp.sync_source IS NULL OR (src.status = 'open' AND src.hidden_at IS NULL))

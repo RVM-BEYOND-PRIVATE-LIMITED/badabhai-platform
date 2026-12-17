@@ -502,6 +502,13 @@ describe("the four Phase-9 flags, as they reach the box", () => {
       /CAMPUS_ADMIN_SSO_ENABLED:\s*\$\{\{\s*vars\.CAMPUS_ADMIN_SSO_ENABLED\s*\}\}/,
       /envs:[^\n]*\bCAMPUS_ADMIN_SSO_ENABLED\b/,
     ],
+    // #3285 — company approval gates its jobs. A plain boolean on the api only, a production
+    // Variable (#3147); the one-time approval step runs before it is turned on.
+    [
+      "COMPANY_APPROVAL_GATE_ENABLED",
+      /COMPANY_APPROVAL_GATE_ENABLED:\s*\$\{\{\s*vars\.COMPANY_APPROVAL_GATE_ENABLED\s*\}\}/,
+      /envs:[^\n]*\bCOMPANY_APPROVAL_GATE_ENABLED\b/,
+    ],
     // #2739 — the admin AI-calls tab (/admin/ai-traces). A plain boolean on the api only, turned on
     // in production ONLY by the environment secret, with the owner's sign-off.
     [
@@ -845,6 +852,8 @@ describe("the four Phase-9 flags, as they reach the box", () => {
     ["CAMPUS_RESUME_LINK_ENABLED", "false"],
     // #3240 — off is today: every Campus SSO route 404s and no admin session is Campus-born.
     ["CAMPUS_ADMIN_SSO_ENABLED", "false"],
+    // #3285 — off is today: no publish reads the company approval and no read hides a job.
+    ["COMPANY_APPROVAL_GATE_ENABLED", "false"],
     // #2739 — off is today: both /admin/ai-traces routes are a neutral 404 for every role.
     ["ADMIN_AI_TRACE_READ_ENABLED", "false"],
     // #2770 — off is today: the dead-letter list and the replay are a neutral 404 for every role.

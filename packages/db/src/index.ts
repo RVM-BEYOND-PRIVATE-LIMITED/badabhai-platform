@@ -24,6 +24,9 @@ export * from "./current-profile";
 // Exported because the worker reads live in apps/api and the reach materialization lives here;
 // both must test the same membership, and a second spelling is how an RVM-only job leaks.
 export * from "./job-visibility";
+// #3285 — a company's admin approval: who may publish, and the one SQL spelling of "this company's
+// jobs are hidden" (rejected / suspended) the worker and student reads put beside the audience.
+export * from "./company-approval";
 // #2891 — the one writer of a Campus-origin posting's worker-visibility hold.
 export * from "./job-worker-visibility";
 // #2746 — the one content hash and the one "approved for RVM students" predicate. The payer and

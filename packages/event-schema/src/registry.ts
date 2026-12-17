@@ -2182,6 +2182,13 @@ export const EVENT_REGISTRY = {
     domain: "payer",
     payload: p.PayerCampusDetailsRefreshedPayload,
   },
+  // #3285 — a publish refused because the company is not approved by an admin (the
+  // COMPANY_APPROVAL_GATE_ENABLED switch). Before any write. FACELESS: ids and enums only. v1.
+  "payer.publish_refused_unapproved": {
+    version: 1,
+    domain: "payer",
+    payload: p.PayerPublishRefusedUnapprovedPayload,
+  },
 } as const satisfies Record<string, EventDefinition>;
 
 /** Union of all known event names. */

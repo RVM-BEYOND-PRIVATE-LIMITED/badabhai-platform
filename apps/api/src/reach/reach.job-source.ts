@@ -1,6 +1,7 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import { isDevEnv } from "@badabhai/config";
 import type { JobSpec } from "@badabhai/reach-engine";
+import { CompanyApprovalService } from "../company-approval/company-approval.service";
 import { ReachRepository, type JobSignalRow } from "./reach.repository";
 import { roleIdsForTradeKey } from "../resume/trade-content";
 
@@ -152,7 +153,12 @@ export function jobSignalRowToJobSpec(row: JobSignalRow): JobSpec {
  */
 @Injectable()
 export class JobsTableJobSource implements JobSource {
-  constructor(private readonly repo: ReachRepository) {}
+  constructor(
+    private readonly repo: ReachRepository,
+    // #3285 — whether a rejected or suspended agency's jobs are hidden (@Global module). Optional
+    // only so hand-built instances compile (absent: today's read); Nest always injects it.
+    @Optional() private readonly companyApproval?: CompanyApprovalService,
+  ) {}
 
   async getJobSpec(jobId: string): Promise<JobSpec | null> {
     const row = await this.repo.findJobSignalRowById(jobId);
@@ -160,7 +166,7 @@ export class JobsTableJobSource implements JobSource {
   }
 
   async listOpenJobSpecs(): Promise<JobSpec[]> {
-    const rows = await this.repo.listOpenJobSignalRows();
+    const rows = await this.repo.listOpenJobSignalRows(this.companyApproval?.jobsVisibility());
     return rows.map(jobSignalRowToJobSpec);
   }
 }

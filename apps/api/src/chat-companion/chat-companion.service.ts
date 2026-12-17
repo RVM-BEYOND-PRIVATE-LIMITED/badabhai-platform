@@ -7,6 +7,7 @@ import { looksLikePii } from "@badabhai/validators";
 import type { RequestContext } from "../common/request-context";
 import { SERVER_CONFIG } from "../config/config.module";
 import { EventsService } from "../events/events.service";
+import { CompanyApprovalService } from "../company-approval/company-approval.service";
 import { JobsRepository } from "../jobs/jobs.repository";
 import { WorkerSkillsRepository } from "../match/worker-skills.repository";
 import { ResumeService } from "../resume/resume.service";
@@ -155,6 +156,9 @@ export class ChatCompanionService {
     // #2201 — the worker's form answers, so the gap nudge never asks for a fact the Profile card
     // already counts. Optional so hand-built constructions keep the row-only gap.
     @Optional() private readonly attributes?: WorkerAttributesRepository,
+    // #3285 — whether a rejected or suspended company's jobs are hidden (@Global module). Optional
+    // so hand-built constructions keep today's read.
+    @Optional() private readonly companyApproval?: CompanyApprovalService,
   ) {}
 
   /**
@@ -636,6 +640,8 @@ export class ChatCompanionService {
         limit: this.config.CHAT_COMPANION_NEW_JOBS_COUNT_CAP,
         offset: 0,
         publishedAfter: new Date(now.getTime() - windowDays * DAY_MS),
+        // #3285 — a rejected or suspended company's jobs are not "new jobs" for the worker.
+        visibility: this.companyApproval?.jobsVisibility(),
       }),
     );
     if (found === undefined) return empty("unavailable");

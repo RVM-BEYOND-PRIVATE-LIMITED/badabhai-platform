@@ -4,7 +4,10 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
+import { CompanyApprovalService } from "../company-approval/company-approval.service";
+import type { CompanyJobsVisibility } from "../company-approval/company-jobs-visibility";
 import type { PayloadInputOf } from "@badabhai/event-schema";
 import { isFeedPostingsUnionEnabled, isMatchV1Enabled, type ServerConfig } from "@badabhai/config";
 import type { JobShift } from "@badabhai/db";
@@ -172,7 +175,15 @@ export class ApplicationsService {
     // rule. Appended LAST so no existing argument moves. No import edge is needed:
     // MatchModule is `@Global` (the `JobsService` precedent).
     private readonly workerSkills: WorkerSkillsRepository,
+    // #3285 — whether a rejected or suspended company's jobs are hidden (@Global module). Optional
+    // only so hand-built instances compile (absent: today's read); Nest always injects it.
+    @Optional() private readonly companyApproval?: CompanyApprovalService,
   ) {}
+
+  /** #3285 — the company-approval option every worker read here passes its repository. */
+  private jobsVisibility(): CompanyJobsVisibility | undefined {
+    return this.companyApproval?.jobsVisibility();
+  }
 
   /**
    * Return up to `limit` open jobs in deterministic order and emit ONE
@@ -288,8 +299,14 @@ export class ApplicationsService {
   ): Promise<LegacyPage> {
     const rows =
       cursor === undefined
-        ? await this.repo.findOpenJobs(workerId, limit, filters)
-        : await this.repo.findOpenJobs(workerId, limit, filters, positionOf(cursor.j));
+        ? await this.repo.findOpenJobs(workerId, limit, filters, undefined, this.jobsVisibility())
+        : await this.repo.findOpenJobs(
+            workerId,
+            limit,
+            filters,
+            positionOf(cursor.j),
+            this.jobsVisibility(),
+          );
     const last = rows.at(-1);
     const next: JobsFeedCursor | null =
       rows.length < limit || last === undefined
@@ -336,17 +353,24 @@ export class ApplicationsService {
     });
     const readPostings = (wantedSkillIds: string[]) =>
       postingsAfter === undefined
-        ? this.repo.findOpenPostingsForFeed(workerId, limit, postingFilters(wantedSkillIds))
+        ? this.repo.findOpenPostingsForFeed(
+            workerId,
+            limit,
+            postingFilters(wantedSkillIds),
+            undefined,
+            this.jobsVisibility(),
+          )
         : this.repo.findOpenPostingsForFeed(
             workerId,
             limit,
             postingFilters(wantedSkillIds),
             postingsAfter,
+            this.jobsVisibility(),
           );
     const [jobRows, postingRows] = await Promise.all([
       jobsAfter === undefined
-        ? this.repo.findOpenJobs(workerId, limit, filters)
-        : this.repo.findOpenJobs(workerId, limit, filters, jobsAfter),
+        ? this.repo.findOpenJobs(workerId, limit, filters, undefined, this.jobsVisibility())
+        : this.repo.findOpenJobs(workerId, limit, filters, jobsAfter, this.jobsVisibility()),
       this.workerSkills.listWantedSkillIds(workerId).then(readPostings),
     ]);
     const items = mergeNewestFirst(
@@ -456,8 +480,14 @@ export class ApplicationsService {
    * open posting, and a stricter apply gate would keep their dead end.
    */
   private async resolveDecisionTarget(jobId: string): Promise<FeedSource> {
-    if (await this.repo.findJobById(jobId)) return "job";
-    if (isFeedPostingsUnionEnabled(this.config) && (await this.repo.findOpenPostingRef(jobId))) {
+    // #3285 — a rejected or suspended company's job is hidden, so it refuses a new decision with the
+    // same neutral 404 (gate on).
+    const visibility = this.jobsVisibility();
+    if (await this.repo.findJobById(jobId, visibility)) return "job";
+    if (
+      isFeedPostingsUnionEnabled(this.config) &&
+      (await this.repo.findOpenPostingRef(jobId, visibility))
+    ) {
       return "job_posting";
     }
     throw new NotFoundException("Job not found");

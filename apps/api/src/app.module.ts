@@ -70,6 +70,7 @@ import { EmailNotificationModule } from "./notifications/email-notification.modu
 import { RateLimitModule } from "./common/rate-limit/rate-limit.module";
 import { PdfModule } from "./common/pdf/pdf.module";
 import { MatchModule } from "./match/match.module";
+import { CompanyApprovalModule } from "./company-approval/company-approval.module";
 import { PostingTradesModule } from "./posting-trades/posting-trades.module";
 import { LearnModule } from "./learn/learn.module";
 import { RequestIdMiddleware } from "./common/middleware/request-id.middleware";
@@ -100,6 +101,9 @@ import { AppVersionModule } from "./app-version/app-version.module";
     // gate). Behaviour is gated by MATCH_V1_ENABLED (default OFF); importing the
     // module changes nothing until that flips.
     MatchModule,
+    // #3285 — @Global: a company's admin approval gates every publish path and every worker and
+    // student read of its jobs. Gated by COMPANY_APPROVAL_GATE_ENABLED (default OFF).
+    CompanyApprovalModule,
     // Feature modules:
     HealthModule,
     AuthModule,

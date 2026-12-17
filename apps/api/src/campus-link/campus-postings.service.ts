@@ -1,10 +1,11 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable, Optional } from "@nestjs/common";
 import { rvmReviewStateFor, type InstituteCode } from "@badabhai/db";
 import type { PayloadInputOf } from "@badabhai/event-schema";
 import { placeStateSchema } from "../common/job-content.schemas";
 import { PiiCryptoService } from "../common/pii-crypto.service";
 import { isCanonicalUuid } from "../common/uuid";
 import type { RequestContext } from "../common/request-context";
+import { CompanyApprovalService } from "../company-approval/company-approval.service";
 import { EventsService } from "../events/events.service";
 import { JobPostingsService } from "../job-postings/job-postings.service";
 import { PayerCreateJobPostingSchema } from "../job-postings/job-postings.dto";
@@ -125,6 +126,9 @@ export class CampusPostingsService {
     private readonly postings: JobPostingsService,
     private readonly pii: PiiCryptoService,
     private readonly events: EventsService,
+    // #3285 — whether a rejected or suspended company's jobs are hidden (@Global module). Optional
+    // only so hand-built instances compile (absent: today's read); Nest always injects it.
+    @Optional() private readonly companyApproval?: CompanyApprovalService,
   ) {}
 
   async feed(query: {
@@ -144,6 +148,7 @@ export class CampusPostingsService {
       after: query.cursor === undefined ? undefined : decodeFeedCursor(query.cursor),
       // One row past the page says whether there is a next one.
       limit: query.limit + 1,
+      visibility: this.companyApproval?.jobsVisibility(),
     });
     const page = rows.slice(0, query.limit);
     const labels = await this.repo.courseLabels([...new Set(page.flatMap((r) => r.courseIds))]);

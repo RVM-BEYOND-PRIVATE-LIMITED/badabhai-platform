@@ -150,6 +150,7 @@ Purchase `409` reasons: `price_mismatch` (#2085), `in_flight` and `no_active_pla
 | 401  | Missing/invalid/expired Bearer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | refresh once, retry; else re-login                     |
 | 403  | Role mismatch: an employer on an agent-only `/payer/agency/*` route, or an agent on a company-posting write (`/payer/job-postings` writes, chat publish — #1885). Body: `error.message` = `"Payer role is not permitted for this resource"`                                                                                                                                                                                                                                                                                                                                                                                                                                     | check role; route agents to `/payer/agency/jobs`       |
 | 403  | Org tenancy refused (ADR-0053 R3–R7; only with `PAYER_ORG_TENANCY_MODE=on`, which production runs only once the owner arms it, O-8): the caller's organization could not be resolved — e.g. in two teams, the org or its owner suspended, a role mismatch, or (ops routes) a `payer_id` that names no payer. Body: `error.message` = `"Not permitted for this organization"`, no reason given. On the plan / boost / quota-top-up routes and `GET`/`POST /payer/capacity` it is returned before any plan, boost or capacity row is read or written, and nothing is charged (on `POST /payer/capacity` a sent `Idempotency-Key` is reserved first, so a retry replays the `403`) | contact support; not retryable                         |
+| 403  | `error.reason: "company_not_approved"` (#3285, only while `COMPANY_APPROVAL_GATE_ENABLED` is on): the company is not approved by an admin yet, so it cannot publish. Sent by every publish: the posting publish, resume, agency job create and resume, and a Managed Hiring order. `error.company_status` is `pending`, `rejected` or `suspended`. Nothing is written. See §3.7 | show "waiting for admin approval"; drafts still save |
 | 404  | Unknown **or** not-owned resource (no-oracle)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | treat as generic "not found"                           |
 | 409  | Conflict. On a purchase route the body carries `error.reason` (§3.2): `price_mismatch`, `in_flight`, `no_active_plan` (quota top-up). Other 409s (lifecycle, an active boost) carry no `reason`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | branch on `error.reason`; no reason → generic conflict |
 | 429  | Rate limit exceeded (fail-closed)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | back off; show neutral "try again later"               |
@@ -187,6 +188,38 @@ Per-worker protection caps also gate unlocks server-side (`UNLOCK_MAX_REVEALS_PE
 Client: exponential backoff on `429`; honor `resend_in_seconds` on the auth flow.
 
 ---
+
+### 3.7 Company approval gates publishing (#3285)
+
+Owner rulings of 17 Dec 2026. Behind `COMPANY_APPROVAL_GATE_ENABLED` (default **off**: every route behaves exactly as before). With it on:
+
+- **Who:** every company. An employer is judged on `employer_profiles.verification_status`, an agency on `agency_profiles.verification_status`, the record an admin sets with `PATCH /admin/companies/:id`. A company with no record is `pending`. A login answers to its own record and to its team's: `suspended` or `rejected` on either wins; otherwise a team login is judged on its team's record, a solo login on its own.
+- **Only `verified` may publish.** A company that is `pending`, `rejected` or `suspended` can sign in, set up its profile and save drafts, but every request that would put a job live is refused **before anything is written**:
+  - `PATCH /payer/job-postings/:id` with `status: "open"` (the publish). A draft edit without `status` is never refused.
+  - `POST /payer/job-postings/:id/resume`.
+  - `POST /payer/agency/jobs` (an agency job opens on create; there is no agency draft) and `POST /payer/agency/jobs/:jobId/resume`.
+  - `POST /payer/managed-hiring/orders` (see the Managed Hiring reference).
+  - On the admin side: "Publish now" of a staff draft (`POST /admin/postings/:id/publish-for-company`) and `POST /admin/postings/:id/resume` for a company or agency job. Internally, the ops route `PATCH /job-postings/:id` publishing a company's draft.
+  - A resume of a posting that is not paused is still the usual `409`; the approval is checked only on a real resume.
+- **The refusal** is a `403`, nested under `error` (§3.2). Branch on `error.reason`; `error.company_status` says which state the company is in:
+
+  ```json
+  {
+    "statusCode": 403,
+    "error": {
+      "statusCode": 403,
+      "error": "Forbidden",
+      "message": "Your company is waiting for admin approval. You can save drafts, but you cannot publish yet.",
+      "reason": "company_not_approved",
+      "company_status": "pending"
+    }
+  }
+  ```
+
+  It is checked first, before the trade check (`posting_trade_required`), so the company is told the real reason.
+- **Event:** each refusal emits `payer.publish_refused_unapproved` v1 (ids and enums only: `payer_id`, `company_kind`, `verification_status`, `action`, `target_type`, `target_id`), at most once per company, action and job per India day; the `403` is answered every time.
+- **Rejected or suspended later:** the company's open jobs are **hidden** from workers and students (feed, search, detail, apply, the Campus feed). They are not closed and no row changes: the company still sees them, and existing applicants stay on its list. When an admin approves the company again, the jobs come back.
+- **Campus posts** (`POST /internal/campus/v1/job-postings`) are still accepted, and wait for the admin as before.
 
 ## 4. Endpoint Reference
 
@@ -359,6 +392,7 @@ The login's own theme, saved on the server so payer-web and the payer app agree.
   - Clearing a field that is already NULL is not a change; if nothing else changed you get the usual `400 no effective changes`.
   - `org_label` / `role_title` / `vacancy_band` / `status` and the skill sets are **not clearable** — the closed set is what keeps `clear` away from a NOT NULL column or the server-resolved reach set.
 - **Mobile gotchas:** Lifecycle: `draft→open` publish only; `closed` is terminal (editing a closed posting → `400`/conflict). No-op edits rejected. Closing is a **separate** endpoint.
+- **#3285 — company approval.** With `COMPANY_APPROVAL_GATE_ENABLED` on, `status: "open"` from a company that is not approved by an admin is a `403` with `error.reason: "company_not_approved"` and nothing is written (§3.7). Draft edits are unaffected.
 - **#2635 (2026-11-04) — matching runs only for the 16 postable trades.**
   - **A live job needs a trade.** `status: 'open'` on a posting whose `role_kind` (stored, or set in the same PATCH) is not one of the 16, or changing / clearing the `role_kind` of a posting that is already `open` or `paused` to a non-16 value, is a `400` with `reason: "posting_trade_required"` (message `"a live job must name one of the 16 trades"`), nested under `error`. Nothing is written. Branch on `reason`. A draft may change its role freely; an edit that leaves the role alone is never refused.
   - **A 16-trade posting's skills come from its trade.** On create, edit, publish and unpause the server keeps the trade's own `mskill_*` (always) plus every sent id that trade owns, and **drops** the rest — never a `400`. A sent id outside the closed vocabulary is still a `400`. `max_skills_per_posting` counts the ids the client sent (the base skill the server adds is free) and is checked before the write.
@@ -893,6 +927,7 @@ So a screen can draw the Selected and Hired controls only when a move would be a
 - **Response:** `AgencyJobView { id, status: 'open', tradeKey, title, city, area, payMin, payMax, payType, minExperienceYears, maxExperienceYears, neededBy, description, shift, benefits, requirements, roleKind, matchSkillIds, applicantsReceived, createdAt, updatedAt }`.
 - **Events:** `job.created` (PII-free: opaque IDs + coarse bands + `role_kind`, the closed enum value or `null`).
 - **Mobile gotchas:** Starts `open` (no draft). Pay is whole INR (no paise). `201`.
+- **#3285 — agency approval.** Because the job opens at once, creating one is a publish: with `COMPANY_APPROVAL_GATE_ENABLED` on, an agency that is not approved by an admin gets `403` `error.reason: "company_not_approved"` and nothing is created (§3.7). The same applies to `POST /payer/agency/jobs/:jobId/resume`.
 - **#1647 (2026-09-22) — `description`, `shift`, `benefits` and `requirements` are now RETURNED.** They were accepted and stored by `POST`/`PATCH` and projected by nothing, so a payer could not see what they had posted and the edit screen had to start those inputs empty with an overwrite warning. **That warning can now be removed** — the view prefills.
 - `pay_type` (#1648) states what the ₹ band means; omit it rather than guess. `NULL` renders no pay-type pill.
 - **`city` / `area` are screened as places (#1848)** on `POST` and `PATCH`, with the same messages and the same pincode waiver as `/payer/job-postings` (see "`city` and `area` run the same screen as places" in §4.2). A `PATCH` that omits them does not re-screen the stored values.

@@ -8271,3 +8271,47 @@ export const AppVersionPolicyChangedPayload = z
   })
   .strict();
 export type AppVersionPolicyChangedPayload = z.infer<typeof AppVersionPolicyChangedPayload>;
+
+/**
+ * #3285 (owner rulings 17 Dec 2026) — the ways a job is put in front of workers or students that
+ * the company-approval gate refuses while the company is not approved: the company's own publish
+ * (draft → open, the payer PATCH), an admin's "Publish now" of a staff draft (#3266), the company's
+ * resume (paused → open), an admin's resume, an agency job's create (it opens at once) and resume,
+ * a Managed Hiring order (it sells reach on a live job), and the internal ops route's publish of a
+ * company's draft (`PATCH /job-postings/:id`). Closed: a new way is a new version.
+ */
+export const COMPANY_APPROVAL_REFUSED_ACTIONS = [
+  "company_publish",
+  "staff_publish",
+  "company_resume",
+  "admin_resume",
+  "agency_job_create",
+  "agency_job_resume",
+  "managed_hiring_order",
+  "ops_publish",
+] as const;
+export type CompanyApprovalRefusedAction = (typeof COMPANY_APPROVAL_REFUSED_ACTIONS)[number];
+
+/**
+ * #3285 — a publish refused because the company is not approved by an admin
+ * (`employer_profiles` / `agency_profiles.verification_status` is not `verified`; a company with no
+ * profile row reads as `pending`). Emitted only while `COMPANY_APPROVAL_GATE_ENABLED` is on, and
+ * before any write: nothing changed. The actor is whoever tried (the company login, or the admin).
+ *
+ * FACELESS: the company key, which kind of company, its approval state, what was tried and the job
+ * it was tried on (null for an agency job's create, which has no id yet). Never a name or a value.
+ */
+export const PayerPublishRefusedUnapprovedPayload = z
+  .object({
+    payer_id: uuidSchema,
+    company_kind: z.enum(["employer", "agency"]),
+    verification_status: z.enum(["pending", "rejected", "suspended"]),
+    action: z.enum(COMPANY_APPROVAL_REFUSED_ACTIONS),
+    /** `job_posting` for a company posting, `job` for an agency job. */
+    target_type: z.enum(["job_posting", "job"]),
+    target_id: uuidSchema.nullable(),
+  })
+  .strict();
+export type PayerPublishRefusedUnapprovedPayload = z.infer<
+  typeof PayerPublishRefusedUnapprovedPayload
+>;
