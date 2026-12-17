@@ -272,7 +272,11 @@ overrides:
   # clear of the 7-day minimumReleaseAge window on its own. Same live path as DEP-11
   # (razorpay > axios, payment orders), so patched, not argued.
   follow-redirects@<1.16.2: "^1.16.2"
-  vite@>=7.0.0 <7.3.7: "^7.3.7"
+  # GHSA-p4f5-76q4-ffq7 (CRITICAL, 2026-12-17): a network-exposed Vite dev server, >=7.0.0 <7.3.8.
+  # BUILD / TEST ONLY (vitest and the web dev servers); no shipped runtime runs Vite. Pinned to the
+  # patch exactly: `^7.3.8` left the lock on 7.3.7. 7.3.8 was published 2026-11-09, clear of the
+  # 7-day minimumReleaseAge window. deps-audit gates every PR.
+  vite@>=7.0.0 <7.3.8: "7.3.8"
   # DEP-14 (2026-11-20). BUILD / TEST ONLY, and both CROSS a major (the tinypool lever above):
   #   glob       Dependabot #27, AbortSignal cancellation bypass, >=9 <=14.0.1, patched 14.0.2.
   #              Reached via @nestjs/cli and rimraf (glob 13); both import only glob/globSync/
