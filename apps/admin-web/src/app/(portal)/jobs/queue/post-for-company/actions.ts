@@ -1,7 +1,12 @@
 "use server";
 
 import { z } from "zod";
-import { createStaffPosting } from "../../../../../lib/staff-posting";
+import { POSTING_TRADE_KINDS } from "@badabhai/taxonomy";
+import {
+  createStaffPosting,
+  listPostableCompanies,
+  type PostableCompanies,
+} from "../../../../../lib/staff-posting";
 import { describeAdminActionError } from "../../../../../lib/describe-admin-error";
 import { POSTING_REASON_CODES } from "../../../../../lib/company-vocabulary";
 import type { AdminActionOutcome } from "../../../../../lib/admin-action-result";
@@ -13,6 +18,7 @@ const input = z
     companyId: z.string().uuid(),
     orgLabel: z.string().trim().min(1).max(200),
     roleTitle: z.string().trim().min(1).max(200),
+    roleKind: z.enum(POSTING_TRADE_KINDS).optional(),
     vacancyBand: z.string().trim().min(1).max(20).optional(),
     city: z.string().trim().min(1).max(80).optional(),
     locationLabel: z.string().trim().min(1).max(200).optional(),
@@ -44,9 +50,9 @@ const input = z
   );
 
 /**
- * #3118 — staff create a job for a company as a DRAFT. The company publishes it from its own
- * list, so this route sends no payment and opens nothing. It requires a written reason like every
- * other posting write.
+ * #3118 — staff create a job for a company as a DRAFT, so this route sends no payment and opens
+ * nothing. The company publishes it, or the operator does next (#3274, "Publish now"). It requires
+ * a written reason like every other posting write.
  */
 export async function createStaffPostingAction(raw: unknown): Promise<StaffPostingOutcome> {
   const parsed = input.safeParse(raw);
@@ -59,6 +65,7 @@ export async function createStaffPostingAction(raw: unknown): Promise<StaffPosti
       companyId: data.companyId,
       orgLabel: data.orgLabel,
       roleTitle: data.roleTitle,
+      ...(data.roleKind !== undefined ? { roleKind: data.roleKind } : {}),
       ...(data.vacancyBand !== undefined ? { vacancyBand: data.vacancyBand } : {}),
       ...(data.city !== undefined ? { city: data.city } : {}),
       ...(data.locationLabel !== undefined ? { locationLabel: data.locationLabel } : {}),
@@ -83,9 +90,33 @@ export async function createStaffPostingAction(raw: unknown): Promise<StaffPosti
     return {
       ok: true,
       changed: true,
-      message: "Draft created in the company's account. The company publishes it.",
+      message: "Draft created in the company's account. It is not live yet.",
       postingId: created.posting_id,
     };
+  } catch (err) {
+    return { ok: false, error: describeAdminActionError(err) };
+  }
+}
+
+export type CompanySearchOutcome =
+  | ({ ok: true } & PostableCompanies)
+  | { ok: false; error: string };
+
+const companyName = z.string().trim().min(1).max(100);
+
+/**
+ * #3274 — find a company to post for by a whole word of its name. The picker lists only the
+ * newest few: hundreds of companies moved from Campus are `pending`, so the rest need a search.
+ * An empty term brings the newest list back.
+ */
+export async function searchPostableCompaniesAction(raw: unknown): Promise<CompanySearchOutcome> {
+  const term = typeof raw === "string" ? raw.trim() : "";
+  const parsed = term === "" ? null : companyName.safeParse(term);
+  if (parsed !== null && !parsed.success) {
+    return { ok: false, error: "That name is too long to search for." };
+  }
+  try {
+    return { ok: true, ...(await listPostableCompanies(parsed?.data)) };
   } catch (err) {
     return { ok: false, error: describeAdminActionError(err) };
   }

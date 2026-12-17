@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { PageHeaderContent } from "../../../../components/page-header";
+import type * as NavigationModule from "next/navigation";
 import type * as EntitiesModule from "../../../../lib/entities";
 import { customerCell } from "../../../../../test/customer-cell";
 
@@ -70,6 +71,12 @@ vi.mock("./job-detail-header", async () => {
     },
   };
 });
+
+// The panels a `manage_postings` session sees are Client Components that ask for the router.
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof NavigationModule>()),
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}));
 
 const { default: JobDetailPage } = await import("./page");
 
@@ -442,5 +449,49 @@ describe("recent posting decisions on the data grid (UI revamp P3b)", () => {
     } finally {
       stub.decisions = [];
     }
+  });
+});
+
+/**
+ * #3274 — an ops admin publishes a job staff drafted for a company (owner ruling 16 Dec 2026).
+ * Offered only where the API would accept it: a staff draft, for `manage_postings`.
+ */
+describe("Publish now on a staff draft", () => {
+  const STAFF_DRAFT = { ...BASE, status: "draft", posted_by: "staff", published_at: null };
+  const OPS = ["read_entities", "manage_postings"];
+  const button = /<button type="button" class="btn btn--primary">.*?<span>Publish now<\/span>/;
+
+  it("is offered on a staff draft, with the company it would be published for", async () => {
+    stub.capabilities = OPS;
+    stub.job = { ...STAFF_DRAFT };
+    const out = await render();
+    expect(out).toContain("Staff draft, not live yet");
+    expect(out).toContain("<strong>A Pune workshop</strong>");
+    expect(out).toMatch(button);
+  });
+
+  it.each([
+    ["a company's own draft", OPS, { posted_by: "company" }],
+    ["a staff job that is already live", OPS, { status: "open" }],
+    ["a closed staff job", OPS, { status: "closed" }],
+    ["an analyst", ["read_entities"], {}],
+  ])("is not offered for %s", async (_who, capabilities, over) => {
+    stub.capabilities = [...capabilities];
+    stub.job = { ...STAFF_DRAFT, ...over };
+    const out = await render();
+    expect(out).not.toContain("Publish now");
+    expect(out).not.toContain("Staff draft, not live yet");
+  });
+
+  it.each([
+    ["names no trade", null],
+    ["names a role companies can't post", "cnc_operator"],
+  ])("says why instead of offering a publish that must fail when it %s", async (_why, roleKind) => {
+    stub.capabilities = OPS;
+    stub.job = { ...STAFF_DRAFT, role_kind: roleKind };
+    const out = await render();
+    expect(out).toContain("Staff draft, not live yet");
+    expect(out).toContain("The company picks a trade, then");
+    expect(out).not.toMatch(button);
   });
 });

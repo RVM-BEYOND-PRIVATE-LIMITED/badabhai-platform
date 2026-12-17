@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ACTION_ICON, Icon } from "@badabhai/icons";
 import { AdminActionResultBanner } from "../../../../../components/admin-action-result-banner";
 import {
   POSTING_REASON_CATEGORIES,
@@ -17,12 +18,28 @@ import {
   localInputToIso,
   type InterviewMode,
 } from "../../../../../lib/job-design-vocabulary";
-import { createStaffPostingAction, type StaffPostingOutcome } from "./actions";
+import type { PostingTradeChoices } from "../../../../../lib/posting-trade-choices";
+import type { PostableCompany } from "../../../../../lib/staff-posting";
+import { PublishStaffDraft } from "../../[id]/publish-staff-draft";
+import {
+  createStaffPostingAction,
+  searchPostableCompaniesAction,
+  type StaffPostingOutcome,
+} from "./actions";
 
-interface CompanyOption {
-  id: string;
-  name: string;
+/** The job just created, and whether it is live yet. */
+interface CreatedJob {
+  postingId: string;
+  orgLabel: string;
+  hasTrade: boolean;
+  live: boolean;
 }
+
+/** No answer at all (offline, or a deploy mid-session). */
+const SEARCH_UNANSWERED = "Couldn't reach BadaBhai. Try the search again.";
+
+/** What the picker calls a company: its name, or its id when no name was disclosed. */
+const companyLabel = (company: PostableCompany) => company.name ?? company.id;
 
 const PAY_TYPES = [
   { value: "in_hand", label: "In hand (monthly)" },
@@ -31,14 +48,33 @@ const PAY_TYPES = [
 ] as const;
 
 /**
- * #3118 — the staff "post for a company" form. The job is a DRAFT in the company's account; the
- * company publishes it from its own list, so no payment is taken here.
+ * #3118 — the staff "post for a company" form. The job is a DRAFT in the company's account, so no
+ * payment is taken here. Once it is created, #3274 offers "Publish now"; the company can also
+ * publish it from its own list.
+ *
+ * No company is chosen for the operator: with publish one click away, a company picked by default
+ * would put a job live under the wrong name.
  */
-export function StaffPostingForm({ companies }: { companies: readonly CompanyOption[] }) {
+export function StaffPostingForm({
+  companies,
+  moreCompanies,
+  trades,
+}: {
+  companies: readonly PostableCompany[];
+  /** More companies can be posted for than are listed: the name search finds them. */
+  moreCompanies: boolean;
+  trades: PostingTradeChoices;
+}) {
   const router = useRouter();
-  const [companyId, setCompanyId] = useState(companies[0]?.id ?? "");
-  const [orgLabel, setOrgLabel] = useState(companies[0]?.name ?? "");
+  const [options, setOptions] = useState<readonly PostableCompany[]>(companies);
+  const [more, setMore] = useState(moreCompanies);
+  const [search, setSearch] = useState("");
+  const [searchNote, setSearchNote] = useState<string | null>(null);
+  const [searching, startSearch] = useTransition();
+  const [companyId, setCompanyId] = useState("");
+  const [orgLabel, setOrgLabel] = useState("");
   const [roleTitle, setRoleTitle] = useState("");
+  const [roleKind, setRoleKind] = useState("");
   const [vacancyBand, setVacancyBand] = useState<string>(POSTING_VACANCY_BANDS[0] ?? "1");
   const [city, setCity] = useState("");
   const [locationLabel, setLocationLabel] = useState("");
@@ -58,15 +94,45 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
   );
   const [reasonText, setReasonText] = useState("");
   const [outcome, setOutcome] = useState<StaffPostingOutcome | null>(null);
+  const [created, setCreated] = useState<CreatedJob | null>(null);
   const [pending, startTransition] = useTransition();
 
   const venue = interviewHasVenue((interviewMode || null) as InterviewMode | null);
 
-  function chooseCompany(id: string) {
+  function choose(id: string, from: readonly PostableCompany[]) {
     setCompanyId(id);
-    const company = companies.find((c) => c.id === id);
-    if (company) setOrgLabel(company.name);
+    const company = from.find((c) => c.id === id);
+    setOrgLabel(company?.name ?? "");
     setOutcome(null);
+  }
+
+  function findCompany() {
+    if (searching) return;
+    const term = search.trim();
+    setSearchNote(null);
+    startSearch(async () => {
+      const found = await searchPostableCompaniesAction(term).catch(
+        () => ({ ok: false, error: SEARCH_UNANSWERED }) as const,
+      );
+      if (!found.ok) {
+        setSearchNote(found.error);
+        return;
+      }
+      if (found.companies.length === 0) {
+        // The list and the choice stay as they were: an empty result is not a new list.
+        setSearchNote(`No active or pending company matches "${term}".`);
+        return;
+      }
+      setOptions(found.companies);
+      setMore(found.more);
+      const only = found.companies.length === 1 ? found.companies[0] : undefined;
+      choose(only?.id ?? "", found.companies);
+      setSearchNote(
+        only
+          ? `Found ${companyLabel(only)}.`
+          : `${found.companies.length} companies listed. Choose one below.`,
+      );
+    });
   }
 
   const number = (value: string): number | undefined => {
@@ -79,11 +145,13 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
     event.preventDefault();
     if (pending) return;
     setOutcome(null);
+    setCreated(null);
     startTransition(async () => {
       const result = await createStaffPostingAction({
         companyId,
         orgLabel,
         roleTitle,
+        ...(roleKind ? { roleKind } : {}),
         vacancyBand,
         ...(city.trim() ? { city: city.trim() } : {}),
         ...(locationLabel.trim() ? { locationLabel: locationLabel.trim() } : {}),
@@ -108,7 +176,17 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
         reasonText,
       });
       setOutcome(result);
-      if (result.ok) router.refresh();
+      if (result.ok) {
+        if (result.postingId) {
+          setCreated({
+            postingId: result.postingId,
+            orgLabel,
+            hasTrade: roleKind !== "",
+            live: false,
+          });
+        }
+        router.refresh();
+      }
     });
   }
 
@@ -118,34 +196,90 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
         <div className="panel__text">
           <h2 className="panel__title">Draft a job for a company</h2>
           <p className="panel__sub">
-            The company publishes the draft from its own job list. A job in a trade RVM trains then
-            waits in the approval queue like any company job.
+            Publish the draft here once it is created, or leave it for the company to publish from
+            its own job list. A job in a trade RVM trains then waits in the approval queue like any
+            company job.
           </p>
         </div>
       </div>
 
       {outcome ? <AdminActionResultBanner outcome={outcome} eventsLink={null} /> : null}
-      {outcome?.ok && outcome.postingId ? (
-        <p className="panel__body">
-          <Link className="table__link" href={`/jobs/${outcome.postingId}`}>
-            Open the draft job
-          </Link>
-        </p>
+      {created ? (
+        <div className="panel__body">
+          <p role="status">
+            {created.live
+              ? `The job is live in the name of ${created.orgLabel}. The company gets an email.`
+              : created.hasTrade
+                ? `Draft created for ${created.orgLabel}. It is not live yet: publish it now, or leave it for the company.`
+                : `Draft created for ${created.orgLabel} without a trade, so it can't be published from here. The company picks a trade, then publishes it.`}
+          </p>
+          <div className="state__actions">
+            {!created.live && created.hasTrade ? (
+              <PublishStaffDraft
+                postingId={created.postingId}
+                orgLabel={created.orgLabel}
+                onPublished={() => setCreated({ ...created, live: true })}
+              />
+            ) : null}
+            <Link className="btn btn--ghost" href={`/jobs/${created.postingId}`}>
+              {created.live ? "Open the live job" : "Open the draft job"}
+            </Link>
+          </div>
+        </div>
       ) : null}
 
       <form className="form panel__body" onSubmit={submit} aria-busy={pending}>
+        <div className="bank-search">
+          <label className="field">
+            <span className="field__label">Find a company by name</span>
+            <input
+              className="field__input"
+              type="search"
+              value={search}
+              maxLength={100}
+              autoComplete="off"
+              aria-describedby="company-search-note"
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter searches; it must not submit the half-filled job form around this field.
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                findCompany();
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            disabled={searching}
+            onClick={findCompany}
+          >
+            <Icon name={ACTION_ICON.search} />
+            <span>{searching ? "Searching…" : "Search"}</span>
+          </button>
+        </div>
+        <p className="field__help" id="company-search-note" role="status">
+          {searchNote ??
+            (more
+              ? "Only the newest companies are listed below. Search a whole word of the name to find another."
+              : "Every active and pending company is listed below.")}
+        </p>
+
         <div className="form-grid">
           <label className="field">
             <span className="field__label">Company</span>
             <select
               className="field__input"
               value={companyId}
-              onChange={(e) => chooseCompany(e.target.value)}
+              onChange={(e) => choose(e.target.value, options)}
               required
             >
-              {companies.map((company) => (
+              <option value="" disabled>
+                Choose a company
+              </option>
+              {options.map((company) => (
                 <option key={company.id} value={company.id}>
-                  {company.name}
+                  {company.pending ? `${companyLabel(company)} (pending)` : companyLabel(company)}
                 </option>
               ))}
             </select>
@@ -169,6 +303,36 @@ export function StaffPostingForm({ companies }: { companies: readonly CompanyOpt
               onChange={(e) => setRoleTitle(e.target.value)}
               required
             />
+          </label>
+          <label className="field">
+            <span className="field__label">Trade</span>
+            <select
+              className="field__input"
+              value={roleKind}
+              aria-describedby="staff-posting-trade-help"
+              onChange={(e) => setRoleKind(e.target.value)}
+            >
+              <option value="">Not set: the company picks it</option>
+              <optgroup label="Open for posting">
+                {trades.open.map((trade) => (
+                  <option key={trade.value} value={trade.value}>
+                    {trade.label}
+                  </option>
+                ))}
+              </optgroup>
+              {trades.ifSwitchedOn.length > 0 ? (
+                <optgroup label="Newer trades (only if switched on)">
+                  {trades.ifSwitchedOn.map((trade) => (
+                    <option key={trade.value} value={trade.value}>
+                      {trade.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+            </select>
+            <span className="field__help" id="staff-posting-trade-help">
+              Needed to publish the job from here. It can&rsquo;t be added later on this console.
+            </span>
           </label>
           <label className="field">
             <span className="field__label">Openings</span>
