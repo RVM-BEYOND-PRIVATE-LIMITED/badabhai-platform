@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import type * as ReactModule from "react";
 import { createHookHarness, type HookHarness } from "../../../../test/hook-harness";
@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   inFlight: [] as Promise<unknown>[],
   pending: false,
   erase: vi.fn(),
+  effects: [] as { run: () => void | (() => void); deps: unknown[] }[],
 }));
 
 vi.mock("react", async (importOriginal) => ({
@@ -21,6 +22,7 @@ vi.mock("react", async (importOriginal) => ({
   useId: () => "erase",
   // One ref object per hook for the life of the component, as React keeps it.
   useRef: () => (h.harness as HookHarness).useState({ current: null })[0],
+  useEffect: (run: () => void | (() => void), deps: unknown[]) => void h.effects.push({ run, deps }),
   useTransition: () => [
     h.pending,
     (fn: () => Promise<unknown> | void) => {
@@ -32,7 +34,7 @@ vi.mock("react", async (importOriginal) => ({
 vi.mock("./actions", () => ({ eraseAdminDetailsAction: h.erase }));
 
 const { EraseAdminDetails } = await import("./erase-admin-details");
-const { ERASE_REASON_RULE, ERASE_UNANSWERED } = await import("./erase-admin-details-model");
+const { ERASE_ARM_DELAY_MS, ERASE_REASON_RULE, ERASE_UNANSWERED } = await import("./erase-admin-details-model");
 const { Dialog } = await import("../../../components/dialog");
 const { DetailList } = await import("../../../components/detail-list");
 const { InlineNotice } = await import("../../../components/inline-notice");
@@ -62,10 +64,19 @@ const text = (node: ReactNode): string =>
 const ID = "5a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 const REASON = "The person asked us by letter to erase their details.";
 const onErased = vi.fn();
-const render = () =>
-  (h.harness as HookHarness).render(() =>
-    EraseAdminDetails({ adminId: ID, subject: "admin 5a1b…3c4d", name: "Asha Verma", onErased }),
+const onStale = vi.fn();
+let name: string | null = "Asha Verma";
+const render = () => {
+  h.effects.length = 0;
+  return (h.harness as HookHarness).render(() =>
+    EraseAdminDetails({ adminId: ID, subject: "admin 5a1b…3c4d", name, onErased, onStale }),
   ) as ReactNode;
+};
+/** Run the first effect (the arming timer) as React does after a commit; returns its cleanup. */
+const commitArming = () => {
+  render();
+  return h.effects[0]!.run();
+};
 
 const dialogs = () => all(render(), (el) => el.type === Dialog);
 /** Which dialog is open: the reason, the confirmation, or neither. Never both. */
@@ -95,17 +106,57 @@ const notice = () => text(all(current(), (el) => el.type === InlineNotice)[0] as
 const settle = async () => {
   while (h.inFlight.length > 0) await h.inFlight.shift();
 };
-const toConfirm = () => {
+const toConfirmUnarmed = () => {
   start();
   typeReason(REASON);
   submitReason();
 };
+/** The confirmation, read: its button is live. */
+const toConfirm = () => {
+  toConfirmUnarmed();
+  commitArming();
+  vi.advanceTimersByTime(ERASE_ARM_DELAY_MS);
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.useFakeTimers();
+  name = "Asha Verma";
   h.inFlight.length = 0;
   h.pending = false;
   h.harness = createHookHarness();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("a double-click on Continue", () => {
+  it("can't press Erase details, which opens right where Continue was", async () => {
+    toConfirmUnarmed();
+    commitArming();
+    expect(open()).toBe("confirm");
+    expect(button("Erase details")!.props.disabled).toBe(true);
+    click("Erase details");
+    vi.advanceTimersByTime(500); // the slowest double-click systems allow
+    click("Erase details");
+    await settle();
+    expect(h.erase).not.toHaveBeenCalled();
+  });
+
+  it("is guarded again each time the confirmation opens", async () => {
+    toConfirm();
+    expect(button("Erase details")!.props.disabled).toBe(false);
+    const cleanup = commitArming();
+    click("Back");
+    (cleanup as () => void)(); // React cleans up as the step changes
+    submitReason();
+    expect(open()).toBe("confirm");
+    expect(button("Erase details")!.props.disabled).toBe(true);
+    click("Erase details");
+    await settle();
+    expect(h.erase).not.toHaveBeenCalled();
+  });
 });
 
 describe("the reason", () => {
@@ -113,7 +164,15 @@ describe("the reason", () => {
     expect(open()).toBe("none");
     start();
     expect(open()).toBe("reason");
-    expect(text(current())).toContain("Don’t type the person’s name, email or phone.");
+    const words = text(current()).replace(/\s+/g, " ");
+    expect(words).toContain("Don’t type the person’s name, email or phone.");
+    // The API refuses these as well, and its 400 does not say so.
+    expect(words).toContain("ID, ticket and other long numbers are refused too");
+  });
+
+  it("names the admin already here, so a wrong row is caught before anything is typed", () => {
+    start();
+    expect(text(current().props.description as ReactNode)).toContain("Asha Verma (5a1b…3c4d)");
   });
 
   it("must be 15–500 characters before the confirmation opens", () => {
@@ -145,9 +204,12 @@ describe("the confirmation", () => {
 
   it("says it is permanent, and shows who it is about and why", () => {
     toConfirm();
-    expect(current().props.description).toBe(
-      "This permanently erases this admin's name and email and suspends them. It cannot be undone. Continue?",
+    const description = text(current().props.description as ReactNode).replace(/\s+/g, " ");
+    expect(description).toContain(
+      "This permanently erases this admin’s name and email and suspends them. It cannot be undone. Continue?",
     );
+    // The dialog's description is what a screen reader reads on opening: it must say who.
+    expect(description).toContain("Admin: Asha Verma (5a1b…3c4d).");
     const items = all(current(), (el) => el.type === DetailList)[0]!.props.items as {
       label: string;
       value: ReactNode;
@@ -182,12 +244,20 @@ describe("the confirmation", () => {
     await settle();
     expect(h.erase).not.toHaveBeenCalled();
     expect(button("Erasing…")!.props.disabled).toBe(true);
+    expect(button("Back")!.props.disabled).toBe(true);
+  });
+
+  it("says so when the directory shows no name, and still shows the id", () => {
+    name = null;
+    toConfirm();
+    expect(text(current().props.description as ReactNode)).toContain("No name shown (5a1b…3c4d)");
   });
 
   it("closing forgets the reason: it is about a person who asked to be erased", () => {
     toConfirm();
     (current().props.onClose as () => void)();
     expect(open()).toBe("none");
+    expect(onStale).not.toHaveBeenCalled();
     start();
     expect(typed()).toBe("");
   });
@@ -208,6 +278,8 @@ describe("the answer", () => {
     await answer(outcome);
     expect(open()).toBe("none");
     expect(onErased).toHaveBeenCalledExactlyOnceWith(outcome);
+    expect(onStale).not.toHaveBeenCalled();
+    expect(typed()).toBe("");
   });
 
   it("a refused reason goes back to the reason, kept, with the rule", async () => {
@@ -223,8 +295,13 @@ describe("the answer", () => {
     expect(open()).toBe("confirm");
     expect(notice()).toContain("Only an admin created by a Campus sign-in.");
     expect(button("Erase details")).toBeUndefined();
+    // Focus was on the button that just went: it moves to Close, which reads the refusal out.
+    const failed = all(current(), (el) => el.type === InlineNotice)[0]!;
+    expect(button("Close")!.props["aria-describedby"]).toBe(failed.props.id);
     click("Close");
     expect(open()).toBe("none");
+    // The row may have changed under the dialog, so the directory reloads.
+    expect(onStale).toHaveBeenCalledOnce();
   });
 
   it("a failure that may pass keeps the button, and the next try can succeed", async () => {

@@ -23,6 +23,8 @@ const stub = vi.hoisted(() => ({
   capabilities: ["manage_admins", "read_identity"] as string[],
   directory: null as { admins: unknown[]; active_super_admins: number } | null,
   failure: null as unknown,
+  /** The name each row handed its actions, in row order. */
+  rowNames: [] as (string | null)[],
 }));
 
 vi.mock("../../../lib/auth", () => ({
@@ -50,7 +52,12 @@ vi.mock("./admin-access-dialogs", () => ({
   CreateAdminDialog: () => <button className="btn btn--primary">Create an admin</button>,
   InviteAdminDialog: () => <button className="btn btn--ghost">Invite an admin</button>,
 }));
-vi.mock("./admin-row-actions", () => ({ AdminRowActions: () => null }));
+vi.mock("./admin-row-actions", () => ({
+  AdminRowActions: ({ admin }: { admin: { name: string | null } }) => {
+    stub.rowNames.push(admin.name);
+    return null;
+  },
+}));
 // The real row actions are rendered on their own below (`vi.importActual`); they refresh on settle.
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 
@@ -78,6 +85,7 @@ beforeEach(() => {
   stub.capabilities = ["manage_admins", "read_identity"];
   stub.directory = { admins: [NAMED], active_super_admins: 2 };
   stub.failure = null;
+  stub.rowNames = [];
 });
 
 const render = async (searchParams: Record<string, string | string[] | undefined> = {}) =>
@@ -141,6 +149,12 @@ describe("a super_admin, who holds read_identity", () => {
     expect(self).toContain('You<span class="sr-only">r own account</span>');
     expect(self).not.toContain("row-menu");
     expect(await render()).toContain('class="grid__col grid__col--menu"');
+  });
+
+  it("hands each row's actions that row's own name: the erase dialog says who it is about (#3282)", async () => {
+    stub.directory = { admins: [NAMED, UNNAMED], active_super_admins: 2 };
+    await render();
+    expect(stub.rowNames).toEqual(["Divyanshu Sharma", null]);
   });
 
   it("offers Erase details on every other row, suspended ones too, and never on your own (#3282)", async () => {

@@ -133,6 +133,7 @@ export function AdminRowActions({
           subject={subject}
           name={admin.name}
           onErased={handleSettled}
+          onStale={() => router.refresh()}
         />
         {outcome && <AdminActionResultBanner outcome={outcome} eventsLink={eventsLink} />}
       </div>

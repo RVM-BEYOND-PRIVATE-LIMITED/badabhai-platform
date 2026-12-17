@@ -26,8 +26,8 @@ vi.mock("../../../lib/admin-http", () => ({
   adminFetch: (...a: unknown[]) => adminFetch(...a),
   AdminRequestError: FakeRequestError,
   isAdminRequestError: (e: unknown) => e instanceof FakeRequestError,
-  isAdminUnauthorized: () => false,
-  isAdminForbidden: () => false,
+  isAdminUnauthorized: (e: unknown) => e instanceof Error && e.name === "AdminUnauthorizedError",
+  isAdminForbidden: (e: unknown) => e instanceof Error && e.name === "AdminForbiddenError",
 }));
 
 const {
@@ -293,6 +293,14 @@ describe("eraseAdminDetailsAction (#3282)", () => {
       error: ERASE_REASON_RULE,
     });
     expect(adminFetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["AdminUnauthorizedError", "Your session has ended. Reload the page and sign in again."],
+    ["AdminForbiddenError", "Your role no longer has permission to do that."],
+  ])("offers no retry once the session can't do it (%s)", async (errorName, error) => {
+    adminFetch.mockRejectedValueOnce(Object.assign(new Error("x"), { name: errorName }));
+    expect(await eraseAdminDetailsAction(ID, REASON)).toEqual({ ok: false, kind: "final", error });
   });
 
   it("never sends an id that is not one, so a 400 can only be about the reason", async () => {

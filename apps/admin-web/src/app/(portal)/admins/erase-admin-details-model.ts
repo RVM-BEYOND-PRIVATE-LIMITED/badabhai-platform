@@ -17,6 +17,13 @@ export function eraseReasonFits(reason: string): boolean {
   return length >= ERASE_REASON_MIN && length <= ERASE_REASON_MAX;
 }
 
+/**
+ * How long "Erase details" stays off after the confirmation opens. The button lands where
+ * "Continue" was, so without this the second half of a double-click on "Continue" would erase
+ * someone for good before anyone read who. Longer than a slow double-click (500ms).
+ */
+export const ERASE_ARM_DELAY_MS = 800;
+
 /** No clear answer: the erasure may have happened. Repeating it is safe (`changed: false`). */
 export const ERASE_UNANSWERED =
   "BadaBhai gave no clear answer, so the details may already be erased. It is safe to try again.";
