@@ -9,13 +9,12 @@ import {
 } from "../../../../components/admin-action-result-banner";
 import { ConfirmDialog } from "../../../../components/confirm-dialog";
 import { useToast } from "../../../../components/toast";
-import type { AdminActionOutcome } from "../../../../lib/admin-action-result";
 import {
   POSTING_REASON_CATEGORIES,
   type PostingReasonCode,
 } from "../../../../lib/company-vocabulary";
 import { publishStaffDraftAction } from "./publish-staff-draft-actions";
-import { PUBLISH_UNANSWERED } from "./publish-staff-draft-copy";
+import { PUBLISH_UNANSWERED, type PublishStaffDraftOutcome } from "./publish-staff-draft-copy";
 
 /**
  * #3274 — "Publish now" for a job staff drafted for a company: the button and its confirmation,
@@ -28,6 +27,7 @@ export function PublishStaffDraft({
   orgLabel,
   timelineHref = null,
   onPublished,
+  onMaybeLive,
 }: {
   postingId: string;
   /** The company name workers will see on the job. */
@@ -36,14 +36,19 @@ export function PublishStaffDraft({
   timelineHref?: string | null;
   /** What to do once it is live. Omitted, the page reloads to show the job as it now is. */
   onPublished?: () => void;
+  /** The publish failed in a way that may have left the job live. */
+  onMaybeLive?: () => void;
 }) {
   const router = useRouter();
   const { show } = useToast();
   const [confirming, setConfirming] = useState(false);
 
-  function settled(outcome: AdminActionOutcome) {
+  function settled(outcome: PublishStaffDraftOutcome) {
     // A refusal stays in the dialog, which keeps the reason for a retry.
-    if (!outcome.ok) return;
+    if (!outcome.ok) {
+      if (outcome.maybeLive) onMaybeLive?.();
+      return;
+    }
     // Raised here, not by a result banner: this control unmounts once the job is live.
     show(successToast(outcome, timelineLink(timelineHref)));
     if (onPublished) onPublished();
@@ -77,7 +82,13 @@ export function PublishStaffDraft({
             postingId,
             reasonCode: category as PostingReasonCode,
             reasonText: text,
-          }).catch((): AdminActionOutcome => ({ ok: false, error: PUBLISH_UNANSWERED }))
+          }).catch(
+            (): PublishStaffDraftOutcome => ({
+              ok: false,
+              error: PUBLISH_UNANSWERED,
+              maybeLive: true,
+            }),
+          )
         }
         onSettled={settled}
       />

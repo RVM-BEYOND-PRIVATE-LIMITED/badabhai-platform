@@ -46,11 +46,12 @@ const text = (node: ReactNode): string =>
         : "";
 
 const onPublished = vi.fn();
+const onMaybeLive = vi.fn();
 /** On the job page the control has no `onPublished`; the create form passes one. */
 let parent: (() => void) | undefined;
 const render = () =>
   (h.harness as HookHarness).render(() =>
-    PublishStaffDraft({ postingId: "p-1", orgLabel: "Acme Tools", onPublished: parent }),
+    PublishStaffDraft({ postingId: "p-1", orgLabel: "Acme Tools", onPublished: parent, onMaybeLive }),
   ) as ReactNode;
 const dialog = () => find(render(), (el) => el.type === ConfirmDialog)!.props;
 const confirm = () =>
@@ -94,7 +95,11 @@ describe("PublishStaffDraft", () => {
 
   it("turns a call that gets no answer into a message instead of crashing the page", async () => {
     h.publish.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    await expect(confirm()).resolves.toEqual({ ok: false, error: PUBLISH_UNANSWERED });
+    await expect(confirm()).resolves.toEqual({
+      ok: false,
+      error: PUBLISH_UNANSWERED,
+      maybeLive: true,
+    });
   });
 
   it("on the job page, success says so and reloads the job", () => {
@@ -115,6 +120,13 @@ describe("PublishStaffDraft", () => {
     settle({ ok: false, error: "no" });
     expect(h.show).not.toHaveBeenCalled();
     expect(onPublished).not.toHaveBeenCalled();
+    expect(onMaybeLive).not.toHaveBeenCalled();
     expect(h.refresh).not.toHaveBeenCalled();
+  });
+
+  it("tells its parent when a failed publish may have left the job live", () => {
+    settle({ ok: false, error: "no clear answer", maybeLive: true });
+    expect(onMaybeLive).toHaveBeenCalledOnce();
+    expect(onPublished).not.toHaveBeenCalled();
   });
 });
