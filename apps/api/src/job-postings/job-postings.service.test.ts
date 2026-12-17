@@ -2985,3 +2985,44 @@ describe("JobPostingsService.publishStaffDraft (#3266)", () => {
     expect(d.updateOwned).not.toHaveBeenCalled();
   });
 });
+
+// ---------------------------------------------------------------------------
+// #3276 (owner, 17 Dec 2026) — state and city move together, state first. No edit surface
+// carries a state, so a city change or clear drops the stored one; any other edit leaves it.
+// One builder (`prepareUpdate`) serves the ops PATCH, the company PATCH and the admin edit.
+// ---------------------------------------------------------------------------
+describe("#3276 — a city edit clears the stored state", () => {
+  function withCity() {
+    const current = row({ status: "open" });
+    const d = make(current);
+    const full = { ...toApi(current), city: "Faridabad" };
+    d.findById.mockResolvedValue(full);
+    d.update.mockResolvedValue(full);
+    return d;
+  }
+
+  it("a changed city writes NULL to the state", async () => {
+    const d = withCity();
+    await d.svc.update(POSTING_ID, { city: "Pune" } as never, CTX as never);
+    expect(d.update.mock.calls[0]![1]).toMatchObject({ city: "Pune", state: null });
+    expect(d.emit.mock.calls[0]![0].payload.changed_fields).toEqual(["city"]);
+  });
+
+  it("a cleared city writes NULL to the state", async () => {
+    const d = withCity();
+    await d.svc.update(POSTING_ID, { clear: ["city"] } as never, CTX as never);
+    expect(d.update.mock.calls[0]![1]).toMatchObject({ city: null, state: null });
+  });
+
+  it("re-sending the same city with another edit leaves the state alone", async () => {
+    const d = withCity();
+    await d.svc.update(POSTING_ID, { city: "Faridabad", shift: "night" } as never, CTX as never);
+    expect(d.update.mock.calls[0]![1]).not.toHaveProperty("state");
+  });
+
+  it("an edit that does not send the city leaves the state alone", async () => {
+    const d = withCity();
+    await d.svc.update(POSTING_ID, { shift: "night" } as never, CTX as never);
+    expect(d.update.mock.calls[0]![1]).not.toHaveProperty("state");
+  });
+});

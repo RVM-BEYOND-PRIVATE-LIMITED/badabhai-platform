@@ -1650,7 +1650,12 @@ export class JobPostingsService {
     // `match_skill_ids` / `unticked_related_ids` are DELIBERATELY not patched here:
     // they go through `PublishReachService`, which resolves the reach set server-side.
     // Their presence is only RECORDED on the changed-field list.
-    applyNullable("city", "city", dto.city, current.city, "city");
+    // #3276 (owner, 17 Dec 2026): the state and the city move together, state first. No edit
+    // surface carries a state, so a city edit or clear drops the stored one rather than leave
+    // the job in the old city's state (the Campus feed, student list and worker search read it).
+    // Reported under `city`: one location act, and no event schema change. NULL on a row whose
+    // state is already NULL writes the same value.
+    if (applyNullable("city", "city", dto.city, current.city, "city")) patch.state = null;
     // ONE key for the band, so a reader cannot infer WHICH end moved. Both ends route
     // through the helper independently, which is what makes "clear only pay_min and keep
     // pay_max" expressible — a legal one-sided band the card already renders.

@@ -22,7 +22,10 @@ import { PiiCryptoService } from "../common/pii-crypto.service";
 import { EventsRepository } from "../events/events.repository";
 import { EventsService } from "../events/events.service";
 import type { FeatureRolloutService } from "../feature-rollout/feature-rollout.service";
-import { PayerCreateJobPostingWithAudienceSchema } from "../job-postings/job-postings.dto";
+import {
+  PayerCreateJobPostingWithAudienceSchema,
+  PayerUpdateJobPostingSchema,
+} from "../job-postings/job-postings.dto";
 import { JobPostingsRepository } from "../job-postings/job-postings.repository";
 import { JobPostingsService } from "../job-postings/job-postings.service";
 import { JobsRepository } from "../jobs/jobs.repository";
@@ -622,6 +625,48 @@ describe.skipIf(!RUN)("#2752 part E — Campus jobs and applications against Pos
       .where(eq(jobPostings.id, out.posting_id));
     expect(kept?.audience).toBe("badabhai_workers");
     expect(await workerJobs.findWorkerVisibleJobById(out.posting_id)).toBeUndefined();
+
+    // #3276 (owner, 17 Dec 2026): state and city move together. An edit that leaves the city
+    // alone keeps the state; a city change or a city clear drops it.
+    const stateOf = async (id: string) =>
+      (
+        await client.db
+          .select({ state: jobPostings.state, city: jobPostings.city })
+          .from(jobPostings)
+          .where(eq(jobPostings.id, id))
+      )[0];
+    expect(await stateOf(out.posting_id)).toEqual({ state: "Haryana", city: "Faridabad" });
+    await companyForm.updateForPayer(
+      out.posting_id,
+      out.company_id,
+      PayerUpdateJobPostingSchema.parse({ city: "Pune" }),
+      CTX,
+    );
+    expect(await stateOf(out.posting_id)).toEqual({ state: null, city: "Pune" });
+
+    const third = await campusPostings.postForCompany(
+      {
+        company: { phone, name: `Campus Co ${TAG}` },
+        title: "CNC Programmer",
+        description: "",
+        city: "Faridabad",
+        state: "Haryana",
+        openings: 1,
+        branch_ids: [],
+        course_ids: [],
+        staff_ref: STAFF,
+      },
+      CTX,
+    );
+    // VACUITY GUARD: the state was stored, so the NULL below is the clear's doing.
+    expect(await stateOf(third.posting_id)).toEqual({ state: "Haryana", city: "Faridabad" });
+    await companyForm.updateForPayer(
+      third.posting_id,
+      out.company_id,
+      PayerUpdateJobPostingSchema.parse({ clear: ["city"] }),
+      CTX,
+    );
+    expect(await stateOf(third.posting_id)).toEqual({ state: null, city: null });
   });
 
   it("#3276 — the company form's create still stores no state, whatever the body sends", async () => {

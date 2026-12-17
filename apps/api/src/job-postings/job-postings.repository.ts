@@ -269,7 +269,14 @@ export type JobPostingUpdate = Partial<
     | "interviewAddress"
     | "interviewAt"
   >
-> & { updatedAt: Date };
+> & {
+  updatedAt: Date;
+  /**
+   * #3276 — NULL only: a city edit clears the state (state and city move together). No PATCH
+   * body carries a state, so no edit can set one; the type makes that a compile error.
+   */
+  state?: null;
+};
 
 /**
  * #2746 — the audience columns. Written ONLY by the company's own create/PATCH, through
