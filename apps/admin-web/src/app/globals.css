@@ -1686,6 +1686,12 @@ summary:has(> .disclosure__caret)::-webkit-details-marker {
   font-size: var(--text-sm);
   word-break: break-all;
 }
+/* In a dialog a value is mostly words (a written reason), so it wraps between them; an unbroken
+   id still breaks, through `overflow-wrap`. */
+.overlay__body .kv__v {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
 
 .code {
   margin: 0;

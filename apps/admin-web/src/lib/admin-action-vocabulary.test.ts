@@ -92,6 +92,10 @@ describe("admin.action_performed action codes", () => {
     }
   });
 
+  it("names the DPDP erasure of an admin's details (#3282)", () => {
+    expect(adminActionLabel("admin_details_erased")).toBe("Admin details erased (DPDP)");
+  });
+
   it("falls back to the skill-decision sentences, then to the raw code", () => {
     expect(adminActionLabel("skill_candidate_rejected")).toBe("Rejected");
     expect(adminActionLabel("some_future_code")).toBe("some_future_code");

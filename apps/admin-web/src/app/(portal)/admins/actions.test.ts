@@ -36,7 +36,9 @@ const {
   changeAdminRoleAction,
   resetAdminMfaAction,
   suspendAdminAction,
+  eraseAdminDetailsAction,
 } = await import("./actions");
+const { ERASE_REASON_RULE, ERASE_UNANSWERED } = await import("./erase-admin-details-model");
 const { PASSWORD_POLICY_ERROR } = await import("../../../lib/password-policy");
 
 beforeEach(() => {
@@ -247,5 +249,71 @@ describe("suspendAdminAction", () => {
     );
     const res = await suspendAdminAction("a-3");
     expect(res).toEqual({ ok: false, error: "You can't remove the last active super admin. Give another admin that role first." });
+  });
+});
+
+describe("eraseAdminDetailsAction (#3282)", () => {
+  const ID = "5a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+  const REASON = "The person asked us by letter to erase their details under DPDP";
+  const refused = async (status: number) => {
+    adminFetch.mockRejectedValueOnce(new FakeRequestError(status, "server words, never shown"));
+    return eraseAdminDetailsAction(ID, REASON);
+  };
+
+  it("POSTs the fixed code and the trimmed reason, and nothing else", async () => {
+    adminFetch.mockResolvedValueOnce({ target_id: ID, changed: true });
+    const res = await eraseAdminDetailsAction(ID, `  ${REASON}  `);
+    expect(adminFetch).toHaveBeenCalledWith(
+      `/admin/admins/${ID}/erase-details`,
+      expect.objectContaining({
+        method: "POST",
+        body: { reason_code: "dpdp_erasure_request", reason_text: REASON },
+      }),
+    );
+    expect(res).toEqual({ ok: true, changed: true, message: "Details erased." });
+  });
+
+  it("an already-erased admin is a SUCCESSFUL no-op", async () => {
+    adminFetch.mockResolvedValueOnce({ target_id: ID, changed: false });
+    expect(await eraseAdminDetailsAction(ID, REASON)).toEqual({
+      ok: true,
+      changed: false,
+      message: "These details were already erased.",
+    });
+  });
+
+  it.each([
+    ["too short", "DPDP request"],
+    ["short once trimmed", `DPDP request${" ".repeat(20)}`],
+    ["too long", "x".repeat(501)],
+  ])("a reason that is %s is refused before the request", async (_what, reason) => {
+    expect(await eraseAdminDetailsAction(ID, reason)).toEqual({
+      ok: false,
+      kind: "reason",
+      error: ERASE_REASON_RULE,
+    });
+    expect(adminFetch).not.toHaveBeenCalled();
+  });
+
+  it("never sends an id that is not one, so a 400 can only be about the reason", async () => {
+    expect(await eraseAdminDetailsAction("..", REASON)).toMatchObject({ kind: "final" });
+    expect(adminFetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [400, "reason", ERASE_REASON_RULE],
+    [404, "final", "This admin no longer exists."],
+    [409, "final", "Only an admin created by a Campus sign-in can be erased here."],
+    [
+      503,
+      "retry",
+      "The erasure could not be checked. Try again later, and contact the backend team if it keeps happening.",
+    ],
+    // May have happened before the answer was lost; a repeat is safe.
+    [0, "retry", ERASE_UNANSWERED],
+    [504, "retry", ERASE_UNANSWERED],
+    [200, "retry", ERASE_UNANSWERED],
+  ])("maps a %s to what the operator can do next", async (status, kind, error) => {
+    expect(await refused(status)).toEqual({ ok: false, kind, error });
   });
 });

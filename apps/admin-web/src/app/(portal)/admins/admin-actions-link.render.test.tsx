@@ -41,6 +41,7 @@ const ROW = {
   role: "ops_admin",
   status: "active",
   is_self: false,
+  name: null,
 } as const;
 
 beforeEach(() => {
