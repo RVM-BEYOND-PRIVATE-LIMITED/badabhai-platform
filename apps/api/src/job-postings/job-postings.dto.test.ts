@@ -580,3 +580,18 @@ describe("#2751 — the posting choice rides on the company publish only", () =>
     expect(parsed).not.toHaveProperty("surface");
   });
 });
+
+describe("#3276 — the company schemas take no state (only the Campus post route stores one)", () => {
+  const CREATE_BASE = { org_label: "Acme Works", role_title: "CNC Operator", vacancy_band: "1" };
+
+  it.each([
+    ["PayerCreateJobPostingSchema (AI chat publish)", PayerCreateJobPostingSchema],
+    [
+      "PayerCreateJobPostingWithAudienceSchema (company form)",
+      PayerCreateJobPostingWithAudienceSchema,
+    ],
+  ] as const)("%s strips it, so the company create stores no state", (_name, schema) => {
+    const parsed = schema.parse({ ...CREATE_BASE, state: "Haryana" }) as Record<string, unknown>;
+    expect(parsed).not.toHaveProperty("state");
+  });
+});

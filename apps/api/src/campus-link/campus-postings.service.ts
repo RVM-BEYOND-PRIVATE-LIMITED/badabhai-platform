@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { rvmReviewStateFor, type InstituteCode } from "@badabhai/db";
 import type { PayloadInputOf } from "@badabhai/event-schema";
+import { placeStateSchema } from "../common/job-content.schemas";
 import { PiiCryptoService } from "../common/pii-crypto.service";
 import { isCanonicalUuid } from "../common/uuid";
 import type { RequestContext } from "../common/request-context";
@@ -17,9 +18,15 @@ import {
   type CampusPostForCompanyBodySchema,
 } from "./campus-link.contract";
 import { CampusPostingsRepository, type CampusFeedRow } from "./campus-postings.repository";
-import type { z } from "zod";
+import { z } from "zod";
 
 const RVM: InstituteCode = "rvm";
+
+/**
+ * #3276 — the posting fields only the Campus route stores, screened as the company form screens
+ * its own: `state` runs the place screen `city` runs (`placeStateSchema`).
+ */
+const CampusPostingPlaceSchema = z.object({ state: placeStateSchema.optional() });
 
 /**
  * How far a `changed_since` read reaches back. Each feed's `changed_at` is the GREATEST of stamps
@@ -162,17 +169,23 @@ export class CampusPostingsService {
       description: body.description.length > 0 ? body.description : undefined,
       location_label: body.location_label,
       city: body.city,
-      state: body.state,
       vacancies: body.openings,
       pay_min: body.pay?.min,
       pay_max: body.pay?.max,
       pay_type: body.pay?.type,
     });
-    if (!parsed.success) {
+    // #3276 — the company form has no `state`, so the Campus route screens it here, as a place,
+    // exactly as the form screens `city`. Same 400, issues from both, and still before any write.
+    const placeState = CampusPostingPlaceSchema.safeParse({ state: body.state });
+    if (!parsed.success || !placeState.success) {
+      const issues = [
+        ...(parsed.success ? [] : parsed.error.issues),
+        ...(placeState.success ? [] : placeState.error.issues),
+      ];
       throw new BadRequestException({
         code: "VALIDATION_FAILED",
         message: "Validation failed",
-        issues: parsed.error.issues.map((i) => ({
+        issues: issues.map((i) => ({
           path: i.path.join(".") || "(root)",
           message: i.message,
         })),
@@ -192,6 +205,7 @@ export class CampusPostingsService {
       dto,
       { rvm_branch_ids: body.branch_ids, rvm_course_ids: body.course_ids },
       ctx,
+      { state: placeState.data.state },
     );
     // #3117 (owner, 3 Dec 2026): the trail only, never an approval. The posting waits for the
     // BadaBhai admin's one-step decision behind its #2891 hold, like every other job.

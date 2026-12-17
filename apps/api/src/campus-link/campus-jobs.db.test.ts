@@ -22,6 +22,7 @@ import { PiiCryptoService } from "../common/pii-crypto.service";
 import { EventsRepository } from "../events/events.repository";
 import { EventsService } from "../events/events.service";
 import type { FeatureRolloutService } from "../feature-rollout/feature-rollout.service";
+import { PayerCreateJobPostingWithAudienceSchema } from "../job-postings/job-postings.dto";
 import { JobPostingsRepository } from "../job-postings/job-postings.repository";
 import { JobPostingsService } from "../job-postings/job-postings.service";
 import { JobsRepository } from "../jobs/jobs.repository";
@@ -514,6 +515,7 @@ describe.skipIf(!RUN)("#2752 part E — Campus jobs and applications against Pos
         title: "AutoCAD Draughtsman",
         description: "Draw shop drawings.",
         city: "Faridabad",
+        state: "Haryana",
         openings: 3,
         branch_ids: [],
         course_ids: [],
@@ -558,6 +560,13 @@ describe.skipIf(!RUN)("#2752 part E — Campus jobs and applications against Pos
     const page = await campusPostings.feed({ limit: 200, review_state: "pending" });
     // #2891 — for RVM students AND BadaBhai workers, held from the workers until an admin opens it.
     expect(page.postings.find((p) => p.id === out.posting_id)?.audience).toBe("both");
+    // #3276 — the body's state is stored, and the feed returns it.
+    const [stored] = await client.db
+      .select({ state: jobPostings.state })
+      .from(jobPostings)
+      .where(eq(jobPostings.id, out.posting_id));
+    expect(stored?.state).toBe("Haryana");
+    expect(page.postings.find((p) => p.id === out.posting_id)?.location.state).toBe("Haryana");
     const [hold] = await client.db
       .select()
       .from(jobPostingWorkerVisibility)
@@ -590,6 +599,14 @@ describe.skipIf(!RUN)("#2752 part E — Campus jobs and applications against Pos
       CTX,
     );
     expect(second).toMatchObject({ company_id: out.company_id, company_created: false });
+    // #3276 — a body with no state stores NULL, and the feed says so.
+    const [noState] = await client.db
+      .select({ state: jobPostings.state })
+      .from(jobPostings)
+      .where(eq(jobPostings.id, second.posting_id));
+    expect(noState?.state).toBeNull();
+    const secondPage = await campusPostings.feed({ limit: 200, review_state: "pending" });
+    expect(secondPage.postings.find((p) => p.id === second.posting_id)?.location.state).toBeNull();
 
     // The posting opened without the company publish gate: held, it reaches no worker. Nothing the
     // company does to its audience lifts the hold; only an admin's `on` does (#2891).
@@ -605,6 +622,22 @@ describe.skipIf(!RUN)("#2752 part E — Campus jobs and applications against Pos
       .where(eq(jobPostings.id, out.posting_id));
     expect(kept?.audience).toBe("badabhai_workers");
     expect(await workerJobs.findWorkerVisibleJobById(out.posting_id)).toBeUndefined();
+  });
+
+  it("#3276 — the company form's create still stores no state, whatever the body sends", async () => {
+    const dto = PayerCreateJobPostingWithAudienceSchema.parse({
+      org_label: `Company ${TAG}`,
+      role_title: "CNC Operator",
+      vacancy_band: "1",
+      city: "Faridabad",
+      state: "Haryana",
+    });
+    const created = await companyForm.createForPayer(companyId, dto, CTX);
+    const [row] = await client.db
+      .select({ state: jobPostings.state, city: jobPostings.city })
+      .from(jobPostings)
+      .where(eq(jobPostings.id, created.id));
+    expect(row).toEqual({ state: null, city: "Faridabad" });
   });
 
   it("refuses to post for a company Campus did not create, and never finds it", async () => {

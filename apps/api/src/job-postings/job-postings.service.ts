@@ -42,6 +42,7 @@ import { PublishReachService } from "../match/publish-reach.service";
 import { MatchSkillsService } from "../match/match-skills.service";
 import { PostingTradesService } from "../posting-trades/posting-trades.service";
 import { clearedSet } from "../common/clearable-fields";
+import { placeStateSchema } from "../common/job-content.schemas";
 import { sameTradeAnswers } from "../common/trade-fields";
 import { assertNotAgencyTwin } from "../common/agency-twin-fence";
 import { PayerTenantScopeService } from "../payers/payer-tenant-scope.service";
@@ -548,10 +549,20 @@ export class JobPostingsService {
     // Both take this one path, so an imported job gets exactly the field rules a posted one does.
     // #3121 / ADR-0071 — the switch-over move writes `rvm_students` (the owner's ruling: moved Campus
     // jobs are for RVM students only); the live Campus route keeps the default `both`.
-    opts: { origin?: JobWorkerVisibilityOrigin; audience?: "both" | "rvm_students" } = {},
+    // #3276 (owner, 17 Dec 2026: store it) — the job's state, which only the Campus post body
+    // carries. The company form's DTO has no `state`; the caller screens it as a place and answers
+    // a refusal as a 400. Omitted stores NULL.
+    opts: {
+      origin?: JobWorkerVisibilityOrigin;
+      audience?: "both" | "rvm_students";
+      state?: string;
+    } = {},
   ): Promise<JobPostingApi> {
     const audience = await this.audience.resolveForInstitute(targeting, opts.audience);
-    const draft = await this.createWithin(scope, dto, ctx, audience);
+    const draft = await this.createWithin(scope, dto, ctx, audience, {
+      // Screened again here, so no caller can store a worker-visible state the screen refuses.
+      state: opts.state === undefined ? null : placeStateSchema.parse(opts.state),
+    });
     // #2891 — HELD FROM BADABHAI WORKERS until an admin opens it (ruling of 17 Nov 2026). Written
     // while the posting is still a DRAFT, which no worker path reads, and BEFORE the open below: if
     // this write fails the posting stays a draft and nothing leaks. Its audience is `both`, so the
@@ -646,6 +657,8 @@ export class JobPostingsService {
     dto: PayerCreateJobPostingDto,
     ctx: RequestContext,
     audience: PostingAudienceWrite | null,
+    // #3276 — columns the company form's DTO does not carry (the Campus route's `state`).
+    campusContent: Pick<CreateContent, "state"> = {},
   ): Promise<JobPostingApi> {
     const { content, droppedSkillIds } = await this.resolveCreateContent(dto);
     return this.insertAndEmit(
@@ -661,6 +674,7 @@ export class JobPostingsService {
         // Same as the ops create: no domain exists at insert time. See the note there.
         skillIds: await this.canonicalizeSkills(dto.skills, ctx, null),
         ...content,
+        ...campusContent,
       },
       payerActor(scope),
       ctx,
