@@ -97,6 +97,9 @@ export const ADMIN_ACTION_CODES = {
   // #3117 — staff created a job as a DRAFT in a company's account (the company publishes it).
   // Target = the new posting; the company id and the reason live on the `audit_logs` row.
   posting_created_for_company: "posting_created_for_company",
+  // #3266 (owner ruling 16 Dec 2026) — an admin PUBLISHED a staff draft for the company. Target =
+  // the posting; the company id and the reason live on the `audit_logs` row.
+  posting_published_for_company: "posting_published_for_company",
   // #2957 — the Campus trade list replaced. Target = the list (`target_type: "campus_trades"`,
   // one fixed id); the reason and the trades added and removed live on the `audit_logs` row.
   campus_trades_set: "campus_trades_set",

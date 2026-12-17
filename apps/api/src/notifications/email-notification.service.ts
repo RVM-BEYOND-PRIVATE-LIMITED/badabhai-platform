@@ -51,7 +51,10 @@ export type EmailPurpose =
   | "move_notice"
   // #3227 — an online interview (Google Meet) set, moved or cancelled, to the Campus student and to
   // the company. Its own purpose: a burst of failures is people not told where their interview is.
-  | "online_interview";
+  | "online_interview"
+  // #3266 — an admin published a job for the company (owner ruling 16 Dec 2026). Its own purpose:
+  // a burst of failures is companies not told a job went live in their name.
+  | "staff_publish_notice";
 
 export interface EmailMessage {
   /** The recipient address. Used to send and to derive a log hash — never logged raw. */
