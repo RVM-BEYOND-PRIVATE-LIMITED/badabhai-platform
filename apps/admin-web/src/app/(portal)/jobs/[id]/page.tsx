@@ -27,6 +27,7 @@ import { Stat } from "../../../../components/stat";
 import { InfoPopover } from "../../../../components/info-popover";
 import { JobDetailHeader } from "./job-detail-header";
 import { JobAdminFields } from "./job-admin-fields";
+import { StaffDraftPanel } from "./staff-draft-panel";
 import { AdminOnlineInterview } from "./admin-online-interview";
 import { DataGrid, type GridColumn } from "../../../../components/data-grid";
 import type { ApplicationListItem } from "../../../../lib/entities";
@@ -199,6 +200,18 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
         canForceClose={can(session.capabilities, "force_close_posting")}
         timelineHref={timelineHref}
       />
+
+      {/* #3274 — a job staff drafted for the company: publish it for them, or leave it to them. */}
+      {can(session.capabilities, "manage_postings") &&
+      job.posted_by === "staff" &&
+      job.status === "draft" ? (
+        <StaffDraftPanel
+          postingId={job.id}
+          orgLabel={job.org_label}
+          roleKind={job.role_kind}
+          timelineHref={timelineHref}
+        />
+      ) : null}
 
       {mayManageWaivers && job.payer_id && jobWaiver !== undefined ? (
         <WaiverSwitch
