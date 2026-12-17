@@ -839,6 +839,7 @@ Ported from the Campus job portal (ADR-0073). **Behind `ONLINE_INTERVIEWS_ROLLOU
 - **Events:** `online_interview.scheduled` `{ online_interview_id, application_id, job_posting_id, payer_id, worker_id, scheduled_by, interview_at, is_reschedule, has_meet_link }`, `online_interview.cancelled` `{ online_interview_id, application_id, payer_id, worker_id, cancelled_by }`, and later `online_interview.recording_ready` `{ online_interview_id, application_id, payer_id }`. Never a link or an email.
 - `Cache-Control: no-store` on all three. The company's email never names the student.
 - **Admin:** the same three at `/admin/online-interviews/jobs/:jobId/applicants/:workerId` (`manage_postings`), for any company, following the owner company's place on the switch.
+- **Worker read (#3231):** `GET /worker/applications/:applicationId/online-interview` (`WorkerAuthGuard` then `ConsentGuard`; the worker id is the session identity, never a query/body value) → `{ interview: WorkerOnlineInterview | null }` for the signed-in worker's own applied application. `WorkerOnlineInterview` is `OnlineInterview` without `scheduled_by`: `{ id, status, interview_at, duration_minutes, meeting_url, recording_status, recording_url }`. A neutral `404` while `ONLINE_INTERVIEWS_ROLLOUT` is off, for another worker's or unknown application, and while the application's company is off the switch; a malformed application id is `400`. `Cache-Control: no-store`. Read only; no event.
 
 #### `PUT /payer/reach/jobs/:jobId/applicants/:workerId/stage` — move an applicant on the pipeline board
 
