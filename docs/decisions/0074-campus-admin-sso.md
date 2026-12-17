@@ -134,7 +134,7 @@ Sessions re-read the admin row and the link on every request, so an applied even
 ## 7. Events (audit)
 
 - No new event name and no schema change. A session start is the existing `admin.session_started`.
-- Every governed change is `admin.action_performed` v1 with a new `action_code` (a free string): `admin_sso_created`, `admin_sso_linked`, `admin_sso_unlinked`, `admin_campus_approved`, `admin_role_synced_from_campus`, `admin_suspended_by_campus`, `admin_reactivated_by_campus`, `admin_campus_sessions_ended`.
+- Every governed change is `admin.action_performed` v1 with a new `action_code` (a free string): `admin_sso_created`, `admin_sso_linked`, `admin_sso_unlinked`, `admin_campus_approved`, `admin_role_synced_from_campus`, `admin_suspended_by_campus`, `admin_reactivated_by_campus`, `admin_campus_sessions_ended`, and (#3243) `admin_details_erased`.
 - **Actors:**
   - Campus-driven changes: `{system, null}`, with the target as `admin_id` and `target_id`.
   - Link and unlink: the admin themself.
@@ -181,5 +181,7 @@ Sessions re-read the admin row and the link on every request, so an applied even
 - **Accepted (N1).** For a linked BadaBhai super_admin, the Campus password becomes a first factor. Anyone who can reset that person's Campus password holds it. The authenticator code (or a trusted-device cookie) is then the barrier.
 - **Accepted (N2, owner ruling R1).** Campus-created analysts with two-step off sign in on Campus's password alone and can read every BadaBhai company, job and payment: wider than their Campus row scope. #3242 must land before the placement team works on BadaBhai.
 - **Erasure (owner ruling, 15 Dec, review S10).** A Campus-created admin's encrypted name and email stay while linked. A DPDP erasure request is handled by a super_admin action built in #3243.
+  - **Status: built (#3243, 17 Dec 2026).** `POST /admin/admins/:id/erase-details` (`manage_admins`, reason required; [reference](../api/admin-erase-admin-details-api-reference.md)). In one transaction it tombstones the email hash (`erased:<random>`, which no email can hash to) and `email_enc`, clears `name_enc` and the admin's credentials (password, two-step seed, invite), suspends the admin, makes the link's BadaBhai suspension sticky and bumps its epoch, writes the reason to `audit_logs` (refused if it names the person or their email's local part) and emits `admin.action_performed` (`admin_details_erased`). The id and the link row stay. Idempotent. Campus-created admins only (`role_source = 'campus'`); any other admin is a 409. No migration.
+  - **A later Campus sign-in.** The same `sub` is refused: the link is BadaBhai-suspended (§4, B5). A new Campus account for the same person is a first sign-in (identity is `sub`, §3): a new `pending` row that a super_admin approves again.
 - **The flow token is signed, not encrypted.** It carries the PKCE verifier, so PKCE's protection rests on the `__Host-` httpOnly cookie staying private. Admin-web never logs it. Campus answering 401/403 to OUR client secret is an outage (503), not an admin's refusal.
 - **Residual (pre-existing).** Admin-web calls the API server to server from one address, so the per-address buckets are effectively global. The SSO routes have their own bucket, and the start writes nothing.

@@ -61,6 +61,8 @@ const MANAGE_ADMINS_ROUTES = [
   "suspendAdmin",
   // 0144 — direct creation with a temporary password is admin management: super_admin ONLY.
   "createAdminDirect",
+  // #3243 — erasing a Campus-created admin's details on a DPDP request: super_admin ONLY.
+  "eraseAdminDetails",
 ] as const;
 
 /** #2562 manage_worker_account (super_admin + ops_admin + support; analyst denied). */

@@ -1,5 +1,6 @@
+import { randomBytes } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
-import { and, eq, gt, isNotNull, ne, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, ne, notLike, sql } from "drizzle-orm";
 import {
   type Database,
   adminUsers,
@@ -9,6 +10,7 @@ import {
 } from "@badabhai/db";
 import { DATABASE } from "../database/database.module";
 import { PiiCryptoService } from "../common/pii-crypto.service";
+import { ADMIN_ERASED_EMAIL_ENC, ADMIN_ERASED_EMAIL_HASH_PREFIX } from "./admin-details-erasure";
 
 export interface CreateAdminInput {
   role: AdminRole;
@@ -503,4 +505,51 @@ export class AdminRepository {
       .returning();
     return row;
   }
+
+  /**
+   * #3243 — erase an admin's name and email (a DPDP request) and suspend the row, in ONE
+   * guarded UPDATE. The opaque id stays, so every event and audit row that names it still
+   * resolves to "this account".
+   *
+   *   - `email_hash` → a fresh `erased:<random>` tombstone. A real hash is 64 hex characters and
+   *     never contains `:`, so no email can ever hash to it: the old email no longer signs in
+   *     (every door looks the row up by hash) and no longer matches on a Campus first sign-in. It
+   *     is random per row because the column is UNIQUE.
+   *   - `email_enc` → {@link ADMIN_ERASED_EMAIL_ENC}, which is not a cipher token: anything that
+   *     ever tries to decrypt it fails closed instead of reading an address.
+   *   - `name_enc` → NULL, which every reader already serves as "no name on record".
+   *   - the credentials go with it: an outstanding invite link, any password, the two-step
+   *     seed and its flags (a dead account keeps no secret, and trusted devices die with the seed).
+   *
+   * Idempotent: guarded on the hash NOT already being a tombstone, so a second call matches no
+   * row and returns undefined (never a second tombstone).
+   */
+  async eraseDetails(id: string, tx: Database = this.db): Promise<AdminUser | undefined> {
+    const [row] = await tx
+      .update(adminUsers)
+      .set({
+        emailEnc: ADMIN_ERASED_EMAIL_ENC,
+        emailHash: `${ADMIN_ERASED_EMAIL_HASH_PREFIX}${randomBytes(32).toString("hex")}`,
+        nameEnc: null,
+        status: "suspended" satisfies AdminStatus,
+        inviteTokenHash: null,
+        inviteExpiresAt: null,
+        passwordHash: null,
+        passwordPepperVersion: null,
+        mustChangePassword: false,
+        mfaSecretEnc: null,
+        mfaEnrolled: false,
+        mfaEnabled: false,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(adminUsers.id, id),
+          notLike(adminUsers.emailHash, `${ADMIN_ERASED_EMAIL_HASH_PREFIX}%`),
+        ),
+      )
+      .returning();
+    return row;
+  }
 }
+

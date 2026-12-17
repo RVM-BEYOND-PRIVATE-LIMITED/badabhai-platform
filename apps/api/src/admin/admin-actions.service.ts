@@ -18,6 +18,7 @@ import { PayerSessionService } from "../payers/payer-session.service";
 import { SessionService } from "../auth/session.service";
 import { PinRepository } from "../auth/pin.repository";
 import { AdminRepository } from "./admin.repository";
+import { AdminErasureReasonCheck, isAdminDetailsErased } from "./admin-details-erasure";
 import { AdminActionsRepository } from "./admin-actions.repository";
 import { AdminInviteService } from "./admin-invite.service";
 import { AdminCampusLinkRepository } from "./campus-sso/admin-campus-link.repository";
@@ -25,6 +26,7 @@ import { assertNotAgencyTwin } from "../common/agency-twin-fence";
 import type {
   AdminActionResult,
   AdminChangeRoleDto,
+  AdminEraseDetailsDto,
   AdminFlagWorkerDto,
   AdminGrantCreditsDto,
   AdminInviteDto,
@@ -121,6 +123,9 @@ export class AdminActionsService {
     // linked pending row is not re-invitable, and a BadaBhai suspension is recorded as sticky.
     // Optional for the hand-built unit instances; Nest always injects it.
     @Optional() private readonly campusLinks?: AdminCampusLinkRepository,
+    // #3243 — refuses an erasure reason that names the person (the one decrypting seam). Optional
+    // for the hand-built unit instances, where an erasure then fails closed; Nest always injects it.
+    @Optional() private readonly erasureReasons?: AdminErasureReasonCheck,
   ) {}
 
   // ----- payers: suspend / reinstate ----------------------------------------
@@ -1064,6 +1069,76 @@ export class AdminActionsService {
       await this.emitAction(
         adminId,
         ADMIN_ACTION_CODES.admin_suspended,
+        "admin_session",
+        targetAdminId,
+        ctx,
+        tx,
+      );
+    });
+    return { target_id: targetAdminId, changed };
+  }
+
+  /**
+   * #3243 (ADR-0074 §10, owner ruling 15 Dec 2026, review S10) — erase a Campus-created admin's
+   * name and email on a DPDP request (super_admin only, `manage_admins`).
+   *
+   * In ONE transaction: the row's email and name are replaced by a tombstone and it is suspended
+   * ({@link AdminRepository.eraseDetails}); the Campus link's epoch moves and its BadaBhai
+   * suspension becomes sticky, which ends every session and refuses that Campus account for good
+   * (ADR-0074 §4, B5); the reason goes on `audit_logs`; one value-free `admin.action_performed`
+   * (`admin_details_erased`) is emitted. Any failure rolls all of it back.
+   *
+   * The opaque id and the link row stay: the id keeps the audit trail joinable, the link is what
+   * refuses that Campus `sub`. The same person returning under a NEW Campus account is a first
+   * sign-in (identity is `sub`, ADR-0074 §3) and waits for a super_admin's approval again.
+   *
+   * Only a Campus-created admin (`role_source = 'campus'`) is in scope; any other admin is a 409.
+   * Idempotent: an already-erased admin is a no-op success (`changed: false`), with no second
+   * tombstone, audit row or event.
+   */
+  async eraseAdminDetails(
+    adminId: string,
+    targetAdminId: string,
+    dto: AdminEraseDetailsDto,
+    ctx: RequestContext,
+  ): Promise<AdminActionResult> {
+    const target = await this.admins.findById(targetAdminId);
+    if (!target) throw new NotFoundException("Admin not found");
+    if (isAdminDetailsErased(target)) return { target_id: targetAdminId, changed: false };
+
+    if (targetAdminId === adminId) {
+      throw new ConflictException("An admin cannot erase their own details");
+    }
+    const link = await this.campusLinks?.findByAdminId(targetAdminId);
+    if (link?.roleSource !== "campus") {
+      throw new ConflictException("Only a Campus-created admin's details can be erased");
+    }
+    if (!this.erasureReasons) {
+      throw new ServiceUnavailableException("The erasure could not be checked; try again later");
+    }
+    this.erasureReasons.assertReasonDoesNotIdentify(target, dto.reason_text);
+
+    let changed = false;
+    await this.admins.withTransaction(async (tx) => {
+      // Lock the link FIRST (the order approve() and the Campus event receiver use), and re-check
+      // inside the transaction that the admin is still Campus-owned. Fail closed otherwise.
+      if (!(await this.campusLinks!.lockCampusOwned(targetAdminId, tx))) {
+        throw new ConflictException("Only a Campus-created admin's details can be erased");
+      }
+      // Guarded on "not yet erased": a concurrent erasure that won the race leaves nothing to do.
+      if (!(await this.admins.eraseDetails(targetAdminId, tx))) return;
+      await this.campusLinks!.endSessionsForErasure(targetAdminId, adminId, tx);
+      changed = true;
+      await this.actions.writeAdminAuditReason(tx, {
+        adminId,
+        targetAdminId,
+        action: ADMIN_ACTION_CODES.admin_details_erased,
+        reasonCode: dto.reason_code,
+        reasonText: dto.reason_text,
+      });
+      await this.emitAction(
+        adminId,
+        ADMIN_ACTION_CODES.admin_details_erased,
         "admin_session",
         targetAdminId,
         ctx,

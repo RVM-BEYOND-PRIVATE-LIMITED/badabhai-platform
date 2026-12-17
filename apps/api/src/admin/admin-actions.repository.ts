@@ -495,6 +495,32 @@ export class AdminActionsRepository {
     });
   }
 
+  /**
+   * #3243 — the written reason for an admin-account action (the erasure of a Campus-created
+   * admin's details). Same store and rule as the worker/payer reasons above, with the admin as
+   * the entity. Never the erased name or email: the DTO refuses hard identifiers and the service
+   * refuses a reason that names the person.
+   */
+  async writeAdminAuditReason(
+    tx: Database,
+    input: {
+      adminId: string;
+      targetAdminId: string;
+      action: string;
+      reasonCode: string;
+      reasonText: string;
+    },
+  ): Promise<void> {
+    await tx.insert(auditLogs).values({
+      actorType: "admin",
+      actorId: input.adminId,
+      action: input.action,
+      entityType: "admin_user",
+      entityId: input.targetAdminId,
+      metadata: { reason_code: input.reasonCode, reason_text: input.reasonText },
+    });
+  }
+
   // ----- worker_flags (flag / unflag) ---------------------------------------
 
   /** The worker's current OPEN flag (resolved_at IS NULL), or undefined. */

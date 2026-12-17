@@ -111,6 +111,13 @@ concurrent write / failed to decrypt. A decrypt failure logs the row id and is *
 automatically — investigate manually before re-running (a systematic decrypt failure across many
 rows likely means a wrong/missing old kid in the keyring, not a one-off bad row).
 
+**Expected `malformed` rows: erased admins.** An admin whose details were erased on a DPDP request
+(#3243, `POST /admin/admins/:id/erase-details`) keeps `admin_users.email_enc = 'erased'` on
+purpose: a marker, not a token. Each one prints a `WARNING malformed value at
+admin_users.email_enc` line and is skipped. That is correct and needs no action. Cross-check the
+count with `SELECT count(*) FROM admin_users WHERE email_hash LIKE 'erased:%'`; any malformed row
+beyond that count is a real problem.
+
 ## Step 3 — retire the old kid
 
 Only once `db:reencrypt:pii` (no `--table` filter) reports **zero** `needsRotation` across every
