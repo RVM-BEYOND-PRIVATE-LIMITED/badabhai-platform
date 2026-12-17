@@ -2174,6 +2174,14 @@ export const EVENT_REGISTRY = {
     domain: "payer",
     payload: p.PayerTermsAcceptedPayload,
   },
+  // #3272 — a later Campus import batch refreshed a moved company's details (name, contact person,
+  // city, GSTIN), each only where nobody changed it on BadaBhai since the import. System actor.
+  // KEYS ONLY, never a value. v1.
+  "payer.campus_details_refreshed": {
+    version: 1,
+    domain: "payer",
+    payload: p.PayerCampusDetailsRefreshedPayload,
+  },
 } as const satisfies Record<string, EventDefinition>;
 
 /** Union of all known event names. */

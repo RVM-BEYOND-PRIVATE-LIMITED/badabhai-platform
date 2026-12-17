@@ -50,6 +50,13 @@
  * The batch is marked `applied` once a run has been through every step (jobs and applications
  * included); a run without `--worker-hold-live` leaves it `applying`.
  *
+ * `--refresh-details` (#3272, owner ruling 17 Dec 2026), for a LATER batch: each company an
+ * earlier batch CREATED gets its name, contact person, city and GSTIN from this bundle, each only
+ * where nobody changed it on BadaBhai since (company or admin, read from the event trail). Never
+ * the sign-in phone or e-mail; an empty Campus value never clears one; a GSTIN another company
+ * holds is skipped. One `payer.campus_details_refreshed` (keys only) per changed company. Not
+ * undone by `--rollback`. See `campus-import/refresh-details.ts`.
+ *
  * PRECHECK (#3121 items 3 and 9), read only, before move day:
  *   node apps/api/dist/payers/import-campus-companies.cli.js --precheck --bundle <folder> [--out <empty folder>]
  * For every company: a new account, the existing account it would join (by phone, then e-mail), or
@@ -104,6 +111,7 @@ import { NameTokenService } from "../admin/candidate-index/name-token.service";
 import { EventsRepository } from "../events/events.repository";
 import { EventsService } from "../events/events.service";
 import { PayersRepository } from "./payers.repository";
+import { PayerOrgsRepository } from "./payer-orgs.repository";
 import { PayerPhoneProofsRepository } from "./payer-phone-proofs.repository";
 import { readCampusBundle } from "./campus-import/read-bundle";
 import { buildImportPlan, type ImportPlan } from "./campus-import/plan";
@@ -165,6 +173,8 @@ export type ImportCampusCompaniesArgs =
       agents: string[];
       creditValidityDays: number;
       workerHoldLive: boolean;
+      /** #3272 — refresh earlier-created companies' details (`--refresh-details`). */
+      refreshDetails: boolean;
     }
   | { mode: "synthetic"; out: string; companies: number; seed: string; phones: string[] }
   | { mode: "report"; bundle: string; planQuota: Record<string, number>; batch: string; out: string }
@@ -207,6 +217,7 @@ export function parseImportCampusCompaniesArgs(argv: readonly string[]): ImportC
       agents: { type: "string" },
       "credit-validity-days": { type: "string" },
       "worker-hold-live": { type: "boolean", default: false },
+      "refresh-details": { type: "boolean", default: false },
       "write-synthetic": { type: "string" },
       companies: { type: "string" },
       seed: { type: "string" },
@@ -221,6 +232,7 @@ export function parseImportCampusCompaniesArgs(argv: readonly string[]): ImportC
     strict: true,
     allowPositionals: false,
   });
+  if (values["refresh-details"] && !values.apply) throw new Error("--refresh-details needs --apply");
   if (values.notify) {
     if (values.apply || values.report || values.rollback) {
       throw new Error("--notify cannot be combined with --apply, --report or --rollback");
@@ -364,6 +376,7 @@ export function parseImportCampusCompaniesArgs(argv: readonly string[]): ImportC
     agents,
     creditValidityDays,
     workerHoldLive: values["worker-hold-live"] === true,
+    refreshDetails: values["refresh-details"] === true,
   };
 }
 
@@ -401,11 +414,17 @@ export function formatImportPlan(plan: ImportPlan): string[] {
 }
 
 /** The `--apply` printout: counts and reason codes only. */
-export function formatCompanySummary(s: CompanyImportSummary): string[] {
-  return [
+export function formatCompanySummary(s: CompanyImportSummary, refreshDetails = false): string[] {
+  const lines = [
     `companies: created=${s.created} matched=${s.matched} already_done=${s.alreadyDone} exceptions: ${fmt(s.exceptions)}`,
     `  phone proof not recorded: ${fmt(s.proofNotRecorded)}`,
   ];
+  if (refreshDetails) {
+    lines.push(
+      `  details refreshed (#3272): companies=${s.detailsRefreshed}; per field: ${fmt(s.detailsDecisions)}`,
+    );
+  }
+  return lines;
 }
 
 export function formatJobSummary(s: JobImportSummary): string[] {
@@ -470,12 +489,17 @@ async function apply(
         payers: new PayersRepository(db, pii, new NameTokenService(config)),
         phoneProofs: new PayerPhoneProofsRepository(db),
         events,
+        orgs: new PayerOrgsRepository(db),
       },
       batch,
       bundle,
-      { agentSourceIds: new Set(args.agents), testReason: args.testReason },
+      {
+        agentSourceIds: new Set(args.agents),
+        testReason: args.testReason,
+        refreshDetails: args.refreshDetails,
+      },
     );
-    for (const line of formatCompanySummary(summary)) log(line);
+    for (const line of formatCompanySummary(summary, args.refreshDetails)) log(line);
     const balances = await importBalances(db, batch, bundle, summary.placed, {
       planQuota: args.planQuota,
       validityDays: args.creditValidityDays,

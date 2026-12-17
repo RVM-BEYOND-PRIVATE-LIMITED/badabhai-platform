@@ -37,10 +37,17 @@ import type { EventsService } from "../../events/events.service";
 import type { PiiCryptoService } from "../../common/pii-crypto.service";
 import type { PayersRepository } from "../payers.repository";
 import type { PayerPhoneProofsRepository } from "../payer-phone-proofs.repository";
+import type { PayerOrgsRepository } from "../payer-orgs.repository";
 import { restampCompanyDriveRequests } from "../../campus-drives/campus-drive-feed-stamp";
 import type { CampusBundle, CampusCompany } from "./bundle.schema";
 import { campusPhoneToE164, decideCompany } from "./mapping";
 import { lockRow, writeRow, FINISHED_STATES, type OpenBatch } from "./import-ledger.repository";
+import {
+  campusDetailsOf,
+  refreshCompanyDetails,
+  REFRESH_FIELDS,
+  type RefreshResult,
+} from "./refresh-details";
 
 const GSTIN_SHAPE = /^[0-9]{2}[A-Z0-9]{10}[0-9A-Z]{3}$/;
 
@@ -50,6 +57,8 @@ export interface CompanyImportDeps {
   payers: PayersRepository;
   phoneProofs: PayerPhoneProofsRepository;
   events: EventsService;
+  /** #3272 — the org row's copy of a refreshed name (`syncNameFromRoot`). */
+  orgs: PayerOrgsRepository;
 }
 
 export interface CompanyImportOptions {
@@ -57,6 +66,12 @@ export interface CompanyImportOptions {
   agentSourceIds: ReadonlySet<string>;
   /** Why the batch's companies are test companies, when the batch is a test (`--test`). */
   testReason: "pilot_test" | "rehearsal" | null;
+  /**
+   * #3272 (`--refresh-details`) — for a company an EARLIER batch created, refresh its name,
+   * contact person, city and GSTIN from this bundle, each only where nobody changed it on
+   * BadaBhai since (`refresh-details.ts`). Off unless asked for.
+   */
+  refreshDetails?: boolean;
 }
 
 export type CompanyOutcome =
@@ -74,6 +89,12 @@ export interface CompanyImportSummary {
   proofNotRecorded: Record<string, number>;
   /** Campus source id → BadaBhai payer id, for every placed company (this run or an earlier one). */
   placed: Map<string, string>;
+  /**
+   * #3272 — with `refreshDetails`: companies whose details changed, and per field the decision
+   * (`<field>:<decision>`, e.g. `gstin:kept_badabhai_edit`). Counts and codes only.
+   */
+  detailsRefreshed: number;
+  detailsDecisions: Record<string, number>;
 }
 
 const bump = (tally: Record<string, number>, key: string): void => {
@@ -229,12 +250,31 @@ async function importOne(
   bundle: CampusBundle,
   company: CampusCompany,
   opts: CompanyImportOptions,
-): Promise<{ outcome: CompanyOutcome; payerId: string | null; reason: string | null; proof: string | null }> {
+): Promise<{
+  outcome: CompanyOutcome;
+  payerId: string | null;
+  reason: string | null;
+  proof: string | null;
+  refresh?: RefreshResult;
+}> {
   return deps.db.transaction(async (raw) => {
     const tx = raw as unknown as Database;
     const prior = await lockRow(tx, "company", company.source_id);
     if (prior && FINISHED_STATES.has(prior.state)) {
-      return { outcome: "already_done" as const, payerId: prior.targetId, reason: null, proof: null };
+      // #3272 — only an account the move CREATED is refreshed; one it matched is never touched.
+      // The window starts at the ledger row, written in the transaction that created the account.
+      const refresh =
+        opts.refreshDetails === true && prior.state === "created" && prior.targetId !== null
+          ? await refreshCompanyDetails(
+              tx,
+              deps,
+              batch,
+              prior.targetId,
+              campusDetailsOf(company, cleanGstin),
+              prior.updatedAt,
+            )
+          : undefined;
+      return { outcome: "already_done" as const, payerId: prior.targetId, reason: null, proof: null, refresh };
     }
 
     const decision = decideCompany(company, bundle.logins);
@@ -339,6 +379,8 @@ export async function importCompanies(
     exceptions: {},
     proofNotRecorded: {},
     placed: new Map(),
+    detailsRefreshed: 0,
+    detailsDecisions: {},
   };
   for (const company of bundle.companies) {
     const r = await importOne(deps, batch, bundle, company, opts);
@@ -348,6 +390,13 @@ export async function importCompanies(
     else if (r.outcome === "already_done") summary.alreadyDone += 1;
     else bump(summary.exceptions, r.reason ?? "unknown");
     if (r.proof !== null && r.proof !== "proven") bump(summary.proofNotRecorded, r.proof);
+    if (r.refresh !== undefined) {
+      if (r.refresh.refreshed) summary.detailsRefreshed += 1;
+      if (r.refresh.skipped !== null) bump(summary.detailsDecisions, `skipped:${r.refresh.skipped}`);
+      if (r.refresh.decisions !== null) {
+        for (const f of REFRESH_FIELDS) bump(summary.detailsDecisions, `${f}:${r.refresh.decisions[f]}`);
+      }
+    }
   }
   return summary;
 }

@@ -3072,6 +3072,37 @@ export type PayerCompanyProfileCompletedPayload = z.infer<
 >;
 
 /**
+ * #3272 (owner ruling 17 Dec 2026) — the fields a later Campus import batch may refresh on an
+ * account the move CREATED: name, contact person, city (the employer's `hiring_locations` or the
+ * agency's `operating_cities`) and GSTIN. Never the sign-in phone or e-mail.
+ */
+export const CAMPUS_REFRESHED_FIELDS = [
+  "org_name",
+  "contact_person",
+  "hiring_locations",
+  "operating_cities",
+  "gst_number",
+] as const satisfies readonly CompanyChangedField[];
+
+/**
+ * #3272 — a later Campus import batch refreshed a moved company's details from Campus, each field
+ * only because nobody had changed it on BadaBhai since the company was imported. Subject = the
+ * company's payer id; the actor is `system` (the import CLI). `batch_id` is the import batch
+ * (`company_import_batches.id`). KEYS ONLY, never a value. `.strict()` so none can ride along.
+ */
+export const PayerCampusDetailsRefreshedPayload = z
+  .object({
+    payer_id: uuidSchema,
+    batch_id: uuidSchema,
+    changed_fields: z
+      .array(z.enum(CAMPUS_REFRESHED_FIELDS))
+      .min(1)
+      .max(CAMPUS_REFRESHED_FIELDS.length),
+  })
+  .strict();
+export type PayerCampusDetailsRefreshedPayload = z.infer<typeof PayerCampusDetailsRefreshedPayload>;
+
+/**
  * #3121 — a company accepted BadaBhai's Terms of Service and Privacy Policy. Emitted by the
  * registration route (`source: "registration"`, in the same transaction as the profile write)
  * and by the reminder for a company moved from Campus or registered before the terms were

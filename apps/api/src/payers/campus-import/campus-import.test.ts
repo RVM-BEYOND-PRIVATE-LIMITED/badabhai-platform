@@ -416,7 +416,22 @@ describe("the CLI arguments", () => {
       agents: [],
       creditValidityDays: 90, // #3121: the default is 90 days from the switch-over day (owner, 3 Dec 2026)
       workerHoldLive: false,
+      refreshDetails: false,
     });
+  });
+
+  it("#3272 — --refresh-details is an apply flag, off unless asked for", () => {
+    const base = ["--bundle", "x", "--apply", "--batch", "close-day", "--run-by", "prakash"];
+    expect(parseImportCampusCompaniesArgs([...base, "--refresh-details"])).toMatchObject({
+      mode: "apply",
+      refreshDetails: true,
+    });
+    expect(() => parseImportCampusCompaniesArgs(["--bundle", "x", "--refresh-details"])).toThrow(
+      "--refresh-details needs --apply",
+    );
+    expect(() =>
+      parseImportCampusCompaniesArgs(["--bundle", "x", "--report", "--batch", "b", "--refresh-details"]),
+    ).toThrow("--refresh-details needs --apply");
   });
 
   it("--test and --rehearsal are exclusive, and batch flags need --apply", () => {

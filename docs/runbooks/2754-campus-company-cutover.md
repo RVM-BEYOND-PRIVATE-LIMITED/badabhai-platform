@@ -18,6 +18,21 @@ batch stays `applying` and `--notify` refuses it. RVM's sales team phones every 
 the payer-web "Use email code instead" button, warns of the first-time password, and names
 `alerts@rvmcad.org` for questions, old Campus applicants included.
 
+**The move as run, in two batches (Campus stays open in between):**
+
+1. **16 Dec 2026, accounts only.** Campus sent every self-registered company with an empty
+   `unused_plans.jsonl` (records 0; the companies RVM's admins added stayed on Campus). The batch
+   ran with `credit_rules` off **for that run only** (so no welcome credits), no `--rehearsal`, and
+   no `--notify`. Accounts stay `pending` until each company's first code sign-in. Campus's logo
+   links in that bundle were storage paths, so the logos were copied on 17 Dec, once, through the
+   import's own logo step, from public links Campus sent separately. Never roll this batch back:
+   batch 2 builds on it.
+2. **When Campus closes for companies, batch 2.** A fresh bundle, a new batch key, `credit_rules`
+   on, `--refresh-details`, `logo_url` as https links. Every company already placed is
+   `already_done`. Its leftover plan lines become credits on that existing account, and it gets its
+   5 welcome credits. Companies that registered on Campus after batch 1 are created. Then
+   `--notify --send` on **both** batches: a notify on batch 2 alone reaches only its new companies.
+
 **What the tool never does:** print or store a name, phone, email or GSTIN. Its printouts and
 report files carry Campus ids, BadaBhai ids, counts and reason codes only. The bundle itself does
 carry personal data, so it lives only in a private folder and is deleted after the move.
@@ -45,6 +60,14 @@ Apply flags:
 - `--credit-validity-days <30–365>` (default 90, owner ruling 3 Dec 2026: 90 days from the switch-over
   day). Bundle v1 carries no plan expiry. The move-day welcome credits use the same validity.
 - `--worker-hold-live` turns on the jobs and applications steps. See the precondition below.
+- `--refresh-details` (#3272, owner ruling 17 Dec 2026) is for a LATER batch. Each company an
+  earlier batch **created** gets its name, contact person, city and GSTIN from this bundle, each only
+  where nobody changed that field on BadaBhai since the import (the company or an admin; read from
+  the `changed_fields` of `payer.account_updated`, `payer.company_profile_completed` and
+  `payer.company_updated`). Never the sign-in phone or email. An empty Campus value never clears a
+  field, and a GSTIN another BadaBhai company holds is skipped (`gstin_on_badabhai`). An account the
+  move only matched is never touched. Each changed company gets one `payer.campus_details_refreshed`
+  (keys only). The printout counts every field decision. `--rollback` does not undo a refresh.
 
 **Welcome credits (#2754 item 10, owner ruling 9 Dec 2026, #3121):** every company the batch places
 gets 5 welcome credits on move day, valid `--credit-validity-days` like its converted credits, once

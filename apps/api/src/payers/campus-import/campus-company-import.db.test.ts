@@ -10,6 +10,7 @@ import { EventsRepository } from "../../events/events.repository";
 import { EventsService } from "../../events/events.service";
 import { PayersRepository } from "../payers.repository";
 import { PayerPhoneProofsRepository } from "../payer-phone-proofs.repository";
+import { PayerOrgsRepository } from "../payer-orgs.repository";
 import type { CampusBundle } from "./bundle.schema";
 import { importCompanies, type CompanyImportDeps } from "./import-companies";
 import { importBalances } from "./import-balances";
@@ -104,6 +105,7 @@ describe.skipIf(!RUN)("Campus company import against Postgres (#2754 item 6)", {
       payers: new PayersRepository(client.db, pii),
       phoneProofs: new PayerPhoneProofsRepository(client.db),
       events: new EventsService(new EventsRepository(client.db), config),
+      orgs: new PayerOrgsRepository(client.db),
     };
   }, 60_000);
 
@@ -130,6 +132,10 @@ describe.skipIf(!RUN)("Campus company import against Postgres (#2754 item 6)", {
       await sql`
         DELETE FROM events
          WHERE event_name = 'admin.payer_test_account_marked' AND payload->>'payer_id' = ANY(${ids}::text[])`;
+      await sql`
+        DELETE FROM events
+         WHERE event_name IN ('payer.campus_details_refreshed', 'payer.company_updated')
+           AND payload->>'payer_id' = ANY(${ids}::text[])`;
       await sql`DELETE FROM unlocks WHERE payer_id = ANY(${ids}::uuid[])`;
       await sql`DELETE FROM workers WHERE id = ANY(${extraWorkers}::uuid[])`;
       await sql`DELETE FROM job_postings WHERE payer_id = ANY(${ids}::uuid[])`;
@@ -198,6 +204,94 @@ describe.skipIf(!RUN)("Campus company import against Postgres (#2754 item 6)", {
       SELECT count(*)::int AS n FROM company_import_rows
        WHERE batch_id = ${batch.id} AND kind = 'company' AND state = 'created'`)[0]!.n;
     expect(rows).toBe(3);
+  });
+
+  it("#3272 — a later batch refreshes a created company's details, except what BadaBhai changed", async () => {
+    const first = bundleOf(`refresh-${TAG}`, 3);
+    const placed = (await importCompanies(deps, await open("refresh-1", first), first, opts)).placed;
+    const ids = first.companies.map((c) => placed.get(c.source_id)!);
+    const { sql } = client;
+    const before = await sql<{ id: string; email_hash: string | null; phone_hash: string | null }[]>`
+      SELECT id, email_hash, phone_hash FROM payers WHERE id = ANY(${ids}::uuid[])`;
+
+    // Company 0: an admin changed its name and GSTIN on BadaBhai after the import.
+    await deps.events.emit({
+      event_name: "payer.company_updated",
+      actor: { actor_type: "admin", actor_id: randomUUID() },
+      subject: { subject_type: "payer", subject_id: ids[0]! },
+      payload: { payer_id: ids[0]!, changed_fields: ["org_name", "gst_number"] },
+      correlationId: randomUUID(),
+      requestId: `refresh-${TAG}`,
+    });
+
+    // The closing-day bundle: every company changed on Campus (sign-in contacts too); company 2
+    // wants the GSTIN company 1 takes first, so it is a clash.
+    const gstin = `27${randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}1Z5`;
+    const later: CampusBundle = {
+      ...first,
+      companies: first.companies.map((c, i) => ({
+        ...c,
+        name: `${c.name} Refreshed`,
+        contact: { name: `New Contact ${i}`, email: `changed-${i}-${TAG}@example.com`, phone: "9876500000" },
+        profile: { ...c.profile, city: "Pune" },
+        gst: { gstin: i === 0 ? `29${gstin.slice(2)}` : gstin },
+      })),
+    };
+    const refreshOpts = { ...opts, refreshDetails: true };
+    const summary = await importCompanies(deps, await open("refresh-2", later), later, refreshOpts);
+    expect(summary).toMatchObject({ created: 0, alreadyDone: 3, detailsRefreshed: 3 });
+    expect(summary.detailsDecisions).toEqual({
+      "name:kept_badabhai_edit": 1,
+      "name:refresh": 2,
+      "contact_person:refresh": 3,
+      "city:refresh": 3,
+      "gstin:kept_badabhai_edit": 1,
+      "gstin:refresh": 1,
+      "gstin:gstin_on_badabhai": 1,
+    });
+
+    const rows = await sql<
+      { id: string; org_name_enc: string; contact_person_enc: string; hiring_locations: string[]; gst_number_hash: string | null; email_hash: string | null; phone_hash: string | null }[]
+    >`
+      SELECT p.id, p.org_name_enc, e.contact_person_enc, e.hiring_locations, e.gst_number_hash, p.email_hash, p.phone_hash
+        FROM payers p JOIN employer_profiles e ON e.payer_id = p.id
+       WHERE p.id = ANY(${ids}::uuid[])`;
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const [r0, r1, r2] = ids.map((id) => byId.get(id)!);
+    // Company 0 keeps the admin's name and GSTIN; the rest came from Campus.
+    expect(pii.decrypt(r0!.org_name_enc)).toBe(first.companies[0]!.name);
+    expect(pii.decrypt(r0!.contact_person_enc)).toBe("New Contact 0");
+    expect(r0!.hiring_locations).toEqual(["Pune"]);
+    expect(r0!.gst_number_hash).not.toBe(pii.hashGstin(`29${gstin.slice(2)}`));
+    expect(pii.decrypt(r1!.org_name_enc)).toBe(`${first.companies[1]!.name} Refreshed`);
+    expect(r1!.gst_number_hash).toBe(pii.hashGstin(gstin));
+    // Company 2 asked for a GSTIN company 1 holds: never written.
+    expect(r2!.gst_number_hash).not.toBe(pii.hashGstin(gstin));
+    expect(pii.decrypt(r2!.org_name_enc)).toBe(`${first.companies[2]!.name} Refreshed`);
+    // Never the sign-in phone or e-mail.
+    for (const b of before) {
+      expect(byId.get(b.id)).toMatchObject({ email_hash: b.email_hash, phone_hash: b.phone_hash });
+    }
+
+    const events = await sql<{ subject_id: string; payload: { changed_fields: string[] } }[]>`
+      SELECT subject_id, payload FROM events
+       WHERE event_name = 'payer.campus_details_refreshed' AND subject_id = ANY(${ids}::uuid[])`;
+    expect(events).toHaveLength(3);
+    const fields0 = events.find((e) => e.subject_id === ids[0])!.payload.changed_fields;
+    expect(fields0.sort()).toEqual(["contact_person", "hiring_locations"]);
+    expect(JSON.stringify(events)).not.toContain("Pune");
+
+    // A rerun of the closing batch changes nothing more and emits nothing.
+    const again = await importCompanies(deps, await open("refresh-2", later), later, refreshOpts);
+    expect(again.detailsRefreshed).toBe(0);
+    const count = (await sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM events
+       WHERE event_name = 'payer.campus_details_refreshed' AND subject_id = ANY(${ids}::uuid[])`)[0]!.n;
+    expect(count).toBe(3);
+
+    // Without the flag nothing is read or written.
+    const off = await importCompanies(deps, await open("refresh-3", later), later, opts);
+    expect(off).toMatchObject({ alreadyDone: 3, detailsRefreshed: 0, detailsDecisions: {} });
   });
 
   it("a second run of the batch adds nothing", async () => {
