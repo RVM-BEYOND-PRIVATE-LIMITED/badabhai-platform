@@ -162,6 +162,7 @@ describe.skipIf(!RUN)(
           payers,
           phoneProofs: new PayerPhoneProofsRepository(client.db),
           events: eventsSvc,
+          orgs: new PayerOrgsRepository(client.db),
         },
         batch,
         bundle,

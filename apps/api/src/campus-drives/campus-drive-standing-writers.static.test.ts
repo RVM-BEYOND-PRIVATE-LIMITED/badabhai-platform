@@ -58,6 +58,9 @@ const HELPER_IMPORTERS = [
   // #2754 item 6 — the Campus company import writes a moved company's employer profile (its
   // verification and GSTIN) and re-stamps in the same transaction.
   "payers/campus-import/import-companies.ts",
+  // #3272 — a later Campus batch refreshes a moved company's GSTIN (when nobody changed it on
+  // BadaBhai) and re-stamps in the same transaction; its other fields are not standing.
+  "payers/campus-import/refresh-details.ts",
   "payers/payers.repository.ts",
   // Self-serve company registration — the payer's own GSTIN write re-stamps in the
   // same transaction (the GSTIN is compulsory on this route, so every write moves it).

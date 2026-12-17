@@ -47,6 +47,8 @@ export interface LedgerRow {
   state: CompanyImportRowState;
   targetId: string | null;
   reason: string | null;
+  /** When the row reached its state (a finished row is never written again). */
+  updatedAt: Date;
 }
 
 export interface LedgerWrite {
@@ -158,6 +160,7 @@ export async function lockRow(
       state: companyImportRows.state,
       targetId: companyImportRows.targetId,
       reason: companyImportRows.reason,
+      updatedAt: companyImportRows.updatedAt,
     })
     .from(companyImportRows)
     .where(
