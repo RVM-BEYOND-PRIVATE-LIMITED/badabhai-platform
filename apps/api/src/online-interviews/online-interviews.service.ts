@@ -51,6 +51,17 @@ export interface OnlineInterviewView {
   readonly recording_url: string | null;
 }
 
+/** What the signed-in worker reads about their own application's interview (#3231): no scheduled_by. */
+export interface WorkerOnlineInterviewView {
+  readonly id: string;
+  readonly status: "scheduled" | "cancelled";
+  readonly interview_at: string;
+  readonly duration_minutes: number;
+  readonly meeting_url: string | null;
+  readonly recording_status: OnlineInterviewRecordingStatus | null;
+  readonly recording_url: string | null;
+}
+
 /** Who is acting: the company (its session login and tenant) or an admin (its id). */
 export type InterviewActor =
   | { readonly kind: "company"; readonly actorPayerId: string }
@@ -138,6 +149,28 @@ export class OnlineInterviewsService {
     const { applicationId } = await this.resolve(actor, postingId, workerId);
     const row = await this.repo.findByApplication(applicationId);
     return row ? toView(row) : null;
+  }
+
+  /**
+   * #3231 — the signed-in worker's own application's interview, or null when it has none.
+   * Neutral 404 while the switch is off everywhere, for an application that is not the
+   * worker's (or unknown), and while the application's company is off the switch. The worker
+   * id is the session identity; the repository filters on it, so another worker's application
+   * is indistinguishable from an unknown one.
+   */
+  async getForWorker(
+    workerId: string,
+    applicationId: string,
+  ): Promise<WorkerOnlineInterviewView | null> {
+    if (!this.rollout.isLiveForServiceCaller(FEATURE)) throw new NotFoundException();
+    const payerId = await this.repo.findOwnedApplicationPayerId(applicationId, workerId);
+    if (!payerId) throw new NotFoundException();
+    const scope = await this.tenancy.resolveReadOnly(payerId);
+    if (!scope || !(await this.rollout.isEnabledFor(FEATURE, scope.tenantKey))) {
+      throw new NotFoundException();
+    }
+    const row = await this.repo.findByApplication(applicationId);
+    return row ? toWorkerView(row) : null;
   }
 
   /** Set (or move) the applicant's online interview. */
@@ -536,5 +569,19 @@ export function toView(row: OnlineInterviewRow): OnlineInterviewView {
     scheduled_by: row.scheduledBy,
     recording_status: row.recordingStatus,
     recording_url: row.recordingStatus === "available" ? row.recordingUrl : null,
+  };
+}
+
+/** #3231 — the worker's view: the same interview fields without `scheduled_by`. */
+export function toWorkerView(row: OnlineInterviewRow): WorkerOnlineInterviewView {
+  const view = toView(row);
+  return {
+    id: view.id,
+    status: view.status,
+    interview_at: view.interview_at,
+    duration_minutes: view.duration_minutes,
+    meeting_url: view.meeting_url,
+    recording_status: view.recording_status,
+    recording_url: view.recording_url,
   };
 }

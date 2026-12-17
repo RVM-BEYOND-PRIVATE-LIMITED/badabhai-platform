@@ -102,6 +102,26 @@ export class OnlineInterviewsRepository {
     return row?.id ?? null;
   }
 
+  /** The worker's own applied application's posting owner, or null for anyone else's/unknown. */
+  async findOwnedApplicationPayerId(
+    applicationId: string,
+    workerId: string,
+  ): Promise<string | null> {
+    const [row] = await this.db
+      .select({ payerId: jobPostings.payerId })
+      .from(applications)
+      .innerJoin(jobPostings, eq(applications.jobPostingId, jobPostings.id))
+      .where(
+        and(
+          eq(applications.id, applicationId),
+          eq(applications.workerId, workerId),
+          eq(applications.action, "applied"),
+        ),
+      )
+      .limit(1);
+    return row?.payerId ?? null;
+  }
+
   /** True when the worker is an ACTIVE Campus (RVM) student on BadaBhai. */
   async isActiveCampusStudent(workerId: string): Promise<boolean> {
     const [row] = await this.db

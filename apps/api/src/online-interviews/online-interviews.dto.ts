@@ -40,3 +40,9 @@ export const ScheduleOnlineInterviewSchema = z
     }
   });
 export type ScheduleOnlineInterviewDto = z.infer<typeof ScheduleOnlineInterviewSchema>;
+
+/** `:applicationId` for the worker's own application (#3231). */
+export const WorkerOnlineInterviewParamsSchema = z.strictObject({
+  applicationId: z.string().uuid(),
+});
+export type WorkerOnlineInterviewParamsDto = z.infer<typeof WorkerOnlineInterviewParamsSchema>;
