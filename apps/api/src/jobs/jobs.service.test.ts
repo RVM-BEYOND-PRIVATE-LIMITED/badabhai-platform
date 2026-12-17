@@ -104,7 +104,8 @@ describe("JobsService.getWorkerVisibleJob — the ADR-0024 SHOW projection", () 
   it("returns EVERY contract field, mapped snake_case, values intact", async () => {
     const { svc, repo } = setup(FULL_ROW);
     const out = await svc.getWorkerVisibleJob(JOB_ID);
-    expect(repo.findWorkerVisibleJobById).toHaveBeenCalledExactlyOnceWith(JOB_ID);
+    // #3285 — the company-approval option is absent on a hand-built service.
+    expect(repo.findWorkerVisibleJobById).toHaveBeenCalledExactlyOnceWith(JOB_ID, undefined);
     expect(out).toEqual({
       job_id: JOB_ID,
       trade_key: "cnc_operator",

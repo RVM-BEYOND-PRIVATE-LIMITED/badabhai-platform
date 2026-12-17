@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { Job, JobPosting } from "@badabhai/db";
 import type { RequestContext } from "../common/request-context";
 import { ADMIN_ACTION_CODES } from "../admin/admin-action-codes";
+import { ForbiddenException } from "@nestjs/common";
 import { AdminPostingsService } from "./admin-postings.service";
+import type { CompanyApprovalService } from "../company-approval/company-approval.service";
+import { approvalHarness } from "../company-approval/company-approval.test-support";
 
 /**
  * #2566 — the admin posting-control contract, with the database and the domain services
@@ -121,6 +124,8 @@ function harness(
   over: {
     posting?: JobPosting | undefined;
     job?: Job | undefined;
+    /** #3285 — the company-approval gate (default: absent, as a hand-built instance). */
+    companyApproval?: CompanyApprovalService;
   } = {},
 ) {
   const repo = {
@@ -172,6 +177,8 @@ function harness(
     jobPostings as never,
     agency as never,
     agencyTwin as never,
+    undefined,
+    over.companyApproval,
   );
   return { repo, events, jobPostings, agency, agencyTwin, service };
 }
@@ -448,5 +455,76 @@ describe("AdminPostingsService — #2750 welcome credits after an admin approval
     const welcome = withWelcome(h);
     await h.service.verify(ADMIN, POSTING_ID, VERIFY_REASON, CTX);
     expect(welcome.afterPostingApproved).not.toHaveBeenCalled();
+  });
+});
+
+describe("#3285 — an admin resume is refused while the owning company is not approved", () => {
+  const gate = (enabled: boolean, status: "pending" | "verified" | "rejected" | "suspended", role: "employer" | "agent" = "employer") =>
+    approvalHarness({ enabled, company: { role, verificationStatus: status } });
+
+  it("switch ON: a rejected company's paused posting is not resumed; nothing is written", async () => {
+    const owner = randomUUID();
+    const approval = gate(true, "rejected");
+    const h = harness({
+      posting: posting({ status: "paused", payerId: owner }),
+      companyApproval: approval.service,
+    });
+    await expect(h.service.resume(ADMIN, POSTING_ID, REASON, CTX)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(h.repo.withTransaction).not.toHaveBeenCalled();
+    expect(approval.find).toHaveBeenCalledWith(owner);
+    expect(approval.emitted[0]).toMatchObject({
+      event_name: "payer.publish_refused_unapproved",
+      actor: { actor_type: "admin", actor_id: ADMIN },
+      payload: {
+        payer_id: owner,
+        verification_status: "rejected",
+        action: "admin_resume",
+        target_type: "job_posting",
+        target_id: POSTING_ID,
+      },
+    });
+  });
+
+  it("switch ON: a pending AGENCY's paused job is not resumed (target_type job)", async () => {
+    const owner = randomUUID();
+    const approval = gate(true, "pending", "agent");
+    const h = harness({ job: job({ status: "paused", payerId: owner }), companyApproval: approval.service });
+    await expect(h.service.resume(ADMIN, JOB_ID, REASON, CTX)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(h.repo.withTransaction).not.toHaveBeenCalled();
+    expect(approval.emitted[0]).toMatchObject({
+      payload: { company_kind: "agency", action: "admin_resume", target_type: "job", target_id: JOB_ID },
+    });
+  });
+
+  it("switch ON: a verified company's posting resumes", async () => {
+    const h = harness({
+      posting: posting({ status: "paused" }),
+      companyApproval: gate(true, "verified").service,
+    });
+    await h.service.resume(ADMIN, POSTING_ID, REASON, CTX);
+    expect(h.repo.movePostingStatus).toHaveBeenCalledWith(POSTING_ID, "paused", "open", TX);
+  });
+
+  it("switch ON: an ops posting (no company) is never gated", async () => {
+    const approval = gate(true, "pending");
+    const h = harness({
+      posting: posting({ status: "paused", payerId: null }),
+      companyApproval: approval.service,
+    });
+    await h.service.resume(ADMIN, POSTING_ID, REASON, CTX);
+    expect(approval.find).not.toHaveBeenCalled();
+    expect(h.repo.movePostingStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("switch OFF: a rejected company's posting resumes as today", async () => {
+    const approval = gate(false, "rejected");
+    const h = harness({ posting: posting({ status: "paused" }), companyApproval: approval.service });
+    await h.service.resume(ADMIN, POSTING_ID, REASON, CTX);
+    expect(h.repo.movePostingStatus).toHaveBeenCalledTimes(1);
+    expect(approval.find).not.toHaveBeenCalled();
   });
 });

@@ -1181,6 +1181,20 @@ describe("loadServerConfig", () => {
     expect(() => loadServerConfig({ ADMIN_JOB_AUDIENCE_ENABLED: "yes" })).toThrow();
   });
 
+  it("COMPANY_APPROVAL_GATE_ENABLED (#3285) is OFF by default and for the empty string", () => {
+    // Off: no publish reads the company's approval and no worker or student read hides a job.
+    const read = (v?: string) =>
+      loadServerConfig(v === undefined ? {} : { COMPANY_APPROVAL_GATE_ENABLED: v })
+        .COMPANY_APPROVAL_GATE_ENABLED;
+    expect(read()).toBe(false);
+    expect(read("")).toBe(false);
+    expect(read("0")).toBe(false);
+    expect(read("false")).toBe(false);
+    expect(read("true")).toBe(true);
+    expect(read("1")).toBe(true);
+    expect(() => loadServerConfig({ COMPANY_APPROVAL_GATE_ENABLED: "yes" })).toThrow();
+  });
+
   it("STUDENT_MOVE_ENABLED (#2887) is OFF by default and for the empty string", () => {
     // Off: nothing names the student-move tables and every /admin/students/* route is a 404.
     expect(loadServerConfig({}).STUDENT_MOVE_ENABLED).toBe(false);

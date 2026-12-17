@@ -150,8 +150,8 @@ describe("MatchFeedService paging (#1961) — every row exactly once, through th
     const viaComposePage = await b.svc.composePage(WORKER, 10, {});
     expect(viaGetFeed.jobs.map((j) => j.job_id)).toEqual(viaComposePage.map((r) => r.jobPostingId));
     // The read is the three-argument call it always was — no keyset clause on page one.
-    expect(a.repo.listFeed).toHaveBeenCalledWith(WORKER, 30, {});
-    expect(a.repo.listFeed.mock.calls[0]).toHaveLength(3);
+    // #3285 — no keyset position (4th); the company-approval option (5th) is absent when hand-built.
+    expect(a.repo.listFeed).toHaveBeenCalledWith(WORKER, 30, {}, undefined, undefined);
   });
 
   it("actually exercises pull-forward: some cursor carries an ahead set", async () => {

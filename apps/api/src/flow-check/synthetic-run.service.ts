@@ -370,6 +370,12 @@ export class SyntheticRunService {
       VALUES (${payerId}::uuid, 'employer', ${this.pii.encrypt(email)}, ${this.pii.hmac(email)},
               ${this.pii.encrypt("BadaBhai synthetic run")}, 'active', true)
     `);
+    // #3285 — an approved company, so the publish below passes the company approval gate whatever
+    // COMPANY_APPROVAL_GATE_ENABLED says (rolled back with the rest of the run).
+    await this.db.execute(sql`
+      INSERT INTO employer_profiles (payer_id, verification_status)
+      VALUES (${payerId}::uuid, 'verified')
+    `);
     await grantCreditsWithinTx(this.db, {
       payerId,
       credits: 10,

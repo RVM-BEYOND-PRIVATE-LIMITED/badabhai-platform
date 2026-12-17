@@ -7,9 +7,14 @@ import {
   workers,
   jobs,
   applications,
+  jobCompanyShown,
   type JobNeededBy,
 } from "@badabhai/db";
 import { DATABASE } from "../database/database.module";
+import {
+  hidesUnapproved,
+  type CompanyJobsVisibility,
+} from "../company-approval/company-jobs-visibility";
 import type { TenantKey } from "../payers/payer-tenant-scope";
 import type { WorkerProfileSignalRow } from "./reach.mappers";
 
@@ -251,14 +256,23 @@ export class ReachRepository {
     neededBy: jobs.neededBy,
   } as const;
 
-  /** All OPEN jobs as faceless signal rows (View B candidate set). */
-  async listOpenJobSignalRows(): Promise<JobSignalRow[]> {
+  /**
+   * All OPEN jobs as faceless signal rows (View B candidate set). #3285: with the company-approval
+   * gate on, a rejected or suspended agency's jobs are not candidates either.
+   */
+  async listOpenJobSignalRows(visibility?: CompanyJobsVisibility): Promise<JobSignalRow[]> {
     return (
       this.db
         .select(ReachRepository.JOB_SIGNAL_COLUMNS)
         .from(jobs)
         // #2566 — a hidden job is not a discovery candidate even while its status is open.
-        .where(and(eq(jobs.status, "open"), isNull(jobs.hiddenAt)))
+        .where(
+          and(
+            eq(jobs.status, "open"),
+            isNull(jobs.hiddenAt),
+            jobCompanyShown(undefined, hidesUnapproved(visibility)),
+          ),
+        )
     );
   }
 

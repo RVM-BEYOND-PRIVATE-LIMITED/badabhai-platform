@@ -9,8 +9,14 @@ import {
   jobs,
   jobPostings,
   reachesBadaBhaiWorkers,
+  jobCompanyShown,
+  postingCompanyShown,
 } from "@badabhai/db";
 import { DATABASE } from "../database/database.module";
+import {
+  hidesUnapproved,
+  type CompanyJobsVisibility,
+} from "../company-approval/company-jobs-visibility";
 
 /**
  * The EXPLICIT worker-visible column set — exactly what
@@ -134,7 +140,13 @@ export class JobsRepository {
    * path by design and resolves to the SAME neutral 404 as an unknown id — no
    * closed-vs-unknown oracle.
    */
-  async findWorkerVisibleJobById(jobId: string): Promise<WorkerVisibleJobRow | undefined> {
+  async findWorkerVisibleJobById(
+    jobId: string,
+    // #3285 — the read service's company-approval option (absent: today's read). A rejected or
+    // suspended company's job is the same neutral 404 as an unknown id while the gate is on.
+    visibility?: CompanyJobsVisibility,
+  ): Promise<WorkerVisibleJobRow | undefined> {
+    const hide = hidesUnapproved(visibility);
     const [legacy] = await this.db
       .select({
         id: jobs.id,
@@ -159,7 +171,14 @@ export class JobsRepository {
         tradeAnswers: jobs.tradeAnswers,
       })
       .from(jobs)
-      .where(and(eq(jobs.id, jobId), eq(jobs.status, "open"), isNull(jobs.hiddenAt)))
+      .where(
+        and(
+          eq(jobs.id, jobId),
+          eq(jobs.status, "open"),
+          isNull(jobs.hiddenAt),
+          jobCompanyShown(undefined, hide),
+        ),
+      )
       .limit(1);
     if (legacy) return legacy;
 
@@ -208,6 +227,7 @@ export class JobsRepository {
           isNull(jobPostings.hiddenAt),
           // #2746 — an RVM-only posting is the same neutral 404 as an unknown id.
           reachesBadaBhaiWorkers(),
+          postingCompanyShown(undefined, hide),
         ),
       )
       .limit(1);
@@ -269,6 +289,8 @@ export class JobsRepository {
      * unpublished posting is not new, it is not visible at all.
      */
     publishedAfter?: Date | null;
+    /** #3285 — the read service's company-approval option (absent: today's statement). */
+    visibility?: CompanyJobsVisibility;
   }): Promise<{ rows: JobSearchRow[]; hasMore: boolean }> {
     // #2746 — the audience rule rides beside `hidden_at`, so the search box and the ADR-0044
     // companion (which calls this) never offer an RVM-only posting.
@@ -278,6 +300,9 @@ export class JobsRepository {
       reachesBadaBhaiWorkers(),
     ];
     if (args.publishedAfter) conditions.push(gt(jobPostings.publishedAt, args.publishedAfter));
+    // #3285 — a rejected or suspended company's jobs leave the search box and the companion.
+    const companyShown = postingCompanyShown(undefined, hidesUnapproved(args.visibility));
+    if (companyShown) conditions.push(companyShown);
 
     // ── Membership: the `search_vec` GIN probe (migration 0089) ──
     //

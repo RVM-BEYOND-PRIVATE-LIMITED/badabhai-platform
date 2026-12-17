@@ -17,6 +17,8 @@ import type { ManagedHiringOrderStatus, VacancyBand } from "@badabhai/types";
 
 import { PaidOrderSettlers } from "../unlocks/paid-order-settlers";
 import { ManagedHiringService } from "./managed-hiring.service";
+import type { CompanyApprovalService } from "../company-approval/company-approval.service";
+import { approvalHarness } from "../company-approval/company-approval.test-support";
 import type { ManagedHiringJobRow, NewManagedHiringOrder } from "./managed-hiring.repository";
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
@@ -189,7 +191,13 @@ class FakeRepo {
 }
 
 function setup(
-  opts: { rollout?: "on" | "off" | "unavailable"; real?: boolean; anywhere?: boolean } = {},
+  opts: {
+    rollout?: "on" | "off" | "unavailable";
+    real?: boolean;
+    anywhere?: boolean;
+    /** #3285 — the company-approval gate (default: absent, as a hand-built instance). */
+    companyApproval?: CompanyApprovalService;
+  } = {},
 ) {
   const repo = new FakeRepo();
   repo.jobs.set(JOB, {
@@ -288,6 +296,8 @@ function setup(
         mails.push({ kind: n.kind, to });
       },
     } as never,
+    {},
+    opts.companyApproval,
   );
   svc.onModuleInit();
   return { svc, repo, events, mails, payments, created, settlers, consents };
@@ -706,5 +716,47 @@ describe("the callback request (jobs above the largest tier)", () => {
     await expect(env.svc.requestCallback(ACTOR, JOB, CTX)).rejects.toBeInstanceOf(
       ConflictException,
     );
+  });
+});
+
+describe("#3285 — a company not approved by an admin cannot buy Managed Hiring", () => {
+  const gate = (enabled: boolean, status: "pending" | "verified" | "rejected" | "suspended") =>
+    approvalHarness({ enabled, company: { role: "employer", verificationStatus: status } });
+
+  it.each(["pending", "rejected", "suspended"] as const)(
+    "switch ON: a %s company's order is a 403 before any price, order or checkout",
+    async (status) => {
+      const approval = gate(true, status);
+      const env = setup({ companyApproval: approval.service });
+      await expect(env.svc.createOrder(ACTOR, { jobPostingId: JOB }, CTX)).rejects.toMatchObject({
+        response: { reason: "company_not_approved", company_status: status },
+      });
+      expect(env.repo.orders.size).toBe(0);
+      expect(env.payments.size).toBe(0);
+      expect(approval.emitted[0]).toMatchObject({
+        event_name: "payer.publish_refused_unapproved",
+        actor: { actor_type: "payer", actor_id: ACTOR },
+        payload: {
+          payer_id: TENANT,
+          action: "managed_hiring_order",
+          target_type: "job_posting",
+          target_id: JOB,
+        },
+      });
+    },
+  );
+
+  it("switch ON: a verified company buys as today", async () => {
+    const env = setup({ companyApproval: gate(true, "verified").service });
+    const checkout = await env.svc.createOrder(ACTOR, { jobPostingId: JOB }, CTX);
+    expect(env.repo.orders.get(checkout.order_id)).toBeDefined();
+  });
+
+  it("switch OFF: a pending company buys as today", async () => {
+    const approval = gate(false, "pending");
+    const env = setup({ companyApproval: approval.service });
+    const checkout = await env.svc.createOrder(ACTOR, { jobPostingId: JOB }, CTX);
+    expect(env.repo.orders.get(checkout.order_id)).toBeDefined();
+    expect(approval.find).not.toHaveBeenCalled();
   });
 });

@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, Optional } from "@nestjs/common";
 import type { Database, InstituteApplicationRow, InstituteCode } from "@badabhai/db";
 import type { PayloadInputOf } from "@badabhai/event-schema";
 import type { RequestContext } from "../common/request-context";
+import { CompanyApprovalService } from "../company-approval/company-approval.service";
 import { EventsService } from "../events/events.service";
 import { CampusRefusal } from "./campus-errors";
 import type { CAMPUS_APPLICATION_STAGES } from "./campus-link.contract";
@@ -58,6 +59,9 @@ export class CampusApplicationsService {
     // #3227 — the student's email for online interviews. Optional so a hand-built unit instance
     // compiles; CampusJobsModule imports OnlineInterviewsModule, so Nest always injects it.
     @Optional() private readonly onlineInterviews?: OnlineInterviewsService,
+    // #3285 — whether a rejected or suspended company's jobs are hidden (@Global module). Optional
+    // only so hand-built instances compile (absent: today's read); Nest always injects it.
+    @Optional() private readonly companyApproval?: CompanyApprovalService,
   ) {}
 
   async apply(
@@ -75,14 +79,16 @@ export class CampusApplicationsService {
     if (known)
       return { created: false, application: sameOrConflict(known, body.posting_id, studentRef) };
 
-    this.assertGate(await this.repo.postingGate(body.posting_id));
+    // #3285 — a rejected or suspended company's job takes no new application (gate on).
+    const visibility = this.companyApproval?.jobsVisibility();
+    this.assertGate(await this.repo.postingGate(body.posting_id, undefined, visibility));
     const linked = await this.links.linkStudent(studentRef, ctx);
 
     const outcome = await this.repo.withTransaction(async (tx) => {
       await this.repo.lockRef(tx, RVM, body.external_ref);
       const raced = await this.repo.findByRef(RVM, body.external_ref, tx);
       if (raced) return { created: false, view: raced };
-      this.assertGate(await this.repo.postingGate(body.posting_id, tx));
+      this.assertGate(await this.repo.postingGate(body.posting_id, tx, visibility));
 
       // One Campus record per student and posting: a second Campus ref for the same pair is a
       // Campus-side duplicate, never a second application.

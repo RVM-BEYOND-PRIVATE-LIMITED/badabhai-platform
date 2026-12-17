@@ -1,8 +1,15 @@
 import "reflect-metadata";
 import { describe, it, expect, vi } from "vitest";
-import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from "@nestjs/common";
 import { fakeAiTraceRecorder } from "../ai/ai-trace-recorder.fake";
 import { EventsService } from "../events/events.service";
+import type { CompanyApprovalService } from "../company-approval/company-approval.service";
+import { approvalHarness } from "../company-approval/company-approval.test-support";
 import { JobPostingsService } from "./job-postings.service";
 import { PostingAudienceService } from "./posting-audience.service";
 import { inertPostingAudience } from "./posting-audience.test-support";
@@ -170,6 +177,8 @@ function make(
     audience?: PostingAudienceService;
     /** #2751 — the posting choice recorder (default: absent, as a hand-built instance). */
     postingChoice?: unknown;
+    /** #3285 — the company-approval gate (default: absent, as a hand-built instance). */
+    companyApproval?: CompanyApprovalService;
   } = {},
 ) {
   const emit = vi.fn().mockResolvedValue(undefined);
@@ -329,6 +338,8 @@ function make(
     undefined,
     // #2751 — the posting choice recorder.
     opts.postingChoice as never,
+    // #3285 — the company-approval gate.
+    opts.companyApproval,
   );
   return {
     svc,
@@ -3024,5 +3035,179 @@ describe("#3276 — a city edit clears the stored state", () => {
     const d = withCity();
     await d.svc.update(POSTING_ID, { shift: "night" } as never, CTX as never);
     expect(d.update.mock.calls[0]![1]).not.toHaveProperty("state");
+  });
+});
+
+describe("#3285 — a company not approved by an admin cannot publish (COMPANY_APPROVAL_GATE_ENABLED)", () => {
+  const ADMIN_ID = "66666666-6666-4666-8666-666666666666";
+
+  /** A draft company posting in a postable trade, ready for the publish PATCH. */
+  function draftFor(opts: {
+    enabled: boolean;
+    status: "pending" | "verified" | "rejected" | "suspended";
+    postedBy?: "staff" | "company";
+  }) {
+    const approval = approvalHarness({
+      enabled: opts.enabled,
+      company: { role: "employer", verificationStatus: opts.status },
+    });
+    const draft = row({ status: "draft" });
+    const d = make(draft, { companyApproval: approval.service });
+    const stored = {
+      ...toApi(draft),
+      payer_id: PAYER_ID,
+      posted_by: opts.postedBy ?? "company",
+      role_kind: "vmc_milling",
+    };
+    d.findById.mockResolvedValue(stored);
+    d.findByIdAndPayer.mockResolvedValue(stored);
+    d.updateOwned.mockResolvedValue({ ...stored, status: "open" });
+    return { ...d, approval };
+  }
+
+  it("switch OFF: a pending company publishes exactly as today (no read, no refusal event)", async () => {
+    const d = draftFor({ enabled: false, status: "pending" });
+    const out = await d.svc.updateForPayer(POSTING_ID, PAYER_ID, { status: "open" }, CTX as never);
+    expect(out.status).toBe("open");
+    expect(d.approval.find).not.toHaveBeenCalled();
+    expect(d.approval.emitted).toEqual([]);
+  });
+
+  it("switch ON: a VERIFIED company publishes", async () => {
+    const d = draftFor({ enabled: true, status: "verified" });
+    const out = await d.svc.updateForPayer(POSTING_ID, PAYER_ID, { status: "open" }, CTX as never);
+    expect(out.status).toBe("open");
+    expect(d.approval.find).toHaveBeenCalledWith(PAYER_ID);
+    expect(d.approval.emitted).toEqual([]);
+  });
+
+  it.each(["pending", "rejected", "suspended"] as const)(
+    "switch ON: a %s company's publish is a 403 before any write, with one refusal event",
+    async (status) => {
+      const d = draftFor({ enabled: true, status });
+      const err = await d.svc
+        .updateForPayer(POSTING_ID, PAYER_ID, { status: "open" }, CTX as never)
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ForbiddenException);
+      expect((err as ForbiddenException).getResponse()).toMatchObject({
+        reason: "company_not_approved",
+        company_status: status,
+      });
+      expect(d.updateOwned).not.toHaveBeenCalled();
+      expect(d.withTransaction).not.toHaveBeenCalled();
+      expect(d.materializeReach).not.toHaveBeenCalled();
+      expect(d.emit).not.toHaveBeenCalled();
+      expect(d.approval.emitted).toHaveLength(1);
+      expect(d.approval.emitted[0]).toMatchObject({
+        event_name: "payer.publish_refused_unapproved",
+        actor: { actor_type: "payer", actor_id: PAYER_ID },
+        payload: {
+          payer_id: PAYER_ID,
+          company_kind: "employer",
+          verification_status: status,
+          action: "company_publish",
+          target_type: "job_posting",
+          target_id: POSTING_ID,
+        },
+      });
+    },
+  );
+
+  it("switch ON: a pending company may still edit its DRAFT (no publish, no refusal)", async () => {
+    const d = draftFor({ enabled: true, status: "pending" });
+    d.updateOwned.mockResolvedValue({ ...toApi(row({ status: "draft" })), payer_id: PAYER_ID });
+    await d.svc.updateForPayer(POSTING_ID, PAYER_ID, { description: "Night shift, two machines." } as never, CTX as never);
+    expect(d.approval.find).not.toHaveBeenCalled();
+    expect(d.updateOwned).toHaveBeenCalledTimes(1);
+  });
+
+  it("switch ON: an admin's Publish now of a staff draft is refused the same way, as staff_publish", async () => {
+    const d = draftFor({ enabled: true, status: "pending", postedBy: "staff" });
+    await expect(d.svc.publishStaffDraft(POSTING_ID, ADMIN_ID, CTX as never)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(d.updateOwned).not.toHaveBeenCalled();
+    expect(d.approval.emitted[0]).toMatchObject({
+      actor: { actor_type: "admin", actor_id: ADMIN_ID },
+      payload: { action: "staff_publish", payer_id: PAYER_ID },
+    });
+  });
+
+  it("switch OFF: an admin's Publish now opens the staff draft as today", async () => {
+    const d = draftFor({ enabled: false, status: "rejected", postedBy: "staff" });
+    const out = await d.svc.publishStaffDraft(POSTING_ID, ADMIN_ID, CTX as never);
+    expect(out.status).toBe("open");
+  });
+
+  describe("resume (paused -> open)", () => {
+    function pausedFor(enabled: boolean, status: "verified" | "suspended" | "pending") {
+      const approval = approvalHarness({
+        enabled,
+        company: { role: "employer", verificationStatus: status },
+      });
+      return { ...make(row({ status: "paused" }), { companyApproval: approval.service }), approval };
+    }
+
+    it("switch ON: a suspended company's resume is a 403 before the transition", async () => {
+      const d = pausedFor(true, "suspended");
+      await expect(d.svc.resumeForPayer(POSTING_ID, PAYER_ID, CTX as never)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect(d.transitionOwned).not.toHaveBeenCalled();
+      expect(d.approval.emitted[0]).toMatchObject({
+        payload: { action: "company_resume", verification_status: "suspended" },
+      });
+    });
+
+    it("switch ON: a verified company resumes", async () => {
+      const d = pausedFor(true, "verified");
+      const out = await d.svc.resumeForPayer(POSTING_ID, PAYER_ID, CTX as never);
+      expect(out.status).toBe("open");
+    });
+
+    it("switch OFF: a pending company resumes as today", async () => {
+      const d = pausedFor(false, "pending");
+      const out = await d.svc.resumeForPayer(POSTING_ID, PAYER_ID, CTX as never);
+      expect(out.status).toBe("open");
+      expect(d.approval.find).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe("#3285 — review follow-ups: the ops publish and a resume of a posting that is not paused", () => {
+  const gate = (enabled: boolean, status: "pending" | "verified") =>
+    approvalHarness({ enabled, company: { role: "employer", verificationStatus: status } });
+
+  it("switch ON: the ops route's publish of a pending COMPANY's draft is a 403 (ops_publish), nothing written", async () => {
+    const approval = gate(true, "pending");
+    const draft = row({ status: "draft" });
+    const d = make(draft, { companyApproval: approval.service });
+    d.findById.mockResolvedValue({ ...toApi(draft), payer_id: PAYER_ID });
+    await expect(
+      d.svc.update(POSTING_ID, { status: "open" } as never, CTX as never),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(d.update).not.toHaveBeenCalled();
+    expect(approval.emitted[0]).toMatchObject({
+      actor: { actor_type: "ops" },
+      payload: { action: "ops_publish", payer_id: PAYER_ID, target_id: POSTING_ID },
+    });
+  });
+
+  it("switch ON: an ops posting (no company) publishes through the ops route as today", async () => {
+    const approval = gate(true, "pending");
+    const d = make(row({ status: "draft" }), { companyApproval: approval.service });
+    await d.svc.update(POSTING_ID, { status: "open" } as never, CTX as never);
+    expect(approval.find).not.toHaveBeenCalled();
+    expect(d.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("switch ON: resuming a posting that is not paused is today's 409, with no refusal event", async () => {
+    const approval = gate(true, "pending");
+    const d = make(row({ status: "open" }), { companyApproval: approval.service });
+    await expect(d.svc.resumeForPayer(POSTING_ID, PAYER_ID, CTX as never)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(approval.find).not.toHaveBeenCalled();
+    expect(approval.emitted).toEqual([]);
   });
 });

@@ -11,6 +11,7 @@ import {
   notHiddenStudent,
   studentVisibilityPresent,
   PROFILE_SOURCE_SESSION_ANSWERS,
+  andPostingCompanyShown,
   reachesBadaBhaiWorkers,
   skills,
   workerAttributes,
@@ -21,6 +22,10 @@ import {
 } from "@badabhai/db";
 import { packAnswerFromStoredRow, type PackAnswer } from "@badabhai/taxonomy";
 import { DATABASE } from "../database/database.module";
+import {
+  hidesUnapproved,
+  type CompanyJobsVisibility,
+} from "../company-approval/company-jobs-visibility";
 
 /** The faceless signal columns the coarse derivation reads off the latest profile. */
 export interface WorkerProfileSignals {
@@ -733,7 +738,11 @@ export class WorkerSkillsRepository {
   async findReachRow(
     workerId: string,
     jobPostingId: string,
+    // #3285 — the read service's company-approval option (absent: today's read). A rejected or
+    // suspended company's posting refuses a new apply with the same neutral 404 (gate on).
+    visibility?: CompanyJobsVisibility,
   ): Promise<{ matchTier: 1 | 2; matchedSkillId: string } | undefined> {
+    const companyShown = andPostingCompanyShown("jp", hidesUnapproved(visibility));
     const rows = await this.db.execute<{ match_tier: number; matched_skill_id: string }>(dsql`
       SELECT jr.match_tier, jr.matched_skill_id
       FROM job_reach jr
@@ -744,7 +753,7 @@ export class WorkerSkillsRepository {
         -- #2566 — hidden leaves every worker surface, apply included. Hiding keeps the reach
         -- rows, so without this a worker holding a card could still apply to a hidden job.
         AND jp.hidden_at IS NULL
-        AND ${reachesBadaBhaiWorkers("jp")}
+        AND ${reachesBadaBhaiWorkers("jp")}${companyShown}
       LIMIT 1
     `);
     const list = rows as unknown as { match_tier: number; matched_skill_id: string }[];

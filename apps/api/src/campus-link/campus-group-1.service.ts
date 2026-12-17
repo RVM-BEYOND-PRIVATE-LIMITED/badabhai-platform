@@ -1,5 +1,6 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable, Optional } from "@nestjs/common";
 import { effectiveTier, skillMonthsFor, type WorkerSkillRow } from "@badabhai/match-engine";
+import { CompanyApprovalService } from "../company-approval/company-approval.service";
 import { MatchConfigService } from "../match/match-config.service";
 import { WorkerSkillsRepository } from "../match/worker-skills.repository";
 import { CampusRefusal } from "./campus-errors";
@@ -119,6 +120,9 @@ export class CampusGroup1Service {
     private readonly repo: CampusGroup1Repository,
     private readonly skills: WorkerSkillsRepository,
     private readonly config: MatchConfigService,
+    // #3285 — whether a rejected or suspended company's jobs are hidden (@Global module). Optional
+    // only so hand-built instances compile (absent: today's read); Nest always injects it.
+    @Optional() private readonly companyApproval?: CompanyApprovalService,
   ) {}
 
   async list(
@@ -126,7 +130,7 @@ export class CampusGroup1Service {
     query: { cursor?: string; limit: number },
   ): Promise<CampusGroup1Page> {
     const afterRef = query.cursor === undefined ? null : decodeGroup1Cursor(query.cursor);
-    const posting = await this.repo.posting(postingId);
+    const posting = await this.repo.posting(postingId, this.companyApproval?.jobsVisibility());
     if (!posting || !posting.reachesRvm) throw new CampusRefusal("POSTING_NOT_OPEN", 404);
     if (posting.status !== "open" || posting.hidden) {
       throw new CampusRefusal("POSTING_NOT_OPEN", 409);
