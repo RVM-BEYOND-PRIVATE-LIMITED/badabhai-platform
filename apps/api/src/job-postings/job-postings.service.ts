@@ -791,6 +791,53 @@ export class JobPostingsService {
   ): Promise<PayerJobPostingApi & { posting_choice?: PostingChoiceOutcomeDto }> {
     const scope = await this.tenancy.resolve(actorPayerId);
     const current = await this.getOneInScope(id, scope); // no-oracle 404
+    return this.applyCompanyUpdate(scope, current, dto, payerActor(scope), ctx);
+  }
+
+  /**
+   * #3266 (owner ruling 16 Dec 2026) — an admin PUBLISHES a draft staff created for a company
+   * (#3117), instead of leaving it for the company. Only a staff draft: a company's own unfinished
+   * draft is never published by an admin (409). The publish is the company's own, unchanged
+   * ({@link applyCompanyUpdate} with `status: "open"`): the trade gate, the RVM-trade hold for the
+   * admin's audience decision and the reach build all run. No posting choice is recorded, so no
+   * payment path exists. The admin is the event actor. Unknown id → 404; the caller checks that the
+   * company is not barred.
+   */
+  async publishStaffDraft(
+    id: string,
+    adminId: string,
+    ctx: RequestContext,
+  ): Promise<PayerJobPostingApi> {
+    const found = await this.repo.findById(id);
+    const companyId = found?.payer_id ?? null;
+    if (!found || companyId === null) throw new NotFoundException("Job posting not found");
+    if (found.posted_by !== "staff" || found.status !== "draft") {
+      throw new ConflictException("only a draft staff created for the company can be published here");
+    }
+    const scope =
+      (await this.tenancy.resolveReadOnly(companyId)) ?? (await this.tenancy.resolve(companyId));
+    const current = await this.getOneInScope(id, scope);
+    return this.applyCompanyUpdate(
+      scope,
+      current,
+      { status: "open" },
+      { actor_type: "admin", actor_id: adminId },
+      ctx,
+    );
+  }
+
+  /**
+   * The company edit, in a scope already resolved and on the row already read in it, under the
+   * given actor (the company login; an admin for {@link publishStaffDraft}).
+   */
+  private async applyCompanyUpdate(
+    scope: PayerTenantScope,
+    current: JobPostingApi,
+    dto: PayerUpdateJobPostingDto,
+    actor: JobPostingActor,
+    ctx: RequestContext,
+  ): Promise<PayerJobPostingApi & { posting_choice?: PostingChoiceOutcomeDto }> {
+    const id = current.id;
     // #2668 — the #2635 gate must run BEFORE trade-form validation. Both payer clients now
     // always send trade fields, so a publish carrying `trade_answers` on a role outside the
     // 16 used to hit `normalizeSelection`'s "trade fields are only available for a postable
@@ -845,7 +892,6 @@ export class JobPostingsService {
     // ONE TRANSACTION (#2746): the posting row, its RVM review row and the events commit together,
     // so a posting can never be edited while its review row still vouches for the old content.
     // An audience write LOCKS the row first and decides against it as locked.
-    const actor = payerActor(scope);
     const edit = await this.repo.withTransaction(async (tx) => {
       let audienceWrite: PostingAudienceWrite | null = null;
       let previous: JobPostingAudience = current.audience;

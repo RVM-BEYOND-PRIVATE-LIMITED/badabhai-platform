@@ -23,6 +23,8 @@ import { AdminCampusTradesRepository } from "./admin-campus-trades.repository";
 import { AdminCampusTradesService } from "./admin-campus-trades.service";
 import { AdminStaffPostingController } from "./admin-staff-posting.controller";
 import { AdminStaffPostingService } from "./admin-staff-posting.service";
+import { StaffPublishNoticeMailer } from "./staff-publish-notice.mailer";
+import { PayersModule } from "../payers/payers.module";
 
 /**
  * #2566 — the ADMIN posting-control write surface.
@@ -44,6 +46,8 @@ import { AdminStaffPostingService } from "./admin-staff-posting.service";
     AgencyTwinModule,
     // #2750 item 4 — welcome credits after an approval. No dependency back.
     CreditRulesModule,
+    // #3266 — the company email after an admin publishes a staff draft (PayersRepository).
+    PayersModule,
   ],
   // #2891 — BadaBhai worker visibility of Campus-origin postings, under the same capability.
   // #2956 — where a posting shows, decided by an admin, under the same capability.
@@ -60,6 +64,7 @@ import { AdminStaffPostingService } from "./admin-staff-posting.service";
   ],
   providers: [
     AdminStaffPostingService,
+    StaffPublishNoticeMailer,
     AdminPostingsRepository,
     AdminPostingsService,
     AdminPostingWorkerVisibilityRepository,

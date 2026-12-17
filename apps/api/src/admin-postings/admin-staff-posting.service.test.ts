@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { BadRequestException, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
 import type { Database } from "@badabhai/db";
 import type { RequestContext } from "../common/request-context";
 import type { EventsService } from "../events/events.service";
 import type { JobPostingsService } from "../job-postings/job-postings.service";
 import type { AdminPostingsRepository } from "./admin-postings.repository";
-import { StaffPostingCreateSchema } from "./admin-staff-posting.dto";
+import { StaffPostingCreateSchema, StaffPostingPublishSchema } from "./admin-staff-posting.dto";
 import { AdminStaffPostingService } from "./admin-staff-posting.service";
+import type { StaffPublishNoticeMailer } from "./staff-publish-notice.mailer";
 
 /** #3117 — staff create a DRAFT in a company's account; the company publishes it (owner choice (a)). */
 
@@ -31,18 +32,32 @@ function build(status: "active" | "pending" | "suspended" | "archived" | null) {
   const tx = {} as Database;
   const repo = {
     payerStatus: vi.fn(async () => status),
+    findPosting: vi.fn(
+      async (): Promise<{ id: string; payerId: string | null; roleTitle: string } | undefined> => ({
+        id: POSTING,
+        payerId: COMPANY,
+        roleTitle: "CNC Operator",
+      }),
+    ),
     withTransaction: vi.fn(async (work: (t: Database) => Promise<unknown>) => work(tx)),
     writeAudit: vi.fn(async () => undefined),
   };
-  const jobPostings = { createDraftForStaff: vi.fn(async () => ({ id: POSTING })) };
+  const jobPostings = {
+    createDraftForStaff: vi.fn(async () => ({ id: POSTING })),
+    publishStaffDraft: vi.fn(async () => ({ id: POSTING, status: "open" })),
+  };
   const events = { emit: vi.fn(async () => undefined) };
+  const notice = { notify: vi.fn(async () => undefined) };
   const service = new AdminStaffPostingService(
     jobPostings as unknown as JobPostingsService,
     repo as unknown as AdminPostingsRepository,
     events as unknown as EventsService,
+    notice as unknown as StaffPublishNoticeMailer,
   );
-  return { service, repo, jobPostings, events };
+  return { service, repo, jobPostings, events, notice };
 }
+
+const PUBLISH = { reason_code: "other" as const, reason_text: "Company asked us to put it live today" };
 
 describe("StaffPostingCreateSchema", () => {
   it("is the company form's body plus the company, the interview and a reason", () => {
@@ -118,5 +133,74 @@ describe("AdminStaffPostingService.create", () => {
       BadRequestException,
     );
     expect(jobPostings.createDraftForStaff).not.toHaveBeenCalled();
+  });
+});
+
+describe("StaffPostingPublishSchema (#3266)", () => {
+  it("takes a reason only, and refuses anything else (no job fields, no company id)", () => {
+    expect(StaffPostingPublishSchema.safeParse(PUBLISH).success).toBe(true);
+    expect(StaffPostingPublishSchema.safeParse({}).success).toBe(false);
+    expect(StaffPostingPublishSchema.safeParse({ ...PUBLISH, company_id: COMPANY }).success).toBe(false);
+    expect(StaffPostingPublishSchema.safeParse({ ...PUBLISH, role_title: "Fitter" }).success).toBe(false);
+  });
+});
+
+describe("AdminStaffPostingService.publish (#3266, owner ruling 16 Dec 2026)", () => {
+  it("publishes the staff draft, audits the reason, emits the admin action, then emails the company", async () => {
+    const { service, repo, jobPostings, events, notice } = build("pending");
+    const out = await service.publish(ADMIN, POSTING, PUBLISH, CTX);
+    expect(out).toEqual({ posting_id: POSTING, company_id: COMPANY, status: "open" });
+    expect(jobPostings.publishStaffDraft).toHaveBeenCalledWith(POSTING, ADMIN, CTX);
+    const audit = (repo.writeAudit.mock.calls[0] as unknown[])[1] as {
+      action: string;
+      entityId: string;
+      reasonText: string;
+      metadata: Record<string, unknown>;
+    };
+    expect(audit).toMatchObject({
+      action: "posting_published_for_company",
+      entityId: POSTING,
+      reasonText: PUBLISH.reason_text,
+      metadata: { company_id: COMPANY, previous_status: "draft", status: "open" },
+    });
+    const [emitted] = events.emit.mock.calls[0] as unknown as [
+      { event_name: string; payload: Record<string, unknown> },
+    ];
+    expect(emitted.event_name).toBe("admin.action_performed");
+    expect(emitted.payload).toMatchObject({ action_code: "posting_published_for_company", target_id: POSTING });
+    expect(notice.notify).toHaveBeenCalledWith(COMPANY, POSTING, "CNC Operator");
+    // The email goes only after the publish and its audit committed.
+    expect(repo.withTransaction.mock.invocationCallOrder[0]!).toBeLessThan(
+      notice.notify.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it("no such posting, a posting with no company, or a barred company: not found, nothing published", async () => {
+    const cases = [
+      (b: ReturnType<typeof build>) => b.repo.findPosting.mockResolvedValue(undefined),
+      (b: ReturnType<typeof build>) =>
+        b.repo.findPosting.mockResolvedValue({ id: POSTING, payerId: null, roleTitle: "X" }),
+    ];
+    for (const arrange of cases) {
+      const b = build("active");
+      arrange(b);
+      await expect(b.service.publish(ADMIN, POSTING, PUBLISH, CTX)).rejects.toBeInstanceOf(NotFoundException);
+      expect(b.jobPostings.publishStaffDraft).not.toHaveBeenCalled();
+    }
+    for (const status of [null, "suspended", "archived"] as const) {
+      const b = build(status);
+      await expect(b.service.publish(ADMIN, POSTING, PUBLISH, CTX)).rejects.toBeInstanceOf(NotFoundException);
+      expect(b.jobPostings.publishStaffDraft).not.toHaveBeenCalled();
+      expect(b.notice.notify).not.toHaveBeenCalled();
+    }
+  });
+
+  it("a refused publish (not a staff draft) writes no audit and sends no email", async () => {
+    const b = build("active");
+    b.jobPostings.publishStaffDraft.mockRejectedValue(new ConflictException("not a staff draft"));
+    await expect(b.service.publish(ADMIN, POSTING, PUBLISH, CTX)).rejects.toBeInstanceOf(ConflictException);
+    expect(b.repo.writeAudit).not.toHaveBeenCalled();
+    expect(b.events.emit).not.toHaveBeenCalled();
+    expect(b.notice.notify).not.toHaveBeenCalled();
   });
 });

@@ -2907,3 +2907,81 @@ describe("JobPostingsService — the posting choice on the company publish (#275
     expect(d.materializeReach).toHaveBeenCalledTimes(1);
   });
 });
+
+/**
+ * #3266 (owner ruling 16 Dec 2026) — an ops admin publishes a draft staff created for a company.
+ * The publish is the company's own path (trade gate, reach), under the admin as actor, with no
+ * posting choice. Only a staff draft: never a company's own draft, never a live posting.
+ */
+describe("JobPostingsService.publishStaffDraft (#3266)", () => {
+  const ADMIN_ID = "66666666-6666-4666-8666-666666666666";
+  const emitted = (emit: ReturnType<typeof vi.fn>) =>
+    emit.mock.calls.map((c) => c[0] as { event_name: string; actor: unknown });
+
+  function staffDraft(
+    overrides: { status?: "draft" | "open"; posted_by?: "staff" | "company"; role_kind?: string | null } = {},
+  ) {
+    const current = row({ status: overrides.status ?? "draft" });
+    const recordAfterPublish = vi.fn().mockResolvedValue(null);
+    const d = make(current, { postingChoice: { recordAfterPublish } });
+    const stored = {
+      ...toApi(current),
+      payer_id: PAYER_ID,
+      posted_by: overrides.posted_by ?? "staff",
+      role_kind: overrides.role_kind === undefined ? "vmc_milling" : overrides.role_kind,
+    };
+    d.findById.mockResolvedValue(stored);
+    d.findByIdAndPayer.mockResolvedValue(stored);
+    d.updateOwned.mockResolvedValue({ ...stored, status: "open" });
+    return { ...d, recordAfterPublish };
+  }
+
+  it("opens the staff draft in the company's own scope, as the admin, and builds the reach", async () => {
+    const d = staffDraft();
+    const out = await d.svc.publishStaffDraft(POSTING_ID, ADMIN_ID, CTX as never);
+    expect(out.status).toBe("open");
+    expect(d.updateOwned).toHaveBeenCalledWith(
+      POSTING_ID,
+      PAYER_ID,
+      expect.objectContaining({ status: "open" }),
+      d.TX,
+    );
+    const updated = emitted(d.emit).find((e) => e.event_name === "job_posting.updated");
+    expect(updated?.actor).toEqual({ actor_type: "admin", actor_id: ADMIN_ID });
+    expect(d.materializeReach).toHaveBeenCalledTimes(1);
+    // No posting choice is ever recorded for an admin publish: no payment path exists.
+    expect(d.recordAfterPublish).not.toHaveBeenCalled();
+  });
+
+  it("refuses a company's own draft and a staff posting that is already live (409), writing nothing", async () => {
+    for (const d of [staffDraft({ posted_by: "company" }), staffDraft({ status: "open" })]) {
+      await expect(d.svc.publishStaffDraft(POSTING_ID, ADMIN_ID, CTX as never)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(d.updateOwned).not.toHaveBeenCalled();
+      expect(d.emit).not.toHaveBeenCalled();
+    }
+  });
+
+  it("an unknown posting, or one with no company, is not found", async () => {
+    const missing = staffDraft();
+    missing.findById.mockResolvedValue(undefined);
+    await expect(missing.svc.publishStaffDraft(POSTING_ID, ADMIN_ID, CTX as never)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    const opsOwned = staffDraft();
+    opsOwned.findById.mockResolvedValue({ ...toApi(row({ status: "draft" })), posted_by: "staff" });
+    await expect(opsOwned.svc.publishStaffDraft(POSTING_ID, ADMIN_ID, CTX as never)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(opsOwned.updateOwned).not.toHaveBeenCalled();
+  });
+
+  it("the company's trade gate still applies: a draft with no postable trade is refused", async () => {
+    const d = staffDraft({ role_kind: null });
+    await expect(d.svc.publishStaffDraft(POSTING_ID, ADMIN_ID, CTX as never)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(d.updateOwned).not.toHaveBeenCalled();
+  });
+});

@@ -1,9 +1,15 @@
-import { Body, Controller, HttpCode, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, HttpCode, Param, Post, UseGuards } from "@nestjs/common";
 import { Ctx, type RequestContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { AdminAuthGuard, CurrentAdmin, type AuthenticatedAdmin } from "../admin/admin-auth.guard";
 import { AdminRolesGuard, RequireAdminRole } from "../admin/admin-roles.guard";
-import { StaffPostingCreateSchema, type StaffPostingCreateDto } from "./admin-staff-posting.dto";
+import {
+  StaffPostingCreateSchema,
+  StaffPostingPublishSchema,
+  type StaffPostingCreateDto,
+  type StaffPostingPublishDto,
+} from "./admin-staff-posting.dto";
+import { AdminPostingTargetParamsSchema, type AdminPostingTargetParamsDto } from "./admin-postings.dto";
 import { AdminStaffPostingService } from "./admin-staff-posting.service";
 
 /**
@@ -25,5 +31,23 @@ export class AdminStaffPostingController {
     @Ctx() ctx: RequestContext,
   ) {
     return this.service.create(admin.id, dto, ctx);
+  }
+
+  /**
+   * #3266 (owner ruling 16 Dec 2026) — publish a draft staff created for the company, instead of
+   * leaving it for the company. Same capability as the create. 404: no such posting, or a barred
+   * company; 409: not a staff draft.
+   */
+  @Post(":id/publish-for-company")
+  @HttpCode(200)
+  @RequireAdminRole("manage_postings")
+  publish(
+    @CurrentAdmin() admin: AuthenticatedAdmin,
+    @Param(new ZodValidationPipe(AdminPostingTargetParamsSchema))
+    params: AdminPostingTargetParamsDto,
+    @Body(new ZodValidationPipe(StaffPostingPublishSchema)) dto: StaffPostingPublishDto,
+    @Ctx() ctx: RequestContext,
+  ) {
+    return this.service.publish(admin.id, params.id, dto, ctx);
   }
 }

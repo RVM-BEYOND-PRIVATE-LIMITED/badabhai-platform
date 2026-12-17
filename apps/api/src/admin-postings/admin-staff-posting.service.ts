@@ -6,7 +6,13 @@ import { ADMIN_ACTION_CODES } from "../admin/admin-action-codes";
 import { JobPostingsService, prepareInterviewUpdate } from "../job-postings/job-postings.service";
 import { isBarredPayerStatus } from "../payers/payer-barred-status";
 import { AdminPostingsRepository } from "./admin-postings.repository";
-import type { StaffPostingCreateDto, StaffPostingCreated } from "./admin-staff-posting.dto";
+import type {
+  StaffPostingCreateDto,
+  StaffPostingCreated,
+  StaffPostingPublishDto,
+  StaffPostingPublished,
+} from "./admin-staff-posting.dto";
+import { StaffPublishNoticeMailer } from "./staff-publish-notice.mailer";
 
 /**
  * #3117 (switch-over phase 3) — staff create a job on a company's behalf, as a DRAFT the company
@@ -16,6 +22,10 @@ import type { StaffPostingCreateDto, StaffPostingCreated } from "./admin-staff-p
  *
  * Refused as not found: no such company, or one that is suspended or archived. Every create writes
  * the admin's reason to `audit_logs` and emits `admin.action_performed`.
+ *
+ * #3266 (owner ruling 16 Dec 2026) — an ops admin may also PUBLISH that draft for the company
+ * ({@link publish}); the company is told by email. Still no payment: the publish records no posting
+ * choice.
  */
 @Injectable()
 export class AdminStaffPostingService {
@@ -23,6 +33,7 @@ export class AdminStaffPostingService {
     private readonly jobPostings: JobPostingsService,
     private readonly repo: AdminPostingsRepository,
     private readonly events: EventsService,
+    private readonly notice: StaffPublishNoticeMailer,
   ) {}
 
   async create(
@@ -88,5 +99,61 @@ export class AdminStaffPostingService {
       });
     });
     return { posting_id: posting.id, company_id: companyId, status: "draft" };
+  }
+
+  /**
+   * #3266 (owner ruling 16 Dec 2026) — publish a draft staff created for the company, instead of
+   * leaving it for the company. The publish itself is the company's own
+   * (`JobPostingsService.publishStaffDraft`); this adds the admin's audit row and
+   * `admin.action_performed`, then tells the company by email (best effort, after the commit).
+   *
+   * Refused as not found: no such posting, or a company that is suspended or archived. A posting
+   * that is not a staff draft is a 409 (from the publish).
+   */
+  async publish(
+    adminId: string,
+    postingId: string,
+    dto: StaffPostingPublishDto,
+    ctx: RequestContext,
+  ): Promise<StaffPostingPublished> {
+    const found = await this.repo.findPosting(postingId);
+    const companyId = found?.payerId ?? null;
+    if (!found || companyId === null) throw new NotFoundException("Job posting not found");
+    const status = await this.repo.payerStatus(companyId);
+    if (status === null || isBarredPayerStatus(status)) {
+      throw new NotFoundException("Job posting not found");
+    }
+    await this.jobPostings.publishStaffDraft(postingId, adminId, ctx);
+
+    const action = ADMIN_ACTION_CODES.posting_published_for_company;
+    await this.repo.withTransaction(async (tx) => {
+      await this.repo.writeAudit(tx, {
+        adminId,
+        action,
+        entityType: "job_posting",
+        entityId: postingId,
+        reasonCode: dto.reason_code,
+        reasonText: dto.reason_text,
+        metadata: { company_id: companyId, previous_status: "draft", status: "open" },
+      });
+      const performed: PayloadInputOf<"admin.action_performed"> = {
+        admin_id: adminId,
+        action_code: action,
+        target_type: "job_posting",
+        target_id: postingId,
+      };
+      await this.events.emit({
+        event_name: "admin.action_performed",
+        actor: { actor_type: "admin", actor_id: adminId },
+        subject: { subject_type: "job_posting", subject_id: postingId },
+        payload: performed,
+        correlationId: ctx.correlationId,
+        requestId: ctx.requestId,
+        idempotencyKey: `admin_action:${action}:${adminId}:${postingId}:${ctx.requestId}`,
+        tx,
+      });
+    });
+    await this.notice.notify(companyId, postingId, found.roleTitle);
+    return { posting_id: postingId, company_id: companyId, status: "open" };
   }
 }
