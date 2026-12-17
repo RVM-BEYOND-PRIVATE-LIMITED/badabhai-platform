@@ -317,7 +317,11 @@ joined another employer's organisation): that company posts for RVM students fro
 a Campus token can never publish in another employer's name. The posting is open, for RVM
 students, with its review recorded as approved by `staff_ref` against the content as stored.
 Answers `201 { "posting_id", "company_id", "company_created", "review_state": "approved" }`.
-`openings` is stored as the matching `vacancy_band`. A posting has no lasting ref, so the
+`openings` is stored as the matching `vacancy_band`. `city` and `state` are stored as sent (trimmed)
+and come back in the feed's `location`. `state` is optional: a posting sent without one reads
+`null`. So does every posting made before #3276 shipped (until then `state` was accepted but not
+stored), and every job moved by the Campus import, which does not carry `state` over. Workers see both, so both refuse contact details, a company name or a link with a 400
+`VALIDATION_FAILED` naming the field. A posting has no lasting ref, so the
 `Idempotency-Key` is held for minutes: a retry inside that window answers the first result (or
 `REQUEST_IN_PROGRESS` while it still runs), never a second posting.
 

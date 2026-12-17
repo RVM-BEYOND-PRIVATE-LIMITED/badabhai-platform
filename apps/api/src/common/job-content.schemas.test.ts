@@ -6,6 +6,7 @@ import { workerVisibleTextScreens } from "@badabhai/validators";
 import {
   areaSchema,
   benefitsSchema,
+  placeStateSchema,
   requirementsSchema,
   screenWorkerVisiblePlace,
   screenWorkerVisibleText,
@@ -297,5 +298,70 @@ describe("workerVisiblePlaceScreens / screenWorkerVisiblePlace (#1848)", () => {
     expect(areaMessages("Acme Pvt Ltd")).toEqual(["area must not contain a company name"]);
     expect(areaMessages("acme.in")).toEqual(["area must not contain links"]);
     expect(areaMessages("Phase 2 411026")).toEqual([]);
+  });
+});
+
+/**
+ * #3276 — the Campus post route's `state`, screened as a place like `city` and `area`. Every
+ * Indian state and union territory name passes it.
+ */
+describe("placeStateSchema (#3276)", () => {
+  const stateMessages = (value: string): string[] => {
+    const r = placeStateSchema.safeParse(value);
+    return r.success ? [] : r.error.issues.map((i) => i.message);
+  };
+
+  it.each([
+    "Andhra Pradesh",
+    "Arunachal Pradesh",
+    "Assam",
+    "Bihar",
+    "Chhattisgarh",
+    "Goa",
+    "Gujarat",
+    "Haryana",
+    "Himachal Pradesh",
+    "Jharkhand",
+    "Karnataka",
+    "Kerala",
+    "Madhya Pradesh",
+    "Maharashtra",
+    "Manipur",
+    "Meghalaya",
+    "Mizoram",
+    "Nagaland",
+    "Odisha",
+    "Punjab",
+    "Rajasthan",
+    "Sikkim",
+    "Tamil Nadu",
+    "Telangana",
+    "Tripura",
+    "Uttar Pradesh",
+    "Uttarakhand",
+    "West Bengal",
+    "Andaman and Nicobar Islands",
+    "Chandigarh",
+    "Dadra and Nagar Haveli and Daman and Diu",
+    "Delhi",
+    "Jammu and Kashmir",
+    "Ladakh",
+    "Lakshadweep",
+    "Puducherry",
+  ])("accepts %j", (value) => {
+    expect(stateMessages(value)).toEqual([]);
+  });
+
+  it("refuses what the city screen refuses, with the state's own messages", () => {
+    expect(stateMessages("Call 98765 43210")).toEqual(["remove contact details from the state"]);
+    expect(stateMessages("Acme Pvt Ltd")).toEqual(["state must not contain a company name"]);
+    expect(stateMessages("acme.in")).toEqual(["state must not contain links"]);
+  });
+
+  it("trims, and holds 1 to 100 characters", () => {
+    expect(placeStateSchema.parse("  Haryana  ")).toBe("Haryana");
+    expect(placeStateSchema.safeParse("").success).toBe(false);
+    expect(placeStateSchema.safeParse("x".repeat(100)).success).toBe(true);
+    expect(placeStateSchema.safeParse("x".repeat(101)).success).toBe(false);
   });
 });

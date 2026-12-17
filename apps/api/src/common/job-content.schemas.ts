@@ -50,6 +50,7 @@ import {
 // Length caps (chars). `area` is a short bucket label; benefits/requirements are SHORT
 // worker-visible chips. Values are the agency file's, carried across unchanged.
 const AREA_MAX = 120;
+const PLACE_STATE_MAX = 100; // the Campus post body's `state` cap (#3276)
 const LIST_ITEM_MAX = 80; // one benefits/requirements chip
 const LIST_ITEMS_MAX = 12; // per list
 
@@ -249,6 +250,17 @@ export const areaSchema = screenWorkerVisiblePlace(z.string().min(1).max(AREA_MA
   from: "the area",
   subject: "area",
 });
+
+/**
+ * COARSE state bucket (e.g. "Maharashtra"), never an address: `job_postings.state`, which
+ * `GET /jobs/search` filters on (#822). Screened as a place, like `city` and `area`, so it can hold
+ * nothing the company form's place fields would refuse. #3276: only the Campus post-for-company
+ * route writes it; the company form does not ask for a state. The cap is the Campus body's own.
+ */
+export const placeStateSchema = screenWorkerVisiblePlace(
+  z.string().trim().min(1).max(PLACE_STATE_MAX),
+  { from: "the state", subject: "state" },
+);
 
 /** One short worker-visible benefit chip (e.g. "PF + ESI") — all three heuristics apply. */
 const benefitItem = screenWorkerVisibleText(z.string().trim().min(1).max(LIST_ITEM_MAX), {
