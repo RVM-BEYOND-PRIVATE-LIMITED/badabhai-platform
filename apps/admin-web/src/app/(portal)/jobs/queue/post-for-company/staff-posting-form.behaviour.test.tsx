@@ -12,6 +12,7 @@ import { postingTradeChoices } from "../../../../../lib/posting-trade-choices";
 const h = vi.hoisted(() => ({
   harness: null as unknown,
   inFlight: [] as Promise<unknown>[],
+  searching: false,
   refresh: vi.fn(),
   create: vi.fn(),
   search: vi.fn(),
@@ -21,7 +22,7 @@ vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof ReactModule>()),
   useState: (initial: unknown) => (h.harness as HookHarness).useState(initial),
   useTransition: () => [
-    false,
+    h.searching,
     (fn: () => Promise<unknown> | void) => {
       const out = fn();
       if (out) h.inFlight.push(out);
@@ -61,11 +62,13 @@ const text = (node: ReactNode): string =>
 const ACME = { id: "6155050c-c91b-4c6e-96a7-8da023f1d2d2", name: "Acme Tools", pending: false };
 const FORGE = { id: "7155050c-c91b-4c6e-96a7-8da023f1d2d2", name: "Campus Forge", pending: true };
 
+let searchAvailable = true;
 const render = () =>
   (h.harness as HookHarness).render(() =>
     StaffPostingForm({
       companies: [ACME, FORGE],
       moreCompanies: true,
+      searchAvailable,
       trades: postingTradeChoices(null),
     }),
   ) as ReactNode;
@@ -98,6 +101,8 @@ const publish = () => all(render(), (el) => el.type === PublishStaffDraft)[0];
 beforeEach(() => {
   vi.clearAllMocks();
   h.inFlight.length = 0;
+  h.searching = false;
+  searchAvailable = true;
   h.harness = createHookHarness();
   h.create.mockResolvedValue({ ok: true, changed: true, message: "Draft.", postingId: "p-1" });
 });
@@ -154,6 +159,23 @@ describe("finding a company that is not listed", () => {
     expect(companies()).toContain("Acme Tools");
   });
 
+  it("says when more match than are listed, instead of letting the list look complete", async () => {
+    h.search.mockResolvedValueOnce({ ok: true, companies: [FOUND, FORGE], more: true });
+    await search("press");
+    expect(text(render())).toContain("Only the newest 2 are listed. Search for a more exact name");
+  });
+
+  it("takes no choice while a search runs, because its result may replace the choice", () => {
+    h.searching = true;
+    expect(field("Company").props.disabled).toBe(true);
+  });
+
+  it("does not offer a search this environment can't answer", () => {
+    searchAvailable = false;
+    expect(field("Find a company by name").props.disabled).toBe(true);
+    expect(text(render())).toContain("name search is not set up in this environment");
+  });
+
   it("says so when the search gets no answer, instead of crashing the page", async () => {
     h.search.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await search("acme");
@@ -202,6 +224,14 @@ describe("publishing the draft just created", () => {
     expect(publish()).toBeUndefined();
     expect(text(render())).toContain("The job is live in the name of Acme Tools.");
     expect(text(render())).toContain("Open the live job");
+  });
+
+  it("never re-reads the page: that would spend 50 names of the hourly budget each time", async () => {
+    type("Company", ACME.id);
+    type("Trade", "cnc_turner");
+    await submit();
+    (publish()!.props.onPublished as () => void)();
+    expect(h.refresh).not.toHaveBeenCalled();
   });
 
   it("offers nothing when the create was refused", async () => {

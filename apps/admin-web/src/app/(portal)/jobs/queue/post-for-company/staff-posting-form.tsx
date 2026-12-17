@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ACTION_ICON, Icon } from "@badabhai/icons";
 import { AdminActionResultBanner } from "../../../../../components/admin-action-result-banner";
 import {
@@ -58,16 +57,17 @@ const PAY_TYPES = [
 export function StaffPostingForm({
   companies,
   moreCompanies,
+  searchAvailable,
   trades,
 }: {
   companies: readonly PostableCompany[];
   /** More companies can be posted for than are listed: the name search finds them. */
   moreCompanies: boolean;
+  /** Whether this environment can search company names at all. */
+  searchAvailable: boolean;
   trades: PostingTradeChoices;
 }) {
-  const router = useRouter();
   const [options, setOptions] = useState<readonly PostableCompany[]>(companies);
-  const [more, setMore] = useState(moreCompanies);
   const [search, setSearch] = useState("");
   const [searchNote, setSearchNote] = useState<string | null>(null);
   const [searching, startSearch] = useTransition();
@@ -124,13 +124,14 @@ export function StaffPostingForm({
         return;
       }
       setOptions(found.companies);
-      setMore(found.more);
       const only = found.companies.length === 1 ? found.companies[0] : undefined;
       choose(only?.id ?? "", found.companies);
       setSearchNote(
         only
           ? `Found ${companyLabel(only)}.`
-          : `${found.companies.length} companies listed. Choose one below.`,
+          : found.more
+            ? `Only the newest ${found.companies.length} are listed. Search for a more exact name, or choose one below.`
+            : `${found.companies.length} companies listed. Choose one below.`,
       );
     });
   }
@@ -176,16 +177,15 @@ export function StaffPostingForm({
         reasonText,
       });
       setOutcome(result);
-      if (result.ok) {
-        if (result.postingId) {
-          setCreated({
-            postingId: result.postingId,
-            orgLabel,
-            hasTrade: roleKind !== "",
-            live: false,
-          });
-        }
-        router.refresh();
+      // No page refresh, here or after the publish: this form already holds what it shows, and a
+      // refresh re-reads up to 50 company names from the admin's hourly name budget for nothing.
+      if (result.ok && result.postingId) {
+        setCreated({
+          postingId: result.postingId,
+          orgLabel,
+          hasTrade: roleKind !== "",
+          live: false,
+        });
       }
     });
   }
@@ -239,6 +239,7 @@ export function StaffPostingForm({
               maxLength={100}
               autoComplete="off"
               aria-describedby="company-search-note"
+              disabled={!searchAvailable}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => {
                 // Enter searches; it must not submit the half-filled job form around this field.
@@ -251,7 +252,7 @@ export function StaffPostingForm({
           <button
             type="button"
             className="btn btn--ghost"
-            disabled={searching}
+            disabled={searching || !searchAvailable}
             onClick={findCompany}
           >
             <Icon name={ACTION_ICON.search} />
@@ -260,9 +261,11 @@ export function StaffPostingForm({
         </div>
         <p className="field__help" id="company-search-note" role="status">
           {searchNote ??
-            (more
-              ? "Only the newest companies are listed below. Search a whole word of the name to find another."
-              : "Every active and pending company is listed below.")}
+            (!moreCompanies
+              ? "Every active and pending company is listed below."
+              : searchAvailable
+                ? "Only the newest companies are listed below. Search a whole word of the name to find another."
+                : "Only the newest companies are listed below, and name search is not set up in this environment.")}
         </p>
 
         <div className="form-grid">
@@ -272,6 +275,8 @@ export function StaffPostingForm({
               className="field__input"
               value={companyId}
               onChange={(e) => choose(e.target.value, options)}
+              // A search may replace the choice when it lands, so none is taken while it runs.
+              disabled={searching}
               required
             >
               <option value="" disabled>

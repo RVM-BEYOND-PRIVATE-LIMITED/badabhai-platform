@@ -114,6 +114,8 @@ export interface PostableCompanies {
   companies: PostableCompany[];
   /** More companies match than are listed, so the operator should search by name. */
   more: boolean;
+  /** False when this environment has no name-search keys: the API refuses every name search. */
+  searchAvailable: boolean;
 }
 
 /**
@@ -137,5 +139,6 @@ export async function listPostableCompanies(name?: string): Promise<PostableComp
       pending: company.status === "pending",
     })),
     more: active.total > active.items.length || pending.total > pending.items.length,
+    searchAvailable: active.name_search_available,
   };
 }

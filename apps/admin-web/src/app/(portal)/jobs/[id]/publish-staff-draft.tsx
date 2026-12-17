@@ -15,10 +15,7 @@ import {
   type PostingReasonCode,
 } from "../../../../lib/company-vocabulary";
 import { publishStaffDraftAction } from "./publish-staff-draft-actions";
-
-/** No answer at all (offline, or a deploy mid-session): the publish may still have happened. */
-export const PUBLISH_UNANSWERED =
-  "Couldn't reach BadaBhai, so the job may or may not be live. Refresh the page to check before trying again.";
+import { PUBLISH_UNANSWERED } from "./publish-staff-draft-copy";
 
 /**
  * #3274 — "Publish now" for a job staff drafted for a company: the button and its confirmation,
@@ -37,6 +34,7 @@ export function PublishStaffDraft({
   orgLabel: string;
   /** This posting's event timeline, or null for a reader without `read_events`. */
   timelineHref?: string | null;
+  /** What to do once it is live. Omitted, the page reloads to show the job as it now is. */
   onPublished?: () => void;
 }) {
   const router = useRouter();
@@ -48,8 +46,8 @@ export function PublishStaffDraft({
     if (!outcome.ok) return;
     // Raised here, not by a result banner: this control unmounts once the job is live.
     show(successToast(outcome, timelineLink(timelineHref)));
-    onPublished?.();
-    router.refresh();
+    if (onPublished) onPublished();
+    else router.refresh();
   }
 
   return (

@@ -6,6 +6,7 @@ import { isAdminRequestError } from "../../../../lib/admin-http";
 import { POSTING_REASON_CODES } from "../../../../lib/company-vocabulary";
 import { describeAdminActionError } from "../../../../lib/describe-admin-error";
 import { publishStaffPosting } from "../../../../lib/staff-posting";
+import { PUBLISH_UNANSWERED } from "./publish-staff-draft-copy";
 
 /** The API's machine-readable reason on a publish that names no postable trade (#2635). */
 const TRADE_REQUIRED_REASON = "posting_trade_required";
@@ -48,6 +49,9 @@ export async function publishStaffDraftAction(raw: unknown): Promise<AdminAction
       }
       if (err.status === 404) return { ok: false, error: NOT_FOUND };
       if (err.status === 409) return { ok: false, error: NOT_A_STAFF_DRAFT };
+      // The API publishes first and emails the company after, so a timeout (0), a 5xx or an
+      // answer that could not be read can all come back for a job that is already live.
+      if (err.status >= 500 || err.status < 400) return { ok: false, error: PUBLISH_UNANSWERED };
     }
     return { ok: false, error: describeAdminActionError(err) };
   }

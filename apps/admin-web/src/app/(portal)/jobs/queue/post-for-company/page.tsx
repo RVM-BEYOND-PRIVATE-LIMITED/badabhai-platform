@@ -20,12 +20,13 @@ export const metadata = { title: "Post for a company" };
  */
 export default async function PostForCompanyPage() {
   const session = await requireCapability("manage_postings");
-  let postable: PostableCompanies = { companies: [], more: false };
+  const none: PostableCompanies = { companies: [], more: false, searchAvailable: true };
+  let postable = none;
   if (can(session.capabilities, "read_entities")) {
     try {
       postable = await listPostableCompanies();
     } catch {
-      postable = { companies: [], more: false };
+      postable = none;
     }
   }
 
@@ -69,6 +70,7 @@ export default async function PostForCompanyPage() {
         <StaffPostingForm
           companies={postable.companies}
           moreCompanies={postable.more}
+          searchAvailable={postable.searchAvailable}
           trades={postingTradeChoices(switchedOn)}
         />
       )}

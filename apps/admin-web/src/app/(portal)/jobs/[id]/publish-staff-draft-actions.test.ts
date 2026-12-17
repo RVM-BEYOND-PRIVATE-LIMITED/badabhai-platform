@@ -21,6 +21,7 @@ vi.mock("../../../../lib/admin-http", () => ({
 }));
 
 const { publishStaffDraftAction } = await import("./publish-staff-draft-actions");
+const { PUBLISH_UNANSWERED } = await import("./publish-staff-draft-copy");
 
 const POSTING = "70b12000-0001-4a00-8000-000000000001";
 const input = {
@@ -85,5 +86,15 @@ describe("publishStaffDraftAction", () => {
     expect(await refusal(new FakeRequestError(409, "only a draft staff created"))).toContain(
       "may already be live",
     );
+  });
+
+  // The API publishes, then emails the company: a slow email outlasts this portal's 15s timeout.
+  it.each([
+    ["a timeout", 0],
+    ["a server error after the publish", 500],
+    ["a gateway timeout", 504],
+    ["an answer that could not be read", 200],
+  ])("never says try again about a job that may be live: %s", async (_what, status) => {
+    expect(await refusal(new FakeRequestError(status, "x"))).toBe(PUBLISH_UNANSWERED);
   });
 });

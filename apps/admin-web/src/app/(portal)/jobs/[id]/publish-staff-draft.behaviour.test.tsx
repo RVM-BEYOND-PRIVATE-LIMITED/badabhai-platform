@@ -19,7 +19,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: h.refresh }) })
 vi.mock("../../../../components/toast", () => ({ useToast: () => ({ show: h.show }) }));
 vi.mock("./publish-staff-draft-actions", () => ({ publishStaffDraftAction: h.publish }));
 
-const { PublishStaffDraft, PUBLISH_UNANSWERED } = await import("./publish-staff-draft");
+const { PublishStaffDraft } = await import("./publish-staff-draft");
+const { PUBLISH_UNANSWERED } = await import("./publish-staff-draft-copy");
 const { ConfirmDialog } = await import("../../../../components/confirm-dialog");
 
 type El = ReactElement<Record<string, unknown>>;
@@ -45,9 +46,11 @@ const text = (node: ReactNode): string =>
         : "";
 
 const onPublished = vi.fn();
+/** On the job page the control has no `onPublished`; the create form passes one. */
+let parent: (() => void) | undefined;
 const render = () =>
   (h.harness as HookHarness).render(() =>
-    PublishStaffDraft({ postingId: "p-1", orgLabel: "Acme Tools", onPublished }),
+    PublishStaffDraft({ postingId: "p-1", orgLabel: "Acme Tools", onPublished: parent }),
   ) as ReactNode;
 const dialog = () => find(render(), (el) => el.type === ConfirmDialog)!.props;
 const confirm = () =>
@@ -60,6 +63,7 @@ const settle = (outcome: unknown) => (dialog().onSettled as (o: unknown) => void
 beforeEach(() => {
   vi.clearAllMocks();
   h.harness = createHookHarness();
+  parent = undefined;
 });
 
 describe("PublishStaffDraft", () => {
@@ -93,14 +97,21 @@ describe("PublishStaffDraft", () => {
     await expect(confirm()).resolves.toEqual({ ok: false, error: PUBLISH_UNANSWERED });
   });
 
-  it("on success says so, tells its parent and reloads the job", () => {
+  it("on the job page, success says so and reloads the job", () => {
     settle({ ok: true, changed: true, message: "The job is live." });
     expect(h.show).toHaveBeenCalledWith(expect.objectContaining({ message: "The job is live." }));
-    expect(onPublished).toHaveBeenCalledOnce();
     expect(h.refresh).toHaveBeenCalledOnce();
   });
 
+  it("with a parent that shows the result, tells it and does not re-read the page", () => {
+    parent = onPublished;
+    settle({ ok: true, changed: true, message: "The job is live." });
+    expect(onPublished).toHaveBeenCalledOnce();
+    expect(h.refresh).not.toHaveBeenCalled();
+  });
+
   it("on a refusal changes nothing: the dialog keeps the message and the reason", () => {
+    parent = onPublished;
     settle({ ok: false, error: "no" });
     expect(h.show).not.toHaveBeenCalled();
     expect(onPublished).not.toHaveBeenCalled();

@@ -78,7 +78,13 @@ describe("listPostableCompanies", () => {
         { id: "c-2", name: "Campus Forge", pending: true },
       ],
       more: false,
+      searchAvailable: true,
     });
+  });
+
+  it("says when this environment cannot search names, so the screen does not offer it", async () => {
+    adminFetch.mockResolvedValue({ ...page([]), name_search_available: false });
+    expect((await listPostableCompanies()).searchAvailable).toBe(false);
   });
 
   it("spends at most 50 names of the hourly name budget per read", async () => {
