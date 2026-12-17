@@ -9,6 +9,7 @@ import {
   AdminActionResultBanner,
 } from "../../../components/admin-action-result-banner";
 import { changeAdminRoleAction, resetAdminMfaAction, suspendAdminAction } from "./actions";
+import { EraseAdminDetails } from "./erase-admin-details";
 import { ADMIN_ROLES, ROLE_LABELS, type AdminRole } from "../../../lib/auth/capabilities";
 import type { AdminActionOutcome } from "../../../lib/admin-action-result";
 import { shortId } from "../../../lib/format";
@@ -24,15 +25,17 @@ export interface AdminActionRow {
   role: AdminRole;
   status: "pending" | "active" | "suspended";
   is_self: boolean;
+  /** The name the directory shows on the row, or null: the erase dialog says who it is about. */
+  name: string | null;
 }
 
 /**
  * Per-row governed actions on the admins directory (`manage_admins`): change role, reset MFA,
- * suspend.
+ * suspend, erase details (#3282).
  *
- * `is_self` hides EVERY control here — the backend rejects all three self-targeting
- * (`AdminActionsService.changeAdminRole` / `.suspendAdmin` / `.resetAdminMfa` each refuse the
- * caller's own id, and `resetAdminMfa` refuses it even for a super_admin) — so this mirrors
+ * `is_self` hides EVERY control here — the backend rejects all four self-targeting
+ * (`AdminActionsService.changeAdminRole` / `.suspendAdmin` / `.resetAdminMfa` /
+ * `.eraseAdminDetails` each refuse the caller's own id, and `resetAdminMfa` refuses it even for a super_admin) — so this mirrors
  * the server's own guard set rather than re-deciding it: the client never lets the request
  * fire, and if it somehow still did, `describeAdminActionError` would show the server's exact
  * rejection text, never a guess.
@@ -124,6 +127,13 @@ export function AdminRowActions({
           disabled={admin.status === "suspended"}
           action={() => suspendAdminAction(admin.id)}
           onSettled={handleSettled}
+        />
+        <EraseAdminDetails
+          adminId={admin.id}
+          subject={subject}
+          name={admin.name}
+          onErased={handleSettled}
+          onStale={() => router.refresh()}
         />
         {outcome && <AdminActionResultBanner outcome={outcome} eventsLink={eventsLink} />}
       </div>

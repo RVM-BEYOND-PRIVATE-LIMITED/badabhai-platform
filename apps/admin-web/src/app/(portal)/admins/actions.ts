@@ -1,13 +1,24 @@
 "use server";
 
 import { z } from "zod";
-import { emailSchema } from "@badabhai/validators";
-import { adminFetch } from "../../../lib/admin-http";
+import { emailSchema, uuidSchema } from "@badabhai/validators";
+import {
+  adminFetch,
+  isAdminForbidden,
+  isAdminRequestError,
+  isAdminUnauthorized,
+} from "../../../lib/admin-http";
 import { describeAdminActionError } from "../../../lib/describe-admin-error";
 import { ADMIN_ROLES, ROLE_LABELS, type AdminRole } from "../../../lib/auth/capabilities";
 import { shortId } from "../../../lib/format";
 import type { AdminActionOutcome } from "../../../lib/admin-action-result";
 import { PASSWORD_POLICY_ERROR, newPasswordSchema } from "../../../lib/password-policy";
+import {
+  ERASE_REASON_RULE,
+  ERASE_UNANSWERED,
+  eraseReasonFits,
+  type EraseAdminDetailsOutcome,
+} from "./erase-admin-details-model";
 
 /**
  * Admin-user lifecycle actions (`manage_admins`, super_admin only server-side —
@@ -198,5 +209,72 @@ export async function approveCampusAdminAction(targetAdminId: string): Promise<A
     return { ok: true, changed: true, message: "Approved. They can sign in with Campus now." };
   } catch (err) {
     return { ok: false, error: describeAdminActionError(err) };
+  }
+}
+
+const ERASE_GONE = "This admin no longer exists.";
+
+/**
+ * #3282 / #3243 — erase a Campus-created admin's name and email on a DPDP request, and suspend
+ * them: `POST /admin/admins/:id/erase-details`. Permanent. Idempotent on the server, so a repeat
+ * answers `changed: false` and writes nothing.
+ *
+ * The body is strict: the fixed reason code and the written reason, nothing else.
+ */
+export async function eraseAdminDetailsAction(
+  targetAdminId: string,
+  reasonText: string,
+): Promise<EraseAdminDetailsOutcome> {
+  // Refused here so a 400 from the API can only be about the reason.
+  if (!uuidSchema.safeParse(targetAdminId).success) {
+    return { ok: false, kind: "final", error: ERASE_GONE };
+  }
+  if (typeof reasonText !== "string" || !eraseReasonFits(reasonText)) {
+    return { ok: false, kind: "reason", error: ERASE_REASON_RULE };
+  }
+  try {
+    const res = await adminFetch(
+      `/admin/admins/${encodeURIComponent(targetAdminId)}/erase-details`,
+      {
+        method: "POST",
+        body: { reason_code: "dpdp_erasure_request", reason_text: reasonText.trim() },
+        schema: resultSchema,
+      },
+    );
+    return {
+      ok: true,
+      changed: res.changed,
+      message: res.changed ? "Details erased." : "These details were already erased.",
+    };
+  } catch (err) {
+    if (isAdminUnauthorized(err) || isAdminForbidden(err)) {
+      return { ok: false, kind: "final", error: describeAdminActionError(err) };
+    }
+    if (isAdminRequestError(err)) {
+      switch (err.status) {
+        case 400:
+          return { ok: false, kind: "reason", error: ERASE_REASON_RULE };
+        case 404:
+          return { ok: false, kind: "final", error: ERASE_GONE };
+        case 409:
+          return {
+            ok: false,
+            kind: "final",
+            error: "Only an admin created by a Campus sign-in can be erased here.",
+          };
+        case 503:
+          return {
+            ok: false,
+            kind: "retry",
+            error:
+              "The erasure could not be checked. Try again later, and contact the backend team if it keeps happening.",
+          };
+      }
+      // A timeout (0), another 5xx or an unreadable answer can follow an erasure that happened.
+      if (err.status >= 500 || err.status < 400) {
+        return { ok: false, kind: "retry", error: ERASE_UNANSWERED };
+      }
+    }
+    return { ok: false, kind: "retry", error: describeAdminActionError(err) };
   }
 }

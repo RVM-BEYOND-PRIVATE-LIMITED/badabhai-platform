@@ -73,7 +73,7 @@ export const PII_REVEAL_REASON_LABELS: Record<PiiRevealReasonCode, string> = {
  * beside the label, and a code this build does not know renders as itself (the skill-candidate
  * decision codes have their own sentences in `skill-discovery-vocabulary.ts`).
  *
- * The last six are ADR-0060's: direct creation, password set/reset, a trusted device, and the
+ * The six from `admin_created` on are ADR-0060's: direct creation, password set/reset, a trusted device, and the
  * per-admin two-step verification switch.
  */
 export const ADMIN_ACTION_CODE_LABELS: Readonly<Record<string, string>> = {
@@ -88,6 +88,7 @@ export const ADMIN_ACTION_CODE_LABELS: Readonly<Record<string, string>> = {
   admin_role_changed: "Admin role changed",
   admin_suspended: "Admin suspended",
   admin_mfa_reset: "Admin MFA reset",
+  admin_details_erased: "Admin details erased (DPDP)",
   admin_created: "Admin created with a temporary password",
   admin_password_set: "Admin password set",
   admin_password_reset: "Admin password reset with an emailed code",

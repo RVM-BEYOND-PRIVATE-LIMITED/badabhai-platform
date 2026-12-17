@@ -438,7 +438,13 @@ function adminColumns(named: boolean, mayReadEvents: boolean): GridColumn<AdminR
       cell: (a) => (
         <AdminRowActions
           mayReadEvents={mayReadEvents}
-          admin={{ id: a.id, role: a.role, status: a.status, is_self: a.is_self }}
+          admin={{
+            id: a.id,
+            role: a.role,
+            status: a.status,
+            is_self: a.is_self,
+            name: displayName(a.name),
+          }}
         />
       ),
     },
