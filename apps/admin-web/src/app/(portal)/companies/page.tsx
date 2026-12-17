@@ -279,6 +279,10 @@ export default async function CompaniesPage({
         secondaryActions={
           mayManage ? (
             <>
+              {/* #3286 — companies that wait for an admin's decision. */}
+              <Link className="btn btn--ghost" href="/companies/approvals">
+                Approval queue
+              </Link>
               <Link className="btn btn--ghost" href="/company-import">
                 Unregistered payments
               </Link>

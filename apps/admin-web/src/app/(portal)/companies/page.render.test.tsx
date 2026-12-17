@@ -117,6 +117,14 @@ describe("the gate", () => {
   });
 });
 
+describe("the way to the approval queue (#3286)", () => {
+  it("is offered to a role that can decide, and to no other", async () => {
+    expect(await render()).not.toContain('href="/companies/approvals"');
+    stub.capabilities = ["read_entities", "read_identity", "manage_companies"];
+    expect(await render()).toContain('href="/companies/approvals"');
+  });
+});
+
 describe("the API call", () => {
   it("maps the address's kind words to the stored roles", async () => {
     await render({ kind: "company" });

@@ -26,6 +26,8 @@
  * end of the column in tabular figures, so values scan down a column digit under digit.
  *  - `short`    — a short label: a language, a build, a pack, a provider (14ch).
  *  - `actions`  — a stacked cluster of row controls (the admin directory's).
+ *  - `decision` — up to three small buttons side by side, for a queue whose every row waits for one
+ *                 of them (Approve, Reject, Suspend).
  *  - `menu`     — one ⋯ button that opens the row's actions (`RowMenu`): the actions stay one
  *                 click away without a stacked cluster making every row tall and squeezing the
  *                 text columns.
@@ -42,6 +44,7 @@ export type GridColumnWidth =
   | "tag"
   | "short"
   | "actions"
+  | "decision"
   | "menu";
 
 /** A sortable column header: where a click goes, and this column's order when it sorts the list. */
@@ -143,6 +146,7 @@ export const GRID_WIDTH_REM: Readonly<Record<GridColumnWidth, number>> = {
   money: 9,
   short: 9,
   actions: 13.5,
+  decision: 17.5,
   menu: 3.75,
 };
 
