@@ -13,6 +13,8 @@ const h = vi.hoisted(() => ({
   harness: null as unknown,
   inFlight: [] as Promise<unknown>[],
   searching: false,
+  transitions: 0,
+  effects: [] as { run: () => void; deps: unknown[] }[],
   refresh: vi.fn(),
   create: vi.fn(),
   search: vi.fn(),
@@ -21,8 +23,11 @@ const h = vi.hoisted(() => ({
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof ReactModule>()),
   useState: (initial: unknown) => (h.harness as HookHarness).useState(initial),
+  useRef: () => ({ current: null }),
+  useEffect: (run: () => void, deps: unknown[]) => void h.effects.push({ run, deps }),
+  // The form holds two, always in this order: the search's, then the create's.
   useTransition: () => [
-    h.searching,
+    h.transitions++ % 2 === 0 && h.searching,
     (fn: () => Promise<unknown> | void) => {
       const out = fn();
       if (out) h.inFlight.push(out);
@@ -102,6 +107,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.inFlight.length = 0;
   h.searching = false;
+  h.transitions = 0;
+  h.effects.length = 0;
   searchAvailable = true;
   h.harness = createHookHarness();
   h.create.mockResolvedValue({ ok: true, changed: true, message: "Draft.", postingId: "p-1" });
@@ -197,7 +204,55 @@ describe("finding a company that is not listed", () => {
   });
 });
 
+describe("a search and the rest of the form", () => {
+  it("can't create a draft while a search may replace the company", async () => {
+    type("Company", ACME.id);
+    h.searching = true;
+    const button = all(render(), (el) => el.type === "button" && el.props.type === "submit")[0]!;
+    expect(button.props.disabled).toBe(true);
+    await submit();
+    expect(h.create).not.toHaveBeenCalled();
+  });
+});
+
 describe("publishing the draft just created", () => {
+  it("puts the result after the form, beside Create, and moves focus to it", async () => {
+    type("Company", ACME.id);
+    type("Trade", "cnc_turner");
+    await submit();
+    const panel = render() as El;
+    const order = (panel.props.children as ReactNode[]).filter(isValidElement) as El[];
+    const form = order.findIndex((el) => el.type === "form");
+    const card = order.findIndex((el) => el.props.tabIndex === -1);
+    expect(form).toBeGreaterThan(-1);
+    expect(card).toBeGreaterThan(form);
+    // The focus effect re-runs for a new job and when it goes live, and for nothing else.
+    expect(h.effects.at(-1)!.deps).toEqual(["p-1", false]);
+    (publish()!.props.onPublished as () => void)();
+    render();
+    expect(h.effects.at(-1)!.deps).toEqual(["p-1", true]);
+  });
+
+  it("stops saying it is not live once a publish got no clear answer", async () => {
+    type("Company", ACME.id);
+    type("Trade", "cnc_turner");
+    await submit();
+    (publish()!.props.onMaybeLive as () => void)();
+    const words = text(render());
+    expect(words).toContain("may already be live");
+    expect(words).toContain("Open the job to check");
+    expect(words).not.toContain("not live yet");
+  });
+
+  it("keeps the first draft's card when a second create is refused", async () => {
+    type("Company", ACME.id);
+    type("Trade", "cnc_turner");
+    await submit();
+    h.create.mockResolvedValueOnce({ ok: false, error: "no" });
+    await submit();
+    expect(publish()?.props.postingId).toBe("p-1");
+  });
+
   it("sends the trade and then offers Publish now for that draft", async () => {
     type("Company", ACME.id);
     type("Trade", "cnc_turner");

@@ -11,7 +11,9 @@ const POSTING = "70b12000-0001-4a00-8000-000000000001";
 const COMPANY = "6155050c-c91b-4c6e-96a7-8da023f1d2d2";
 const REASON = "The company asked us to put it live.";
 
-beforeEach(() => adminFetch.mockReset());
+beforeEach(() => {
+  adminFetch.mockReset();
+});
 
 describe("publishStaffPosting (#3274)", () => {
   it("POSTs the reason, and nothing else, to publish-for-company", async () => {

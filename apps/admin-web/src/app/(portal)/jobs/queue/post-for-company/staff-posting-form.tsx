@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ACTION_ICON, Icon } from "@badabhai/icons";
 import { AdminActionResultBanner } from "../../../../../components/admin-action-result-banner";
@@ -26,12 +26,30 @@ import {
   type StaffPostingOutcome,
 } from "./actions";
 
-/** The job just created, and whether it is live yet. */
+/** The job just created. `maybeLive`: a publish got no clear answer, so only the job page knows. */
 interface CreatedJob {
   postingId: string;
   orgLabel: string;
   hasTrade: boolean;
-  live: boolean;
+  state: "draft" | "maybeLive" | "live";
+}
+
+const CREATED_LINK: Readonly<Record<CreatedJob["state"], string>> = {
+  draft: "Open the draft job",
+  maybeLive: "Open the job to check",
+  live: "Open the live job",
+};
+
+function createdText({ orgLabel, hasTrade, state }: CreatedJob): string {
+  if (state === "live") {
+    return `The job is live in the name of ${orgLabel}. The company is emailed if it has an address.`;
+  }
+  if (state === "maybeLive") {
+    return `The job for ${orgLabel} may already be live. Open it to check before publishing again.`;
+  }
+  return hasTrade
+    ? `Draft created for ${orgLabel}. It is not live yet: publish it now, or leave it for the company.`
+    : `Draft created for ${orgLabel} without a trade, so it can't be published from here. The company picks a trade, then publishes it.`;
 }
 
 /** No answer at all (offline, or a deploy mid-session). */
@@ -96,6 +114,15 @@ export function StaffPostingForm({
   const [outcome, setOutcome] = useState<StaffPostingOutcome | null>(null);
   const [created, setCreated] = useState<CreatedJob | null>(null);
   const [pending, startTransition] = useTransition();
+  const createdRef = useRef<HTMLDivElement>(null);
+
+  // The new job's card takes focus, and is scrolled into view with it, when it appears and again
+  // when the job goes live: the "Publish now" button that held focus is gone by then.
+  const createdId = created?.postingId;
+  const live = created?.state === "live";
+  useEffect(() => {
+    if (createdId) createdRef.current?.focus();
+  }, [createdId, live]);
 
   const venue = interviewHasVenue((interviewMode || null) as InterviewMode | null);
 
@@ -103,13 +130,12 @@ export function StaffPostingForm({
     setCompanyId(id);
     const company = from.find((c) => c.id === id);
     setOrgLabel(company?.name ?? "");
-    setOutcome(null);
   }
 
   function findCompany() {
     if (searching) return;
     const term = search.trim();
-    setSearchNote(null);
+    setSearchNote("Searching…");
     startSearch(async () => {
       const found = await searchPostableCompaniesAction(term).catch(
         () => ({ ok: false, error: SEARCH_UNANSWERED }) as const,
@@ -144,9 +170,10 @@ export function StaffPostingForm({
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (pending) return;
+    // Not while a search runs: its result may replace the chosen company.
+    if (pending || searching) return;
     setOutcome(null);
-    setCreated(null);
+    // An earlier draft keeps its card until a new one exists, so a refusal never drops its link.
     startTransition(async () => {
       const result = await createStaffPostingAction({
         companyId,
@@ -184,7 +211,7 @@ export function StaffPostingForm({
           postingId: result.postingId,
           orgLabel,
           hasTrade: roleKind !== "",
-          live: false,
+          state: "draft",
         });
       }
     });
@@ -202,31 +229,6 @@ export function StaffPostingForm({
           </p>
         </div>
       </div>
-
-      {outcome ? <AdminActionResultBanner outcome={outcome} eventsLink={null} /> : null}
-      {created ? (
-        <div className="panel__body">
-          <p role="status">
-            {created.live
-              ? `The job is live in the name of ${created.orgLabel}. The company gets an email.`
-              : created.hasTrade
-                ? `Draft created for ${created.orgLabel}. It is not live yet: publish it now, or leave it for the company.`
-                : `Draft created for ${created.orgLabel} without a trade, so it can't be published from here. The company picks a trade, then publishes it.`}
-          </p>
-          <div className="state__actions">
-            {!created.live && created.hasTrade ? (
-              <PublishStaffDraft
-                postingId={created.postingId}
-                orgLabel={created.orgLabel}
-                onPublished={() => setCreated({ ...created, live: true })}
-              />
-            ) : null}
-            <Link className="btn btn--ghost" href={`/jobs/${created.postingId}`}>
-              {created.live ? "Open the live job" : "Open the draft job"}
-            </Link>
-          </div>
-        </div>
-      ) : null}
 
       <form className="form panel__body" onSubmit={submit} aria-busy={pending}>
         <div className="bank-search">
@@ -274,7 +276,10 @@ export function StaffPostingForm({
             <select
               className="field__input"
               value={companyId}
-              onChange={(e) => choose(e.target.value, options)}
+              onChange={(e) => {
+                choose(e.target.value, options);
+                setOutcome(null);
+              }}
               // A search may replace the choice when it lands, so none is taken while it runs.
               disabled={searching}
               required
@@ -529,11 +534,32 @@ export function StaffPostingForm({
         </div>
 
         <div className="form-actions">
-          <button className="btn btn--primary" type="submit" disabled={pending}>
+          <button className="btn btn--primary" type="submit" disabled={pending || searching}>
             {pending ? "Creating draft…" : "Create draft job"}
           </button>
         </div>
       </form>
+
+      {/* Beside the Create button, not above the long form where its result would be off screen. */}
+      {outcome ? <AdminActionResultBanner outcome={outcome} eventsLink={null} /> : null}
+      {created ? (
+        <div className="panel__body" ref={createdRef} tabIndex={-1}>
+          <p role="status">{createdText(created)}</p>
+          <div className="state__actions">
+            {created.state !== "live" && created.hasTrade ? (
+              <PublishStaffDraft
+                postingId={created.postingId}
+                orgLabel={created.orgLabel}
+                onPublished={() => setCreated({ ...created, state: "live" })}
+                onMaybeLive={() => setCreated({ ...created, state: "maybeLive" })}
+              />
+            ) : null}
+            <Link className="btn btn--ghost" href={`/jobs/${created.postingId}`}>
+              {CREATED_LINK[created.state]}
+            </Link>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

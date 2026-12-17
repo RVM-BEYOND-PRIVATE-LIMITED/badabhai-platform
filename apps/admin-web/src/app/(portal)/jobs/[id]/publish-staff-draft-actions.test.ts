@@ -30,13 +30,19 @@ const input = {
   reasonText: "The company asked us to put it live.",
 };
 const refusal = async (err: Error) => {
+  const res = await refused(err);
+  return res.ok ? "" : res.error;
+};
+const refused = async (err: Error) => {
   adminFetch.mockRejectedValueOnce(err);
   const res = await publishStaffDraftAction(input);
   expect(res.ok).toBe(false);
-  return res.ok ? "" : res.error;
+  return res;
 };
 
-beforeEach(() => adminFetch.mockReset());
+beforeEach(() => {
+  adminFetch.mockReset();
+});
 
 describe("publishStaffDraftAction", () => {
   it("publishes with the trimmed reason and says the job is live", async () => {
@@ -52,7 +58,7 @@ describe("publishStaffDraftAction", () => {
     expect(res).toEqual({
       ok: true,
       changed: true,
-      message: "The job is live in the company's name. The company gets an email.",
+      message: "The job is live in the company's name. The company is emailed if it has an address.",
     });
   });
 
@@ -96,5 +102,23 @@ describe("publishStaffDraftAction", () => {
     ["an answer that could not be read", 200],
   ])("never says try again about a job that may be live: %s", async (_what, status) => {
     expect(await refusal(new FakeRequestError(status, "x"))).toBe(PUBLISH_UNANSWERED);
+  });
+
+  it.each([
+    [0, true],
+    [500, true],
+    [409, true],
+    [400, undefined],
+    [404, undefined],
+  ])("marks the job as maybe live only when it may be (status %s)", async (status, maybeLive) => {
+    expect((await refused(new FakeRequestError(status, "x"))).maybeLive).toBe(maybeLive);
+  });
+
+  it("sends the operator to the job page: a refresh of the create form would lose the draft", async () => {
+    for (const status of [0, 409]) {
+      const text = await refusal(new FakeRequestError(status, "x"));
+      expect(text).toContain("Open the job page to check");
+      expect(text).not.toMatch(/refresh/i);
+    }
   });
 });

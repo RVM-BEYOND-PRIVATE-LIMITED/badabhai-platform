@@ -15,7 +15,7 @@ export type StaffPostingOutcome = AdminActionOutcome & { postingId?: string };
 
 const input = z
   .object({
-    companyId: z.string().uuid(),
+    companyId: z.string().uuid("Choose a company."),
     orgLabel: z.string().trim().min(1).max(200),
     roleTitle: z.string().trim().min(1).max(200),
     roleKind: z.enum(POSTING_TRADE_KINDS).optional(),
