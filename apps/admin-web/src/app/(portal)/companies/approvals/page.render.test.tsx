@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { columnHeaders } from "../../../../../test/grid-markup";
 
@@ -42,7 +43,7 @@ vi.mock("../../../../lib/companies", () => ({
     return stub.page;
   },
 }));
-vi.mock("../actions", () => ({ updateCompanyAction: async () => ({ ok: true }) }));
+vi.mock("./actions", () => ({ decideCompanyApprovalAction: async () => ({ ok: true }) }));
 
 const { default: CompanyApprovalsPage } = await import("./page");
 
@@ -137,12 +138,26 @@ describe("a row", () => {
   });
 });
 
+describe("the id of the read", () => {
+  it("is new for every read, so a refresh starts with nothing decided", async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      const tree = await CompanyApprovalsPage({ searchParams: Promise.resolve({}) });
+      const children = (tree as ReactElement<{ children: ReactElement<{ readId?: string }>[] }>).props.children;
+      ids.push(children.map((c) => c?.props?.readId).find(Boolean)!);
+    }
+    expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(ids[1]).not.toBe(ids[0]);
+  });
+});
+
 describe("with no row to show", () => {
   it("says the queue is empty", async () => {
     stub.page = pageOf([]);
     const html = await render();
     expect(html).toContain("Nothing is waiting");
-    expect(html).not.toContain("Refresh queue");
+    // The button that led here holds the focus, so it must not vanish with the last row.
+    expect(html).toContain("Refresh queue");
   });
 
   it("does not claim that on a page past the end: companies still wait on earlier ones", async () => {

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { requireCapabilities } from "../../../../lib/auth";
 import { can } from "../../../../lib/auth/capabilities";
@@ -19,7 +20,12 @@ import { PageHeader } from "../../../../components/page-header";
 import { NumberedPager } from "../../../../components/pager";
 import { RetryActions } from "../../../../components/retry-actions";
 import { StatusPill } from "../../../../components/status-pill";
-import { ApprovalQueueProvider, CompanyApprovalActions, RefreshQueue } from "./approval-queue";
+import {
+  ApprovalQueueProvider,
+  CompanyApprovalActions,
+  QueuePager,
+  RefreshQueue,
+} from "./approval-queue";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Company approvals" };
@@ -121,7 +127,7 @@ export default async function CompanyApprovalsPage({
           <>
             <p>
               Open a company to check its record first. A decision made here can be changed later
-              with Edit on that page.
+              with Edit on that page. A company with no details yet cannot be decided.
             </p>
             <p>
               Approving lets a company ask for campus drives once its GST number is on file, and
@@ -139,18 +145,20 @@ export default async function CompanyApprovalsPage({
         </IdentityCapNotice>
       )}
 
-      <ApprovalQueueProvider key={rows.map((row) => row.id).join(",")}>
+      {/* A new id per read of the list: what was decided belongs to the rows it was decided on. */}
+      <ApprovalQueueProvider readId={randomUUID()}>
         <section className="panel" aria-labelledby="company-approvals">
           <div className="panel__head panel__head--row">
             <div>
               <h2 className="panel__title" id="company-approvals">
                 Waiting for approval
               </h2>
-              <p className="panel__sub">
+              <p className="panel__sub" aria-live="polite">
                 {data ? `${formatCount(data.total)} in the queue.` : "Nothing was fetched."}
               </p>
             </div>
-            {rows.length > 0 ? <RefreshQueue /> : null}
+            {/* Kept on an empty queue too: the button holds the focus of whoever just pressed it. */}
+            {data ? <RefreshQueue /> : null}
           </div>
 
           {data === null ? (
@@ -177,13 +185,15 @@ export default async function CompanyApprovalsPage({
               }}
               viewControls={false}
               pager={
-                <NumberedPager
-                  basePath={PATH}
-                  params={{}}
-                  page={page}
-                  pageSize={PAGE_SIZE}
-                  total={data.total}
-                />
+                <QueuePager>
+                  <NumberedPager
+                    basePath={PATH}
+                    params={{}}
+                    page={page}
+                    pageSize={PAGE_SIZE}
+                    total={data.total}
+                  />
+                </QueuePager>
               }
             />
           ) : data.total > 0 ? (

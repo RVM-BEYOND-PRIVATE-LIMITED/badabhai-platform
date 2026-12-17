@@ -1,8 +1,10 @@
+import type { AdminActionFailure, AdminActionSuccess } from "./admin-action-result";
 import {
   COMPANY_KIND_LABELS,
   COMPANY_REASON_LABELS,
   type CompanyKind,
   type CompanyReasonCode,
+  type CompanyStatus,
   type CompanyVerificationStatus,
 } from "./company-vocabulary";
 
@@ -17,14 +19,53 @@ export const COMPANY_APPROVAL_DECISIONS = [
 ] as const satisfies readonly CompanyVerificationStatus[];
 export type CompanyApprovalDecision = (typeof COMPANY_APPROVAL_DECISIONS)[number];
 
+/**
+ * Where a row stands once a decision was asked for: the status stored now (by this decision or an
+ * earlier one), or why none can be stored.
+ *
+ * `unregistered` is a refusal, not a nicety. A company with no record reads as `pending`, and the
+ * write would CREATE that record, which is all the compulsory registration checks for: even Reject
+ * would let the company into its portal with no details and no accepted terms.
+ */
+export type CompanyApprovalStanding = CompanyApprovalDecision | "unregistered" | "archived";
+
+/** `changed: false` is a decision that was not stored, because of where the company stands. */
+export type CompanyApprovalOutcome =
+  | (AdminActionSuccess & { standing: CompanyApprovalStanding })
+  | AdminActionFailure;
+
+export function isCompanyApprovalDecision(value: string): value is CompanyApprovalDecision {
+  return (COMPANY_APPROVAL_DECISIONS as readonly string[]).includes(value);
+}
+
+const DECIDED: Readonly<Record<CompanyApprovalDecision, string>> = {
+  verified: "approved",
+  rejected: "rejected",
+  suspended: "suspended",
+};
+
+/** The toast: what was stored, or why nothing was. */
+export function companyApprovalMessage(
+  subject: string,
+  standing: CompanyApprovalStanding,
+  changed: boolean,
+): string {
+  if (standing === "unregistered") {
+    return `${subject} has no company details yet, so nothing was saved. Decide once it has registered them.`;
+  }
+  if (standing === "archived") return `${subject} is archived, so nothing was saved.`;
+  const approval = standing === "suspended" ? `The approval of ${subject}` : subject;
+  return changed
+    ? `${approval} is ${DECIDED[standing]}.`
+    : `${approval} was already ${DECIDED[standing]}, so nothing was saved.`;
+}
+
 export interface CompanyApprovalCopy {
   /** The row's button. */
   action: string;
   title: string;
   description: string;
   confirmLabel: string;
-  /** The toast, and nothing more: what was stored. */
-  done: string;
 }
 
 /**
@@ -33,43 +74,43 @@ export interface CompanyApprovalCopy {
  * one-time welcome credits. No posting or sign-in path reads it, so the dialogs say so rather than
  * let an admin believe Reject stops a company. #3285 is to change that: update this copy with it.
  */
-const ACCOUNT_UNCHANGED =
-  "Its postings and sign-in carry on as they are. To stop those, suspend the account on its own page.";
-
 export function companyApprovalCopy(
   decision: CompanyApprovalDecision,
-  company: { subject: string; kind: CompanyKind },
+  company: { subject: string; kind: CompanyKind; status: CompanyStatus },
 ): CompanyApprovalCopy {
   const { subject, kind } = company;
   const noun = COMPANY_KIND_LABELS[kind].toLowerCase();
+  const suspended = company.status === "suspended";
+  const unchanged = suspended
+    ? "The account stays suspended."
+    : "Its postings and sign-in carry on as they are. To stop those, use Suspend or Archive on its own page.";
   switch (decision) {
     case "verified":
       return {
         action: "Approve",
         title: `Approve ${subject}?`,
-        description: `${
-          kind === "employer"
-            ? "It can ask for campus drives once its GST number is on file, and may receive its one-time welcome credits."
-            : "It may receive its one-time welcome credits."
-        } Its postings and sign-in do not change.`,
+        description: suspended
+          ? "Its record will say Verified. The account stays suspended until it is reinstated."
+          : `${
+              kind === "employer"
+                ? "It can ask for campus drives once its GST number is on file, and may receive its one-time welcome credits."
+                : "It may receive its one-time welcome credits."
+            } Its postings and sign-in do not change.`,
         confirmLabel: `Approve ${noun}`,
-        done: `${subject} is approved.`,
       };
     case "rejected":
       return {
         action: "Reject",
         title: `Reject ${subject}?`,
-        description: `Its record will say Rejected. ${ACCOUNT_UNCHANGED}`,
+        description: `Its record will say Rejected. ${unchanged}`,
         confirmLabel: `Reject ${noun}`,
-        done: `${subject} is rejected.`,
       };
     case "suspended":
       return {
         action: "Suspend",
         title: `Suspend the approval of ${subject}?`,
-        description: `Its record will say Suspended, but the account is not suspended. ${ACCOUNT_UNCHANGED}`,
+        description: `This suspends the approval, not the account. ${unchanged}`,
         confirmLabel: "Suspend approval",
-        done: `The approval of ${subject} is suspended.`,
       };
   }
 }
@@ -87,6 +128,6 @@ export function companyApprovalReasons(
   return DECISION_REASONS[decision].map((value) => ({ value, label: COMPANY_REASON_LABELS[value] }));
 }
 
-/** No answer came back. Safe to repeat: it stores the same status, and welcome credits come once. */
+/** No answer came back. Safe to repeat: a decision already stored is found, and not stored twice. */
 export const COMPANY_APPROVAL_UNANSWERED =
   "BadaBhai gave no clear answer, so the decision may already be saved. It is safe to try again.";
