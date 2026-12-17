@@ -9,6 +9,8 @@ import {
   AdminChangeRoleSchema,
   AdminCreateDirectSchema,
   type AdminCreateDirectDto,
+  AdminEraseDetailsSchema,
+  type AdminEraseDetailsDto,
   AdminFlagWorkerSchema,
   AdminGrantCreditsSchema,
   AdminInviteSchema,
@@ -261,5 +263,22 @@ export class AdminActionsController {
     @Ctx() ctx: RequestContext,
   ) {
     return this.service.suspendAdmin(admin.id, params.id, ctx);
+  }
+
+  /**
+   * #3243 (ADR-0074 §10) — erase a Campus-created admin's name and email on a DPDP request, and
+   * suspend them. 200 `{target_id, changed}`; `changed: false` when already erased. 409 for an
+   * admin Campus did not create, 400 for a reason that names the person.
+   */
+  @Post("admins/:id/erase-details")
+  @HttpCode(200)
+  @RequireAdminRole("manage_admins")
+  eraseAdminDetails(
+    @CurrentAdmin() admin: AuthenticatedAdmin,
+    @Param(new ZodValidationPipe(AdminTargetParamsSchema)) params: AdminTargetParamsDto,
+    @Body(new ZodValidationPipe(AdminEraseDetailsSchema)) dto: AdminEraseDetailsDto,
+    @Ctx() ctx: RequestContext,
+  ) {
+    return this.service.eraseAdminDetails(admin.id, params.id, dto, ctx);
   }
 }

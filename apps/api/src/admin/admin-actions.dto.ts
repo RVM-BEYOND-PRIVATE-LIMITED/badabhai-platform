@@ -177,27 +177,27 @@ export const AdminWorkerAccountReasonText = z
     message: "Reason must not contain an email, phone number or other hard identifier",
   });
 
-const workerAccountReasonShape = {
+const accountReasonShape = {
   reason_text: AdminWorkerAccountReasonText,
 } as const;
 
 export const AdminWorkerSignOutAllSchema = z
-  .object({ reason_code: z.literal("worker_sign_out_all"), ...workerAccountReasonShape })
+  .object({ reason_code: z.literal("worker_sign_out_all"), ...accountReasonShape })
   .strict();
 export type AdminWorkerSignOutAllDto = z.infer<typeof AdminWorkerSignOutAllSchema>;
 
 export const AdminWorkerPinResetSchema = z
-  .object({ reason_code: z.literal("worker_pin_reset"), ...workerAccountReasonShape })
+  .object({ reason_code: z.literal("worker_pin_reset"), ...accountReasonShape })
   .strict();
 export type AdminWorkerPinResetDto = z.infer<typeof AdminWorkerPinResetSchema>;
 
 export const AdminWorkerSuspendSchema = z
-  .object({ reason_code: z.literal("worker_suspend"), ...workerAccountReasonShape })
+  .object({ reason_code: z.literal("worker_suspend"), ...accountReasonShape })
   .strict();
 export type AdminWorkerSuspendDto = z.infer<typeof AdminWorkerSuspendSchema>;
 
 export const AdminWorkerUnsuspendSchema = z
-  .object({ reason_code: z.literal("worker_unsuspend"), ...workerAccountReasonShape })
+  .object({ reason_code: z.literal("worker_unsuspend"), ...accountReasonShape })
   .strict();
 export type AdminWorkerUnsuspendDto = z.infer<typeof AdminWorkerUnsuspendSchema>;
 
@@ -207,9 +207,22 @@ export type AdminWorkerUnsuspendDto = z.infer<typeof AdminWorkerUnsuspendSchema>
  * characters, no hard identifier), stored on `audit_logs` in the flag-resolution transaction.
  */
 export const AdminWorkerUnflagSchema = z
-  .object({ reason_code: z.literal("worker_unflag"), ...workerAccountReasonShape })
+  .object({ reason_code: z.literal("worker_unflag"), ...accountReasonShape })
   .strict();
 export type AdminWorkerUnflagDto = z.infer<typeof AdminWorkerUnflagSchema>;
+
+// ----- admin details erasure (#3243) -----------------------------------------
+
+/**
+ * #3243 — POST /admin/admins/:id/erase-details body: a fixed code plus a written reason (15–500
+ * characters, no hard identifier). The reason is stored on `audit_logs`, which outlives the
+ * erasure, so it must not carry the person's email (refused here) or name (refused by the
+ * service, which alone can compare it with the stored name).
+ */
+export const AdminEraseDetailsSchema = z
+  .object({ reason_code: z.literal("dpdp_erasure_request"), ...accountReasonShape })
+  .strict();
+export type AdminEraseDetailsDto = z.infer<typeof AdminEraseDetailsSchema>;
 
 // ----- response shapes (PII-FREE: ids + enums + codes only) ------------------
 

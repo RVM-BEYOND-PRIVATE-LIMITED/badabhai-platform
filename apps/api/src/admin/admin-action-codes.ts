@@ -195,6 +195,11 @@ export const ADMIN_ACTION_CODES = {
   admin_suspended_by_campus: "admin_suspended_by_campus",
   admin_reactivated_by_campus: "admin_reactivated_by_campus",
   admin_campus_sessions_ended: "admin_campus_sessions_ended",
+  // ── #3243 — a Campus-created admin's name and email erased on a DPDP request ───────────
+  // Actor = the super_admin; target = the erased admin (`target_type: "admin_session"`). The
+  // reason lives on `audit_logs`; the erased name and email go nowhere: not the event, not the
+  // audit row, not a log line.
+  admin_details_erased: "admin_details_erased",
 } as const;
 
 export type AdminActionCode = (typeof ADMIN_ACTION_CODES)[keyof typeof ADMIN_ACTION_CODES];

@@ -266,7 +266,7 @@ describe("ADMIN-3a entity-action routes — guarded + exactly one capability (mu
     );
   }
 
-  it("discovers the fifteen entity-action routes (no route silently dropped)", () => {
+  it("discovers the sixteen entity-action routes (no route silently dropped)", () => {
     expect(routeMethods.sort()).toEqual(
       [
         "suspendPayer",
@@ -290,6 +290,8 @@ describe("ADMIN-3a entity-action routes — guarded + exactly one capability (mu
         // Migration 0144 — create an ACTIVE admin with a temporary password (the invite link
         // still renders as mock:// in production, so it cannot onboard anyone on its own).
         "createAdminDirect",
+        // #3243 (ADR-0074 §10) — erase a Campus-created admin's name and email (DPDP).
+        "eraseAdminDetails",
       ].sort(),
     );
   });
@@ -340,6 +342,8 @@ describe("ADMIN-3a entity-action routes — guarded + exactly one capability (mu
     expect(capabilityOf("resetAdminMfa")).toBe("manage_admins");
     // 0144 — minting an account with a credential is the most direct admin-management act.
     expect(capabilityOf("createAdminDirect")).toBe("manage_admins");
+    // #3243 — erasing a Campus-created admin's details is admin management: super_admin ONLY.
+    expect(capabilityOf("eraseAdminDetails")).toBe("manage_admins");
   });
 });
 
@@ -696,6 +700,10 @@ describe("identity reads — one reader, one decrypter, and no name search", () 
     expect(decrypters).toEqual(
       [
         "admin/admin-ai-traces.service.ts",
+        // #3243 — the admin details erasure decrypts the admin's stored name and email only to
+        // refuse a reason that repeats either, the #2991 rule below. Comparison only: never
+        // logged, returned or stored, and the 400 does not echo it.
+        "admin/admin-details-erasure.ts",
         // #2991 — the campus-drive contact erasure decrypts the contact's NAME only to refuse a
         // reason that repeats it (the reason outlives the erasure on `audit_logs`). Comparison
         // only: the plaintext is never logged, returned or stored, and the 400 does not echo it.

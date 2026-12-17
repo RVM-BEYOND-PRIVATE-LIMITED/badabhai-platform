@@ -48,6 +48,7 @@ import { AdminEventsService } from "./admin-events.service";
 import { AdminEventsController } from "./admin-events.controller";
 import { AdminActionsRepository } from "./admin-actions.repository";
 import { AdminActionsService } from "./admin-actions.service";
+import { AdminErasureReasonCheck } from "./admin-details-erasure";
 import { AdminActionsController } from "./admin-actions.controller";
 import { AdminPiiRevealRepository } from "./admin-pii-reveal.repository";
 import { AdminPiiRevealCapService } from "./admin-pii-reveal-cap.service";
@@ -425,6 +426,8 @@ import { WorkerQualificationsRepository } from "../profiles/worker-qualification
     // ADMIN-3a: governed entity actions (system-of-record writes + one value-free event each).
     AdminActionsRepository,
     AdminActionsService,
+    // #3243 — the erasure's reason check (the one decrypting seam of the admin erasure).
+    AdminErasureReasonCheck,
     // ADMIN-3b: reason-gated, audited, rate-capped worker-PII reveal (default-OFF flag). The
     // reveal repo is SELECT-ONLY on `workers` (encrypted phone) — never touches `events`. The
     // cap service reuses the BullMQ Redis client (fail-closed per-admin hour+day caps).

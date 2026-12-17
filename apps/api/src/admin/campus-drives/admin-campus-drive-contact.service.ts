@@ -15,25 +15,7 @@ import type {
   AdminEraseDriveContactDto,
   AdminEraseDriveContactResult,
 } from "./admin-campus-drive-contact.dto";
-
-/** A name part shorter than this is too common to refuse a reason over ("Al", "Om"). */
-const MIN_NAME_PART = 3;
-/** Splits on anything that is not a letter, a combining mark (Devanagari vowel signs) or a digit. */
-const WORD_BREAK = /[^\p{L}\p{M}\p{N}]+/u;
-
-function wordsOf(text: string): string[] {
-  return text.normalize("NFKC").toLocaleLowerCase().split(WORD_BREAK).filter(Boolean);
-}
-
-/**
- * Does the admin's reason carry the contact's name (any part of it of {@link MIN_NAME_PART} or more
- * characters, as a whole word, case-insensitive)? The reason is stored on `audit_logs`, which no
- * erasure reaches, so it must not keep the name the erasure removes. Pure.
- */
-export function reasonNamesContact(reason: string, contactName: string): boolean {
-  const words = new Set(wordsOf(reason));
-  return wordsOf(contactName).some((part) => part.length >= MIN_NAME_PART && words.has(part));
-}
+import { reasonNamesPerson } from "../reason-names-person";
 
 /**
  * #2991 — AN ADMIN ERASES THE CONTACT PERSON ON ONE CAMPUS-DRIVE REQUEST, at that person's own DPDP
@@ -73,7 +55,7 @@ export class AdminCampusDriveContactService {
       const row = await this.repo.lockRequest(requestId, tx);
       if (!row) throw new NotFoundException("Campus drive request not found");
       if (row.contactErasedAt !== null || row.contactNameEnc === null) return false;
-      if (reasonNamesContact(dto.reason_text, this.pii.decrypt(row.contactNameEnc))) {
+      if (reasonNamesPerson(dto.reason_text, this.pii.decrypt(row.contactNameEnc))) {
         throw new BadRequestException("reason_text must not contain the contact's name");
       }
 

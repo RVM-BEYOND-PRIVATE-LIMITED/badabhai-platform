@@ -195,6 +195,52 @@ export class AdminCampusLinkRepository {
     }
   }
 
+  /**
+   * #3243 — an erasure ends every Campus-born session (epoch + 1) and makes the BadaBhai suspension
+   * sticky, so the same Campus `sub` is refused for good and no Campus reactivation undoes it
+   * (ADR-0074 §4, B5). Unlike {@link markBadabhaiSuspended} the epoch moves even when the link was
+   * already BadaBhai-suspended, and the first suspension's time and actor are kept. The row itself
+   * stays: it is what refuses that Campus account. Undefined when there is no link.
+   */
+  async endSessionsForErasure(
+    adminId: string,
+    byAdminId: string,
+    tx: Database = this.db,
+  ): Promise<AdminCampusLink | undefined> {
+    // No missing-table fallback, as markBadabhaiSuspended: it runs in a transaction, after the
+    // caller locked the link (lockCampusOwned).
+    const [row] = await tx
+      .update(adminCampusLinks)
+      .set({
+        badabhaiSuspendedAt: sql`coalesce(${adminCampusLinks.badabhaiSuspendedAt}, now())`,
+        badabhaiSuspendedBy: sql`coalesce(${adminCampusLinks.badabhaiSuspendedBy}, ${byAdminId}::uuid)`,
+        sessionEpoch: sql`${adminCampusLinks.sessionEpoch} + 1`,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(adminCampusLinks.adminId, adminId), eq(adminCampusLinks.roleSource, "campus")))
+      .returning();
+    return row;
+  }
+
+  /**
+   * #3243 — lock a CAMPUS-OWNED admin's link row (`FOR UPDATE`) inside the erasure's transaction,
+   * before the erasure touches `admin_users`. Locking the link first is the order the approval and
+   * the Campus event receiver already use, so an erasure racing them waits instead of deadlocking.
+   * Undefined when the admin has no link, or a BadaBhai-owned one. A missing table is undefined
+   * too (nobody is Campus-owned before 0208), read before any write so the transaction is clean.
+   */
+  async lockCampusOwned(adminId: string, tx: Database): Promise<AdminCampusLink | undefined> {
+    return orIfNoTable(undefined, async () => {
+      const [row] = await tx
+        .select()
+        .from(adminCampusLinks)
+        .where(and(eq(adminCampusLinks.adminId, adminId), eq(adminCampusLinks.roleSource, "campus")))
+        .for("update")
+        .limit(1);
+      return row;
+    });
+  }
+
   /** R4: unlink a BadaBhai-owned admin. Deleting the row ends every Campus-born session it had. */
   async deleteBadabhaiOwned(adminId: string, tx: Database = this.db): Promise<boolean> {
     const rows = await tx
