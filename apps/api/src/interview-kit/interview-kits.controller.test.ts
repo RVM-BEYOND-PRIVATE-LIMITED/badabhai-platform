@@ -17,9 +17,14 @@ const COMPANY_TOKENS = /\b(Pvt|Ltd)\b/;
 
 function make() {
   const ipRateLimit = { assertWithinHourlyIpCap: vi.fn(async () => undefined) };
+  const subjectRateLimit = { assertWithinHourlyCap: vi.fn(async () => undefined) };
   const config = { INTERVIEW_KIT_RATE_LIMIT_PER_IP_PER_HOUR: CAP } as ServerConfig;
-  const controller = new InterviewKitsController(ipRateLimit as unknown as IpRateLimit, config);
-  return { controller, ipRateLimit };
+  const controller = new InterviewKitsController(
+    ipRateLimit as unknown as IpRateLimit,
+    config,
+    subjectRateLimit as never,
+  );
+  return { controller, ipRateLimit, subjectRateLimit };
 }
 
 const capError = () =>
@@ -61,6 +66,14 @@ describe("InterviewKitsController — GET /interview-kits (list)", () => {
       capError(),
     );
     await expect(controller.list(IP)).rejects.toBeInstanceOf(HttpException);
+  });
+
+  it("#3180 (W-38) uses the worker bucket when a session rides along, not the carrier IP", async () => {
+    const { controller, ipRateLimit, subjectRateLimit } = make();
+    const WORKER = "11111111-1111-4111-8111-111111111111";
+    await controller.list(IP, { worker: { id: WORKER } } as never);
+    expect(subjectRateLimit.assertWithinHourlyCap).toHaveBeenCalledWith("interview_kit", WORKER, CAP);
+    expect(ipRateLimit.assertWithinHourlyIpCap).not.toHaveBeenCalled();
   });
 });
 

@@ -25,13 +25,15 @@ const authed = (id = WORKER_ID) => ({ worker: { id, sid: "s" } }) as Request;
 function make() {
   const kits = { getDownload: vi.fn(async () => ({ url: "https://signed/u?token=x", expires_in: 900 })) };
   const ipRateLimit = { assertWithinHourlyIpCap: vi.fn(async () => undefined) };
+  const subjectRateLimit = { assertWithinHourlyCap: vi.fn(async () => undefined) };
   const config = { INTERVIEW_KIT_RATE_LIMIT_PER_IP_PER_HOUR: 30 } as ServerConfig;
   const controller = new InterviewKitController(
     kits as unknown as InterviewKitService,
     ipRateLimit as unknown as IpRateLimit,
     config,
+    subjectRateLimit as never,
   );
-  return { controller, kits, ipRateLimit };
+  return { controller, kits, ipRateLimit, subjectRateLimit };
 }
 
 describe("InterviewKitController — per-IP cap first, then delegate", () => {
@@ -112,10 +114,24 @@ describe("InterviewKitController — the download stays PUBLIC, attribution is o
     });
   });
 
-  it("the id can ONLY come from the session — the handler takes no caller-supplied worker id", () => {
+  it("the id can ONLY come from the session - the handler takes no caller-supplied worker id", () => {
     // Structural, not behavioural: the route's parameters are (tradeKey, source, ip, ctx, req).
     // A sixth `@Query('workerId')`/`@Body()` parameter would let any caller forge an
     // attribution row on the audit spine for the price of one unauthenticated GET.
     expect(InterviewKitController.prototype.download.length).toBe(5);
+  });
+
+  it("#3180 (W-38) limits an authenticated worker per worker, not by the shared carrier IP", async () => {
+    const { controller, ipRateLimit, subjectRateLimit } = make();
+    await controller.download("cnc_operator", "worker_app" as never, IP, CTX, authed());
+    expect(subjectRateLimit.assertWithinHourlyCap).toHaveBeenCalledWith("interview_kit", WORKER_ID, 30);
+    expect(ipRateLimit.assertWithinHourlyIpCap).not.toHaveBeenCalled();
+  });
+
+  it("#3180 (W-38) keeps the per-IP fallback for an anonymous caller", async () => {
+    const { controller, ipRateLimit, subjectRateLimit } = make();
+    await controller.download("cnc_operator", "ops" as never, IP, CTX, anon());
+    expect(ipRateLimit.assertWithinHourlyIpCap).toHaveBeenCalledWith("interview_kit", IP, 30);
+    expect(subjectRateLimit.assertWithinHourlyCap).not.toHaveBeenCalled();
   });
 });
