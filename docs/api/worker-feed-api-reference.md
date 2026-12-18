@@ -80,18 +80,21 @@ row). Neutral 404 for unknown and closed ids alike. No event. Keys: `job_id`, `t
 
 ## `GET /workers/me/applications`
 
-The worker's own decisions, the app's "Applied jobs" screen. The worker id comes from the token. No
-event. Response: `{ "worker_id": uuid, "applications": [Row, …] }`, oldest first, at most 500 rows.
-Rows mix `applied` and `skipped`; the app shows `applied`. The ops read
-`GET /workers/:workerId/applications` (internal service guard) returns the same rows.
+The worker's own **applied** applications, the app's "Applied jobs" screen (`#3180, W-18`). The
+worker id comes from the token. No event. Response: `{ "worker_id": uuid, "applications": [Row, …],
+"next_cursor": string | null }`, **applied only, newest first** (keyset `created_at DESC, id DESC`),
+default 50 rows (max 100). Query params: `limit` (1–100) and `cursor` (the previous response's
+`next_cursor`; malformed → `400`). `next_cursor` is null on the last page. Each row's `action` is
+therefore always `applied` and `reason` null. The ops read `GET /workers/:workerId/applications`
+(internal service guard) returns the same applied rows and accepts the same `limit`/`cursor`.
 
 | Key                         | Type                                     | Notes                                              |
 | --------------------------- | ---------------------------------------- | -------------------------------------------------- |
 | `job_id`                    | uuid                                     | `jobs.id` or `job_postings.id`.                    |
 | `trade_key`                 | string \| null                           | Legacy jobs only. An internal key: never print it. |
 | `title` / `city` / `area`   | string / string \| null / string \| null | Coarse. Never the employer, never pay.             |
-| `action`                    | `applied`\|`skipped`                     |                                                    |
-| `reason`                    | string \| null                           | Skip reason; null for an apply.                    |
+| `action`                    | `applied`                                | Applied only since #3180; skipped decisions are not in this list. |
+| `reason`                    | null                                     | Always null for an applied row.                    |
 | `source_surface`            | `feed`\|`search`\|`share`\|`other`       | A Campus application records `other`.              |
 | `rank`                      | int \| null                              | Null for a Campus application.                     |
 | `created_at` / `updated_at` | ISO-8601                                 |                                                    |
