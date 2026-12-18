@@ -1,0 +1,2814 @@
+{
+  "schema": "badabhai.campus-match-fixture/1",
+  "engine_version": "v1.2",
+  "source_commit": "ed2ea94860624d4e7ef952c999d612af223af886",
+  "source_paths": [
+    "packages/match-engine/src/config.ts",
+    "packages/match-engine/src/months.ts",
+    "packages/match-engine/src/tenure.ts",
+    "packages/match-engine/src/reach.ts",
+    "packages/match-engine/src/rank.ts",
+    "packages/match-engine/src/worked-examples.test.ts",
+    "packages/match-engine/src/level-needed.test.ts",
+    "packages/taxonomy/src/match-skills.ts",
+    "packages/taxonomy/src/posting-scope.ts",
+    "packages/taxonomy/src/level-needed.ts",
+    "apps/api/src/student-import/campus-profile-mapping.ts"
+  ],
+  "notes": [
+    "Canonical BadaBhai skill ids are mskill_* values from GET /internal/campus/v1/match-skills.",
+    "Campus profile-form mapping: course = 0 months; job bands under_1y=0, 1_3y=24, 3_5y=48, 5_10y=84, over_10y=144. Campus stores under_1y as 6 (job_months CHECK 1-600) but matching MUST read the band as 0.",
+    "Every form skill counts wants=true. Students with no form skills are unranked (R6) after matched students, latest applied first.",
+    "Industry months for undated form rows = max months among the student's rows in the matched skill's industry, raised to at least skill_months. mskill_delivery_rider is ind_quick_commerce; every other match skill is ind_industrial_manufacturing.",
+    "Reach = (posted union related(posted) intersect POSTING_SCOPE_SKILL_IDS) minus unticked related suggestions. A posted skill is never unticked.",
+    "Applicant order keys 1-7: effective_tier ASC (tier 2 promoted to 1 when skill_months >= 36 for ordering only), level_group meets<not_confirmed<below when level sort applies, skill_months DESC, industry_months DESC, last_worked unknown last, applied_at DESC, application id ASC.",
+    "Campus does not copy the worker-feed interleave rule (max 2 consecutive same-company cards), booleans, boost, or pay/location/shift/experience filters.",
+    "Level sort applies only to cnc_turner, vmc_milling, cnc_grinding, cam_programmer and only when the job's needed rung is on the trade ladder; Campus form does not yet collect level_confirmed (O3), so callers pass false, while engine-level cases here pin true/false behavior."
+  ],
+  "config": {
+    "engine_version": "v1.2",
+    "tier_floor_months": 36,
+    "month_bucket": 6,
+    "max_skills_per_posting": 3,
+    "related_skills_default": "on",
+    "band_months": {
+      "course": 0,
+      "under_1y": 0,
+      "1_3y": 24,
+      "3_5y": 48,
+      "5_10y": 84,
+      "over_10y": 144
+    },
+    "campus_stored_job_months": {
+      "under_1y": 6,
+      "1_3y": 24,
+      "3_5y": 48,
+      "5_10y": 84,
+      "over_10y": 144
+    },
+    "posting_scope_skill_ids": [
+      "mskill_3d_designer",
+      "mskill_arc_welder",
+      "mskill_assembly_line_worker",
+      "mskill_cam_programmer",
+      "mskill_cnc_grinding_operator",
+      "mskill_cnc_programmer",
+      "mskill_cnc_turner",
+      "mskill_conventional_machinist",
+      "mskill_designer",
+      "mskill_fitter",
+      "mskill_hmc_operator",
+      "mskill_industrial_electrician",
+      "mskill_maintenance_technician",
+      "mskill_mig_welder",
+      "mskill_painter_coater",
+      "mskill_press_operator",
+      "mskill_quality_inspector",
+      "mskill_sheet_metal_worker",
+      "mskill_tig_welder",
+      "mskill_tool_die_maker",
+      "mskill_vmc_operator",
+      "mskill_welder"
+    ],
+    "level_sort_trade_kinds": ["cnc_turner", "vmc_milling", "cnc_grinding", "cam_programmer"],
+    "level_ladders": {
+      "cnc_turner": {
+        "rungs": ["trainee", "operator", "setter", "setter_programmer", "programmer", "supervisor"],
+        "aliases": {
+          "helper": "trainee"
+        },
+        "confirm_from": "setter"
+      },
+      "vmc_milling": {
+        "rungs": ["trainee", "operator", "setter", "setter_programmer", "programmer", "supervisor"],
+        "aliases": {
+          "helper": "trainee"
+        },
+        "confirm_from": "setter"
+      },
+      "cnc_grinding": {
+        "rungs": ["trainee", "operator", "setter", "setter_programmer", "supervisor"],
+        "aliases": {
+          "helper": "trainee"
+        },
+        "confirm_from": "setter"
+      },
+      "cam_programmer": {
+        "rungs": ["trainee", "programmer", "senior", "lead", "supervisor"],
+        "aliases": {
+          "junior_programmer": "trainee",
+          "senior_programmer": "senior"
+        },
+        "confirm_from": "programmer"
+      }
+    }
+  },
+  "months_cases": [
+    {
+      "skill": {
+        "skill_id": "mskill_vmc_operator",
+        "learned_in": "course",
+        "band": null
+      },
+      "expected_months": 0
+    },
+    {
+      "skill": {
+        "skill_id": "mskill_vmc_operator",
+        "learned_in": "job",
+        "band": "under_1y"
+      },
+      "expected_months": 0
+    },
+    {
+      "skill": {
+        "skill_id": "mskill_vmc_operator",
+        "learned_in": "job",
+        "band": "1_3y"
+      },
+      "expected_months": 24
+    },
+    {
+      "skill": {
+        "skill_id": "mskill_vmc_operator",
+        "learned_in": "job",
+        "band": "3_5y"
+      },
+      "expected_months": 48
+    },
+    {
+      "skill": {
+        "skill_id": "mskill_vmc_operator",
+        "learned_in": "job",
+        "band": "5_10y"
+      },
+      "expected_months": 84
+    },
+    {
+      "skill": {
+        "skill_id": "mskill_vmc_operator",
+        "learned_in": "job",
+        "band": "over_10y"
+      },
+      "expected_months": 144
+    }
+  ],
+  "release_cases": [
+    {
+      "id": "E1",
+      "title": "The founder's case — delivery months do not count on a factory job",
+      "campus_note": "Campus form skills are all wants=true. Delivery Rider is quick-commerce; every other case skill is manufacturing, so industry_months is the manufacturing rows' max, not the delivery row's. Unticking a related skill removes it from reach; a posted skill cannot be unticked.",
+      "scenarios": [
+        {
+          "name": "VMC Operator, CNC Turner ticked",
+          "job": {
+            "trade_role_kind": "vmc_milling",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_vmc_operator"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "ramesh",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_delivery_rider",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                },
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator", "mskill_vmc_operator"],
+            "suggested_related_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator"],
+            "gate": {
+              "ramesh": "match"
+            },
+            "rank_keys": {
+              "ramesh": {
+                "tier": 2,
+                "effective_tier": 2,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 24
+              }
+            },
+            "order": ["ramesh"]
+          }
+        },
+        {
+          "name": "VMC Operator, CNC Turner unticked",
+          "job": {
+            "trade_role_kind": "vmc_milling",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_vmc_operator"],
+            "unticked_related_skill_ids": ["mskill_cnc_turner"]
+          },
+          "students": [
+            {
+              "id": "ramesh",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_delivery_rider",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                },
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_hmc_operator", "mskill_vmc_operator"],
+            "suggested_related_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator"],
+            "gate": {
+              "ramesh": "no_match"
+            },
+            "rank_keys": {},
+            "order": []
+          }
+        },
+        {
+          "name": "CNC Turner job, exact skill",
+          "job": {
+            "trade_role_kind": "cnc_turner",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_cnc_turner"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "ramesh",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_delivery_rider",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                },
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": [
+              "mskill_cnc_grinding_operator",
+              "mskill_cnc_turner",
+              "mskill_vmc_operator"
+            ],
+            "suggested_related_skill_ids": ["mskill_cnc_grinding_operator", "mskill_vmc_operator"],
+            "gate": {
+              "ramesh": "match"
+            },
+            "rank_keys": {
+              "ramesh": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 24
+              }
+            },
+            "order": ["ramesh"]
+          }
+        },
+        {
+          "name": "Delivery Rider job, factory months do not count",
+          "job": {
+            "trade_role_kind": "quick_commerce_delivery",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_delivery_rider"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "ramesh",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_delivery_rider",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                },
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_delivery_rider"],
+            "suggested_related_skill_ids": [],
+            "gate": {
+              "ramesh": "match"
+            },
+            "rank_keys": {
+              "ramesh": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 24
+              }
+            },
+            "order": ["ramesh"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "title": "Full ordering on one job — industry months break a skill-months tie",
+      "campus_note": "No dated stints on the Campus form, so the original 24+24 consecutive-dated 48 becomes 24 VMC plus a 48-month second skill: skill_months stays the posted skill's 24, industry_months is the max across the student's manufacturing skills (48).",
+      "scenarios": [
+        {
+          "name": "VMC job, four candidates",
+          "job": {
+            "trade_role_kind": "vmc_milling",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_vmc_operator"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "X",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "job",
+                  "band": "3_5y"
+                }
+              ]
+            },
+            {
+              "id": "Y",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                },
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "3_5y"
+                }
+              ]
+            },
+            {
+              "id": "Z",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            },
+            {
+              "id": "R",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator", "mskill_vmc_operator"],
+            "suggested_related_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator"],
+            "gate": {
+              "X": "match",
+              "Y": "match",
+              "Z": "match",
+              "R": "match"
+            },
+            "rank_keys": {
+              "X": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 48,
+                "industry_months": 48
+              },
+              "Y": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 48
+              },
+              "Z": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 24
+              },
+              "R": {
+                "tier": 2,
+                "effective_tier": 2,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 24
+              }
+            },
+            "order": ["X", "Y", "Z", "R"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "E3",
+      "title": "The sharp edge — 36-month floor promotes a related worker for ordering only",
+      "campus_note": "Form bands cannot express 6 or 120 exactly: 24 and 84 stand in for the two sides of the floor. 24 is below 36 and stays tier 2; 48+ is promoted for ordering (effective_tier 1) while raw tier stays 2 for the related badge.",
+      "scenarios": [
+        {
+          "name": "Related veteran promoted above an exact junior",
+          "job": {
+            "trade_role_kind": "vmc_milling",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_vmc_operator"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "B",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            },
+            {
+              "id": "C",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "5_10y"
+                }
+              ]
+            },
+            {
+              "id": "R",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator", "mskill_vmc_operator"],
+            "suggested_related_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator"],
+            "gate": {
+              "B": "match",
+              "C": "match",
+              "R": "match"
+            },
+            "rank_keys": {
+              "B": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 24
+              },
+              "C": {
+                "tier": 2,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 84,
+                "industry_months": 84
+              },
+              "R": {
+                "tier": 2,
+                "effective_tier": 2,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 24
+              }
+            },
+            "order": ["C", "B", "R"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "E4",
+      "title": "Duration unknown — 0 months stays tier 1, never dropped",
+      "campus_note": "0 months is a course skill or under_1y (under_1y stored as 6 on Campus, read as 0 in matching). The floored related veteran beats the 0-month exact match, the 0-month exact beats a below-floor related match.",
+      "scenarios": [
+        {
+          "name": "Exact 0 months vs known vs related",
+          "job": {
+            "trade_role_kind": "vmc_milling",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_vmc_operator"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "unknown",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "course",
+                  "band": null
+                }
+              ]
+            },
+            {
+              "id": "known",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            },
+            {
+              "id": "relatedBelowFloor",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            },
+            {
+              "id": "veteran",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "3_5y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator", "mskill_vmc_operator"],
+            "suggested_related_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator"],
+            "gate": {
+              "unknown": "match",
+              "known": "match",
+              "relatedBelowFloor": "match",
+              "veteran": "match"
+            },
+            "rank_keys": {
+              "unknown": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 0,
+                "industry_months": 0
+              },
+              "known": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 24
+              },
+              "relatedBelowFloor": {
+                "tier": 2,
+                "effective_tier": 2,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 24
+              },
+              "veteran": {
+                "tier": 2,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 48,
+                "industry_months": 48
+              }
+            },
+            "order": ["veteran", "known", "unknown", "relatedBelowFloor"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "E5",
+      "title": "Multi-skill posting — skill_months is the max across held posted skills, never the sum",
+      "campus_note": "Job holds two posted skills (the engine cap is 3). Student holds both at 48 and 24: skill_months 48, industry_months 48 (largest row), not 72.",
+      "scenarios": [
+        {
+          "name": "Two posted skills, worker holds both",
+          "job": {
+            "trade_role_kind": "cnc_turner",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_cnc_turner", "mskill_vmc_operator"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "multi",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "3_5y"
+                },
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": [
+              "mskill_cnc_grinding_operator",
+              "mskill_cnc_turner",
+              "mskill_hmc_operator",
+              "mskill_vmc_operator"
+            ],
+            "suggested_related_skill_ids": ["mskill_cnc_grinding_operator", "mskill_hmc_operator"],
+            "gate": {
+              "multi": "match"
+            },
+            "rank_keys": {
+              "multi": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 48,
+                "industry_months": 48
+              }
+            },
+            "order": ["multi"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "E6",
+      "title": "Exact AND related — best tier wins; months are the exact skill's",
+      "campus_note": "VMC 24 exact and CNC Turner 84 related on a VMC job: tier 1, skill_months 24 (exact only), industry_months 84 (largest manufacturing skill).",
+      "scenarios": [
+        {
+          "name": "Worker holds exact and related",
+          "job": {
+            "trade_role_kind": "vmc_milling",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_vmc_operator"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "both",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                },
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "5_10y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator", "mskill_vmc_operator"],
+            "suggested_related_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator"],
+            "gate": {
+              "both": "match"
+            },
+            "rank_keys": {
+              "both": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 84
+              }
+            },
+            "order": ["both"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "E7",
+      "title": "Same skill in two industries — not producible on the Campus form",
+      "campus_note": "The Campus form stores one row per skill, in the skill's one industry, with no dated multi-industry history. The applicable part is that a skill's band is its months and industry months is never below skill_months.",
+      "scenarios": [
+        {
+          "name": "One form skill, one industry",
+          "job": {
+            "trade_role_kind": "vmc_milling",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_vmc_operator"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "fitter-of-one-trade",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "job",
+                  "band": "3_5y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator", "mskill_vmc_operator"],
+            "suggested_related_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator"],
+            "gate": {
+              "fitter-of-one-trade": "match"
+            },
+            "rank_keys": {
+              "fitter-of-one-trade": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 48,
+                "industry_months": 48
+              }
+            },
+            "order": ["fitter-of-one-trade"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "E8",
+      "title": "Data integrity — industry_months = MAX(industry_months, skill_months)",
+      "campus_note": "On undated form rows the per-industry clamp makes industry_months at least skill_months; the original dated skill-exceeds-tenure state cannot be produced by the form. Pinned with a one-skill student.",
+      "scenarios": [
+        {
+          "name": "Clamp holds on a form skill",
+          "job": {
+            "trade_role_kind": "vmc_milling",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_vmc_operator"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "clamped",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "job",
+                  "band": "5_10y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator", "mskill_vmc_operator"],
+            "suggested_related_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator"],
+            "gate": {
+              "clamped": "match"
+            },
+            "rank_keys": {
+              "clamped": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 84,
+                "industry_months": 84
+              }
+            },
+            "order": ["clamped"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "E9",
+      "title": "Overlapping stints — two skills on the same job never add industry months",
+      "campus_note": "No dated interval merge exists on the Campus form; same-job skill rows each carry their own band and industry_months is the max, not the sum (two 24-month skills -> 24, not 48).",
+      "scenarios": [
+        {
+          "name": "Two skills same job band",
+          "job": {
+            "trade_role_kind": "vmc_milling",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_vmc_operator"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "same-job",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                },
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator", "mskill_vmc_operator"],
+            "suggested_related_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator"],
+            "gate": {
+              "same-job": "match"
+            },
+            "rank_keys": {
+              "same-job": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 24
+              }
+            },
+            "order": ["same-job"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "E10",
+      "title": "Job-hopper vs long-stayer — identical rank key",
+      "campus_note": "Employer history is not on the Campus form and never scored. Two students with the same band and applied time tie on all rank keys; id ascending breaks the tie.",
+      "scenarios": [
+        {
+          "name": "Two same-band students",
+          "job": {
+            "trade_role_kind": "vmc_milling",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_vmc_operator"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "hopper",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            },
+            {
+              "id": "stayer",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator", "mskill_vmc_operator"],
+            "suggested_related_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator"],
+            "gate": {
+              "hopper": "match",
+              "stayer": "match"
+            },
+            "rank_keys": {
+              "hopper": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 24
+              },
+              "stayer": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 24
+              }
+            },
+            "order": ["hopper", "stayer"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "E11",
+      "title": "Complete tie — latest applied, then id ascending",
+      "campus_note": "Every key through industry months ties; key 6 is applied_at latest first, key 7 is id ascending. last_worked is always unknown (null) on the Campus form.",
+      "scenarios": [
+        {
+          "name": "Same keys, later application first",
+          "job": {
+            "trade_role_kind": "vmc_milling",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_vmc_operator"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "aaa",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "job",
+                  "band": "3_5y"
+                }
+              ]
+            },
+            {
+              "id": "zzz",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-02T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "job",
+                  "band": "3_5y"
+                }
+              ]
+            },
+            {
+              "id": "bbb",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "job",
+                  "band": "3_5y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator", "mskill_vmc_operator"],
+            "suggested_related_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator"],
+            "gate": {
+              "aaa": "match",
+              "zzz": "match",
+              "bbb": "match"
+            },
+            "rank_keys": {
+              "aaa": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 48,
+                "industry_months": 48
+              },
+              "zzz": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 48,
+                "industry_months": 48
+              },
+              "bbb": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 48,
+                "industry_months": 48
+              }
+            },
+            "order": ["zzz", "aaa", "bbb"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "E12",
+      "title": "Nobody wants the skill — Campus treats every form skill as wanted; unrelated skills do not match",
+      "campus_note": "Campus form skills are always wants=true. A student with no matching reach skill is no_match; a student with no form skills is unranked (R6), after every matched student.",
+      "scenarios": [
+        {
+          "name": "Unrelated and empty students",
+          "job": {
+            "trade_role_kind": "vmc_milling",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_vmc_operator"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "unrelated",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_carpenter",
+                  "learned_in": "job",
+                  "band": "3_5y"
+                }
+              ]
+            },
+            {
+              "id": "empty",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": []
+            },
+            {
+              "id": "turner",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator", "mskill_vmc_operator"],
+            "suggested_related_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator"],
+            "gate": {
+              "unrelated": "no_match",
+              "empty": "unranked",
+              "turner": "match"
+            },
+            "rank_keys": {
+              "turner": {
+                "tier": 2,
+                "effective_tier": 2,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 24
+              }
+            },
+            "order": ["turner"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "E13",
+      "title": "Zero reach at posting — no matching student is shown",
+      "campus_note": "A posted skill always stays in reach even if it is not in the 16-trade scope, but its related expansion is trimmed by the scope. Carpenter has no related pairs, so a Carpenter job reaches its posted skill alone.",
+      "scenarios": [
+        {
+          "name": "Carpenter job, factory students",
+          "job": {
+            "trade_role_kind": "carpenter",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_carpenter"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "vmc",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "job",
+                  "band": "5_10y"
+                }
+              ]
+            },
+            {
+              "id": "turner",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "over_10y"
+                }
+              ]
+            },
+            {
+              "id": "rider",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_delivery_rider",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_carpenter"],
+            "suggested_related_skill_ids": [],
+            "gate": {
+              "vmc": "no_match",
+              "turner": "no_match",
+              "rider": "no_match"
+            },
+            "rank_keys": {},
+            "order": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "E14",
+      "title": "One company floods the feed — worker-feed rule not copied for trade applicant order",
+      "campus_note": "This is the worker's job-feed interleaving rule (max 2 consecutive cards from one company). Campus does not copy it for trade jobs or applicant order; there is no matching-order scenario.",
+      "scenarios": []
+    },
+    {
+      "id": "E15",
+      "title": "Worker matches on two posted skills — one application per worker and job",
+      "campus_note": "Campus stores one application per (student, job). The applicant's rank keys are the best tier and highest posted-skill months; the id is the application id, not the worker id.",
+      "scenarios": [
+        {
+          "name": "One student, two posted skills",
+          "job": {
+            "trade_role_kind": "vmc_milling",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_vmc_operator", "mskill_cnc_programmer"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "app-1",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                },
+                {
+                  "skill_id": "mskill_cnc_programmer",
+                  "learned_in": "job",
+                  "band": "5_10y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": [
+              "mskill_cam_programmer",
+              "mskill_cnc_programmer",
+              "mskill_cnc_turner",
+              "mskill_hmc_operator",
+              "mskill_vmc_operator"
+            ],
+            "suggested_related_skill_ids": [
+              "mskill_cam_programmer",
+              "mskill_cnc_turner",
+              "mskill_hmc_operator"
+            ],
+            "gate": {
+              "app-1": "match"
+            },
+            "rank_keys": {
+              "app-1": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 84,
+                "industry_months": 84
+              }
+            },
+            "order": ["app-1"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "E16",
+      "title": "Profile update after applying — the frozen snapshot never moves",
+      "campus_note": "Campus freezes the profile snapshot on the application at apply. The fixture replays the frozen skills; a later profile edit is not an input to applicant order.",
+      "scenarios": [
+        {
+          "name": "Frozen snapshots",
+          "job": {
+            "trade_role_kind": "vmc_milling",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_vmc_operator"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "a",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            },
+            {
+              "id": "b",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-02T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "job",
+                  "band": "3_5y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator", "mskill_vmc_operator"],
+            "suggested_related_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator"],
+            "gate": {
+              "a": "match",
+              "b": "match"
+            },
+            "rank_keys": {
+              "a": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 24
+              },
+              "b": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 48,
+                "industry_months": 48
+              }
+            },
+            "order": ["b", "a"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "E17",
+      "title": "The one-tag worker — related reach rescues one tag",
+      "campus_note": "A single CNC Turner skill reaches a VMC job at tier 2 through the curated pair; the same single tag also matches a CNC Turner job at tier 1. Reach is expanded only inside POSTING_SCOPE_SKILL_IDS.",
+      "scenarios": [
+        {
+          "name": "One tag reaches VMC at tier 2",
+          "job": {
+            "trade_role_kind": "vmc_milling",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_vmc_operator"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "one-tag",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator", "mskill_vmc_operator"],
+            "suggested_related_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator"],
+            "gate": {
+              "one-tag": "match"
+            },
+            "rank_keys": {
+              "one-tag": {
+                "tier": 2,
+                "effective_tier": 2,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 24
+              }
+            },
+            "order": ["one-tag"]
+          }
+        },
+        {
+          "name": "Same tag is exact on CNC Turner",
+          "job": {
+            "trade_role_kind": "cnc_turner",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_cnc_turner"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "one-tag",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": [
+              "mskill_cnc_grinding_operator",
+              "mskill_cnc_turner",
+              "mskill_vmc_operator"
+            ],
+            "suggested_related_skill_ids": ["mskill_cnc_grinding_operator", "mskill_vmc_operator"],
+            "gate": {
+              "one-tag": "match"
+            },
+            "rank_keys": {
+              "one-tag": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 24
+              }
+            },
+            "order": ["one-tag"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "E18",
+      "title": "Related-skill workers on the card — raw tier stays 2 for the badge",
+      "campus_note": "The floored related student is ordered as effective_tier 1 but keeps tier 2; the badge names his matched skill and the job's posted skill.",
+      "scenarios": [
+        {
+          "name": "Floored related match keeps tier 2",
+          "job": {
+            "trade_role_kind": "vmc_milling",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_vmc_operator"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "veteran",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "3_5y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator", "mskill_vmc_operator"],
+            "suggested_related_skill_ids": ["mskill_cnc_turner", "mskill_hmc_operator"],
+            "gate": {
+              "veteran": "match"
+            },
+            "rank_keys": {
+              "veteran": {
+                "tier": 2,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 48,
+                "industry_months": 48
+              }
+            },
+            "order": ["veteran"]
+          }
+        }
+      ]
+    }
+  ],
+  "worked_examples": [
+    {
+      "id": 1,
+      "title": "CAD Draughtsman, posted designer: related 3d_designer promoted, course ties last",
+      "scenarios": [
+        {
+          "name": "Example 1",
+          "job": {
+            "trade_role_kind": "cad_draughtsman",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_designer"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "S5",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "over_10y"
+                }
+              ]
+            },
+            {
+              "id": "S3",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_3d_designer",
+                  "learned_in": "job",
+                  "band": "5_10y"
+                }
+              ]
+            },
+            {
+              "id": "S1",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_designer",
+                  "learned_in": "job",
+                  "band": "3_5y"
+                }
+              ]
+            },
+            {
+              "id": "S2",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_designer",
+                  "learned_in": "course",
+                  "band": null
+                }
+              ]
+            },
+            {
+              "id": "S4",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_3d_designer",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_3d_designer", "mskill_cam_programmer", "mskill_designer"],
+            "suggested_related_skill_ids": ["mskill_3d_designer", "mskill_cam_programmer"],
+            "gate": {
+              "S5": "no_match",
+              "S3": "match",
+              "S1": "match",
+              "S2": "match",
+              "S4": "match"
+            },
+            "rank_keys": {
+              "S3": {
+                "tier": 2,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 84,
+                "industry_months": 84
+              },
+              "S1": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 48,
+                "industry_months": 48
+              },
+              "S2": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 0,
+                "industry_months": 0
+              },
+              "S4": {
+                "tier": 2,
+                "effective_tier": 2,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 24
+              }
+            },
+            "order": ["S3", "S1", "S2", "S4"]
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Same job, company unticks mskill_3d_designer",
+      "scenarios": [
+        {
+          "name": "Example 2",
+          "job": {
+            "trade_role_kind": "cad_draughtsman",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_designer"],
+            "unticked_related_skill_ids": ["mskill_3d_designer"]
+          },
+          "students": [
+            {
+              "id": "S5",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "over_10y"
+                }
+              ]
+            },
+            {
+              "id": "S3",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_3d_designer",
+                  "learned_in": "job",
+                  "band": "5_10y"
+                }
+              ]
+            },
+            {
+              "id": "S1",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_designer",
+                  "learned_in": "job",
+                  "band": "3_5y"
+                }
+              ]
+            },
+            {
+              "id": "S2",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_designer",
+                  "learned_in": "course",
+                  "band": null
+                }
+              ]
+            },
+            {
+              "id": "S4",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_3d_designer",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_cam_programmer", "mskill_designer"],
+            "suggested_related_skill_ids": ["mskill_3d_designer", "mskill_cam_programmer"],
+            "gate": {
+              "S5": "no_match",
+              "S3": "no_match",
+              "S1": "match",
+              "S2": "match",
+              "S4": "no_match"
+            },
+            "rank_keys": {
+              "S1": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 48,
+                "industry_months": 48
+              },
+              "S2": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 0,
+                "industry_months": 0
+              }
+            },
+            "order": ["S1", "S2"]
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "3D CAD Designer, posted mskill_cad_designer_3d: out-of-scope relations hidden",
+      "scenarios": [
+        {
+          "name": "Example 3",
+          "job": {
+            "trade_role_kind": "cad_designer_3d",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_cad_designer_3d"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "S9",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_npd_engineer",
+                  "learned_in": "job",
+                  "band": "over_10y"
+                }
+              ]
+            },
+            {
+              "id": "S10",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_cae_analyst",
+                  "learned_in": "job",
+                  "band": "5_10y"
+                }
+              ]
+            },
+            {
+              "id": "S8",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_designer",
+                  "learned_in": "job",
+                  "band": "3_5y"
+                }
+              ]
+            },
+            {
+              "id": "S7",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_cad_designer_3d",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            },
+            {
+              "id": "S6",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_cad_designer_3d",
+                  "learned_in": "course",
+                  "band": null
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_3d_designer", "mskill_cad_designer_3d", "mskill_designer"],
+            "suggested_related_skill_ids": ["mskill_3d_designer", "mskill_designer"],
+            "gate": {
+              "S9": "no_match",
+              "S10": "no_match",
+              "S8": "match",
+              "S7": "match",
+              "S6": "match"
+            },
+            "rank_keys": {
+              "S8": {
+                "tier": 2,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 48,
+                "industry_months": 48
+              },
+              "S7": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 24
+              },
+              "S6": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 0,
+                "industry_months": 0
+              }
+            },
+            "order": ["S8", "S7", "S6"]
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "PLC / Automation, posted mskill_plc_automation_tech: out-of-scope relations hidden",
+      "scenarios": [
+        {
+          "name": "Example 4",
+          "job": {
+            "trade_role_kind": "plc_automation_technician",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_plc_automation_tech"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "S13",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_robot_operator_programmer",
+                  "learned_in": "job",
+                  "band": "5_10y"
+                }
+              ]
+            },
+            {
+              "id": "S14",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_instrumentation_technician",
+                  "learned_in": "job",
+                  "band": "3_5y"
+                }
+              ]
+            },
+            {
+              "id": "S12",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_industrial_electrician",
+                  "learned_in": "job",
+                  "band": "3_5y"
+                }
+              ]
+            },
+            {
+              "id": "S11",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_plc_automation_tech",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_industrial_electrician", "mskill_plc_automation_tech"],
+            "suggested_related_skill_ids": ["mskill_industrial_electrician"],
+            "gate": {
+              "S13": "no_match",
+              "S14": "no_match",
+              "S12": "match",
+              "S11": "match"
+            },
+            "rank_keys": {
+              "S12": {
+                "tier": 2,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 48,
+                "industry_months": 48
+              },
+              "S11": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 24
+              }
+            },
+            "order": ["S12", "S11"]
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "CNC Turner, level needed setter — meets, not confirmed, below, then tier-2 related",
+      "scenarios": [
+        {
+          "name": "Example 5",
+          "job": {
+            "trade_role_kind": "cnc_turner",
+            "trade_level": "setter",
+            "posted_skill_ids": ["mskill_cnc_turner"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "S15",
+              "trade_level": "setter",
+              "level_confirmed": true,
+              "applied_at": "2026-12-15T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "3_5y"
+                }
+              ]
+            },
+            {
+              "id": "S19",
+              "trade_level": "setter",
+              "level_confirmed": false,
+              "applied_at": "2026-12-19T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "5_10y"
+                }
+              ]
+            },
+            {
+              "id": "S16",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-16T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "5_10y"
+                }
+              ]
+            },
+            {
+              "id": "S17",
+              "trade_level": "operator",
+              "level_confirmed": false,
+              "applied_at": "2026-12-17T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_cnc_turner",
+                  "learned_in": "job",
+                  "band": "over_10y"
+                }
+              ]
+            },
+            {
+              "id": "S18",
+              "trade_level": "setter",
+              "level_confirmed": true,
+              "applied_at": "2026-12-18T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_vmc_operator",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": [
+              "mskill_cnc_grinding_operator",
+              "mskill_cnc_turner",
+              "mskill_vmc_operator"
+            ],
+            "suggested_related_skill_ids": ["mskill_cnc_grinding_operator", "mskill_vmc_operator"],
+            "gate": {
+              "S15": "match",
+              "S19": "match",
+              "S16": "match",
+              "S17": "match",
+              "S18": "match"
+            },
+            "rank_keys": {
+              "S15": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": "meets",
+                "skill_months": 48,
+                "industry_months": 48
+              },
+              "S19": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": "not_confirmed",
+                "skill_months": 84,
+                "industry_months": 84
+              },
+              "S16": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": "not_confirmed",
+                "skill_months": 84,
+                "industry_months": 84
+              },
+              "S17": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": "below",
+                "skill_months": 144,
+                "industry_months": 144
+              },
+              "S18": {
+                "tier": 2,
+                "effective_tier": 2,
+                "level_group": "meets",
+                "skill_months": 24,
+                "industry_months": 24
+              }
+            },
+            "order": ["S15", "S19", "S16", "S17", "S18"]
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "CAD Draughtsman, ties and the under_1y band: under_1y = 0, latest applied wins",
+      "scenarios": [
+        {
+          "name": "Example 6",
+          "job": {
+            "trade_role_kind": "cad_draughtsman",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_designer"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "S21",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-12T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_designer",
+                  "learned_in": "course",
+                  "band": null
+                }
+              ]
+            },
+            {
+              "id": "S20",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-10T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_designer",
+                  "learned_in": "job",
+                  "band": "under_1y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_3d_designer", "mskill_cam_programmer", "mskill_designer"],
+            "suggested_related_skill_ids": ["mskill_3d_designer", "mskill_cam_programmer"],
+            "gate": {
+              "S21": "match",
+              "S20": "match"
+            },
+            "rank_keys": {
+              "S21": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 0,
+                "industry_months": 0
+              },
+              "S20": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 0,
+                "industry_months": 0
+              }
+            },
+            "order": ["S21", "S20"]
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "One student with exact and related skill: only exact counts for skill_months; industry months does not",
+      "scenarios": [
+        {
+          "name": "Example 7",
+          "job": {
+            "trade_role_kind": "cad_draughtsman",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_designer"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "S24",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_designer",
+                  "learned_in": "job",
+                  "band": "3_5y"
+                }
+              ]
+            },
+            {
+              "id": "S23",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_designer",
+                  "learned_in": "job",
+                  "band": "1_3y"
+                },
+                {
+                  "skill_id": "mskill_3d_designer",
+                  "learned_in": "job",
+                  "band": "over_10y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_3d_designer", "mskill_cam_programmer", "mskill_designer"],
+            "suggested_related_skill_ids": ["mskill_3d_designer", "mskill_cam_programmer"],
+            "gate": {
+              "S24": "match",
+              "S23": "match"
+            },
+            "rank_keys": {
+              "S24": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 48,
+                "industry_months": 48
+              },
+              "S23": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 24,
+                "industry_months": 144
+              }
+            },
+            "order": ["S24", "S23"]
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "PLC job, tier-2 months quirk: all related skills of posted skills, even out of scope",
+      "scenarios": [
+        {
+          "name": "Example 8",
+          "job": {
+            "trade_role_kind": "plc_automation_technician",
+            "trade_level": null,
+            "posted_skill_ids": ["mskill_plc_automation_tech"],
+            "unticked_related_skill_ids": []
+          },
+          "students": [
+            {
+              "id": "S25",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_industrial_electrician",
+                  "learned_in": "course",
+                  "band": null
+                },
+                {
+                  "skill_id": "mskill_robot_operator_programmer",
+                  "learned_in": "job",
+                  "band": "over_10y"
+                }
+              ]
+            },
+            {
+              "id": "S26",
+              "trade_level": null,
+              "level_confirmed": false,
+              "applied_at": "2026-12-01T00:00:00Z",
+              "skills": [
+                {
+                  "skill_id": "mskill_plc_automation_tech",
+                  "learned_in": "job",
+                  "band": "3_5y"
+                }
+              ]
+            }
+          ],
+          "expected": {
+            "reach_skill_ids": ["mskill_industrial_electrician", "mskill_plc_automation_tech"],
+            "suggested_related_skill_ids": ["mskill_industrial_electrician"],
+            "gate": {
+              "S25": "match",
+              "S26": "match"
+            },
+            "rank_keys": {
+              "S25": {
+                "tier": 2,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 144,
+                "industry_months": 144
+              },
+              "S26": {
+                "tier": 1,
+                "effective_tier": 1,
+                "level_group": null,
+                "skill_months": 48,
+                "industry_months": 48
+              }
+            },
+            "order": ["S25", "S26"]
+          }
+        }
+      ]
+    }
+  ],
+  "level_cases": {
+    "spec_cases": [
+      {
+        "trade_role_kind": "cnc_turner",
+        "needed": "setter",
+        "expected": {
+          "needed": "setter",
+          "below": ["trainee", "operator", "helper"],
+          "meets": [],
+          "meetsIfConfirmed": ["setter", "setter_programmer", "programmer", "supervisor"]
+        }
+      },
+      {
+        "trade_role_kind": "vmc_milling",
+        "needed": "operator",
+        "expected": {
+          "needed": "operator",
+          "below": ["trainee", "helper"],
+          "meets": ["operator"],
+          "meetsIfConfirmed": ["setter", "setter_programmer", "programmer", "supervisor"]
+        }
+      },
+      {
+        "trade_role_kind": "cam_programmer",
+        "needed": "senior_programmer",
+        "expected": {
+          "needed": "senior",
+          "below": ["trainee", "programmer", "junior_programmer"],
+          "meets": [],
+          "meetsIfConfirmed": ["senior", "lead", "supervisor", "senior_programmer"]
+        }
+      },
+      {
+        "trade_role_kind": "cam_programmer",
+        "needed": "junior_programmer",
+        "expected": {
+          "needed": "trainee",
+          "below": [],
+          "meets": ["trainee", "junior_programmer"],
+          "meetsIfConfirmed": ["programmer", "senior", "lead", "supervisor", "senior_programmer"]
+        }
+      },
+      {
+        "trade_role_kind": "cnc_turner",
+        "needed": "helper",
+        "expected": {
+          "needed": "trainee",
+          "below": [],
+          "meets": ["trainee", "operator", "helper"],
+          "meetsIfConfirmed": ["setter", "setter_programmer", "programmer", "supervisor"]
+        }
+      },
+      {
+        "trade_role_kind": "cnc_turner",
+        "needed": "trainee",
+        "expected": {
+          "needed": "trainee",
+          "below": [],
+          "meets": ["trainee", "operator", "helper"],
+          "meetsIfConfirmed": ["setter", "setter_programmer", "programmer", "supervisor"]
+        }
+      }
+    ],
+    "skip_cases": [
+      {
+        "trade_role_kind": "welder",
+        "needed": "skilled",
+        "expected_spec": null,
+        "expected_level_group": null
+      },
+      {
+        "trade_role_kind": "cad_draughtsman",
+        "needed": "senior",
+        "expected_spec": null,
+        "expected_level_group": null
+      },
+      {
+        "trade_role_kind": "cnc_turner",
+        "needed": "senior",
+        "expected_spec": null,
+        "expected_level_group": null
+      },
+      {
+        "trade_role_kind": "cnc_grinding",
+        "needed": "programmer",
+        "expected_spec": null,
+        "expected_level_group": null
+      },
+      {
+        "trade_role_kind": "cnc_turner",
+        "needed": null,
+        "expected_spec": null,
+        "expected_level_group": null
+      }
+    ],
+    "fit_cases": [
+      {
+        "trade_role_kind": "cnc_turner",
+        "needed": "setter",
+        "rung": "setter",
+        "level_confirmed": true,
+        "expected": "meets"
+      },
+      {
+        "trade_role_kind": "cnc_turner",
+        "needed": "setter",
+        "rung": "programmer",
+        "level_confirmed": true,
+        "expected": "meets"
+      },
+      {
+        "trade_role_kind": "cnc_turner",
+        "needed": "setter",
+        "rung": "supervisor",
+        "level_confirmed": true,
+        "expected": "meets"
+      },
+      {
+        "trade_role_kind": "cnc_turner",
+        "needed": "setter",
+        "rung": null,
+        "level_confirmed": null,
+        "expected": "not_confirmed"
+      },
+      {
+        "trade_role_kind": "cnc_turner",
+        "needed": "setter",
+        "rung": "setter",
+        "level_confirmed": false,
+        "expected": "not_confirmed"
+      },
+      {
+        "trade_role_kind": "cnc_turner",
+        "needed": "setter",
+        "rung": "programmer",
+        "level_confirmed": null,
+        "expected": "not_confirmed"
+      },
+      {
+        "trade_role_kind": "cnc_turner",
+        "needed": "setter",
+        "rung": "senior",
+        "level_confirmed": true,
+        "expected": "not_confirmed"
+      },
+      {
+        "trade_role_kind": "cnc_turner",
+        "needed": "setter",
+        "rung": "made_up",
+        "level_confirmed": true,
+        "expected": "not_confirmed"
+      },
+      {
+        "trade_role_kind": "cnc_turner",
+        "needed": "setter",
+        "rung": "operator",
+        "level_confirmed": false,
+        "expected": "below"
+      },
+      {
+        "trade_role_kind": "cnc_turner",
+        "needed": "setter",
+        "rung": "trainee",
+        "level_confirmed": null,
+        "expected": "below"
+      },
+      {
+        "trade_role_kind": "cnc_turner",
+        "needed": "setter",
+        "rung": "helper",
+        "level_confirmed": true,
+        "expected": "below"
+      },
+      {
+        "trade_role_kind": "cnc_turner",
+        "needed": "programmer",
+        "rung": "setter",
+        "level_confirmed": false,
+        "expected": "below"
+      },
+      {
+        "trade_role_kind": "cnc_turner",
+        "needed": "trainee",
+        "rung": "helper",
+        "level_confirmed": false,
+        "expected": "meets"
+      },
+      {
+        "trade_role_kind": "vmc_milling",
+        "needed": "operator",
+        "rung": "helper",
+        "level_confirmed": false,
+        "expected": "below"
+      },
+      {
+        "trade_role_kind": "vmc_milling",
+        "needed": "operator",
+        "rung": "operator",
+        "level_confirmed": false,
+        "expected": "meets"
+      },
+      {
+        "trade_role_kind": "vmc_milling",
+        "needed": "operator",
+        "rung": "setter",
+        "level_confirmed": false,
+        "expected": "not_confirmed"
+      },
+      {
+        "trade_role_kind": "cam_programmer",
+        "needed": "senior",
+        "rung": "senior_programmer",
+        "level_confirmed": true,
+        "expected": "meets"
+      },
+      {
+        "trade_role_kind": "cam_programmer",
+        "needed": "programmer",
+        "rung": "junior_programmer",
+        "level_confirmed": false,
+        "expected": "below"
+      }
+    ],
+    "order_cases": [
+      {
+        "name": "30 Oct worked example: Setter, not confirmed, Operator, related below floor",
+        "trade_role_kind": "cnc_turner",
+        "needed": "setter",
+        "workers": [
+          {
+            "id": "B",
+            "match_tier": 1,
+            "months": 120,
+            "rung": "operator",
+            "level_confirmed": false
+          },
+          {
+            "id": "C",
+            "match_tier": 2,
+            "months": 24,
+            "rung": "setter",
+            "level_confirmed": true
+          },
+          {
+            "id": "D",
+            "match_tier": 1,
+            "months": 72,
+            "rung": null,
+            "level_confirmed": null
+          },
+          {
+            "id": "A",
+            "match_tier": 1,
+            "months": 48,
+            "rung": "setter",
+            "level_confirmed": true
+          }
+        ],
+        "expected": {
+          "order": ["A", "D", "B", "C"],
+          "fits": {
+            "B": "below",
+            "C": "meets",
+            "D": "not_confirmed",
+            "A": "meets"
+          }
+        }
+      },
+      {
+        "name": "Floor stays: related at 72 months promoted and first as Setter",
+        "trade_role_kind": "cnc_turner",
+        "needed": "setter",
+        "workers": [
+          {
+            "id": "C",
+            "match_tier": 2,
+            "months": 72,
+            "rung": "setter",
+            "level_confirmed": true
+          },
+          {
+            "id": "A",
+            "match_tier": 1,
+            "months": 48,
+            "rung": "setter",
+            "level_confirmed": true
+          },
+          {
+            "id": "D",
+            "match_tier": 1,
+            "months": 72,
+            "rung": null,
+            "level_confirmed": null
+          },
+          {
+            "id": "B",
+            "match_tier": 1,
+            "months": 120,
+            "rung": "operator",
+            "level_confirmed": false
+          }
+        ],
+        "expected": {
+          "order": ["C", "A", "D", "B"],
+          "fits": {
+            "C": "meets",
+            "A": "meets",
+            "D": "not_confirmed",
+            "B": "below"
+          }
+        }
+      },
+      {
+        "name": "Level groups sit inside the tier group",
+        "trade_role_kind": "cnc_turner",
+        "needed": "setter",
+        "workers": [
+          {
+            "id": "C",
+            "match_tier": 2,
+            "months": 24,
+            "rung": "setter",
+            "level_confirmed": true
+          },
+          {
+            "id": "B",
+            "match_tier": 1,
+            "months": 120,
+            "rung": "operator",
+            "level_confirmed": false
+          }
+        ],
+        "expected": {
+          "order": ["B", "C"],
+          "fits": {
+            "C": "meets",
+            "B": "below"
+          }
+        }
+      },
+      {
+        "name": "Months order each level group",
+        "trade_role_kind": "cnc_turner",
+        "needed": "setter",
+        "workers": [
+          {
+            "id": "A2",
+            "match_tier": 1,
+            "months": 96,
+            "rung": "programmer",
+            "level_confirmed": true
+          },
+          {
+            "id": "A",
+            "match_tier": 1,
+            "months": 48,
+            "rung": "setter",
+            "level_confirmed": true
+          },
+          {
+            "id": "D",
+            "match_tier": 1,
+            "months": 72,
+            "rung": null,
+            "level_confirmed": null
+          },
+          {
+            "id": "D2",
+            "match_tier": 1,
+            "months": 6,
+            "rung": null,
+            "level_confirmed": null
+          },
+          {
+            "id": "B",
+            "match_tier": 1,
+            "months": 120,
+            "rung": "operator",
+            "level_confirmed": false
+          }
+        ],
+        "expected": {
+          "order": ["A2", "A", "D", "D2", "B"],
+          "fits": {
+            "A2": "meets",
+            "A": "meets",
+            "D": "not_confirmed",
+            "D2": "not_confirmed",
+            "B": "below"
+          }
+        }
+      },
+      {
+        "name": "A koi aur Setter sits in not confirmed above below",
+        "trade_role_kind": "cnc_turner",
+        "needed": "setter",
+        "workers": [
+          {
+            "id": "B",
+            "match_tier": 1,
+            "months": 120,
+            "rung": "operator",
+            "level_confirmed": false
+          },
+          {
+            "id": "S",
+            "match_tier": 1,
+            "months": 200,
+            "rung": "setter",
+            "level_confirmed": false
+          },
+          {
+            "id": "A",
+            "match_tier": 1,
+            "months": 48,
+            "rung": "setter",
+            "level_confirmed": true
+          }
+        ],
+        "expected": {
+          "order": ["A", "S", "B"],
+          "fits": {
+            "B": "below",
+            "S": "not_confirmed",
+            "A": "meets"
+          }
+        }
+      },
+      {
+        "name": "Any level is the v1.0 months order",
+        "trade_role_kind": "cnc_turner",
+        "needed": null,
+        "workers": [
+          {
+            "id": "A",
+            "match_tier": 1,
+            "months": 48,
+            "rung": "setter",
+            "level_confirmed": true
+          },
+          {
+            "id": "B",
+            "match_tier": 1,
+            "months": 120,
+            "rung": "operator",
+            "level_confirmed": false
+          },
+          {
+            "id": "C",
+            "match_tier": 2,
+            "months": 24,
+            "rung": "setter",
+            "level_confirmed": true
+          },
+          {
+            "id": "D",
+            "match_tier": 1,
+            "months": 72,
+            "rung": null,
+            "level_confirmed": null
+          }
+        ],
+        "expected": {
+          "order": ["B", "D", "A", "C"],
+          "fits": {
+            "A": null,
+            "B": null,
+            "C": null,
+            "D": null
+          }
+        }
+      },
+      {
+        "name": "Any level ignores every rung",
+        "trade_role_kind": "cnc_turner",
+        "needed": null,
+        "workers": [
+          {
+            "id": "A",
+            "match_tier": 1,
+            "months": 48,
+            "rung": "supervisor",
+            "level_confirmed": true
+          },
+          {
+            "id": "B",
+            "match_tier": 1,
+            "months": 120,
+            "rung": "supervisor",
+            "level_confirmed": true
+          },
+          {
+            "id": "C",
+            "match_tier": 2,
+            "months": 24,
+            "rung": "supervisor",
+            "level_confirmed": true
+          },
+          {
+            "id": "D",
+            "match_tier": 1,
+            "months": 72,
+            "rung": "supervisor",
+            "level_confirmed": true
+          }
+        ],
+        "expected": {
+          "order": ["B", "D", "A", "C"],
+          "fits": {
+            "A": null,
+            "B": null,
+            "C": null,
+            "D": null
+          }
+        }
+      }
+    ]
+  }
+}
