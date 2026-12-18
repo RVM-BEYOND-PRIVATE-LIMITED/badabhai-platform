@@ -484,16 +484,17 @@ export const CampusPostForCompanyBodySchema = z.strictObject({
 });
 
 /**
- * The posting goes live for RVM students at once, its review recorded as approved by `staff_ref`.
- * Its audience is `both` (#2891, ruling of 17 Nov 2026): it reaches BadaBhai workers too, but only
- * after a BadaBhai admin turns its worker visibility on. Until then no BadaBhai worker sees it, and
- * that decision never changes its review state.
+ * The posting waits for the BadaBhai admin's decision (#3117, 3 Dec 2026): `staff_ref` is recorded
+ * as who made it, never as an approval. `review_state` is the posting's real review state, read
+ * exactly as the feed reads it (#3285 step 2, owner ruling 17 Dec 2026), so a new posting answers
+ * `pending`. Its audience is `both` (#2891): it reaches BadaBhai workers only after a BadaBhai
+ * admin turns its worker visibility on, and that decision never changes its review state.
  */
 export const CampusPostForCompanyResponseSchema = z.object({
   posting_id: Id,
   company_id: Id,
   company_created: z.boolean(),
-  review_state: z.literal("approved"),
+  review_state: z.enum(REVIEW_STATES),
 });
 
 // ─── GET companies ───────────────────────────────────────────────────────────

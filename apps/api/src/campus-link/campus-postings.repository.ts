@@ -17,6 +17,7 @@ import {
   type JobPayType,
   type JobShift,
   type JobInterviewMode,
+  type JobPostingAudience,
   type PayerStatus,
   type RvmStudentAudience,
 } from "@badabhai/db";
@@ -119,6 +120,29 @@ export class CampusPostingsRepository {
       LIMIT 1
     `)) as unknown as unknown[];
     return rows.length > 0;
+  }
+
+  /**
+   * #3285 — one posting's audience and RVM review state now, read with the feed's own definition
+   * (`rvmReviewStateNow`), so the answer to Campus's post says exactly what its next pull will say.
+   * Undefined when the posting does not exist.
+   */
+  async reviewStateOf(
+    jobPostingId: string,
+  ): Promise<
+    { audience: JobPostingAudience; reviewStateNow: InstituteReviewState | null } | undefined
+  > {
+    const rows = (await this.db.execute(sql`
+      SELECT jp.audience, ${rvmReviewStateNow({ posting: "jp", review: "r" })} AS review_state_now
+      FROM job_postings jp
+      LEFT JOIN job_posting_institute_reviews r
+        ON r.job_posting_id = jp.id AND r.institute_code = 'rvm'
+      WHERE jp.id = ${jobPostingId}::uuid
+    `)) as unknown as { audience: JobPostingAudience; review_state_now: InstituteReviewState | null }[];
+    const row = rows[0];
+    return row === undefined
+      ? undefined
+      : { audience: row.audience, reviewStateNow: row.review_state_now };
   }
 
   async listFeed(q: CampusFeedQuery): Promise<CampusFeedRow[]> {

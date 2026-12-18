@@ -67,6 +67,7 @@ describe("the Campus jobs and applications routes over HTTP", () => {
         posting_id: APPLICATION.posting_id,
         company_id: "7d3f2a10-5b8e-4c1d-9a6f-0e2b4c6d8f10",
         company_created: true,
+        review_state: "pending",
       }),
       findCompany: async () => null,
     } as unknown as CampusPostingsService;
@@ -183,7 +184,7 @@ describe("the Campus jobs and applications routes over HTTP", () => {
     expect(await company.json()).toEqual({ company: null });
   });
 
-  it("posts for a company with 201 and the approved review state", async () => {
+  it("posts for a company with 201 and the posting's real review state (#3285 step 2)", async () => {
     const { base } = await boot();
     const res = await fetch(`${base}/job-postings`, {
       method: "POST",
@@ -200,6 +201,7 @@ describe("the Campus jobs and applications routes over HTTP", () => {
       }),
     });
     expect(res.status).toBe(201);
-    expect(await res.json()).toMatchObject({ company_created: true, review_state: "approved" });
+    // The controller passes the service's state through; it no longer stamps `approved`.
+    expect(await res.json()).toMatchObject({ company_created: true, review_state: "pending" });
   });
 });

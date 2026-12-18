@@ -133,7 +133,8 @@ export const POST_FOR_COMPANY_RESPONSE_EXAMPLE: z.input<typeof CampusPostForComp
     posting_id: POSTING_EXAMPLE.id,
     company_id: COMPANY_ID,
     company_created: false,
-    review_state: "approved",
+    // #3285 step 2 — a new posting waits for the BadaBhai admin.
+    review_state: "pending",
   };
 
 export const COMPANY_RESPONSE_EXAMPLE: z.input<typeof CampusCompanyResponseSchema> = {
