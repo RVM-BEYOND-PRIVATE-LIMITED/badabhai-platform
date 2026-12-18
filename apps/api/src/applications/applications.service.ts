@@ -43,6 +43,11 @@ import {
 import type { PostedKeysetPosition } from "./feed-keyset.predicates";
 import type { ApplyJobDto, SkipJobDto } from "./applications.dto";
 import {
+  APPLICATIONS_PAGE_DEFAULT_LIMIT,
+  encodeApplicationsCursor,
+  type ApplicationsQueryDto,
+} from "./applications.cursor";
+import {
   mergeNewestFirst,
   rankFeed,
   toSourcedFromJob,
@@ -613,15 +618,20 @@ export class ApplicationsService {
   }
 
   /**
-   * A worker's decisions (his own list, and the ops read), joined to coarse job fields. No
-   * employer, no pay. A Campus application (#2752 item 8) is an ordinary `applications` row, so it
-   * is listed like any other; `via` says who created it (#2753 item 8).
+   * A worker's APPLIED applications (his own list, and the ops read), joined to coarse job
+   * fields. No employer, no pay. Newest first, keyset-paged (#3180, W-18). A Campus application
+   * (#2752 item 8) is an ordinary `applications` row, so it is listed like any other; `via` says
+   * who created it (#2753 item 8).
    */
-  async applicationsForWorker(workerId: string) {
-    const rows = await this.repo.findApplicationsByWorker(workerId);
+  async applicationsForWorker(workerId: string, query?: ApplicationsQueryDto) {
+    const limit = query?.limit ?? APPLICATIONS_PAGE_DEFAULT_LIMIT;
+    const rows = await this.repo.findApplicationsByWorker(workerId, { limit, cursor: query?.cursor });
+    const hasMore = rows.length > limit;
+    const pageRows = hasMore ? rows.slice(0, limit) : rows;
+    const last = pageRows[pageRows.length - 1];
     return {
       worker_id: workerId,
-      applications: rows.map((a) => ({
+      applications: pageRows.map((a) => ({
         job_id: a.jobId,
         trade_key: a.tradeKey,
         title: a.title,
@@ -648,6 +658,12 @@ export class ApplicationsService {
         // the list like any application that is gone.
         via: a.viaCampus ? ("campus" as const) : ("app" as const),
       })),
+      // Additive (#3180, W-18): null on the last page; opaque to the client, passed back as
+      // ?cursor=. Existing clients ignore it and keep reading the first page.
+      next_cursor:
+        hasMore && last
+          ? encodeApplicationsCursor({ v: 1, t: last.sortKey, i: last.applicationId })
+          : null,
     };
   }
 

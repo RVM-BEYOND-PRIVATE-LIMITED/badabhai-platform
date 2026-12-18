@@ -468,7 +468,9 @@ export class PinService {
     // note in the report).
     if (throttle.lockedUntil !== null && throttle.lockedUntil > now) {
       await this.emitVerifyFailed(workerId, deviceId, "locked", ctx);
-      throw PinService.neutralFailure();
+      // #3180 (W-41): the lockout state is the intended UX signal (the app shows "X minute baad")
+      // and is not a PIN-value oracle - a correct and a wrong PIN while locked get the same body.
+      throw PinService.neutralFailure(PinService.secondsLeft(throttle.lockedUntil, now));
     }
 
     // (e) scrypt verify (slow KDF, constant-time, fail-closed).
@@ -526,10 +528,10 @@ export class PinService {
       };
     }
 
-    // FAILURE — escalate the throttle and emit pin_verify_failed (+ pin_locked on a cycle
-    // step). Always a neutral 401.
-    await this.recordFailure(redis, workerId, deviceId, throttle, now, ctx);
-    throw PinService.neutralFailure();
+    // FAILURE - escalate the throttle and emit pin_verify_failed (+ pin_locked on a cycle
+    // step). Always a neutral 401; if this failure armed a lockout, tell the client how long.
+    const lockoutSeconds = await this.recordFailure(redis, workerId, deviceId, throttle, now, ctx);
+    throw PinService.neutralFailure(lockoutSeconds ?? undefined);
   }
 
   // ---------------------------------------------------------------------------
@@ -551,7 +553,7 @@ export class PinService {
     current: ThrottleRecord,
     now: number,
     ctx: RequestContext,
-  ): Promise<void> {
+  ): Promise<number | null> {
     const failed = current.failed + 1;
     let next: ThrottleRecord = { failed, lockedUntil: current.lockedUntil, cycle: current.cycle };
     let lockoutStepped = false;
@@ -618,6 +620,11 @@ export class PinService {
     }
 
     await this.emitVerifyFailed(workerId, deviceId, "wrong_pin", ctx);
+    // #3180 (W-41): a wrong PIN that just armed a lockout returns the same lockout timing
+    // fields as a request made while the lockout is open, so the app can show the countdown
+    // at once. Force-OTP is not a timed lockout (no countdown); the client re-OTPs.
+    if (lockoutStepped && forceOtp) return null;
+    return lockoutStepped ? PinService.secondsLeft(next.lockedUntil as number, now) : null;
   }
 
   /** Emit the PII-free pin_verify_failed fact. `reason` is a STATIC code for the log only —
@@ -747,8 +754,25 @@ export class PinService {
     return `pin_throttle:${workerId}:${deviceId}`;
   }
 
-  /** The ONE neutral failure every negative path returns — no field/status/message oracle. */
-  private static neutralFailure(): UnauthorizedException {
-    return new UnauthorizedException("Could not verify PIN");
+  /** Whole seconds left until `lockedUntil`, at least 1. */
+  private static secondsLeft(lockedUntil: number, now: number): number {
+    return Math.max(1, Math.ceil((lockedUntil - now) / 1000));
+  }
+
+  /**
+   * The ONE neutral failure every negative path returns — no PIN-value field/status/message
+   * oracle. #3180 (W-41) adds ONLY the lockout waiting time (seconds and whole minutes, rounded
+   * up) when a timed lockout is active or just armed, so the app can show "X minute baad".
+   * Every other negative path (wrong PIN without a lockout, untrusted device, no PIN set,
+   * force-OTP, unresolved token) keeps the exact pre-existing body; a correct and a wrong PIN
+   * during the same lockout get the identical lockout body.
+   */
+  private static neutralFailure(lockoutSeconds?: number): UnauthorizedException {
+    if (lockoutSeconds === undefined) return new UnauthorizedException("Could not verify PIN");
+    return new UnauthorizedException({
+      message: "Could not verify PIN",
+      lockout_seconds: lockoutSeconds,
+      lockout_minutes: Math.max(1, Math.ceil(lockoutSeconds / 60)),
+    });
   }
 }

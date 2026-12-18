@@ -27,6 +27,10 @@ import {
   type FeedQueryDto,
   type SkipJobDto,
 } from "./applications.dto";
+import {
+  ApplicationsQuerySchema,
+  type ApplicationsQueryDto,
+} from "./applications.cursor";
 
 /**
  * Alpha swipe-to-apply HTTP surface (ADR-0009 Stream B). Thin — all logic + event
@@ -120,8 +124,13 @@ export class ApplicationsController {
    */
   @Get("workers/me/applications")
   @UseGuards(WorkerAuthGuard, ConsentGuard)
-  myApplications(@CurrentWorker() worker: AuthenticatedWorker) {
-    return this.applications.applicationsForWorker(worker.id);
+  myApplications(
+    @CurrentWorker() worker: AuthenticatedWorker,
+    @Query(new ZodValidationPipe(ApplicationsQuerySchema)) query?: ApplicationsQueryDto,
+  ) {
+    return query
+      ? this.applications.applicationsForWorker(worker.id, query)
+      : this.applications.applicationsForWorker(worker.id);
   }
 
   /** Ops: applicants per job. PII-free projection (worker_id only). */
@@ -131,10 +140,15 @@ export class ApplicationsController {
     return this.applications.applicantsForJob(jobId);
   }
 
-  /** Ops: a worker's decisions, joined to coarse job fields. No employer, no pay. */
+  /** Ops: a worker's applied applications, newest first, paged. No employer, no pay. */
   @Get("workers/:workerId/applications")
   @UseGuards(InternalServiceGuard)
-  workerApplications(@Param("workerId", new ParseUUIDPipe()) workerId: string) {
-    return this.applications.applicationsForWorker(workerId);
+  workerApplications(
+    @Param("workerId", new ParseUUIDPipe()) workerId: string,
+    @Query(new ZodValidationPipe(ApplicationsQuerySchema)) query?: ApplicationsQueryDto,
+  ) {
+    return query
+      ? this.applications.applicationsForWorker(workerId, query)
+      : this.applications.applicationsForWorker(workerId);
   }
 }

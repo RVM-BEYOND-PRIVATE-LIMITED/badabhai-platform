@@ -56,6 +56,12 @@ export interface StorageBucketPresence {
    * other surface, because the shipped worker app degrades honestly on the mint 503.
    */
   feedback_attachments: boolean;
+  /** #3180 (W-21) - portfolio media uploads (empty = dormant, mint 503s). */
+  portfolio: boolean;
+  /** #3180 (W-21) - worker-uploaded resumes (empty = dormant, mint 503s). */
+  resume_uploads: boolean;
+  /** #3180 (W-21) - company logo uploads (empty = dormant, mint 503s). */
+  company_logos: boolean;
 }
 
 /**
@@ -520,11 +526,17 @@ export class HealthService {
       photos: Boolean(this.config.WORKER_PHOTOS_BUCKET),
       voice_notes: Boolean(this.config.VOICE_NOTES_BUCKET),
       interview_kit: Boolean(this.config.INTERVIEW_KIT_BUCKET),
-      // #1191 — reported for the reason this whole block exists: the DORMANT state of feedback
+      // #1191 - reported for the reason this whole block exists: the DORMANT state of feedback
       // attachments is invisible from outside. The shipped worker app degrades honestly on the
       // mint's 503 (it drops the image and still submits the text), so an unprovisioned bucket
       // and a working one look identical to everyone except this line.
       feedback_attachments: Boolean(this.config.WORKER_FEEDBACK_ATTACHMENTS_BUCKET),
+      // #3180 (W-21) - the remaining uploads that have their own empty-default bucket (dormant ->
+      // the mint 503s): portfolio media, uploaded resumes and company logos. The API now reports
+      // every upload path's on/off state so the client knows which entries to hide.
+      portfolio: Boolean(this.config.WORKER_PORTFOLIO_BUCKET),
+      resume_uploads: Boolean(this.config.RESUME_UPLOADS_BUCKET),
+      company_logos: Boolean(this.config.COMPANY_LOGOS_BUCKET),
     };
 
     // ARMED = this box has been told to do something that needs Supabase Storage. A bucket

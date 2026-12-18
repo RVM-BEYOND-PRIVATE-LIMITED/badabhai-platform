@@ -1,8 +1,11 @@
-import { Controller, Get, Inject, Ip, NotFoundException, Param } from "@nestjs/common";
+import { Controller, Get, Inject, Ip, NotFoundException, Optional, Param, Req, UseGuards } from "@nestjs/common";
+import type { Request } from "express";
 import type { ServerConfig } from "@badabhai/config";
 import { SERVER_CONFIG } from "../config/config.module";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { IpRateLimit } from "../common/rate-limit/ip-rate-limit.service";
+import { SubjectRateLimit } from "../common/rate-limit/subject-rate-limit.service";
+import { OptionalWorkerAuthGuard } from "../auth/optional-worker-auth.guard";
 import { INTERVIEW_KITS, getInterviewKit } from "./interview-kit-content";
 import {
   TradeKeyParamSchema,
@@ -29,17 +32,34 @@ export class InterviewKitsController {
   constructor(
     private readonly ipRateLimit: IpRateLimit,
     @Inject(SERVER_CONFIG) private readonly config: ServerConfig,
+    // #3180 (W-38) - optional only for existing hand-built unit tests; Nest injects it.
+    @Optional() private readonly subjectRateLimit?: SubjectRateLimit,
   ) {}
 
-  /** List the wired kits — `{ kits: [{ trade_key, display_name }] }`. 429 over the per-IP cap. */
-  @Get()
-  async list(@Ip() ip: string): Promise<InterviewKitListResponse> {
-    // Shared "interview_kit" per-IP bucket with the PDF download route (one budget).
+  /** #3180 (W-38) - per-worker cap for signed-in workers, per-IP fallback for anonymous callers. */
+  private async assertCap(ip: string, req?: Request): Promise<void> {
+    const workerId = req?.worker?.id ?? null;
+    if (workerId && this.subjectRateLimit) {
+      await this.subjectRateLimit.assertWithinHourlyCap(
+        "interview_kit",
+        workerId,
+        this.config.INTERVIEW_KIT_RATE_LIMIT_PER_IP_PER_HOUR,
+      );
+      return;
+    }
     await this.ipRateLimit.assertWithinHourlyIpCap(
       "interview_kit",
       ip,
       this.config.INTERVIEW_KIT_RATE_LIMIT_PER_IP_PER_HOUR,
     );
+  }
+
+  /** List the wired kits — `{ kits: [{ trade_key, display_name }] }`. 429 over the hourly cap. */
+  @Get()
+  @UseGuards(OptionalWorkerAuthGuard)
+  async list(@Ip() ip: string, @Req() req?: Request): Promise<InterviewKitListResponse> {
+    // Shared "interview_kit" bucket with the PDF download route (one budget).
+    await this.assertCap(ip, req);
     // Intentionally reads INTERVIEW_KITS ONLY — the 15 wired manufacturing kits.
     // Draft sets that are NOT wired for serving (e.g. HOSPITALITY_INTERVIEW_KITS in
     // hospitality-interview-kit-content.ts) are never imported here, so an unwired
@@ -52,18 +72,16 @@ export class InterviewKitsController {
     };
   }
 
-  /** Full static kit JSON for one trade. 404 unknown trade · 429 over the per-IP cap. */
+  /** Full static kit JSON for one trade. 404 unknown trade · 429 over the hourly cap. */
   @Get(":tradeKey")
+  @UseGuards(OptionalWorkerAuthGuard)
   async detail(
     @Param("tradeKey", new ZodValidationPipe(TradeKeyParamSchema)) tradeKey: string,
     @Ip() ip: string,
+    @Req() req?: Request,
   ): Promise<InterviewKitContent> {
-    // Shared "interview_kit" per-IP bucket with the PDF download route (one budget).
-    await this.ipRateLimit.assertWithinHourlyIpCap(
-      "interview_kit",
-      ip,
-      this.config.INTERVIEW_KIT_RATE_LIMIT_PER_IP_PER_HOUR,
-    );
+    // Shared "interview_kit" bucket with the PDF download route (one budget).
+    await this.assertCap(ip, req);
     const kit = getInterviewKit(tradeKey);
     // Static, PII-free message — never echo the requested key back.
     if (!kit) throw new NotFoundException("Interview kit not found for this trade");

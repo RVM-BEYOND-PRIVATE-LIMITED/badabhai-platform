@@ -181,14 +181,41 @@ describe("findApplicationsByWorker — `via` from a live Campus record that owns
   });
 });
 
-describe("findApplicationsByWorker — scope and bound", () => {
+describe("findApplicationsByWorker - scope and bound", () => {
   it("scopes to the worker and stays bounded", async () => {
     const { repo, captured } = makeDb();
     await repo.findApplicationsByWorker(WORKER);
     expect(render(captured.where)).toContain('"worker_id"');
     // The dual-source join roughly doubles the row set, so the cap matters more than it
-    // did — an unbounded ops read over both surfaces is a real payload.
+    // did - an unbounded ops read over both surfaces is a real payload.
     expect(captured.limit).toBeGreaterThan(0);
+  });
+
+  it("#3180 (W-18): applied only, newest first, page limit + 1, and keyset before a cursor", async () => {
+    const { repo, captured } = makeDb();
+    await repo.findApplicationsByWorker(WORKER, { limit: 25 });
+    const where = render(captured.where).toLowerCase();
+    const whereQuery = dialect.sqlToQuery(sql`${captured.where}` as SQL);
+    expect(where).toContain('"worker_id"');
+    expect(whereQuery.sql.toLowerCase()).toContain('"applications"."action" =');
+    expect(whereQuery.params).toContain("applied");
+    expect(whereQuery.params).not.toContain("skipped");
+    expect(captured.orderBy!.map(render).map((s) => s.toLowerCase())).toEqual([
+      '"applications"."created_at" desc',
+      '"applications"."id" desc',
+    ]);
+    expect(captured.limit).toBe(26); // 25 + one lookahead row
+
+    const { repo: r2, captured: c2 } = makeDb();
+    await r2.findApplicationsByWorker(WORKER, {
+      limit: 10,
+      cursor: { v: 1, t: "2026-12-17T10:20:30.123456Z", i: WORKER },
+    });
+    const cWhere = dialect.sqlToQuery(sql`${c2.where}` as SQL);
+    expect(cWhere.sql.toLowerCase()).toContain("created_at");
+    expect(cWhere.sql.toLowerCase()).toContain('"applications"."id" <');
+    expect(cWhere.params).toContain("2026-12-17T10:20:30.123456Z");
+    expect(cWhere.params).toContain(WORKER);
   });
 });
 

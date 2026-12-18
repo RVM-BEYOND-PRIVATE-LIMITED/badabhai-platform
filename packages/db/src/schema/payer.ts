@@ -161,11 +161,22 @@ export const payers = pgTable(
      * existing company on today's behaviour.
      */
     isTestAccount: boolean("is_test_account").notNull().default(false),
+    /**
+     * #3180 (P-09) - the 7-day deletion grace marker (mirrors `workers.deletion_scheduled_at`).
+     * NULL = active; a timestamp = the deletion was requested and will be erased by the sweep
+     * at/after that instant unless cancelled first. Not a status value: the account is still
+     * `active` during grace so the payer can sign in and cancel, and nothing erases before due.
+     */
+    deletionScheduledAt: timestamp("deletion_scheduled_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex("payers_email_hash_uq").on(t.emailHash),
+    // Partial index for the deletion sweep: only pending-deletion rows are indexed.
+    index("payers_deletion_due_idx")
+      .on(t.deletionScheduledAt)
+      .where(sql`"deletion_scheduled_at" IS NOT NULL`),
     // #2564 — the payer lifecycle, pinned for the first time (PAY-DB-08). The migration
     // DROPs IF EXISTS first so it is safe on any database a hand-applied CHECK reached.
     check("payers_status_chk", sql`${t.status} IN ('pending', 'active', 'suspended', 'archived')`),

@@ -76,10 +76,12 @@ export default function PrivacyPage() {
             <h2>5. Your rights, and how to remove your data</h2>
             <p>
               You can ask to see, correct or remove your personal data, or withdraw your consent, at
-              any time. Email <a href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a> from the
+              any time. You can also delete your account directly from the{" "}
+              <a href="/delete-account">account deletion page</a>, or email{" "}
+              <a href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a> from the
               email you use on BadaBhai, or call{" "}
               <a href={SITE.supportPhoneHref}>{SITE.supportPhoneDisplay}</a> from the phone number on
-              your account, and say what you want us to do. We confirm who you are, act on the request
+              your account and say what you want us to do. We confirm who you are, act on the request
               within 30 days, and tell you when it is done.
             </p>
 

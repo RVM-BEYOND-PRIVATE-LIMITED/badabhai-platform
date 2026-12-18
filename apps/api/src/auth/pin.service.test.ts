@@ -1113,50 +1113,67 @@ describe("PinService.verifyPin — NO-ORACLE (identical neutral failure on every
     }
   }
 
-  it("wrong-PIN, locked, untrusted-device, and no-PIN-set throw the SAME status + body (no distinguishing field)", async () => {
+  it("every non-lockout negative path throws the SAME status + body (no distinguishing field)", async () => {
     const wrongPin = await captureFailure({}, WRONG_PIN);
-
-    const lockedBuild = build();
-    lockedBuild.redis.store.set(
-      `pin_throttle:${WORKER}:${DEVICE}`,
-      JSON.stringify({ failed: 0, lockedUntil: Date.now() + 60_000, cycle: 1 }),
-    );
-    const locked = await lockedBuild.svc
-      .verifyPin(verifyInput({ pin: GOOD_PIN }), ctx)
-      .then(() => {
-        throw new Error("expected neutral failure");
-      })
-      .catch((e: UnauthorizedException) => ({
-        status: e.getStatus(),
-        response: e.getResponse(),
-        message: e.message,
-      }));
-
     const untrusted = await captureFailure({ device: null });
     const noPin = await captureFailure({ cred: null });
     const forceOtp = await captureFailure({ cred: makeCred({ otpCycleCount: 1 }) });
     const unresolved = await captureFailure({ resolved: null });
-    // #2113 — an unresolved token whose tombstone READ fails must be byte-identical to a wrong
+    // #2113 - an unresolved token whose tombstone READ fails must be byte-identical to a wrong
     // PIN too: a Redis blip on the (a0) read can never become an oracle (or a 410).
     const unresolvedTombstoneReadError = await captureFailure({
       resolved: null,
       erasedRejects: true,
     });
 
-    const all = [
-      wrongPin,
-      locked,
-      untrusted,
-      noPin,
-      forceOtp,
-      unresolved,
-      unresolvedTombstoneReadError,
-    ];
+    const all = [wrongPin, untrusted, noPin, forceOtp, unresolved, unresolvedTombstoneReadError];
     for (const f of all) {
       expect(f.status).toBe(401);
       expect(f.message).toBe("Could not verify PIN");
       expect(f).toEqual(all[0]); // byte-for-byte identical thrown shape
     }
+  });
+
+  it("#3180 (W-41): a locked verify carries the lockout time, identical for a right and a wrong PIN", async () => {
+    const responseFor = async (pin: string) => {
+      const b = build();
+      b.redis.store.set(
+        `pin_throttle:${WORKER}:${DEVICE}`,
+        JSON.stringify({ failed: 0, lockedUntil: Date.now() + 90_000, cycle: 1 }),
+      );
+      const ex = (await b.svc.verifyPin(verifyInput({ pin }), ctx).then(
+        () => {
+          throw new Error("expected neutral failure");
+        },
+        (e: unknown) => e,
+      )) as UnauthorizedException;
+      return { status: ex.getStatus(), response: ex.getResponse() as Record<string, unknown> };
+    };
+    const good = await responseFor(GOOD_PIN);
+    const wrong = await responseFor(WRONG_PIN);
+    expect(good.status).toBe(401);
+    expect(good).toEqual(wrong);
+    expect(good.response.message).toBe("Could not verify PIN");
+    expect(good.response.lockout_seconds).toBeGreaterThanOrEqual(89);
+    expect(good.response.lockout_seconds).toBeLessThanOrEqual(90);
+    expect(good.response.lockout_minutes).toBe(2);
+  });
+
+  it("#3180 (W-41): the wrong PIN that arms the lockout also returns the waiting time", async () => {
+    const b = build();
+    const key = `pin_throttle:${WORKER}:${DEVICE}`;
+    b.redis.store.set(key, JSON.stringify({ failed: BASE_CONFIG.PIN_MAX_ATTEMPTS - 1, lockedUntil: null, cycle: 0 }));
+    const ex = (await b.svc.verifyPin(verifyInput({ pin: WRONG_PIN }), ctx).then(
+      () => {
+        throw new Error("expected neutral failure");
+      },
+      (e: unknown) => e,
+    )) as UnauthorizedException;
+    const body = ex.getResponse() as Record<string, unknown>;
+    expect(ex.getStatus()).toBe(401);
+    expect(body.lockout_seconds).toBeGreaterThanOrEqual(59);
+    expect(body.lockout_seconds).toBeLessThanOrEqual(60);
+    expect(body.lockout_minutes).toBe(1);
   });
 });
 

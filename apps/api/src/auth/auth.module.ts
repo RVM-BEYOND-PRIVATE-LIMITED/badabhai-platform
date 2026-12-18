@@ -8,6 +8,7 @@ import { SmsModule } from "../sms/sms.module";
 import { ConsentModule } from "../consent/consent.module";
 import { PushQueueModule } from "../push/push-queue.module";
 import { StorageModule } from "../storage/storage.module";
+import { PayersModule } from "../payers/payers.module";
 import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
 import { OtpService } from "./otp.service";
@@ -40,6 +41,8 @@ import { PinHasher } from "./pin-hasher.service";
     // via StorageService (service-role Storage). StorageModule does NOT import AuthModule, so
     // there is no cycle. WorkersRepository + EventsService + PiiCryptoService are @Global.
     StorageModule,
+    // #3180 (P-09) - the account-deletion sweep also erases overdue payers whose grace elapsed.
+    PayersModule,
     // Reuse BullMQ's existing Redis connection for OTP + session keys (registers
     // the queue only to obtain its client — no second connection), exactly like
     // RateLimitModule does.

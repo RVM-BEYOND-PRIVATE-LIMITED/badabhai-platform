@@ -31,6 +31,12 @@ import {
   postedKeysetAfter,
   type PostedKeysetPosition,
 } from "./feed-keyset.predicates";
+import {
+  APPLICATIONS_PAGE_DEFAULT_LIMIT,
+  applicationSortKey,
+  applicationsKeysetBefore,
+  type ApplicationsCursor,
+} from "./applications.cursor";
 
 /**
  * The legacy `/feed` filters {@link ApplicationsRepository.findOpenJobs} applies. Every one is
@@ -138,6 +144,10 @@ export interface FeedPostingKeyedRow extends FeedPostingRow {
 
 /** An application row joined with its (coarse, PII-free) job fields. */
 export interface ApplicationWithJob {
+  /** The opaque application row id - used only to mint the next page cursor, never returned. */
+  applicationId: string;
+  /** `created_at` as microsecond UTC text for the keyset cursor; never returned. */
+  sortKey: string;
   // Migration 0056: `applications.job_id` lost its NOT NULL because a V1 application
   // points at `job_posting_id` instead (job_id NULL). `findApplicationsByWorker` now
   // LEFT JOINs BOTH `jobs` (legacy) and `job_postings` (V1) and coalesces, so this is
@@ -670,13 +680,29 @@ export class ApplicationsRepository {
   }
 
   /**
-   * A worker's decisions (ops read), joined to the coarse, PII-free job fields
-   * (trade/title/city/area — never employer or pay). Oldest first.
+   * A worker's APPLIED applications (the worker's "Applied" tab and the ops read), joined
+   * to the coarse, PII-free job fields (trade/title/city/area - never employer or pay).
+   * Newest first, keyset-paged (#3180, W-18).
+   *
+   * The old read returned all 500 oldest decisions including skips, so a busy worker lost
+   * their newest applications and skipped jobs filled the list. Now it filters
+   * `action = 'applied'`, sorts by `created_at DESC, id DESC`, and returns at most
+   * `limit + 1` rows so the service can report whether a next page exists without a count.
    */
-  async findApplicationsByWorker(workerId: string): Promise<ApplicationWithJob[]> {
+  async findApplicationsByWorker(
+    workerId: string,
+    opts: { limit?: number; cursor?: ApplicationsCursor } = {},
+  ): Promise<ApplicationWithJob[]> {
+    const limit = opts.limit ?? APPLICATIONS_PAGE_DEFAULT_LIMIT;
+    const keyset = applicationsKeysetBefore(applications.createdAt, applications.id, opts.cursor);
+    const predicates = [
+      eq(applications.workerId, workerId),
+      eq(applications.action, "applied"),
+      ...(keyset ? [keyset] : []),
+    ];
     // A decision carries `job_id` (legacy alpha) or `job_posting_id` (V1); the DB CHECK
     // `applications_job_ref_chk` requires AT LEAST ONE to be set (it is an OR, not an
-    // XOR — a row could in principle carry both, in which case the legacy side wins the
+    // XOR - a row could in principle carry both, in which case the legacy side wins the
     // coalesce below). The old INNER JOIN on `jobs` silently dropped every V1 decision
     // (job_id NULL), so the worker's "Applied jobs" tab looked empty even after applying
     // from the V1 feed. LEFT JOIN both and coalesce the coarse, PII-free fields so a
@@ -686,12 +712,14 @@ export class ApplicationsRepository {
     // `title` is sound as non-null: both source columns are NOT NULL and both FKs are
     // ON DELETE CASCADE, so a surviving decision always has one side of the join.
     // `city` is NOT: `job_postings.city` is nullable, and it is deliberately NOT
-    // back-filled from `job_postings.location_label` — that column is poster-typed free
+    // back-filled from `job_postings.location_label` - that column is poster-typed free
     // text, exempt from the PII heuristic, and may name the site or employer. Putting it
     // on a worker-visible surface is the exact leak match-feed.service.ts refuses for
     // `area`. NULL is the honest answer.
     return this.db
       .select({
+        applicationId: applications.id,
+        sortKey: applicationSortKey(applications.createdAt),
         jobId: sql<string | null>`coalesce(${applications.jobId}, ${applications.jobPostingId})`,
         tradeKey: jobs.tradeKey,
         title: sql<string>`coalesce(${jobs.title}, ${jobPostings.roleTitle})`,
@@ -741,9 +769,9 @@ export class ApplicationsRepository {
           eq(jobReach.workerId, applications.workerId),
         ),
       )
-      .where(eq(applications.workerId, workerId))
-      .orderBy(asc(applications.createdAt))
-      .limit(OPS_LIST_CAP); // bound an otherwise-unbounded ops read
+      .where(and(...predicates))
+      .orderBy(desc(applications.createdAt), desc(applications.id))
+      .limit(limit + 1); // one extra row tells the service whether a next page exists
   }
 
   /**

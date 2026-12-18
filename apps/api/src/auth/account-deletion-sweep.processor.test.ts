@@ -236,6 +236,43 @@ describe("AccountDeletionSweepProcessor (ADR-0031 grace-elapse sweep)", () => {
     }
   });
 
+  it("#3180 (P-09) also erases overdue payers through the same claim-then-execute sweep", async () => {
+    const base = setup();
+    const payerDues = new Map<string, Date>([
+      [DUE_YESTERDAY, new Date(Date.now() - DAY_MS)],
+      [DUE_TOMORROW, new Date(Date.now() + DAY_MS)],
+    ]);
+    const payers = {
+      findDueDeletions: vi.fn(async (now: Date, limit: number) =>
+        [...payerDues.entries()]
+          .filter(([, at]) => at.getTime() <= now.getTime())
+          .slice(0, limit)
+          .map(([id]) => id),
+      ),
+      claimDueDeletion: vi.fn(async (id: string, now: Date) => {
+        const at = payerDues.get(id);
+        return at !== undefined && at.getTime() <= now.getTime();
+      }),
+    };
+    const payerDeletion = {
+      execute: vi.fn(async (id: string) => {
+        payerDues.delete(id);
+      }),
+    };
+    const proc = new AccountDeletionSweepProcessor(
+      base.workers as unknown as WorkersRepository,
+      base.accountDeletion as unknown as AccountDeletionService,
+      base.queue as unknown as Queue,
+      { ACCOUNT_DELETION_SWEEP_INTERVAL_HOURS: 1 } as ServerConfig,
+      payers as never,
+      payerDeletion as never,
+    );
+    const res = await proc.process();
+    expect(res).toEqual({ due: 1, erased: 1 });
+    expect(payerDeletion.execute).toHaveBeenCalledExactlyOnceWith(DUE_YESTERDAY);
+    expect(payerDeletion.execute).not.toHaveBeenCalledWith(DUE_TOMORROW);
+  });
+
   it("shutdown aborts a pending backoff (no retry against a closing queue)", async () => {
     vi.useFakeTimers();
     try {

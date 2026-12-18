@@ -326,6 +326,32 @@ describe("PayerAccountController — own contact on GET /payer/me (PROF-1)", () 
     expect(result.phoneLast4).toBe("3210");
   });
 
+  it("carries deletion_scheduled_for ONLY while a deletion is pending (#3180 P-09)", async () => {
+    const due = new Date("2026-12-25T10:00:00.000Z");
+    for (const scheduledAt of [null, due] as const) {
+      const row = { ...rowFor(PAYER_A), deletionScheduledAt: scheduledAt } as Payer;
+      const repo = {
+        findById: vi.fn(async () => row),
+        decryptContact: vi.fn(() => ({
+          id: PAYER_A,
+          role: "employer" as const,
+          status: "active" as const,
+          email: "owner@self.example",
+          orgName: "Org",
+          phone: null,
+        })),
+      } as unknown as PayersRepository;
+      const me = await new PayerAccountController(
+        new PayerAccountService(repo, noopEvents(), makeOrgs(), makeProfiles()),
+      ).me(SELF);
+      if (scheduledAt) {
+        expect(me.deletion_scheduled_for).toBe("2026-12-25T10:00:00.000Z");
+      } else {
+        expect("deletion_scheduled_for" in me).toBe(false);
+      }
+    }
+  });
+
   it("reports registration_complete from the TENANT's company record", async () => {
     expect((await controllerWith({}).me(SELF)).registration_complete).toBe(true);
     const findById = vi.fn(async () => rowFor(PAYER_A));
@@ -1075,7 +1101,41 @@ describe("#2754 item 3 — a phone change on PATCH /payer/me", () => {
   });
 });
 
-describe("PayerAccountController — QA immediate delete (POST /payer/me/delete/immediate)", () => {
+describe("PayerAccountController - real self-serve deletion (#3180 P-09)", () => {
+  const SELF: AuthenticatedPayer = { id: PAYER_A, sid: "sid", role: "employer" };
+
+  function harness() {
+    const schedule = vi.fn(async () => ({ scheduled_for: "2026-12-25T00:00:00.000Z" }));
+    const cancel = vi.fn(async () => ({ cancelled: true }));
+    const controller = new PayerAccountController(
+      {} as PayerAccountService,
+      { schedule, cancel } as never,
+    );
+    return { controller, schedule, cancel };
+  }
+
+  it("DELETE /payer/me schedules for the GUARD principal only and returns scheduled_for", async () => {
+    const { controller, schedule } = harness();
+    await expect(controller.requestDelete(SELF, CTX)).resolves.toEqual({
+      scheduled_for: "2026-12-25T00:00:00.000Z",
+    });
+    expect(schedule).toHaveBeenCalledExactlyOnceWith(PAYER_A, CTX);
+  });
+
+  it("POST /payer/me/delete is the alias, same principal binding", async () => {
+    const { controller, schedule } = harness();
+    await controller.requestDeletePost(SELF, CTX);
+    expect(schedule).toHaveBeenCalledExactlyOnceWith(PAYER_A, CTX);
+  });
+
+  it("POST /payer/me/delete/cancel cancels for the GUARD principal only", async () => {
+    const { controller, cancel } = harness();
+    await expect(controller.cancelDelete(SELF, CTX)).resolves.toEqual({ cancelled: true });
+    expect(cancel).toHaveBeenCalledExactlyOnceWith(PAYER_A, CTX);
+  });
+});
+
+describe("PayerAccountController - QA immediate delete (POST /payer/me/delete/immediate)", () => {
   const SELF: AuthenticatedPayer = { id: PAYER_A, sid: "sid", role: "employer" };
 
   function controllerWithFlag(flag: boolean, execute = vi.fn(async () => ({ deleted: true }))) {

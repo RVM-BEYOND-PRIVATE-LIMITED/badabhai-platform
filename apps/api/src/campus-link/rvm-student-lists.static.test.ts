@@ -187,6 +187,9 @@ const COMPANY_ROUTES: Readonly<Record<string, RvmListClass>> = {
   "POST /payer/logout": NONE,
   "POST /payer/managed-hiring/callback-requests": NONE,
   "POST /payer/managed-hiring/orders": NONE,
+  "DELETE /payer/me": NONE, // #3180 - own account deletion schedule (no worker data)
+  "POST /payer/me/delete": NONE, // #3180 - own account deletion schedule alias
+  "POST /payer/me/delete/cancel": NONE, // #3180 - own account deletion cancel
   "POST /payer/me/delete/immediate": NONE,
   "POST /payer/me/phone-proof": NONE,
   "POST /payer/me/phone-proof/verify": NONE,

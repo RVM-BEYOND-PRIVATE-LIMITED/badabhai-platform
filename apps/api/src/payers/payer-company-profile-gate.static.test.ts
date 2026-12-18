@@ -112,6 +112,7 @@ describe("PayerCompanyProfileGuard — mounted everywhere PayerAuthGuard is", ()
   it("the exempt list is exactly the registration path (widening it is a reviewed change)", () => {
     expect([...COMPANY_PROFILE_GATE_EXEMPT].sort()).toEqual(
       [
+        "DELETE /payer/me",
         "GET /payer/company-profile",
         "GET /payer/me",
         "GET /payer/me/display-prefs",
@@ -121,6 +122,8 @@ describe("PayerCompanyProfileGuard — mounted everywhere PayerAuthGuard is", ()
         "PATCH /payer/me/display-prefs",
         "POST /payer/company-profile",
         "POST /payer/logout",
+        "POST /payer/me/delete",
+        "POST /payer/me/delete/cancel",
         "POST /payer/me/delete/immediate",
         "POST /payer/me/phone-proof",
         "POST /payer/me/phone-proof/verify",

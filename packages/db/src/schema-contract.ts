@@ -2668,6 +2668,23 @@ export const SCHEMA_REQUIREMENTS: readonly SchemaRequirement[] = [
       "SILENT. The table maps every BadaBhai admin to a Campus admin and says who owns each role; " +
       "a write grant lets any PostgREST role link itself to an admin account or revive a session",
   },
+  // #3180 (P-09) - payer self-serve account deletion grace marker. Every bare
+  // `select().from(payers)` / findById names every schema column, so the payer self-view and the
+  // schedule/cancel/erasure paths fail on an unmigrated database. APPLY-BEFORE-DEPLOY.
+  {
+    id: "0209-payers-deletion-scheduled",
+    migration: "0209_payer_account_deletion",
+    kind: "column",
+    table: "payers",
+    object: "deletion_scheduled_at",
+    requiredBy:
+      "PayersRepository.findById and every bare `select().from(payers)` (Drizzle names every " +
+      "model column) - GET/PATCH /payer/me, PayerAccountDeletionService.schedule/cancel/execute " +
+      "and the hourly account-deletion sweep's due-claim",
+    failureMode:
+      "LOUD: those payer reads/writes throw 42703 (column does not exist) and answer 500 after " +
+      "deploy until the migration is applied",
+  },
 ] as const;
 
 /** What the live database actually has, keyed by requirement id. */
