@@ -340,6 +340,7 @@ class HttpPayerApiClient implements PayerApiClient {
   /// The typed failure of a job WRITE — a create or an edit, on either
   /// contract — from its non-2xx response ([_jobWriteRejection] reads a 400).
   static PayerApiException _jobWriteFailure(PayerResponse res) {
+    if (res.statusCode == 403) return _apiFailure(res);
     final _JobWriteRejection rejection = _jobWriteRejection(res);
     return PayerApiException(
       res.statusCode,
@@ -347,6 +348,28 @@ class HttpPayerApiClient implements PayerApiClient {
       validationMessage: rejection.validationMessage,
       fieldErrors: rejection.fieldErrors,
     );
+  }
+
+  /// #3290 — a 403 `company_not_approved` carries `reason` and
+  /// `company_status` inside the API's `error` envelope (flat bodies read too).
+  static PayerApiException _apiFailure(PayerResponse res) {
+    if (res.statusCode == 403) {
+      final Object? error = res.body['error'];
+      final Object fields = error is Map ? error : res.body;
+      if (fields is Map) {
+        final Object? reason = fields['reason'];
+        if (reason == kCompanyNotApprovedReason) {
+          final Object? status = fields['company_status'];
+          return PayerApiException(
+            res.statusCode,
+            code: kCompanyNotApprovedReason,
+            reason: kCompanyNotApprovedReason,
+            companyStatus: status is String ? status : null,
+          );
+        }
+      }
+    }
+    return PayerApiException(res.statusCode);
   }
 
   /// The typed code + field-level messages for a failed job write.
@@ -594,7 +617,7 @@ class HttpPayerApiClient implements PayerApiClient {
   Future<JobPosting> _lifecycle(String id, String action) async {
     final PayerResponse res =
         await _http.send(PayerMethod.post, '/payer/job-postings/$id/$action');
-    if (!res.isSuccess) throw PayerApiException(res.statusCode);
+    if (!res.isSuccess) throw _apiFailure(res);
     return _jobFromRow(res.body);
   }
 
@@ -780,8 +803,9 @@ class HttpPayerApiClient implements PayerApiClient {
         if (area != null && area.isNotEmpty) 'area': area,
       },
     );
-    // 400 draft incomplete · 409 already published / not ready · 404 unknown.
-    if (!res.isSuccess) throw PayerApiException(res.statusCode);
+    // 400 draft incomplete · 409 already published / not ready · 403 company
+    // not approved · 404 unknown.
+    if (!res.isSuccess) throw _apiFailure(res);
     final Object? id = res.body['job_posting_id'] ?? res.body['jobPostingId'];
     // A 2xx without the created id is contract breakage — do NOT report a
     // success the caller cannot route to.
@@ -1439,7 +1463,7 @@ class HttpPayerApiClient implements PayerApiClient {
   Future<AgencyJobView> _agencyLifecycle(String id, String action) async {
     final PayerResponse res =
         await _http.send(PayerMethod.post, '/payer/agency/jobs/$id/$action');
-    if (!res.isSuccess) throw PayerApiException(res.statusCode);
+    if (!res.isSuccess) throw _apiFailure(res);
     return AgencyJobView.fromJson(res.body);
   }
 

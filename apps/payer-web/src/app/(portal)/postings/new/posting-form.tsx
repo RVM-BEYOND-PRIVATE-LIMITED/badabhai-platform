@@ -65,6 +65,7 @@ import { CHECKOUT_SEE_CREDITS } from "../../../../lib/checkout-messages";
 import { useToast } from "../../../../components/ds/toast-provider";
 import type { PostingOptions } from "../../../../lib/contracts";
 import { withPublishedReach } from "../../../../lib/published-reach";
+import { withCompanyApprovalBlocked } from "../../../../lib/company-approval-messages";
 import { usePortalNavigation } from "../../../../components/portal-navigation";
 import type { MatchSelection } from "./match-skill-picker";
 import { TradePostingFields, derivedMatchSkills, type TradeFormValue } from "../trade-fields";
@@ -540,6 +541,15 @@ export function PostingForm({
       if (res.ok) {
         setNavigating(true);
         draft.discard();
+        if (res.approvalStatus) {
+          // #3285/#3290 — created as a draft, but the company approval gate refused to publish
+          // it: open the draft's edit page with the waiting-for-approval state shown.
+          navigate(withCompanyApprovalBlocked(`/postings/${res.postingId}/edit`, res.approvalStatus), {
+            pendingLabel: "Edit posting",
+            refresh: true,
+          });
+          return;
+        }
         if (res.tradeRequired) {
           // #2645 — created, but the API would not put it live without one of the 16 trades:
           // open the new draft's edit page refused AT its trade picker.

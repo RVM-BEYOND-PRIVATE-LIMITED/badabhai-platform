@@ -19,6 +19,10 @@ import {
 } from "../../../lib/price-confirmation";
 import type { PostingSummary } from "../../../lib/contracts";
 import { rethrowNavigation } from "../../../lib/navigation-signal";
+import {
+  companyApprovalBlockedMessage,
+  companyNotApprovedStatus,
+} from "../../../lib/company-approval-messages";
 
 /**
  * Job-management Server Actions (ADR-0019 Phase 1 — LIVE).
@@ -75,6 +79,8 @@ export async function resumePostingAction(input: {
     return { ok: true, posting };
   } catch (err) {
     rethrowNavigation(err);
+    const approval = companyNotApprovedStatus(err);
+    if (approval) return { ok: false, error: companyApprovalBlockedMessage(approval) };
     return { ok: false, error: "Could not resume the posting right now. Please retry." };
   }
 }

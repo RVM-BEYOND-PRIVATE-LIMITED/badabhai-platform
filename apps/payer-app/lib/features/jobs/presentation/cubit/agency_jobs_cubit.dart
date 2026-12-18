@@ -164,6 +164,11 @@ class AgencyJobsCubit extends Cubit<AgencyJobsState> {
       await _refresh();
       return JobActionResult.ok(okMessage);
     } on PayerApiException catch (e) {
+      // #3290 — the company approval gate is not a generic/session error.
+      if (e.isCompanyNotApproved) {
+        return JobActionResult.fail(
+            companyApprovalBlockedMessage(e.companyStatus));
+      }
       // #1652 — checked BEFORE the blanket 400 below: a set-and-cleared edit
       // is a 400 too, and the wrong reason would be named.
       if (e.isSetAndCleared) {

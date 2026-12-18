@@ -211,7 +211,11 @@ async function readForbidden(path: string, res: Response): Promise<PayerForbidde
     : [];
   const code =
     typeof fields.code === "string" && fields.code.length > 0 ? fields.code : null;
-  return new PayerForbiddenError(path, reasonOf(fields), missing, code);
+  const companyStatus =
+    typeof fields.company_status === "string" && fields.company_status.length > 0
+      ? fields.company_status
+      : null;
+  return new PayerForbiddenError(path, reasonOf(fields), missing, code, companyStatus);
 }
 
 /**

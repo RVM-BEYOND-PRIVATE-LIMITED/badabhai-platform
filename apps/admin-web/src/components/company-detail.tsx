@@ -5,7 +5,11 @@ import type { AdminPaymentHistory } from "../lib/payment-history";
 import type { CreditsView, JobPostingListItem } from "../lib/entities";
 import type { EntityTimeline } from "../lib/events";
 import { displayName, identityPosture, NAME_UNREADABLE } from "../lib/identity";
-import { COMPANY_AGENCY_TYPE_LABELS, COMPANY_KIND_LABELS } from "../lib/company-vocabulary";
+import {
+  COMPANY_AGENCY_TYPE_LABELS,
+  COMPANY_KIND_LABELS,
+  companyPostingsBlockedReason,
+} from "../lib/company-vocabulary";
 import { formatCount, formatDate, shortId, timestampTitle } from "../lib/format";
 import { customerHref } from "../lib/customer";
 import { PageHeader } from "./page-header";
@@ -102,6 +106,10 @@ export function CompanyDetailView(props: CompanyDetailViewProps) {
   const noun = kindLabel.toLowerCase();
   const balance = paymentHistory?.totals.balance ?? null;
   const timelineHref = mayReadEvents ? `${customerHref(company.id)}/timeline` : null;
+  const companyApprovalNotice = companyPostingsBlockedReason(
+    company.verification_status,
+    company.kind === "employer" ? "company" : "agency",
+  );
 
   return (
     <div className="page page--reading">
@@ -188,6 +196,11 @@ export function CompanyDetailView(props: CompanyDetailViewProps) {
           <strong>Suspended.</strong> Its postings are hidden from the worker feed and its
           sessions are revoked. Reinstate returns the login to{" "}
           <strong>{company.previous_status ?? "its previous state"}</strong>.
+        </section>
+      )}
+      {companyApprovalNotice && (
+        <section className="notice notice--warn" role="status">
+          <strong>Postings blocked.</strong> {companyApprovalNotice}
         </section>
       )}
 

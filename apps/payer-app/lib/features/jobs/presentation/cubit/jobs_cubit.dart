@@ -262,6 +262,11 @@ class JobsCubit extends Cubit<JobsState> {
       await _refresh();
       return JobActionResult.ok(okMessage);
     } on PayerApiException catch (e) {
+      // #3290 — the company approval gate is not a generic/session error.
+      if (e.isCompanyNotApproved) {
+        return JobActionResult.fail(
+            companyApprovalBlockedMessage(e.companyStatus));
+      }
       // #1652 — a set-and-cleared edit is named for what it is: retrying the
       // same save cannot succeed.
       if (e.isSetAndCleared) {

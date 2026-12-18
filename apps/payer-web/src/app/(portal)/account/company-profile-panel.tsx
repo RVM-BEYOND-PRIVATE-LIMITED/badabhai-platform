@@ -6,6 +6,7 @@ import type { CompanyProfile } from "../../../lib/contracts";
 import { Badge, Button } from "../../../components/ds";
 import { CompanyProfileForm } from "./company-profile-form";
 import { COMPANY_PROFILE_VERIFICATION_LABEL } from "./company-profile-messages";
+import { companyApprovalBlockedMessage } from "../../../lib/company-approval-messages";
 
 /**
  * #3109 — the Account company-profile panel: a READ-ONLY summary by default, with an
@@ -110,6 +111,9 @@ function facts(current: CompanyProfile): ReactNode {
         <Badge tone={VERIFICATION_TONE[current.verification_status]} upper>
           {COMPANY_PROFILE_VERIFICATION_LABEL[current.verification_status]}
         </Badge>
+        {current.verification_status !== "verified" ? (
+          <p className="field__help">{companyApprovalBlockedMessage(current.verification_status)}</p>
+        ) : null}
       </dd>
       <dt className="kv__k">GSTIN</dt>
       <dd className="kv__v bb-mono">{value(contact?.gst_number)}</dd>

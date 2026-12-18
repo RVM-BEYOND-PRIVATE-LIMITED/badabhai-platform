@@ -98,6 +98,15 @@ enum PublishOutcome {
 
   /// #2635 — refused before sending: no trade (one of the 16) was picked.
   tradeRequired,
+
+  /// #3290 — the company is waiting for admin approval.
+  approvalPending,
+
+  /// #3290 — the company's approval was rejected.
+  approvalRejected,
+
+  /// #3290 — the company's approval is suspended.
+  approvalSuspended,
 }
 
 class JobPostingChatState extends Equatable {
@@ -386,7 +395,8 @@ class JobPostingChatBloc
       messages: redrawn,
       draft: resuming ? transcript.draft : null,
       draftReady: resuming ? transcript.draftReady : null,
-      followups: resuming && redrawn != null ? transcript.suggestedReplies : null,
+      followups:
+          resuming && redrawn != null ? transcript.suggestedReplies : null,
     ));
   }
 
@@ -593,6 +603,17 @@ class JobPostingChatBloc
         unsetCardFields: result.unsetCardFields,
       ));
     } on PayerApiException catch (e) {
+      if (e.isCompanyNotApproved) {
+        emit(state.copyWith(
+          publishing: false,
+          publishOutcome: switch (e.companyStatus) {
+            'rejected' => PublishOutcome.approvalRejected,
+            'suspended' => PublishOutcome.approvalSuspended,
+            _ => PublishOutcome.approvalPending,
+          },
+        ));
+        return;
+      }
       emit(state.copyWith(
         publishing: false,
         publishOutcome: switch (e.statusCode) {

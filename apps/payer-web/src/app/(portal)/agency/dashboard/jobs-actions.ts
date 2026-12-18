@@ -13,6 +13,10 @@ import {
 import { requireAgent } from "../../../../lib/auth/roles";
 import { workerCardGap } from "../../../../lib/worker-card-gap";
 import { rethrowNavigation } from "../../../../lib/navigation-signal";
+import {
+  companyApprovalBlockedMessage,
+  companyNotApprovedStatus,
+} from "../../../../lib/company-approval-messages";
 
 /**
  * Agency job lifecycle + CRUD Server Actions (ADR-0022, LIVE).
@@ -101,6 +105,8 @@ export async function createAgencyJobAction(input: unknown): Promise<AgencyJobMu
     return { ok: true, job };
   } catch (err) {
     rethrowNavigation(err);
+    const approval = companyNotApprovedStatus(err);
+    if (approval) return { ok: false, error: companyApprovalBlockedMessage(approval) };
     return { ok: false, error: "Could not create the posting right now. Please retry." };
   }
 }
@@ -149,6 +155,8 @@ export async function resumeAgencyJobAction(input: {
     return { ok: true, job };
   } catch (err) {
     rethrowNavigation(err);
+    const approval = companyNotApprovedStatus(err);
+    if (approval) return { ok: false, error: companyApprovalBlockedMessage(approval) };
     return { ok: false, error: "Could not resume the posting right now. Please retry." };
   }
 }

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PayerValidationError } from "../../../../../lib/payer-errors";
+import { PayerForbiddenError, PayerValidationError } from "../../../../../lib/payer-errors";
+import { companyApprovalBlockedMessage } from "../../../../../lib/company-approval-messages";
 
 /**
  * AI job-posting chat Server Actions (#1912). The chat has no per-field inputs, so a
@@ -112,4 +113,17 @@ describe("publishJobPostingChatAction (#1912)", () => {
     expect(res).toEqual({ ok: false, error: "Keep the area under 120 characters." });
     expect(publishJobPostingChatSession).not.toHaveBeenCalled();
   });
+});
+
+describe("publishJobPostingChatAction — #3285/#3290 company approval gate", () => {
+  it.each(["pending", "rejected", "suspended"] as const)(
+    "a %s approval refusal says why publishing is blocked",
+    async (status) => {
+      publishJobPostingChatSession.mockRejectedValueOnce(
+        new PayerForbiddenError("/payer/job-posting-chat/sessions/x/publish", "company_not_approved", [], null, status),
+      );
+      const res = await publishJobPostingChatAction({ sessionId: SESSION, roleKind: TRADE });
+      expect(res).toEqual({ ok: false, error: companyApprovalBlockedMessage(status) });
+    },
+  );
 });

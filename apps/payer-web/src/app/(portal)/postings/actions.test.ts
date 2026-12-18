@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PriceMismatchError, PurchaseOptionChangedError } from "../../../lib/payer-errors";
+import { PayerForbiddenError, PriceMismatchError, PurchaseOptionChangedError } from "../../../lib/payer-errors";
+import { companyApprovalBlockedMessage } from "../../../lib/company-approval-messages";
 import { PRICE_UNREADABLE_MESSAGE } from "../../../lib/price-confirmation";
 import type { PostingSummary } from "../../../lib/contracts";
 
@@ -232,4 +233,17 @@ describe("#2085 L1 — topUpQuotaAction: the confirmed tier, or 'this option cha
     expect(topUpPostingQuota).toHaveBeenCalledTimes(1);
     expect(revalidatePath).toHaveBeenCalledWith("/postings");
   });
+});
+
+describe("resumePostingAction — #3285/#3290 company approval gate", () => {
+  it.each(["pending", "rejected", "suspended"] as const)(
+    "a %s approval refusal says why publishing is blocked",
+    async (status) => {
+      resumePosting.mockRejectedValueOnce(
+        new PayerForbiddenError("/payer/job-postings/x/resume", "company_not_approved", [], null, status),
+      );
+      const res = await resumePostingAction({ postingId: ID });
+      expect(res).toEqual({ ok: false, error: companyApprovalBlockedMessage(status) });
+    },
+  );
 });

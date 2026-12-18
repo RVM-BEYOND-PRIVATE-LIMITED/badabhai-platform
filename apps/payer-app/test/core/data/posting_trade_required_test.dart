@@ -168,6 +168,48 @@ void main() {
     });
   });
 
+  group('#3290 — a 403 company_not_approved is typed with its company status',
+      () {
+    http.Response notApproved(String status) => _json(
+          <String, dynamic>{
+            'statusCode': 403,
+            'error': <String, dynamic>{
+              'statusCode': 403,
+              'error': 'Forbidden',
+              'message': 'Your company is waiting for admin approval.',
+              'reason': 'company_not_approved',
+              'company_status': status,
+            },
+          },
+          403,
+        );
+
+    test('publish carries reason and company_status', () async {
+      for (final String status in <String>[
+        'pending',
+        'rejected',
+        'suspended'
+      ]) {
+        final PayerApiException e =
+            await _patchFailure(notApproved(status), status: 'open');
+        expect(e.statusCode, 403);
+        expect(e.isCompanyNotApproved, isTrue);
+        expect(e.reason, kCompanyNotApprovedReason);
+        expect(e.companyStatus, status);
+      }
+    });
+
+    test('an ordinary 403 is not mistaken for it', () async {
+      final PayerApiException e = await _patchFailure(
+        _json(<String, dynamic>{'statusCode': 403, 'message': 'Not allowed'},
+            403),
+        status: 'open',
+      );
+      expect(e.isCompanyNotApproved, isFalse);
+      expect(e.companyStatus, isNull);
+    });
+  });
+
   group('POST /payer/match/reach-preview — role_kind', () {
     http.Response preview() => _json(<String, dynamic>{
           'skills': <dynamic>[],

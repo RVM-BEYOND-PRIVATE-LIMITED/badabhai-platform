@@ -107,7 +107,8 @@ class _FakeRepo implements JobPostingChatRepository {
     publishedArea = area;
     final PayerApiException? err = publishError;
     if (err != null) throw err;
-    return PublishJobResult(jobPostingId: 'job-9', unmappedFields: unmappedFields);
+    return PublishJobResult(
+        jobPostingId: 'job-9', unmappedFields: unmappedFields);
   }
 }
 
@@ -188,7 +189,8 @@ void main() {
       await bloc.close();
     });
 
-    test('CROSS-DEVICE resume binds the given session, hydrates the transcript '
+    test(
+        'CROSS-DEVICE resume binds the given session, hydrates the transcript '
         'AND the draft — no new session is opened', () async {
       // The web-started conversation, picked up on the phone. The draft must
       // come back with it: making the payer re-answer to see what they already
@@ -244,8 +246,12 @@ void main() {
       bloc.add(const JobPostingChatMessageSent('CNC Setter chahiye'));
       await bloc.stream.firstWhere((JobPostingChatState s) => !s.sending);
 
-      expect(bloc.state.messages.map((ChatMessage m) => m.text).toList(),
-          <String>[kJobPostingChatOpeningText, 'CNC Setter chahiye', 'Kitne log?']);
+      expect(
+          bloc.state.messages.map((ChatMessage m) => m.text).toList(), <String>[
+        kJobPostingChatOpeningText,
+        'CNC Setter chahiye',
+        'Kitne log?'
+      ]);
       expect(bloc.state.followups, <String>['1', '2-5']);
       expect(bloc.state.draft.roleTitle, 'CNC Setter');
       await bloc.close();
@@ -286,7 +292,8 @@ void main() {
 
       expect(bloc.state.messages.last.status, ChatSendStatus.failed);
       expect(bloc.state.messages.length, 2,
-          reason: 'no assistant bubble is invented for a send that never landed');
+          reason:
+              'no assistant bubble is invented for a send that never landed');
       await bloc.close();
     });
 
@@ -299,12 +306,14 @@ void main() {
       final _FakeRepo repo = _FakeRepo(turns: <JobPostingChatTurn>[
         _turn(
           ready: true,
-          draft: const JobPostingDraft(roleTitle: 'CNC Setter', vacancyBand: '2-5'),
+          draft: const JobPostingDraft(
+              roleTitle: 'CNC Setter', vacancyBand: '2-5'),
         ),
         // The re-ask fixture: active, draft_ready:false, the refused title nulled.
         _turn(
           ready: false,
-          reply: "Workers see the job title, so it can't include a company name. "
+          reply:
+              "Workers see the job title, so it can't include a company name. "
               'What is the job title — for example CNC Operator, MIG Welder or Plumber?',
           draft: const JobPostingDraft(vacancyBand: '2-5'),
         ),
@@ -322,7 +331,8 @@ void main() {
           (JobPostingChatState s) => s.messages.length >= 5 && !s.sending);
 
       expect(bloc.state.draftReady, isFalse,
-          reason: 'the server re-asked a field; Publish must go back to disarmed');
+          reason:
+              'the server re-asked a field; Publish must go back to disarmed');
       expect(bloc.state.draft.roleTitle, isNull,
           reason: 'the refused title is null in the re-ask draft');
       await bloc.close();
@@ -331,7 +341,8 @@ void main() {
     test('a BLOCKED turn is the one real transient false — it keeps readiness',
         () async {
       final _FakeRepo repo = _FakeRepo(turns: <JobPostingChatTurn>[
-        _turn(ready: true, draft: const JobPostingDraft(roleTitle: 'CNC Setter')),
+        _turn(
+            ready: true, draft: const JobPostingDraft(roleTitle: 'CNC Setter')),
         _turn(reply: 'Dobara likhiye', blocked: true),
       ]);
       final JobPostingChatBloc bloc = JobPostingChatBloc(repo);
@@ -407,7 +418,8 @@ void main() {
     test('success carries the server unmapped_fields onto state for the notice',
         () async {
       final JobPostingChatBloc bloc = await _withTrades(
-        _FakeRepo(unmappedFields: const <String>['pay_min', 'pay_max', 'shift']),
+        _FakeRepo(
+            unmappedFields: const <String>['pay_min', 'pay_max', 'shift']),
       );
       bloc.add(const JobPostingChatPublishRequested(roleKind: 'welder'));
       await bloc.stream.firstWhere(
@@ -440,8 +452,7 @@ void main() {
       }
     });
 
-    test('carries the publish-step trade to the repository (#2490)',
-        () async {
+    test('carries the publish-step trade to the repository (#2490)', () async {
       final _FakeRepo repo = _FakeRepo();
       final JobPostingChatBloc bloc = await _withTrades(repo);
       bloc.add(const JobPostingChatPublishRequested(roleKind: 'cnc_turner'));
@@ -494,8 +505,7 @@ void main() {
       await bloc.close();
     });
 
-    test('a second refused tap is still heard by the screen (#2635)',
-        () async {
+    test('a second refused tap is still heard by the screen (#2635)', () async {
       final JobPostingChatBloc bloc = await _withTrades(_FakeRepo());
       final List<PublishOutcome> outcomes = <PublishOutcome>[];
       final sub = bloc.stream
@@ -521,7 +531,8 @@ void main() {
       final _FakeRepo repo = _FakeRepo();
       final JobPostingChatBloc bloc = await _withTrades(repo);
       bloc.add(
-        const JobPostingChatPublishRequested(roleKind: 'welder', area: 'Chakan'),
+        const JobPostingChatPublishRequested(
+            roleKind: 'welder', area: 'Chakan'),
       );
       await bloc.stream.firstWhere(
           (JobPostingChatState s) => s.publishOutcome != PublishOutcome.none);
@@ -540,5 +551,34 @@ void main() {
       expect(repo.publishedArea, isNull);
       await bloc.close();
     });
+  });
+
+  group('#3290 — company approval gate on chat publish', () {
+    for (final (String status, PublishOutcome outcome)
+        in <(String, PublishOutcome)>[
+      ('pending', PublishOutcome.approvalPending),
+      ('rejected', PublishOutcome.approvalRejected),
+      ('suspended', PublishOutcome.approvalSuspended),
+    ]) {
+      test('a $status company gets $outcome', () async {
+        final JobPostingChatBloc bloc = await _withTrades(
+          _FakeRepo(
+            publishError: PayerApiException(
+              403,
+              code: kCompanyNotApprovedReason,
+              reason: kCompanyNotApprovedReason,
+              companyStatus: status,
+            ),
+          ),
+        );
+        bloc.add(const JobPostingChatPublishRequested(roleKind: 'welder'));
+        await bloc.stream.firstWhere(
+            (JobPostingChatState s) => s.publishOutcome != PublishOutcome.none);
+
+        expect(bloc.state.publishOutcome, outcome);
+        expect(bloc.state.publishing, isFalse);
+        await bloc.close();
+      });
+    }
   });
 }

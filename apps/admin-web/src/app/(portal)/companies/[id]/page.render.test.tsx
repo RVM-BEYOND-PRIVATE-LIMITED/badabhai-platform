@@ -332,3 +332,21 @@ describe("Timeline", () => {
     expect(stub.calls).not.toContain("timeline");
   });
 });
+
+describe("approval block notice (#3286)", () => {
+  it("says why postings are blocked for pending, rejected and suspended companies, never for verified", async () => {
+    for (const [status, words] of [
+      ["pending", "Postings are blocked until an admin approves this company. It can still sign in and save drafts."],
+      ["rejected", "Postings are blocked, and its open jobs are hidden from workers and students until an admin approves this company again."],
+      ["suspended", "Postings are blocked, and its open jobs are hidden from workers and students until an admin approves this company again."],
+    ] as const) {
+      stub.company = { ...COMPANY, verification_status: status };
+      const out = await render();
+      expect(out).toContain("Postings blocked.");
+      expect(out).toContain(words);
+    }
+    stub.company = COMPANY;
+    const verified = await render();
+    expect(verified).not.toContain("Postings blocked.");
+  });
+});

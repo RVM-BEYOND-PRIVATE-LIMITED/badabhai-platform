@@ -17,6 +17,10 @@ import { isPayerValidationError } from "../../../../../lib/payer-errors";
 import { roleKindInputSchema } from "../../../../../lib/job-roles";
 import { POSTING_TRADE_REQUIRED_MESSAGE } from "../../../../../lib/posting-trades";
 import { rethrowNavigation } from "../../../../../lib/navigation-signal";
+import {
+  companyApprovalBlockedMessage,
+  companyNotApprovedStatus,
+} from "../../../../../lib/company-approval-messages";
 
 /**
  * AI job-posting chat Server Actions (ADR-0035 — the 5 frozen payer-authed endpoints).
@@ -152,6 +156,8 @@ export async function publishJobPostingChatAction(input: {
     };
   } catch (e) {
     rethrowNavigation(e);
+    const approval = companyNotApprovedStatus(e);
+    if (approval) return { ok: false, error: companyApprovalBlockedMessage(approval) };
     // #1912 — a validation 400 carries `issues[].path` + a static, field-NAMING message
     // (e.g. "remove contact details from the title"). Surface it: the chat has no per-field
     // inputs, so the named message IS the field-level error the payer needs, not the

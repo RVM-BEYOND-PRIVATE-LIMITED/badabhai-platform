@@ -353,3 +353,35 @@ describe("httpStatusOf — an error made OUTSIDE the transport, in exactly its m
     expect(httpStatusOf(e)).toBe(404);
   });
 });
+
+describe("#3290 — a company_not_approved 403 carries reason and company_status", () => {
+  it.each(["pending", "rejected", "suspended"] as const)("%s", async (companyStatus) => {
+    const e = await thrownFor(
+      json(
+        {
+          statusCode: 403,
+          error: {
+            statusCode: 403,
+            error: "Forbidden",
+            message: "Your company is waiting for admin approval.",
+            reason: "company_not_approved",
+            company_status: companyStatus,
+          },
+        },
+        403,
+      ),
+    );
+    expect(e).toBeInstanceOf(PayerForbiddenError);
+    const err = e as InstanceType<typeof PayerForbiddenError>;
+    expect(err.reason).toBe("company_not_approved");
+    expect(err.companyStatus).toBe(companyStatus);
+    expect(err.code).toBeNull();
+    expect(err.missing).toEqual([]);
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("an ordinary 403 names no company status", async () => {
+    const e = await thrownFor(json({ statusCode: 403, message: "Not allowed" }, 403));
+    expect((e as InstanceType<typeof PayerForbiddenError>).companyStatus).toBeNull();
+  });
+});

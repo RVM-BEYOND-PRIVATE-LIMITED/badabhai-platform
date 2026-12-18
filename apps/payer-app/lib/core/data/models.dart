@@ -1142,6 +1142,8 @@ class PayerApiException implements Exception {
   const PayerApiException(
     this.statusCode, {
     this.code,
+    this.reason,
+    this.companyStatus,
     this.validationMessage,
     this.fieldErrors = const <String, String>{},
   });
@@ -1150,6 +1152,14 @@ class PayerApiException implements Exception {
 
   /// Optional opaque server error code (never PII).
   final String? code;
+
+  /// #3290 — the server's machine-readable `error.reason` when it names one
+  /// (`company_not_approved` on a refused publish / resume / agency create).
+  final String? reason;
+
+  /// #3290 — with [isCompanyNotApproved], the company's approval state
+  /// (`pending` | `rejected` | `suspended`).
+  final String? companyStatus;
 
   /// The server's first FIELD-level validation message, already made
   /// human-readable (e.g. `Job title: Must not contain a company name.`).
@@ -1176,6 +1186,11 @@ class PayerApiException implements Exception {
   /// #2635 — a company job write refused because the job would be live
   /// without one of the 16 trades (see [kPostingTradeRequiredCode]).
   bool get isPostingTradeRequired => code == kPostingTradeRequiredCode;
+
+  /// #3290 — a publish / resume / agency create refused because the company is
+  /// not yet approved by an admin (`pending`, `rejected` or `suspended`).
+  bool get isCompanyNotApproved =>
+      reason == kCompanyNotApprovedReason || code == kCompanyNotApprovedReason;
 
   /// #2746 — targeting sent with an audience that has no RVM part.
   bool get isTargetingNeedsRvmAudience =>
@@ -1249,6 +1264,24 @@ const String kPostingTradeRequiredCode = 'posting_trade_required';
 /// forms' own refusal when a company job has no trade picked yet, so one rule
 /// reads one way wherever it is met.
 const String kPostingTradeRequiredMessage = 'Pick a trade';
+
+/// #3290 — the server's `error.reason` on a publish / resume / agency create
+/// refused because the company is not approved by an admin yet.
+const String kCompanyNotApprovedReason = 'company_not_approved';
+
+/// #3290 — the clear copy for a company approval refusal, by its status.
+const String kCompanyApprovalPendingMessage =
+    'Your company is waiting for admin approval. You can save drafts, but you cannot publish yet.';
+const String kCompanyApprovalRejectedMessage =
+    "Your company's approval was rejected, so you cannot publish. You can still sign in and save drafts; your open jobs are hidden until an admin approves the company again.";
+const String kCompanyApprovalSuspendedMessage =
+    "Your company's approval is suspended, so you cannot publish. You can still sign in and save drafts; your open jobs are hidden until an admin approves the company again.";
+
+String companyApprovalBlockedMessage(String? status) => switch (status) {
+      'rejected' => kCompanyApprovalRejectedMessage,
+      'suspended' => kCompanyApprovalSuspendedMessage,
+      _ => kCompanyApprovalPendingMessage,
+    };
 
 /// #2746 — the server's `error.reason` when targeting is sent with an audience
 /// that has no RVM part.

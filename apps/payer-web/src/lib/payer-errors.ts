@@ -106,17 +106,25 @@ export class PayerForbiddenError extends PayerHttpError {
    * names none. Compared case-insensitively through {@link isCompanyProfileIncomplete}.
    */
   readonly code: string | null;
+  /**
+   * #3290 — the company's approval state when the API refused a publish/resume/order with
+   * `reason: company_not_approved` (`pending` | `rejected` | `suspended`); null for every other
+   * 403. The message for each state lives in `company-approval-messages.ts`.
+   */
+  readonly companyStatus: string | null;
 
   constructor(
     path: string,
     reason: string | null = null,
     missing: readonly string[] = [],
     code: string | null = null,
+    companyStatus: string | null = null,
   ) {
     super(path, 403);
     this.reason = reason;
     this.missing = missing;
     this.code = code;
+    this.companyStatus = companyStatus;
   }
 }
 
