@@ -4,10 +4,12 @@ import { PostingTradesService } from "../posting-trades/posting-trades.service";
 import {
   CAMPUS_LINK_BASE_PATH,
   CAMPUS_TRADE_ROLE_KIND,
+  type CampusMatchSkillsSchema,
   type CampusTradeCatalogueSchema,
   type CampusTradeFormSchema,
 } from "./campus-link.contract";
 import { CampusServiceGuard } from "./campus-service.guard";
+import { toCampusMatchSkills } from "./campus-match-skills.mapper";
 import { toCampusCatalogue, toCampusForm } from "./campus-trades.mapper";
 
 /**
@@ -28,6 +30,13 @@ import { toCampusCatalogue, toCampusForm } from "./campus-trades.mapper";
 @UseGuards(CampusServiceGuard)
 export class CampusTradesController {
   constructor(private readonly trades: PostingTradesService) {}
+
+  // #3301 — the related-skill pairs, posting scope and labels for Campus's matching copy. Built
+  // from the single taxonomy source, versioned like the two trade answers.
+  @Get("match-skills")
+  matchSkills(): z.input<typeof CampusMatchSkillsSchema> {
+    return toCampusMatchSkills();
+  }
 
   // Declared before `:role_kind`, so "catalogue" is never read as a role kind.
   @Get("trades/catalogue")

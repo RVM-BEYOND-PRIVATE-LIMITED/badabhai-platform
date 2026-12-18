@@ -12,6 +12,7 @@ import type {
   CampusDriveRequestPageSchema,
   CampusDriveRequestSchema,
   CampusGroup1PageSchema,
+  CampusMatchSkillsSchema,
   CampusPostForCompanyBodySchema,
   CampusPostForCompanyResponseSchema,
   CampusPostingPageSchema,
@@ -351,4 +352,17 @@ export const GROUP_1_PAGE_EXAMPLE: z.input<typeof CampusGroup1PageSchema> = {
   computed_at: "2026-12-15T04:00:00.000Z",
   student_refs: ["0f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a", "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"],
   next_cursor: null,
+};
+
+/**
+ * #3301 — the matching taxonomy on the Campus API, shortened to one pair, one scope id and one
+ * label. The real answer lists every pair in `MATCH_SKILL_RELATION_PAIRS`, every id in
+ * `POSTING_SCOPE_SKILL_IDS`, and every label in `MATCH_SKILLS`; `match_version` is the sha256 of
+ * the rest as canonical JSON and the contract test recomputes it.
+ */
+export const MATCH_SKILLS_EXAMPLE: z.input<typeof CampusMatchSkillsSchema> = {
+  match_version: "44f800c8240a727eaf659d0fb149547709bfd1eb1d5a917e5c380d67f5c97075",
+  related_skill_pairs: [["mskill_hmc_operator", "mskill_vmc_operator"]],
+  scope_skill_ids: ["mskill_vmc_operator"],
+  skill_labels: { mskill_vmc_operator: "VMC Operator" },
 };

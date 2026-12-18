@@ -971,6 +971,27 @@ export const CampusTradeFormSchema = z.object({
   questions: z.array(CampusTradeQuestionSchema),
 });
 
+// ─── GET match-skills (#3301, Campus job v2 B1) ──────────────────────────────────────────
+
+/** A match skill id from the closed `mskill_*` vocabulary. */
+export const CampusMatchSkillIdSchema = z.string().regex(/^mskill_[a-z0-9_]+$/);
+
+/**
+ * #3301 — the related-skill pairs, the posting scope and the vocabulary's labels for Campus's
+ * copy of the engine's matching rules (Campus job v2 B1, owner ruling R7 of 17 Dec 2026).
+ *
+ * Built from the SINGLE taxonomy source: `MATCH_SKILL_RELATION_PAIRS` (undirected pairs, one entry
+ * per edge), `POSTING_SCOPE_SKILL_IDS` (the 16-trade scope) and `MATCH_SKILLS` labels through
+ * `matchSkillLabel`. `match_version` is the sha256 hex of the rest as canonical JSON, matching
+ * `catalogue_version` / `form_version`. A response is OPEN like every other Campus shape.
+ */
+export const CampusMatchSkillsSchema = z.object({
+  match_version: ContentHashSchema,
+  related_skill_pairs: z.array(z.tuple([CampusMatchSkillIdSchema, CampusMatchSkillIdSchema])),
+  scope_skill_ids: z.array(CampusMatchSkillIdSchema),
+  skill_labels: z.record(CampusMatchSkillIdSchema, z.string().min(1)),
+});
+
 // ─── GET job-postings/:id/group-1-students ───────────────────────────────────
 
 /**

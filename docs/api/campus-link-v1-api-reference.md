@@ -85,6 +85,7 @@ Every error uses the api's envelope: `{ statusCode, error: { code, message? }, r
 | `GET waivers`                       | The waivers in force, with the opens each paid for      | #2750      |
 | `GET trades/catalogue`              | The trade picker for the Campus profile form (#3204)    | **new**    |
 | `GET trades/:role_kind`             | One trade's levels and skills for the Campus form       | **new**    |
+| `GET match-skills`                  | Related-skill pairs, posting scope and labels (#3301)   | **new**    |
 | `GET job-postings/:id/group-1-students` | Group 1 students for one job, `student_ref`s only | **new**    |
 
 The two waiver routes (#2750 item 5) answer a neutral 404 until BadaBhai's credit rules are
@@ -865,6 +866,41 @@ characters).
   fields are in `docs/api/student-import-cli.md`, "Skills and months".
 - `404` (no body code) for a trade that does not exist or is switched off, exactly as for an unknown
   route. Cache each trade's form with the catalogue.
+
+### GET match-skills
+
+**New (Campus job v2, B1, #3301).** The matching taxonomy Campus copies for campus-drive `trade`
+jobs: the related-skill pairs, the posting scope and the vocabulary's labels. Built from the SINGLE
+source in `packages/taxonomy` — `MATCH_SKILL_RELATION_PAIRS`, `POSTING_SCOPE_SKILL_IDS` and
+`matchSkillLabel` — so a pair, scope id or label changes here with no second list to maintain.
+
+No query. Read-only: no `Idempotency-Key`, no event; the guard writes the audit row as for every
+call, and the route answers a neutral 404 while `CAMPUS_LINK_ENABLED` is off. The CI example is
+`MATCH_SKILLS_EXAMPLE` in `campus-link.examples.ts` (shortened to one pair, one scope id and one
+label); the contract test parses it and recomputes its version.
+
+```json
+{
+  "match_version": "44f800c8240a727eaf659d0fb149547709bfd1eb1d5a917e5c380d67f5c97075",
+  "related_skill_pairs": [["mskill_hmc_operator", "mskill_vmc_operator"]],
+  "scope_skill_ids": ["mskill_vmc_operator"],
+  "skill_labels": { "mskill_vmc_operator": "VMC Operator" }
+}
+```
+
+- `related_skill_pairs`: one undirected entry per curated relation, sorted within each pair and
+  across the list (the exact `MATCH_SKILL_RELATION_PAIRS` export). Campus expands each pair both
+  ways and sorts per skill. There are no hops or distances.
+- `scope_skill_ids`: the exact `POSTING_SCOPE_SKILL_IDS` list — the skills related expansion may
+  reach, fixed to the 16 original trades. Sorted, deduped.
+- `skill_labels`: the English label (`matchSkillLabel`) for every id in the pairs, the scope and
+  the `MATCH_SKILLS` vocabulary, keyed by `mskill_*` id.
+- `match_version`: the sha256 (hex) of the rest of the answer as canonical JSON (keys sorted,
+  arrays in order), matching `catalogue_version` / `form_version`. It is identical on every server
+  for the same taxonomy and changes whenever a pair, scope id or label changes. Store it with the
+  cached copy and refresh when it moves; BadaBhai will tell Campus before any change (spec B4).
+- **Cache the last good copy** and serve matching from it, like the trade catalogue. A refresh
+  once an hour is enough; BadaBhai being down must not stop Campus matching.
 
 ### PUT admin-events
 

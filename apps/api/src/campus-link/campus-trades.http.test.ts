@@ -10,9 +10,14 @@ import { SubjectRateLimit } from "../common/rate-limit/subject-rate-limit.servic
 import { SERVER_CONFIG } from "../config/config.module";
 import { PostingTradesService } from "../posting-trades/posting-trades.service";
 import { CampusCallAuditRepository } from "./campus-call-audit.repository";
-import { CampusTradeCatalogueSchema, CampusTradeFormSchema } from "./campus-link.contract";
+import {
+  CampusMatchSkillsSchema,
+  CampusTradeCatalogueSchema,
+  CampusTradeFormSchema,
+} from "./campus-link.contract";
 import { CampusServiceGuard } from "./campus-service.guard";
 import { CampusTradesController } from "./campus-trades.controller";
+import { toCampusMatchSkills } from "./campus-match-skills.mapper";
 import * as examples from "./campus-link.examples";
 
 /**
@@ -103,6 +108,24 @@ describe("the Campus trade catalogue routes over HTTP (#3204 B1)", () => {
     expect(calls).toEqual(["catalogue"]);
   });
 
+  it("serves the matching taxonomy from the single source (#3301)", async () => {
+    const { base, calls } = await boot();
+    const res = await fetch(`${base}/match-skills`, { headers });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(CampusMatchSkillsSchema.safeParse(body).success).toBe(true);
+    expect(body).toEqual(toCampusMatchSkills());
+    expect(calls).toEqual([]);
+  });
+
+  it("refuses a wrong token before serving match-skills (#3301)", async () => {
+    const { base } = await boot();
+    const res = await fetch(`${base}/match-skills`, {
+      headers: { "x-service-token": "not-the-campus-token-0000000000" },
+    });
+    expect(res.status).toBe(401);
+  });
+
   it("serves one released trade's form, without the price tier, as the published example", async () => {
     const { base } = await boot();
     const res = await fetch(`${base}/trades/cnc_turner`, { headers });
@@ -134,6 +157,7 @@ describe("the Campus trade catalogue routes over HTTP (#3204 B1)", () => {
     const { base, calls } = await boot(false);
     expect((await fetch(`${base}/trades/catalogue`, { headers })).status).toBe(404);
     expect((await fetch(`${base}/trades/cnc_turner`, { headers })).status).toBe(404);
+    expect((await fetch(`${base}/match-skills`, { headers })).status).toBe(404);
     expect(calls).toEqual([]);
   });
 });

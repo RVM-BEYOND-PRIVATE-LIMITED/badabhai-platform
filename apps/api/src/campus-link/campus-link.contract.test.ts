@@ -31,6 +31,7 @@ import {
   CampusTargetingOptionsResponseSchema,
   CampusTradeCatalogueSchema,
   CampusTradeFormSchema,
+  CampusMatchSkillsSchema,
   CampusGroup1PageSchema,
   CampusUnlinkResponseSchema,
   CampusWaiverBodySchema,
@@ -78,7 +79,11 @@ const PAIRS: ReadonlyArray<[string, z.ZodType, unknown]> = [
   ["waiver page", CampusWaiverPageSchema, examples.WAIVER_PAGE_EXAMPLE],
   ["unlink response", CampusUnlinkResponseSchema, examples.UNLINK_RESPONSE_EXAMPLE],
   ["drive request", CampusDriveRequestSchema, examples.DRIVE_REQUEST_EXAMPLE],
-  ["drive request erasure", CampusDriveRequestErasureSchema, examples.DRIVE_REQUEST_ERASURE_EXAMPLE],
+  [
+    "drive request erasure",
+    CampusDriveRequestErasureSchema,
+    examples.DRIVE_REQUEST_ERASURE_EXAMPLE,
+  ],
   ["drive request page", CampusDriveRequestPageSchema, examples.DRIVE_REQUEST_PAGE_EXAMPLE],
   ["drive decision body", CampusDriveDecisionBodySchema, examples.DRIVE_DECISION_BODY_EXAMPLE],
   [
@@ -98,6 +103,7 @@ const PAIRS: ReadonlyArray<[string, z.ZodType, unknown]> = [
   ],
   ["trade catalogue", CampusTradeCatalogueSchema, examples.TRADE_CATALOGUE_EXAMPLE],
   ["trade form", CampusTradeFormSchema, examples.TRADE_FORM_EXAMPLE],
+  ["match skills", CampusMatchSkillsSchema, examples.MATCH_SKILLS_EXAMPLE],
   ["group 1 page", CampusGroup1PageSchema, examples.GROUP_1_PAGE_EXAMPLE],
 ];
 
@@ -645,5 +651,12 @@ describe("Campus contract v1 — the trade catalogue's versions are its content 
     const keys = Object.keys(CampusTradeFormSchema.shape.ladder.element.shape);
     expect(keys).not.toContain("priceTier");
     expect(keys).not.toContain("price_tier");
+  });
+});
+
+describe("Campus contract v1 — the matching taxonomy's version is its content (#3301)", () => {
+  it("the match-skills example's version is the sha256 of the rest of its own content", () => {
+    const { match_version, ...rest } = examples.MATCH_SKILLS_EXAMPLE;
+    expect(contentVersion(rest)).toBe(match_version);
   });
 });
