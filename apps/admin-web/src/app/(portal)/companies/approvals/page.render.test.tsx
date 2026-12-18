@@ -110,6 +110,13 @@ describe("a row", () => {
     expect(html).toContain('href="/companies/6155050c-c91b-4c6e-96a7-8da023f1d2d2"');
   });
 
+  it("says what approval and refusal do now that the gate is on", async () => {
+    const html = await render();
+    expect(html).toContain("brings its open jobs back for workers and students");
+    expect(html).toContain("hides its open jobs until it is approved again");
+    expect(html).not.toContain("No decision here changes its postings");
+  });
+
   it("offers the three decisions, each naming its company", async () => {
     const html = await render();
     for (const action of ["Approve", "Reject", "Suspend"]) {

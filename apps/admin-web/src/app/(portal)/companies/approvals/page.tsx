@@ -130,9 +130,10 @@ export default async function CompanyApprovalsPage({
               with Edit on that page. A company with no details yet cannot be decided.
             </p>
             <p>
-              Approving lets a company ask for campus drives once its GST number is on file, and
-              may grant its one-time welcome credits. No decision here changes its postings or its
-              sign-in.
+              Approving lets a company publish and brings its open jobs back for workers and
+              students; it can ask for campus drives once its GST number is on file and may receive
+              its one-time welcome credits. Rejecting or suspending approval stops it publishing
+              and hides its open jobs until it is approved again. It can still sign in.
             </p>
           </>
         }

@@ -69,10 +69,12 @@ export interface CompanyApprovalCopy {
 }
 
 /**
- * What a decision does TODAY, read against the API. The company's status gates two things only:
- * campus drives (companies, with a GST number on file: `campus-drive-eligibility.ts`) and the
- * one-time welcome credits. No posting or sign-in path reads it, so the dialogs say so rather than
- * let an admin believe Reject stops a company. #3285 is to change that: update this copy with it.
+ * What a decision does now that `COMPANY_APPROVAL_GATE_ENABLED` is on (#3285, #3290): approval
+ * decides whether a company can publish and whether its open jobs are visible to workers and
+ * students. Rejected or suspended companies can still sign in, but publishing, resuming and
+ * Managed Hiring orders are refused and their open jobs are hidden (not closed) until they are
+ * approved again. Campus drives (employers, with a GST number on file: `campus-drive-eligibility.ts`)
+ * and the one-time welcome credits still follow the verification status too.
  */
 export function companyApprovalCopy(
   decision: CompanyApprovalDecision,
@@ -81,9 +83,8 @@ export function companyApprovalCopy(
   const { subject, kind } = company;
   const noun = COMPANY_KIND_LABELS[kind].toLowerCase();
   const suspended = company.status === "suspended";
-  const unchanged = suspended
-    ? "The account stays suspended."
-    : "Its postings and sign-in carry on as they are. To stop those, use Suspend or Archive on its own page.";
+  const stopped =
+    "It can still sign in, but it cannot publish, and its open jobs are hidden from workers and students until you approve it again.";
   switch (decision) {
     case "verified":
       return {
@@ -93,23 +94,27 @@ export function companyApprovalCopy(
           ? "Its record will say Verified. The account stays suspended until it is reinstated."
           : `${
               kind === "employer"
-                ? "It can ask for campus drives once its GST number is on file, and may receive its one-time welcome credits."
-                : "It may receive its one-time welcome credits."
-            } Its postings and sign-in do not change.`,
+                ? "Its record will say Verified. It can publish, its open jobs are visible to workers and students again, and it can ask for campus drives once its GST number is on file. It may receive its one-time welcome credits."
+                : "Its record will say Verified. It can publish, its open jobs are visible to workers and students again, and it may receive its one-time welcome credits."
+            }`,
         confirmLabel: `Approve ${noun}`,
       };
     case "rejected":
       return {
         action: "Reject",
         title: `Reject ${subject}?`,
-        description: `Its record will say Rejected. ${unchanged}`,
+        description: suspended
+          ? "Its record will say Rejected. The account stays suspended."
+          : `Its record will say Rejected. ${stopped}`,
         confirmLabel: `Reject ${noun}`,
       };
     case "suspended":
       return {
         action: "Suspend",
         title: `Suspend the approval of ${subject}?`,
-        description: `This suspends the approval, not the account. ${unchanged}`,
+        description: suspended
+          ? "This suspends the approval, not the account. The account stays suspended."
+          : `This suspends the approval, not the account. ${stopped}`,
         confirmLabel: "Suspend approval",
       };
   }

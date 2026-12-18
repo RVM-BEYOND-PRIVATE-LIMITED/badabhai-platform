@@ -36,18 +36,29 @@ describe("company approval decisions", () => {
   });
 });
 
-describe("what the dialogs promise (the status gates drives and welcome credits only)", () => {
-  it("campus drives are named for a company, never for an agency, which cannot ask for one", () => {
+describe("what the dialogs promise (with the approval gate on)", () => {
+  it("Approve says the company can publish and its open jobs come back; campus drives only for an employer", () => {
+    for (const company of [EMPLOYER, AGENCY]) {
+      const { description } = companyApprovalCopy("verified", company);
+      expect(description).toContain("can publish");
+      expect(description).toContain("open jobs are visible to workers and students again");
+    }
     expect(companyApprovalCopy("verified", EMPLOYER).description).toContain("campus drives");
     expect(companyApprovalCopy("verified", AGENCY).description).not.toContain("campus drives");
     expect(companyApprovalCopy("verified", AGENCY).confirmLabel).toBe("Approve agency");
   });
 
-  it("Reject and Suspend say that postings and sign-in carry on, and how to stop them", () => {
+  it("Reject and Suspend say publishing stops and open jobs are hidden until approval, while sign-in stays", () => {
     for (const decision of ["rejected", "suspended"] as const) {
-      const { description } = companyApprovalCopy(decision, EMPLOYER);
-      expect(description).toContain("postings and sign-in carry on");
-      expect(description).toContain("Suspend or Archive");
+      for (const company of [EMPLOYER, AGENCY]) {
+        const { description } = companyApprovalCopy(decision, company);
+        expect(description).toContain("can still sign in");
+        expect(description).toContain("cannot publish");
+        expect(description).toContain("open jobs are hidden from workers and students");
+        expect(description).toContain("until you approve it again");
+        expect(description).not.toContain("carry on");
+        expect(description).not.toContain("Suspend or Archive");
+      }
     }
   });
 
