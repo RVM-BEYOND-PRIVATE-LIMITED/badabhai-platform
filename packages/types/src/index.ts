@@ -1099,6 +1099,9 @@ export const WORKER_APP_SCREEN_TEMPLATES = Object.freeze([
   "/bada-bhai", // Routes.badaBhai
   "/profile", // Routes.profile
   "/profile/applied", // Routes.appliedJobs
+  // #3294 — one Campus application's online interview, pushed from the
+  // applied-jobs interview card. The id is the application id, never a job id.
+  "/profile/applied/interview/:id", // Routes.appliedInterview + '/<applicationId>'
   // Layer A profile surfaces (ADR-0042 D9, issue #1545) — the Profile-edit
   // screen pushed from the Profile tab.
   "/profile/edit", // Routes.profileEdit

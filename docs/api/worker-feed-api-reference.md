@@ -90,6 +90,7 @@ therefore always `applied` and `reason` null. The ops read `GET /workers/:worker
 
 | Key                         | Type                                     | Notes                                              |
 | --------------------------- | ---------------------------------------- | -------------------------------------------------- |
+| `application_id`            | uuid                                     | `applications.id` for online-interview (#3294).    |
 | `job_id`                    | uuid                                     | `jobs.id` or `job_postings.id`.                    |
 | `trade_key`                 | string \| null                           | Legacy jobs only. An internal key: never print it. |
 | `title` / `city` / `area`   | string / string \| null / string \| null | Coarse. Never the employer, never pay.             |
@@ -100,6 +101,11 @@ therefore always `applied` and `reason` null. The ops read `GET /workers/:worker
 | `created_at` / `updated_at` | ISO-8601                                 |                                                    |
 | `matched_skill_label`       | string \| null                           | The V1 subtitle (#1051).                           |
 | `via`                       | `app`\|`campus`                          | **Added 2026-11-16 (#2753 item 8).** See below.    |
+
+`application_id` is **additive** (2026-12-18, #3294): existing clients ignore the key. It is the
+application's opaque UUID, which the worker app sends as `:applicationId` to
+`GET /worker/applications/:applicationId/online-interview` (worker read, #3231; see
+[payer-agency-api-reference.md](./payer-agency-api-reference.md) — "Worker read").
 
 ### `via` — who created the application
 

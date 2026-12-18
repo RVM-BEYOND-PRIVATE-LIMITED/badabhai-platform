@@ -9,6 +9,13 @@ abstract interface class ApplicationsRepository {
   /// returns them. The cubit reverses for newest-first display.
   Future<List<AppliedJob>> appliedJobs();
 
+  /// #3294 — the online interview on one of the worker's applications.
+  /// [OnlineInterviewRead.hidden] on the neutral `404` (feature off for the
+  /// company, or not this worker's application); [OnlineInterviewRead.none]
+  /// on `{ interview: null }`; [OnlineInterviewRead.found] otherwise. Throws
+  /// a [Failure] only on a real transport/server error.
+  Future<OnlineInterviewRead> onlineInterview(String applicationId);
+
   /// The worker's recorded decision on ONE job (`'applied'` / `'skipped'`), or
   /// null when there is none. Used when a job detail is opened by PATH only
   /// (a deep link / restored route) and so arrived without the row's decision:

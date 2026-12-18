@@ -794,6 +794,7 @@ describe("applicantsForJob — #1823 resolves the id space, then reads one colum
  */
 describe("applicationsForWorker — matched_skill_label (#1051)", () => {
   const ROW = {
+    applicationId: "22222222-2222-4222-8222-222222222222",
     jobId: JOB_ID,
     tradeKey: null as string | null,
     title: "Welder — Day Shift",
@@ -884,5 +885,17 @@ describe("applicationsForWorker — matched_skill_label (#1051)", () => {
     expect(Object.keys(campus!)).toEqual(Object.keys(own!));
     // The bit is mapped, never passed through under its repository name.
     expect(campus).not.toHaveProperty("viaCampus");
+  });
+
+  it("sends application_id on every row for the worker's online-interview read (#3294)", async () => {
+    const svc = serviceReturning([{ ...ROW, viaCampus: true }, { ...ROW, viaCampus: false }]);
+    const out = await svc.applicationsForWorker(WORKER_ID);
+
+    // The worker list has no other way to name the application: the online-interview
+    // route is keyed by this id, not the job id. Additive on every row, never null.
+    expect(out.applications.map((a) => a.application_id)).toEqual([
+      ROW.applicationId,
+      ROW.applicationId,
+    ]);
   });
 });

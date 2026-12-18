@@ -24,6 +24,7 @@ ApplicationsRepositoryImpl _repo(MockClient client, {String? token = 'tok'}) =>
     );
 
 Map<String, dynamic> _row({
+  String applicationId = 'app-1',
   required String jobId,
   required String action,
   String? area = 'Pimpri',
@@ -31,6 +32,7 @@ Map<String, dynamic> _row({
   Object? rank = 1,
 }) =>
     <String, dynamic>{
+      'application_id': applicationId,
       'job_id': jobId,
       'trade_key': 'cnc_operator',
       'title': 'CNC Operator',
@@ -81,6 +83,7 @@ void main() {
     // The mixed list filters to apply-only, preserving API (oldest-first) order.
     expect(result.map((dynamic a) => a.jobId).toList(), <String>['a1', 'a2']);
     // First row has area/reason... ; second exercises the nullables.
+    expect(result.first.applicationId, 'app-1');
     expect(result.first.area, 'Pimpri');
     expect(result[1].area, isNull);
     expect(result[1].reason, isNull);
@@ -137,5 +140,78 @@ void main() {
       token: null,
     );
     expect(repo.decisionFor('a1'), throwsA(isA<UnauthorizedFailure>()));
+  });
+
+  test('onlineInterview: GETs the worker route with the application id and bearer',
+      () async {
+    late http.Request captured;
+    final ApplicationsRepositoryImpl repo =
+        _repo(MockClient((http.Request req) async {
+      captured = req;
+      return http.Response(
+        jsonEncode(<String, dynamic>{
+          'interview': <String, dynamic>{
+            'id': 'iv1',
+            'status': 'scheduled',
+            'interview_at': '2026-12-30T15:30:00+05:30',
+            'duration_minutes': 45,
+            'meeting_url': 'https://meet.google.com/abc-defg-hij',
+            'recording_status': 'available',
+            'recording_url': 'https://drive.google.com/file/d/rec/view',
+          },
+        }),
+        200,
+      );
+    }));
+
+    final OnlineInterviewRead read = await repo.onlineInterview('app-9');
+
+    expect(captured.method, 'GET');
+    expect(captured.url.path, '/worker/applications/app-9/online-interview');
+    expect(captured.headers['authorization'], 'Bearer tok');
+    expect(read.hidden, isFalse);
+    expect(read.interview?.id, 'iv1');
+    expect(read.interview?.isScheduled, isTrue);
+    expect(read.interview?.durationMinutes, 45);
+    expect(read.interview?.meetingUrl, 'https://meet.google.com/abc-defg-hij');
+    expect(read.interview?.hasRecording, isTrue);
+  });
+
+  test('onlineInterview: 404 reads as hidden (not an error)', () async {
+    final ApplicationsRepositoryImpl repo = _repo(MockClient(
+        (http.Request req) async => http.Response('{}', 404)));
+    final OnlineInterviewRead read = await repo.onlineInterview('app-9');
+    expect(read.hidden, isTrue);
+    expect(read.interview, isNull);
+  });
+
+  test('onlineInterview: 200 interview null reads as none', () async {
+    final ApplicationsRepositoryImpl repo = _repo(MockClient(
+        (http.Request req) async => http.Response('{"interview":null}', 200)));
+    final OnlineInterviewRead read = await repo.onlineInterview('app-9');
+    expect(read.hidden, isFalse);
+    expect(read.interview, isNull);
+  });
+
+  test('onlineInterview: empty application id never calls the API', () async {
+    final ApplicationsRepositoryImpl repo = _repo(MockClient((http.Request req) async {
+      fail('no HTTP call expected for an empty application id');
+    }));
+    final OnlineInterviewRead read = await repo.onlineInterview('');
+    expect(read.hidden, isTrue);
+  });
+
+  test('onlineInterview: missing token fails closed', () {
+    final ApplicationsRepositoryImpl repo = _repo(
+      MockClient((http.Request req) async => http.Response('{}', 200)),
+      token: null,
+    );
+    expect(repo.onlineInterview('app-9'), throwsA(isA<UnauthorizedFailure>()));
+  });
+
+  test('onlineInterview: a 500 maps to a Failure', () {
+    final ApplicationsRepositoryImpl repo = _repo(MockClient(
+        (http.Request req) async => http.Response('{"message":"boom"}', 500)));
+    expect(repo.onlineInterview('app-9'), throwsA(isA<Failure>()));
   });
 }
