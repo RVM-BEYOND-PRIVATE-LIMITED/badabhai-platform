@@ -4282,6 +4282,16 @@ textarea.field__input {
 .grid__col--actions {
   width: max(calc(12rem + 2 * var(--grid-pad-inline)), var(--col-head-w));
 }
+.grid__col--decision {
+  width: max(calc(16rem + 2 * var(--grid-pad-inline)), var(--col-head-w));
+}
+/* A queue row's decision buttons on one line (companies/approvals/approval-queue.tsx). It holds the
+   focus the closed dialog hands back once a decision has replaced the buttons. */
+.approval-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
 /* FIGURES LINE UP (UI revamp P2a): a date, number or money column (`isFigureWidth`,
    data-grid-model.ts) draws its header and cells at the column's end in tabular figures, so a
    column of counts or sums scans digit under digit. Text, tags, statuses and ids stay at the start. */

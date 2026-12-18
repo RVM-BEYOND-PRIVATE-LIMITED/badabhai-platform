@@ -74,6 +74,7 @@ itself. The topbar crumb reads "Group › Page" (see the header rules).
 | `/candidates/[id]/journey`                    | Journey                | Worker {id} → `/candidates/[id]`                                                     | `read_entities`                              |
 | `/candidates/[id]/journey/[sessionId]`        | session short id       | Journey → `/candidates/[id]/journey`                                                 | `read_entities`                              |
 | `/ai-calls/[id]`                              | the call's task        | AI calls → `/ai-calls` (none on the denied screen: that reader cannot open the list) | `read_entities` page; text: `read_ai_traces` |
+| `/companies/approvals`                        | Company approvals      | Companies → `/companies`                                                             | `read_entities` + `manage_companies`         |
 | `/companies/[id]`                             | organisation or id     | Companies → `/companies` (a Company or an Agency — the page names which)             | `read_entities`                              |
 | `/companies/[id]/timeline`                    | Event timeline         | Company {id} / Agency {id} → the customer                                            | `read_events` + `read_entities`              |
 | `/jobs/[id]`                                  | the role title         | Postings → `/jobs`                                                                   | `read_entities`                              |

@@ -23,6 +23,7 @@ const LISTS: Array<[list: string, rows: string]> = [
   /* Every customer — Companies and Agencies are one list since A6 (#2576), with a Kind filter.
      A9 (#2579) moved Companies' rows onto the grid in the page itself. */
   ["app/(portal)/companies/page.tsx", "app/(portal)/companies/page.tsx"],
+  ["app/(portal)/companies/approvals/page.tsx", "app/(portal)/companies/approvals/page.tsx"],
   ["app/(portal)/jobs/page.tsx", "app/(portal)/jobs/page.tsx"],
   ["app/(portal)/jobs/agency/page.tsx", "app/(portal)/jobs/agency/page.tsx"],
   ["app/(portal)/feedback/page.tsx", "app/(portal)/feedback/page.tsx"],
@@ -49,6 +50,7 @@ const FILL_PAGES = [
   "components/entity-timeline.tsx",
   "app/(portal)/candidates/page.tsx",
   "app/(portal)/companies/page.tsx",
+  "app/(portal)/companies/approvals/page.tsx",
   "app/(portal)/jobs/page.tsx",
   "app/(portal)/jobs/agency/page.tsx",
   "app/(portal)/feedback/page.tsx",
