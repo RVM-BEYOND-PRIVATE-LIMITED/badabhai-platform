@@ -1783,6 +1783,38 @@ class ApiClient {
         .toList();
   }
 
+  /// #3294 — the signed-in worker's own application's online interview
+  /// (GET /worker/applications/:applicationId/online-interview — WorkerAuthGuard
+  /// + ConsentGuard). Worker-scoped: the worker is the session, never a param.
+  ///
+  /// A `404` is the neutral "switch off / not this worker's application" answer
+  /// and reads as [OnlineInterviewRead.hidden] so the screen shows nothing;
+  /// `{ interview: null }` (no interview scheduled yet) reads as
+  /// [OnlineInterviewRead.none]. Any other non-2xx throws [ApiException],
+  /// which the repository maps to a [Failure].
+  ///
+  /// The response carries the Meet and recording links (`no-store`); this
+  /// method never caches it and never logs it.
+  Future<OnlineInterviewRead> getApplicationOnlineInterview({
+    required String authToken,
+    required String applicationId,
+  }) async {
+    try {
+      final Map<String, dynamic> json = await _get(
+        '/worker/applications/${Uri.encodeComponent(applicationId)}/online-interview',
+        authToken: authToken,
+      );
+      final Object? row = json['interview'];
+      if (row is! Map<String, dynamic>) {
+        return const OnlineInterviewRead.none();
+      }
+      return OnlineInterviewRead.found(WorkerOnlineInterview.fromJson(row));
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return const OnlineInterviewRead.hidden();
+      rethrow;
+    }
+  }
+
   /// Fetches the worker's Alerts feed (GET /workers/me/notifications —
   /// WorkerAuthGuard + ConsentGuard). Worker-scoped: the worker is derived from
   /// [authToken], never a param. The response is an OBJECT `{notifications:[...]}`.

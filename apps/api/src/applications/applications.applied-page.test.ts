@@ -63,6 +63,7 @@ describe("#3180 (W-18) applied applications paging", () => {
     const svc = new ApplicationsService(repo as unknown as ApplicationsRepository, {} as never, {} as never, {} as never, {} as never, {} as never);
     const page = await svc.applicationsForWorker(WORKER, { limit: 2, cursor: undefined });
     expect(page.applications).toHaveLength(2);
+    expect(page.applications[0]!.application_id).toBe(rows[0]!.applicationId);
     expect(page.next_cursor).not.toBeNull();
     expect(decodeApplicationsCursor(page.next_cursor!)).toEqual({
       v: 1,

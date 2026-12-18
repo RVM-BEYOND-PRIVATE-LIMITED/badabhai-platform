@@ -632,6 +632,10 @@ export class ApplicationsService {
     return {
       worker_id: workerId,
       applications: pageRows.map((a) => ({
+        // #3294 — the application's own id, so the worker app can read this
+        // application's online interview (`GET /worker/applications/:applicationId/
+        // online-interview`). ADDITIVE: a shipped client ignores a key it does not read.
+        application_id: a.applicationId,
         job_id: a.jobId,
         trade_key: a.tradeKey,
         title: a.title,

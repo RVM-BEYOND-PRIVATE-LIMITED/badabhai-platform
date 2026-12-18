@@ -53,3 +53,16 @@ String? isoDayLabel(String? raw) {
   if (parsed == null) return null;
   return shortDateLabel(parsed);
 }
+
+/// "3:30 PM" — a wall-clock time in the device's local zone.
+String clockTimeLabel(DateTime when) {
+  final DateTime local = when.toLocal();
+  final int hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
+  final String minute = local.minute.toString().padLeft(2, '0');
+  return '$hour12:$minute ${local.hour < 12 ? 'AM' : 'PM'}';
+}
+
+/// "30 December 2026, 3:30 PM" — an unambiguous date AND time for an
+/// appointment (the online interview). Local time, matching [absoluteDateLabel].
+String dateTimeLabel(DateTime when) =>
+    '${absoluteDateLabel(when)}, ${clockTimeLabel(when)}';

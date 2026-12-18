@@ -143,6 +143,7 @@ describe("the screen table is the worker app's route table", () => {
       [
         "applied", // → Routes.appliedJobs   '/profile/applied'
         "campus-only", // → Routes.campusOnlyJobs '/jobs/campus-only' (#3120)
+        "interview/:applicationId", // → Routes.appliedInterview '/profile/applied/interview' (#3294)
         "detail/:jobId", // → Routes.jobDetail     '/jobs/detail'  + '/<jobId>'
         "detail/:tradeKey", // → Routes.kitDetail     '/profile/kit/detail' + '/<tradeKey>'
         "devices", // → Routes.devices       '/profile/settings/devices'

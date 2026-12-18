@@ -305,6 +305,7 @@ class FeedPage extends Equatable {
 /// crashes).
 class AppliedJob extends Equatable {
   const AppliedJob({
+    this.applicationId = '',
     required this.jobId,
     required this.tradeKey,
     required this.title,
@@ -319,6 +320,12 @@ class AppliedJob extends Equatable {
     this.matchedSkillLabel,
     this.via = 'app',
   });
+
+  /// #3294 — the application's own id (`GET /workers/me/applications`
+  /// `application_id`). Sent to the online-interview read; empty on an older
+  /// API or a hand-built fixture, in which case the interview section stays
+  /// hidden rather than calling `/worker/applications//online-interview`.
+  final String applicationId;
 
   final String jobId;
 
@@ -365,6 +372,7 @@ class AppliedJob extends Equatable {
       DateTime.fromMillisecondsSinceEpoch(0);
 
   factory AppliedJob.fromJson(Map<String, dynamic> json) => AppliedJob(
+        applicationId: json['application_id'] as String? ?? '',
         jobId: json['job_id'] as String? ?? '',
         tradeKey: json['trade_key'] as String? ?? '',
         title: json['title'] as String? ?? '',
@@ -382,6 +390,7 @@ class AppliedJob extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
+        applicationId,
         jobId,
         tradeKey,
         title,
@@ -396,6 +405,96 @@ class AppliedJob extends Equatable {
         matchedSkillLabel,
         via,
       ];
+}
+
+/// #3294 — a Campus student's online interview, read from
+/// `GET /worker/applications/:applicationId/online-interview`. The API returns
+/// `interview: null` when none is scheduled; a `404` means the feature is off
+/// for the company (or the application is not the worker's) and is read as
+/// "show nothing" by the repository, never as an error.
+///
+/// No `scheduled_by` on the worker's copy. The Meet and recording URLs are
+/// opaque server-provided links; the screen opens them externally and never
+/// caches or logs them.
+class WorkerOnlineInterview extends Equatable {
+  const WorkerOnlineInterview({
+    required this.id,
+    required this.status,
+    required this.interviewAt,
+    required this.durationMinutes,
+    this.meetingUrl,
+    this.recordingStatus,
+    this.recordingUrl,
+  });
+
+  final String id;
+
+  /// `'scheduled'` or `'cancelled'`.
+  final String status;
+
+  /// Parsed ISO-8601 `interview_at` (kept in the device's local zone for display).
+  final DateTime? interviewAt;
+  final int durationMinutes;
+  final String? meetingUrl;
+
+  /// `not_started` | `live` | `ended` | `processing` | `available` |
+  /// `not_recorded` | `failed` | null.
+  final String? recordingStatus;
+  final String? recordingUrl;
+
+  bool get isScheduled => status == 'scheduled';
+  bool get isCancelled => status == 'cancelled';
+
+  /// The recording link is shown only once the server says it is available;
+  /// `recording_url` is null until then, and may still be null if the upload
+  /// has not landed.
+  bool get hasRecording =>
+      recordingStatus == 'available' &&
+      recordingUrl != null &&
+      recordingUrl!.isNotEmpty;
+
+  factory WorkerOnlineInterview.fromJson(Map<String, dynamic> json) =>
+      WorkerOnlineInterview(
+        id: json['id'] as String? ?? '',
+        status: json['status'] as String? ?? '',
+        interviewAt: DateTime.tryParse(json['interview_at'] as String? ?? ''),
+        durationMinutes: (json['duration_minutes'] as num?)?.toInt() ?? 0,
+        meetingUrl: json['meeting_url'] as String?,
+        recordingStatus: json['recording_status'] as String?,
+        recordingUrl: json['recording_url'] as String?,
+      );
+
+  @override
+  List<Object?> get props => <Object?>[
+        id,
+        status,
+        interviewAt,
+        durationMinutes,
+        meetingUrl,
+        recordingStatus,
+        recordingUrl,
+      ];
+}
+
+/// #3294 — the three answers of the worker's online-interview read, kept
+/// distinct so the UI can hide on `404` (feature off for the company / not this
+/// worker's application) and still render the `200 { interview: null }`
+/// "no interview scheduled yet" state.
+class OnlineInterviewRead extends Equatable {
+  const OnlineInterviewRead.hidden()
+      : hidden = true,
+        interview = null;
+  const OnlineInterviewRead.none()
+      : hidden = false,
+        interview = null;
+  const OnlineInterviewRead.found(WorkerOnlineInterview this.interview)
+      : hidden = false;
+
+  final bool hidden;
+  final WorkerOnlineInterview? interview;
+
+  @override
+  List<Object?> get props => <Object?>[hidden, interview];
 }
 
 /// One worker Alerts row (GET /workers/me/notifications). PII-FREE by contract:

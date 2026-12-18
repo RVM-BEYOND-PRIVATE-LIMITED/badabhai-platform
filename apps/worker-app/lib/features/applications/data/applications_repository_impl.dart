@@ -36,6 +36,20 @@ class ApplicationsRepositoryImpl implements ApplicationsRepository {
   }
 
   @override
+  Future<OnlineInterviewRead> onlineInterview(String applicationId) async {
+    if (applicationId.isEmpty) return const OnlineInterviewRead.hidden();
+    final String token = _requireToken();
+    try {
+      return await _api.getApplicationOnlineInterview(
+        authToken: token,
+        applicationId: applicationId,
+      );
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  @override
   Future<String?> decisionFor(String jobId) async {
     final String token = _requireToken();
     try {

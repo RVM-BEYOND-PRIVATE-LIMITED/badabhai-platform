@@ -1202,6 +1202,7 @@ class MockApiClient extends ApiClient {
       // the API's own Campus rows are; the row is information-only when its
       // job read 404s.
       AppliedJob(
+        applicationId: 'mock-application-0106',
         jobId: 'mock-job-0106',
         tradeKey: 'vmc_operator',
         title: 'VMC Operator (Campus)',
@@ -1216,6 +1217,29 @@ class MockApiClient extends ApiClient {
         via: 'campus',
       ),
     ];
+  }
+
+  @override
+  Future<OnlineInterviewRead> getApplicationOnlineInterview({
+    required String authToken,
+    required String applicationId,
+  }) async {
+    await _delay();
+    if (applicationId != 'mock-application-0106') {
+      return const OnlineInterviewRead.hidden();
+    }
+    final DateTime now = DateTime.now().toUtc();
+    return OnlineInterviewRead.found(
+      WorkerOnlineInterview(
+        id: 'mock-interview-0106',
+        status: 'scheduled',
+        interviewAt: now.add(const Duration(days: 2)),
+        durationMinutes: 45,
+        meetingUrl: 'https://meet.google.com/mock-demo-link',
+        recordingStatus: 'available',
+        recordingUrl: 'https://drive.google.com/file/d/mock-recording/view',
+      ),
+    );
   }
 
   @override

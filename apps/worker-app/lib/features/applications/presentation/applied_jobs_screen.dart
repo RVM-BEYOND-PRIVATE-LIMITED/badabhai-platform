@@ -20,6 +20,7 @@ import '../../../router.dart';
 import '../../swipe/domain/job_detail.dart';
 import '../../swipe/domain/jobs_repository.dart';
 import 'cubit/applications_cubit.dart';
+import 'widgets/online_interview_card.dart';
 import '../../../core/util/push_once.dart';
 import '../../../core/widgets/feedback_fab.dart';
 
@@ -35,19 +36,24 @@ import '../../../core/widgets/feedback_fab.dart';
 /// shows its already-applied status per WA-2). The banner is list item 0, so it
 /// scrolls away instead of permanently costing a 568dp screen 52dp of height.
 class AppliedJobsScreen extends StatelessWidget {
-  const AppliedJobsScreen({super.key});
+  const AppliedJobsScreen({super.key, this.openLink});
+
+  /// Test seam for the external Meet / recording links.
+  final OnlineInterviewLinkOpener? openLink;
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider<ApplicationsCubit>(
       create: (_) => locator<ApplicationsCubit>()..load(),
-      child: const _AppliedJobsView(),
+      child: _AppliedJobsView(openLink: openLink),
     );
   }
 }
 
 class _AppliedJobsView extends StatelessWidget {
-  const _AppliedJobsView();
+  const _AppliedJobsView({this.openLink});
+
+  final OnlineInterviewLinkOpener? openLink;
 
   @override
   Widget build(BuildContext context) {
@@ -192,7 +198,7 @@ class _AppliedJobsView extends StatelessWidget {
     final String? skill = (label != null && label.isNotEmpty)
         ? label
         : (legacyTrade.isEmpty ? null : legacyTrade);
-    return BbJobCard(
+    final Widget card = BbJobCard(
       data: BbJobCardData(
         title: job.title,
         // The trade rides its OWN line; the location row keeps its pin for a
@@ -206,6 +212,24 @@ class _AppliedJobsView extends StatelessWidget {
         metaRight: appliedRelativeLabel(job.createdAt),
       ),
       onTitleTap: () => _openJob(context, job),
+    );
+    if (!job.appliedViaCampus || job.applicationId.isEmpty) return card;
+    // #3294 — only a Campus application can have an online interview. The
+    // section reads its own application id and hides itself on 404 / when the
+    // rollout is off, so an ordinary app row is unchanged.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        card,
+        OnlineInterviewSection(
+          key: ValueKey<String>('online-interview-${job.applicationId}'),
+          applicationId: job.applicationId,
+          openLink: openLink,
+          onOpenDetails: () => context.pushOnce(
+            Routes.appliedInterviewOf(job.applicationId),
+          ),
+        ),
+      ],
     );
   }
 

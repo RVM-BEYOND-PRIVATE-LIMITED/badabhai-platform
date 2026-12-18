@@ -57,6 +57,7 @@ import 'features/feedback/presentation/feedback_screen.dart';
 import 'features/invite/presentation/invite_screen.dart';
 import 'features/job_search/presentation/job_search_screen.dart';
 import 'features/applications/presentation/applied_jobs_screen.dart';
+import 'features/applications/presentation/online_interview_screen.dart';
 import 'features/profile_tab/presentation/profile_tab_screen.dart';
 import 'features/settings/presentation/settings_screen.dart';
 import 'features/resume/presentation/building_screen.dart';
@@ -207,6 +208,13 @@ class Routes {
   static const String settings = '/profile/settings'; // (no bar)
   static const String appliedJobs =
       '/profile/applied'; // (no bar) — pushed from Profile, back → Profile
+
+  /// #3294 — one Campus application's online interview (Google Meet), pushed
+  /// from the applied-jobs interview card. The application's own id, never the
+  /// job id.
+  static const String appliedInterview = '/profile/applied/interview';
+  static String appliedInterviewOf(String applicationId) =>
+      '$appliedInterview/${Uri.encodeComponent(applicationId)}';
 
   /// Layer A profile edit (issue #1545) — pushed full-screen from Profile.
   static const String profileEdit = '/profile/edit'; // (no bar)
@@ -1012,6 +1020,15 @@ GoRouter _buildRouter() {
                     path: 'applied',
                     parentNavigatorKey: _rootNavKey, // no bar
                     builder: (_, __) => const AppliedJobsScreen(),
+                    routes: <RouteBase>[
+                      GoRoute(
+                        path: 'interview/:applicationId',
+                        parentNavigatorKey: _rootNavKey, // no bar
+                        builder: (_, GoRouterState s) => OnlineInterviewScreen(
+                          applicationId: s.pathParameters['applicationId']!,
+                        ),
+                      ),
+                    ],
                   ),
                   // Layer A profile edit (issue #1545) — pushed full-screen from
                   // the Profile tab's shortcuts card; back → Profile.
