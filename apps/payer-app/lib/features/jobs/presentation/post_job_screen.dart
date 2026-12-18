@@ -1196,6 +1196,17 @@ class _PostJobScreenState extends State<PostJobScreen> {
   /// text is screened fail-closed on three things — contact details, a
   /// company name, and links — so the message names all three.
   void _showPostFailure(Object error) {
+    // #3290 — a company that is not yet approved cannot publish (or, for an
+    // agency, create its live job): say the real approval state.
+    if (error is PayerApiException && error.isCompanyNotApproved) {
+      showBbToast(
+        context,
+        title: 'Cannot post yet',
+        message: companyApprovalBlockedMessage(error.companyStatus),
+        icon: Icons.hourglass_bottom_rounded,
+      );
+      return;
+    }
     if (error is PayerApiException) {
       final ({Map<JobFormField, String> placed, List<String> rest}) placement =
           placeServerErrors(error.fieldErrors, isShown: _form.hasAnchor);

@@ -63,6 +63,10 @@ import { DraftRestoredNotice } from "../../../../../components/draft-restored-no
 import { LeaveDraftDialog } from "../../../../../components/leave-draft-dialog";
 import { postingsErrorMessage } from "../../../../../lib/postings-messages";
 import { rethrowNavigation } from "../../../../../lib/navigation-signal";
+import {
+  companyApprovalBlockedMessage,
+  type CompanyApprovalStatus,
+} from "../../../../../lib/company-approval-messages";
 
 /**
  * Edit a posting (EMPLOYER self-serve; LIVE `PATCH /payer/job-postings/:id`). Every card field +
@@ -177,6 +181,7 @@ export function EditPostingForm({
   storedRoleLabel = null,
   storedRoleInCatalogue = true,
   tradeRequired = false,
+  approvalBlocked = null,
   lead,
 }: {
   /** The signed-in payer (the session's opaque id) — the local draft is kept per payer (W4). */
@@ -198,6 +203,8 @@ export function EditPostingForm({
   storedRoleInCatalogue?: boolean;
   /** #2645 — opened because the API would not put this job live without one of the 16 trades. */
   tradeRequired?: boolean;
+  /** #3285/#3290 — the company approval state that blocked a publish, when known. */
+  approvalBlocked?: CompanyApprovalStatus | null;
   /** The page head, drawn at the top of the form column (the rail starts beside it). */
   lead?: ReactNode;
 }) {
@@ -611,10 +618,12 @@ export function EditPostingForm({
   );
   // ONE status: the rail footer on desktop, the dock below 1024px (the form's end repeats only
   // the buttons) — the reason a save was refused sits by the button the payer pressed.
+  const approvalCopy = approvalBlocked ? companyApprovalBlockedMessage(approvalBlocked) : null;
+  const shownError = error !== null && error !== approvalCopy ? error : null;
   const refusal =
-    error !== null ? (
+    shownError !== null ? (
       <InlineNotice tone="danger">
-        <strong>Your changes were not saved.</strong> {error}
+        <strong>Your changes were not saved.</strong> {shownError}
       </InlineNotice>
     ) : null;
   // A refusal a FIELD owns (`problem`) is not announced here: focus moves to that field, whose
@@ -654,6 +663,11 @@ export function EditPostingForm({
       {draft.leave.open ? <LeaveDraftDialog leave={draft.leave} /> : null}
       <div className="posting-layout__main">
         {lead}
+        {approvalCopy ? (
+          <div role="status">
+            <InlineNotice tone="danger">{approvalCopy}</InlineNotice>
+          </div>
+        ) : null}
         <form
           id={FORM_ID}
           className="form"

@@ -320,4 +320,30 @@ void main() {
       expect(result.tradeRequired, isFalse);
     });
   });
+
+  group('#3290 — company approval gate', () {
+    for (final (String status, String words) in <(String, String)>[
+      ('pending', kCompanyApprovalPendingMessage),
+      ('rejected', kCompanyApprovalRejectedMessage),
+      ('suspended', kCompanyApprovalSuspendedMessage),
+    ]) {
+      test('publish refused for a $status company says the approval state',
+          () async {
+        api.jobs = <JobPosting>[_job('j1', wire: 'draft')];
+        await cubit.load();
+        api.throwOnUpdate = PayerApiException(
+          403,
+          code: kCompanyNotApprovedReason,
+          reason: kCompanyNotApprovedReason,
+          companyStatus: status,
+        );
+
+        final JobActionResult result = await cubit.publish('j1');
+
+        expect(result.success, isFalse);
+        expect(result.message, words);
+        expect(result.tradeRequired, isFalse);
+      });
+    }
+  });
 }

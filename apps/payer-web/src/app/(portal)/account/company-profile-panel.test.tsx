@@ -158,6 +158,18 @@ describe("CompanyProfilePanel — read-only summary", () => {
     expect(text).not.toContain("Company size");
   });
 
+  it("says that posting is blocked while the company is pending, rejected or suspended (#3286)", () => {
+    for (const [status, words] of [
+      ["pending", "Your company is waiting for admin approval."],
+      ["rejected", "Your company's approval was rejected, so you cannot publish."],
+      ["suspended", "Your company's approval is suspended, so you cannot publish."],
+    ] as const) {
+      const text = textOf(render({ ...PROFILE, verification_status: status }));
+      expect(text).toContain(words);
+    }
+    expect(textOf(render(PROFILE))).not.toContain("cannot publish");
+  });
+
   it("renders 'Not added' instead of blank values", () => {
     const empty: CompanyProfile = {
       ...PROFILE,

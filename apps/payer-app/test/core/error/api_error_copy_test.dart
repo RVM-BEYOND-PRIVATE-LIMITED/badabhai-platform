@@ -26,8 +26,8 @@ void main() {
   });
 
   test('status fallbacks are human and calm', () {
-    expect(ApiErrorCopy.forError(const PayerApiException(429)),
-        ApiErrorCopy.busy);
+    expect(
+        ApiErrorCopy.forError(const PayerApiException(429)), ApiErrorCopy.busy);
     expect(ApiErrorCopy.forError(const PayerApiException(503)),
         ApiErrorCopy.server);
     expect(ApiErrorCopy.forError(const PayerApiException(404)),
@@ -56,8 +56,8 @@ void main() {
   test('transport failures map to network / timeout copy', () {
     expect(ApiErrorCopy.forError(const SocketException('dead')),
         ApiErrorCopy.network);
-    expect(ApiErrorCopy.forError(TimeoutException('slow')),
-        ApiErrorCopy.timeout);
+    expect(
+        ApiErrorCopy.forError(TimeoutException('slow')), ApiErrorCopy.timeout);
   });
 
   test('an UNKNOWN code gets the safe generic line, never the raw code', () {
@@ -75,5 +75,28 @@ void main() {
     expect(copy, ApiErrorCopy.generic);
     expect(copy, isNot(contains('secret')));
     expect(copy, isNot(contains('500')));
+  });
+
+  test(
+      '#3290 — a company_not_approved 403 says the approval state, not session',
+      () {
+    for (final (String? status, String words) in <(String?, String)>[
+      ('pending', kCompanyApprovalPendingMessage),
+      ('rejected', kCompanyApprovalRejectedMessage),
+      ('suspended', kCompanyApprovalSuspendedMessage),
+      (null, kCompanyApprovalPendingMessage),
+    ]) {
+      final String copy = ApiErrorCopy.forError(
+        PayerApiException(
+          403,
+          code: kCompanyNotApprovedReason,
+          reason: kCompanyNotApprovedReason,
+          companyStatus: status,
+        ),
+        context: 'jobs',
+      );
+      expect(copy, words, reason: status);
+      expect(copy, isNot(ApiErrorCopy.session));
+    }
   });
 }

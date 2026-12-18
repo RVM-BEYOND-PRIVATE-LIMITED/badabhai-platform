@@ -175,12 +175,32 @@ describe("the grid", () => {
       "Name",
       "Kind",
       "Status",
+      "Verification",
       "Postings",
       "Credit balance",
       "Last payment",
       "Registered",
       "Actions",
     ]);
+  });
+
+  it("says on each row why its postings are blocked (#3286)", async () => {
+    const base = ROW;
+    stub.page = {
+      ...PAGE,
+      items: [
+        { ...base, id: "a", verification_status: "pending" },
+        { ...base, id: "b", verification_status: "rejected" },
+        { ...base, id: "c", verification_status: "suspended" },
+        { ...base, id: "d", verification_status: "verified" },
+      ],
+      total: 4,
+      total_pages: 1,
+    };
+    const out = await render();
+    expect(out).toContain("Postings blocked until approved");
+    expect(out.split("Postings blocked; jobs hidden").length - 1).toBe(2);
+    expect(out).toContain("Verified");
   });
 
   it("renders the rows immediately and defers row metrics to the batched client read", async () => {

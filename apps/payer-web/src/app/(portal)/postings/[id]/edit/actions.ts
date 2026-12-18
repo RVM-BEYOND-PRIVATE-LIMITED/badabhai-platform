@@ -15,6 +15,10 @@ import { POSTING_TRADE_REQUIRED_MESSAGE } from "../../../../../lib/posting-trade
 import { workerCardGap } from "../../../../../lib/worker-card-gap";
 import { reachAfterPublish } from "../../../../../lib/published-reach.server";
 import { rethrowNavigation } from "../../../../../lib/navigation-signal";
+import {
+  companyApprovalBlockedMessage,
+  companyNotApprovedStatus,
+} from "../../../../../lib/company-approval-messages";
 
 /**
  * Edit-posting Server Action (PR-B — LIVE `PATCH /payer/job-postings/:id`). One action serves both
@@ -172,6 +176,11 @@ export async function updatePostingAction(
     return { ok: true, posting, reached };
   } catch (e) {
     rethrowNavigation(e);
+    // #3285/#3290 — the company approval gate refused this publish.
+    const approval = companyNotApprovedStatus(e);
+    if (approval) {
+      return { ok: false, error: companyApprovalBlockedMessage(approval) };
+    }
     // #2635 — read by `reason`, never the message, and BEFORE the generic 400 copy below.
     if (isPostingTradeRequired(e)) {
       return { ok: false, error: POSTING_TRADE_REQUIRED_MESSAGE, tradeRequired: true };

@@ -256,3 +256,40 @@ export const QUICK_POSTING_REASON = {
 
 /** `VACANCY_BANDS` from @badabhai/types, mirrored for the posting edit form. */
 export const POSTING_VACANCY_BANDS = ["1", "2-5", "6-10", "11-25", "25+"] as const;
+
+/**
+ * Why a company's postings are blocked by its verification status (#3286, #3285/#3290):
+ * only `verified` companies may publish; `rejected` and `suspended` companies' open jobs are
+ * hidden from workers and students until an admin approves them again. `pending` companies
+ * cannot publish yet, and their existing jobs stay visible. Null for a verified company.
+ */
+export function companyPostingsBlockedReason(
+  status: CompanyVerificationStatus,
+  noun: "company" | "agency" = "company",
+): string | null {
+  switch (status) {
+    case "pending":
+      return `Postings are blocked until an admin approves this ${noun}. It can still sign in and save drafts.`;
+    case "rejected":
+    case "suspended":
+      return `Postings are blocked, and its open jobs are hidden from workers and students until an admin approves this ${noun} again. It can still sign in and save drafts.`;
+    case "verified":
+      return null;
+  }
+}
+
+/** The short line under a company list row's verification pill (#3286). */
+export function companyPostingsBlockedShort(
+  status: CompanyVerificationStatus,
+): string | null {
+  switch (status) {
+    case "pending":
+      return "Postings blocked until approved";
+    case "rejected":
+      return "Postings blocked; jobs hidden";
+    case "suspended":
+      return "Postings blocked; jobs hidden";
+    case "verified":
+      return null;
+  }
+}

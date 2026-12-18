@@ -4,6 +4,10 @@ import { getPostingDetail, getPostingTradeForm, listMatchSkills } from "../../..
 import { requirePayer } from "../../../../../lib/auth";
 import type { MatchSkillWire, PostingTradeDetailWire } from "../../../../../lib/contracts";
 import { TRADE_REQUIRED_PARAM, isTradeRequiredParam } from "../../../../../lib/posting-trades";
+import {
+  COMPANY_APPROVAL_PARAM,
+  isCompanyApprovalParam,
+} from "../../../../../lib/company-approval-messages";
 import { readPostingTradeCatalogue } from "../../../../../lib/posting-trades.server";
 import { Badge } from "../../../../../components/ds";
 import { PageHeader } from "../../../../../components/page-header";
@@ -118,6 +122,7 @@ export default async function EditPostingPage({
       storedRoleLabel={storedRoleLabel}
       storedRoleInCatalogue={storedRoleInCatalogue}
       tradeRequired={isTradeRequiredParam(query[TRADE_REQUIRED_PARAM])}
+      approvalBlocked={isCompanyApprovalParam(query[COMPANY_APPROVAL_PARAM])}
       matchSelection={{
         matchSkillIds: detail.matchSkillIds,
         untickedRelatedIds: detail.untickedRelatedIds,

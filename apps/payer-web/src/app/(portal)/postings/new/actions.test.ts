@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PayerBadRequestError } from "../../../../lib/payer-errors";
+import { PayerBadRequestError, PayerForbiddenError } from "../../../../lib/payer-errors";
 
 /**
  * createPostingAction — the "Reached N workers" half (demo liveness). The create → publish
@@ -123,4 +123,24 @@ describe("createPostingAction — #2645: a company job is always one of the 16 t
     const res = await createPostingAction(INPUT);
     expect(res).toEqual({ ok: true, postingId: POSTING_ID, published: false, reached: null });
   });
+});
+
+describe("createPostingAction — #3285/#3290 company approval gate", () => {
+  it.each(["pending", "rejected", "suspended"] as const)(
+    "a %s company keeps the draft and reports the approval status",
+    async (status) => {
+      publishPostingWithChoice.mockRejectedValueOnce(
+        new PayerForbiddenError("/payer/job-postings/x", "company_not_approved", [], null, status),
+      );
+      const res = await createPostingAction(INPUT);
+      expect(res).toEqual({
+        ok: true,
+        postingId: POSTING_ID,
+        published: false,
+        reached: null,
+        approvalStatus: status,
+      });
+      expect(previewReach).not.toHaveBeenCalled();
+    },
+  );
 });

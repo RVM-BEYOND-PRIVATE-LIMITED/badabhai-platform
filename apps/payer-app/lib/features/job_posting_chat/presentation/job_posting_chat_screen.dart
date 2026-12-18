@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../core/data/models.dart' show kPostingTradeRequiredMessage;
+import '../../../core/data/models.dart'
+    show kPostingTradeRequiredMessage, companyApprovalBlockedMessage;
 import '../../../core/di/locator.dart';
 import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -380,6 +381,22 @@ class _ChatViewState extends State<_ChatView> {
           kPostingTradeRequiredMessage,
           Icons.info_rounded,
         ),
+      // #3290 — the company approval gate refused the publish.
+      PublishOutcome.approvalPending => (
+          'Cannot publish yet',
+          companyApprovalBlockedMessage('pending'),
+          Icons.hourglass_bottom_rounded,
+        ),
+      PublishOutcome.approvalRejected => (
+          'Cannot publish yet',
+          companyApprovalBlockedMessage('rejected'),
+          Icons.hourglass_bottom_rounded,
+        ),
+      PublishOutcome.approvalSuspended => (
+          'Cannot publish yet',
+          companyApprovalBlockedMessage('suspended'),
+          Icons.hourglass_bottom_rounded,
+        ),
       PublishOutcome.none => ('', '', Icons.info_rounded),
     };
     if (title.isEmpty) return;
@@ -623,7 +640,8 @@ class _ChatViewState extends State<_ChatView> {
           Flexible(
             child: Text(
               text,
-              style: AppTypography.body(size: AppTypography.sizeSm, color: color),
+              style:
+                  AppTypography.body(size: AppTypography.sizeSm, color: color),
             ),
           ),
         ],
@@ -721,8 +739,7 @@ class _ChatViewState extends State<_ChatView> {
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(AppRadii.chip),
-                  borderSide:
-                      BorderSide(color: context.bb.action, width: 1.5),
+                  borderSide: BorderSide(color: context.bb.action, width: 1.5),
                 ),
               ),
             ),

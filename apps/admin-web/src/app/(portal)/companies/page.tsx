@@ -5,6 +5,7 @@ import {
   COMPANY_KIND_FILTER_ROLES,
   COMPANY_KIND_LABELS,
   companyDateInput,
+  companyPostingsBlockedShort,
   companyDaysAgoStartIso,
   companyKindFilter,
   companyPage,
@@ -201,6 +202,20 @@ export default async function CompaniesPage({
           }
         />
       ),
+    },
+    {
+      id: "verification",
+      header: "Verification",
+      width: "status",
+      cell: (row) => {
+        const blocked = companyPostingsBlockedShort(row.verification_status);
+        return (
+          <>
+            <StatusPill value={row.verification_status} />
+            {blocked ? <p className="table__meta">{blocked}</p> : null}
+          </>
+        );
+      },
     },
     {
       id: "postings",

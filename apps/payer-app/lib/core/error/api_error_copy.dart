@@ -19,12 +19,9 @@ import '../data/models.dart';
 abstract final class ApiErrorCopy {
   ApiErrorCopy._();
 
-  static const String generic =
-      'Something went wrong. Please try again.';
-  static const String invalidDetails =
-      'Check the details and try again.';
-  static const String network =
-      'Check your internet connection and try again.';
+  static const String generic = 'Something went wrong. Please try again.';
+  static const String invalidDetails = 'Check the details and try again.';
+  static const String network = 'Check your internet connection and try again.';
   static const String timeout =
       'The server took too long to respond. Please try again.';
   static const String server =
@@ -83,8 +80,7 @@ abstract final class ApiErrorCopy {
     // Account.
     'account.save:other':
         'Could not save your changes. Check the details and retry.',
-    'account.load:other':
-        'Could not load your account. Retry in a moment.',
+    'account.load:other': 'Could not load your account. Retry in a moment.',
 
     // Company registration (#3105).
     'company.profile:other':
@@ -108,6 +104,11 @@ abstract final class ApiErrorCopy {
     String? fallback,
   }) {
     if (error is PayerApiException) {
+      // #3290 — the company approval gate is not a session expiry (403): say
+      // the real approval state, never "Please log in again".
+      if (error.isCompanyNotApproved) {
+        return companyApprovalBlockedMessage(error.companyStatus);
+      }
       final String? code = error.code;
       if (code != null && code.isNotEmpty) {
         final String? byCode = copy['code:$code'];

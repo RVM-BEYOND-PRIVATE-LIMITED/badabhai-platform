@@ -3,9 +3,11 @@ import type { PostingSummary } from "../../../../../lib/contracts";
 import type { PostingEditInitial } from "../../../../../lib/payer-api";
 import {
   PayerBadRequestError,
+  PayerForbiddenError,
   PayerHttpError,
   PayerValidationError,
 } from "../../../../../lib/payer-errors";
+import { companyApprovalBlockedMessage } from "../../../../../lib/company-approval-messages";
 import type { UpdatePostingActionInput } from "./actions";
 
 /**
@@ -398,4 +400,24 @@ describe("updatePostingAction — Reached N workers (post-publish reach)", () =>
     expect(previewReach).not.toHaveBeenCalled();
     expect(res).toMatchObject({ ok: true, reached: null });
   });
+});
+
+describe("updatePostingAction — #3285/#3290 company approval gate", () => {
+  const PUBLISH = { matchSkillIds: ["mskill_cnc_turning"], untickedRelatedIds: [] as string[] };
+  it.each(["pending", "rejected", "suspended"] as const)(
+    "a %s approval refusal returns its clear message, not the generic publish refusal",
+    async (status) => {
+      updatePosting.mockRejectedValueOnce(
+        new PayerForbiddenError("/payer/job-postings/x", "company_not_approved", [], null, status),
+      );
+      const res = await updatePostingAction({
+        postingId: ID,
+        roleTitle: "CNC Machinist",
+        ...FULL_CARD,
+        initial: INITIAL,
+        publish: PUBLISH,
+      });
+      expect(res).toEqual({ ok: false, error: companyApprovalBlockedMessage(status) });
+    },
+  );
 });

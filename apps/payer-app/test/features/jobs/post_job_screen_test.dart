@@ -532,7 +532,8 @@ void main() {
 
   /// [text] shown AT the company trade picker (inside the role's anchor).
   Finder atTradePicker(String text) => find.descendant(
-        of: find.ancestor(of: find.text('Role'), matching: find.byType(BbShake)),
+        of: find.ancestor(
+            of: find.text('Role'), matching: find.byType(BbShake)),
         matching: find.text(text),
       );
 
@@ -667,7 +668,8 @@ void main() {
       expect(find.text('Trade (optional)'), findsNothing);
     });
 
-    testWidgets('agency form asks for one catalogue role, never a separate trade',
+    testWidgets(
+        'agency form asks for one catalogue role, never a separate trade',
         (WidgetTester tester) async {
       await pump(tester, PayerRole.agency);
       expect(find.text('Role'), findsOneWidget);
@@ -1110,7 +1112,8 @@ void main() {
       expect(find.text('Benefit 1'), findsNothing);
     });
 
-    testWidgets('a phone-shaped phrase is refused at entry (no PII on the wire)',
+    testWidgets(
+        'a phone-shaped phrase is refused at entry (no PII on the wire)',
         (WidgetTester tester) async {
       await pump(tester, PayerRole.company);
 
@@ -1170,7 +1173,8 @@ void main() {
 
     bool focused(WidgetTester tester, String label) => tester
         .widget<EditableText>(
-          find.descendant(of: boxOf(label), matching: find.byType(EditableText)),
+          find.descendant(
+              of: boxOf(label), matching: find.byType(EditableText)),
         )
         .focusNode
         .hasFocus;
@@ -1247,8 +1251,7 @@ void main() {
         const Offset(0, -6000),
       );
       await tester.pumpAndSettle();
-      final Rect viewport =
-          tester.getRect(find.byType(SingleChildScrollView));
+      final Rect viewport = tester.getRect(find.byType(SingleChildScrollView));
       expect(
         tester.getRect(find.text('Pay min ₹/mo')).bottom,
         lessThan(viewport.top),
@@ -1265,7 +1268,9 @@ void main() {
         );
         final double dx = tester
             .widget<Transform>(
-              find.descendant(of: shake, matching: find.byType(Transform)).first,
+              find
+                  .descendant(of: shake, matching: find.byType(Transform))
+                  .first,
             )
             .transform
             .getTranslation()
@@ -1766,5 +1771,34 @@ void main() {
       expect(spy.reachRoleKinds, isNotEmpty);
       expect(spy.reachRoleKinds.last, isNull);
     });
+  });
+
+  testWidgets(
+      '#3290 — an unapproved agency gets the waiting-for-approval message',
+      (WidgetTester tester) async {
+    await pump(tester, PayerRole.agency);
+    await typeInto(tester, 'Job title', 'Lathe hand');
+    await pickTrade(tester);
+    await fillCardContent(
+      tester,
+      neededBy: 'Immediate',
+      description: 'Turning job work on Fanuc controls. Two-shift plant.',
+    );
+    api.throwOnCreate = const PayerApiException(
+      403,
+      code: kCompanyNotApprovedReason,
+      reason: kCompanyNotApprovedReason,
+      companyStatus: 'pending',
+    );
+
+    await tapPost(tester);
+
+    expect(
+      find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.text(kCompanyApprovalPendingMessage),
+      ),
+      findsOneWidget,
+    );
   });
 }

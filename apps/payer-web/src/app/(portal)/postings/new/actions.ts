@@ -4,6 +4,10 @@ import { createPostingInputSchema, matchSelectionInputSchema } from "../../../..
 import { createPosting, publishPostingWithChoice } from "../../../../lib/payer-api";
 import { isPayerValidationError, isPostingTradeRequired } from "../../../../lib/payer-errors";
 import {
+  companyNotApprovedStatus,
+  type CompanyApprovalStatus,
+} from "../../../../lib/company-approval-messages";
+import {
   mapPostingIssues,
   postingTradeRequiredFieldErrors,
 } from "../../../../lib/posting-field-errors";
@@ -51,6 +55,8 @@ export type CreatePostingResult =
       checkout?: { packCode: string; expectedPriceInr: number; jobPostingId: string } | null;
       /** The publish was refused for want of one of the 16 trades (#2635); the draft exists. */
       tradeRequired?: true;
+      /** The publish was refused by the company approval gate (#3285/#3290); the draft exists. */
+      approvalStatus?: CompanyApprovalStatus;
     }
   | {
       ok: false;
@@ -195,6 +201,10 @@ export async function createPostingAction(input: {
     };
   } catch (e) {
     rethrowNavigation(e);
+    const approval = companyNotApprovedStatus(e);
+    if (approval) {
+      return { ok: true, postingId, published: false, reached: null, approvalStatus: approval };
+    }
     if (isPostingTradeRequired(e)) {
       return { ok: true, postingId, published: false, reached: null, tradeRequired: true };
     }

@@ -7,6 +7,10 @@ import {
   type ManagedHiringCheckout,
 } from "../../../../lib/managed-hiring";
 import { rethrowNavigation } from "../../../../lib/navigation-signal";
+import {
+  companyApprovalBlockedMessage,
+  companyNotApprovedStatus,
+} from "../../../../lib/company-approval-messages";
 
 export type ManagedHiringActionResult =
   | { ok: true; checkout: ManagedHiringCheckout }
@@ -29,6 +33,8 @@ export async function buyManagedHiringAction(input: {
     };
   } catch (err) {
     rethrowNavigation(err);
+    const approval = companyNotApprovedStatus(err);
+    if (approval) return { ok: false, error: companyApprovalBlockedMessage(approval) };
     return {
       ok: false,
       error: "Managed Hiring checkout could not be prepared. Re-read the quote and retry.",

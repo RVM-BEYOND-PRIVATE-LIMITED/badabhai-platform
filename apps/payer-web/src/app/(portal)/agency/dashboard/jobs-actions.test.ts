@@ -15,6 +15,7 @@ const requireAgent = vi.fn();
 const createAgencyJob = vi.fn();
 const updateAgencyJob = vi.fn();
 const pauseAgencyJob = vi.fn();
+const resumeAgencyJob = vi.fn();
 const closeAgencyJob = vi.fn();
 
 vi.mock("../../../../lib/auth/roles", () => ({ requireAgent: () => requireAgent() }));
@@ -23,6 +24,7 @@ vi.mock("../../../../lib/payer-api", () => ({
   createAgencyJob: (i: unknown) => createAgencyJob(i),
   updateAgencyJob: (id: string, i: unknown) => updateAgencyJob(id, i),
   pauseAgencyJob: (id: string) => pauseAgencyJob(id),
+  resumeAgencyJob: (id: string) => resumeAgencyJob(id),
   closeAgencyJob: (id: string) => closeAgencyJob(id),
 }));
 
@@ -30,8 +32,11 @@ const {
   createAgencyJobAction,
   updateAgencyJobAction,
   pauseAgencyJobAction,
+  resumeAgencyJobAction,
   closeAgencyJobAction,
 } = await import("./jobs-actions");
+import { PayerForbiddenError } from "../../../../lib/payer-errors";
+import { companyApprovalBlockedMessage } from "../../../../lib/company-approval-messages";
 
 const JOB_ID = "00000001-0000-4000-8000-000000000001";
 const JOB: AgencyJob = {
@@ -74,6 +79,7 @@ beforeEach(() => {
   createAgencyJob.mockReset().mockResolvedValue(JOB);
   updateAgencyJob.mockReset().mockResolvedValue(JOB);
   pauseAgencyJob.mockReset().mockResolvedValue(JOB);
+  resumeAgencyJob.mockReset().mockResolvedValue(JOB);
   closeAgencyJob.mockReset().mockResolvedValue(JOB);
 });
 
@@ -156,4 +162,28 @@ describe("lifecycle — happy path threads the faceless job", () => {
     const res = await closeAgencyJobAction({ jobId: JOB_ID });
     expect(res).toEqual({ ok: true, job: JOB });
   });
+});
+
+describe("#3285/#3290 company approval gate", () => {
+  it.each(["pending", "rejected", "suspended"] as const)(
+    "create with a %s approval refusal returns the clear blocked message",
+    async (status) => {
+      createAgencyJob.mockRejectedValueOnce(
+        new PayerForbiddenError("/payer/agency/jobs", "company_not_approved", [], null, status),
+      );
+      const res = await createAgencyJobAction(VALID_INPUT);
+      expect(res).toEqual({ ok: false, error: companyApprovalBlockedMessage(status) });
+    },
+  );
+
+  it.each(["pending", "rejected", "suspended"] as const)(
+    "resume with a %s approval refusal returns the clear blocked message",
+    async (status) => {
+      resumeAgencyJob.mockRejectedValueOnce(
+        new PayerForbiddenError("/payer/agency/jobs/x/resume", "company_not_approved", [], null, status),
+      );
+      const res = await resumeAgencyJobAction({ jobId: JOB_ID });
+      expect(res).toEqual({ ok: false, error: companyApprovalBlockedMessage(status) });
+    },
+  );
 });
