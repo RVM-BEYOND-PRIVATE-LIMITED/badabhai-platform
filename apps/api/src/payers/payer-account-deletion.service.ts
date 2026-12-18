@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   ConflictException,
   Inject,
@@ -151,7 +152,10 @@ export class PayerAccountDeletionService {
 
   async execute(
     payerId: string,
-    ctx: RequestContext = { correlationId: "system", requestId: "system" } as RequestContext,
+    ctx: RequestContext = {
+      correlationId: randomUUID(),
+      requestId: randomUUID(),
+    },
   ): Promise<{ deleted: boolean; sessionsRevoked: number; soloOrgDeleted: boolean }> {
     const row = await this.payersRepo.findById(payerId);
     if (!row) return { deleted: false, sessionsRevoked: 0, soloOrgDeleted: false };
