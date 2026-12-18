@@ -15,6 +15,12 @@ import {
  * #3116 — the company logo: a preview, "Upload / Replace" and "Remove". The image is stored in the
  * API's private bucket; the URL shown here is a short-lived signed link. The logo is optional.
  */
+/** Client-side limit (the API enforces the same 1 MiB cap) so an oversized logo never hits the server. */
+export const MAX_LOGO_BYTES = 1024 * 1024;
+export function logoFileProblem(file: { size: number }): string | null {
+  return file.size > MAX_LOGO_BYTES ? "Choose an image up to 1 MB." : null;
+}
+
 export function CompanyLogoPanel({
   initialLogo,
   name,
@@ -34,6 +40,16 @@ export function CompanyLogoPanel({
   function choose(next: File | null) {
     setError(null);
     setSaved(false);
+    const problem = next ? logoFileProblem(next) : null;
+    if (problem) {
+      if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
+      previewUrl.current = null;
+      setPreview(null);
+      setFile(null);
+      setError(problem);
+      if (input.current) input.current.value = "";
+      return;
+    }
     if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
     previewUrl.current = next ? URL.createObjectURL(next) : null;
     setPreview(previewUrl.current);

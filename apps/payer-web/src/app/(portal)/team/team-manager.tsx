@@ -53,6 +53,12 @@ const NO_ANSWER: TeamActionResult = { ok: false, message: NETWORK_ERROR_MESSAGE 
  * meantime — typing in the invite field — is left where they are.
  */
 const ROLE_TONE: Record<OrgRole, "brand" | "neutral"> = { owner: "brand", recruiter: "neutral" };
+const ROLE_LABEL: Record<OrgRole, string> = { owner: "Owner", recruiter: "Recruiter" };
+const STATUS_LABEL: Record<OrgMemberStatus, string> = {
+  active: "Active",
+  invited: "Invited",
+  removed: "Removed",
+};
 /** The directory's heading — also the NAME of its scroll region (aria-labelledby). */
 const MEMBERS_HEADING_ID = "team-members-title";
 /** A row's Remove — where focus returns after its confirm. The member id is the org's own. */
@@ -282,10 +288,10 @@ export function TeamManager({ members }: { members: OrgMemberView[] | null }) {
                         ) : null}
                       </td>
                       <td role="cell">
-                        <Badge tone={ROLE_TONE[m.orgRole]}>{m.orgRole}</Badge>
+                        <Badge tone={ROLE_TONE[m.orgRole]}>{ROLE_LABEL[m.orgRole]}</Badge>
                       </td>
                       <td role="cell">
-                        <Badge tone={STATUS_TONE[m.status]}>{m.status}</Badge>
+                        <Badge tone={STATUS_TONE[m.status]}>{STATUS_LABEL[m.status]}</Badge>
                       </td>
                       <td className="rowactions" role="cell">
                         {m.isSelf || m.orgRole === "owner" ? (

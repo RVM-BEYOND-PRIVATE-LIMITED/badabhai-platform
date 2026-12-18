@@ -37,7 +37,7 @@ export function RoutedContactCard({ view }: { view: Extract<ContactView, { kind:
         <dt>Reference</dt>
         <dd className="bb-mono">{view.relayHandle}</dd>
         <dt>Channel</dt>
-        <dd>{view.channel === "in_app_relay" ? "In the BadaBhai app" : "Proxy number"}</dd>
+        <dd>{view.channel === "in_app_relay" ? "In the BadaBhai app" : "Phone call"}</dd>
         <dt>Access until</dt>
         <dd className="bb-mono">{day(view.expiresAt)}</dd>
       </dl>

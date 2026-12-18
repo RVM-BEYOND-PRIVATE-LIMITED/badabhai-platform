@@ -164,8 +164,8 @@ describe("TeamManager — invite affordance + masked members list, PII-free", ()
     expect(gatherButtons(tree)).toContain("Remove");
     const text = gatherText(tree);
     expect(text).toContain("h•••@acme.example"); // server-masked, never raw
-    expect(text).toContain("recruiter");
-    expect(text).toContain("invited");
+    expect(text).toContain("Recruiter");
+    expect(text).toContain("Invited");
     expect(text).not.toMatch(/\d{10,}/);
     // The directory is the `table` primitive inside its scroll wrapper — no empty state.
     expect(findByClass(tree, "table").length).toBe(1);

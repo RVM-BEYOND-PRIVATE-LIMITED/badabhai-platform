@@ -87,7 +87,7 @@ describe("RoutedContactCard — routed relay ONLY, never a phone (ADR-0010 F-4)"
 
   it("renders the proxy_number channel label when the channel is a proxy number", () => {
     const text = deepText(RoutedContactCard({ view: { ...view, channel: "proxy_number" } }) as ReactElement);
-    expect(text).toContain("Proxy number");
+    expect(text).toContain("Phone call");
     expect(text).not.toMatch(/\d{10,}/); // still no phone digits — only a channel LABEL
   });
 });

@@ -16,15 +16,15 @@ import { insufficientCreditsMessage } from "./unlock-quotes";
 
 /** The single neutral unlock message — identical for EVERY deny cause (XB-C). */
 export const NEUTRAL_UNLOCK_MESSAGE =
-  "Unavailable — this applicant can't be unlocked right now. The reason is intentionally not disclosed (no consent, capped, no credits, and already-unlocked all look identical).";
+  "We couldn't open this contact. No credits were used.";
 
 /** The single neutral routed-contact-reveal message (plain words, #2585 — no "routed"). */
 export const NEUTRAL_CONTACT_MESSAGE =
-  "Unavailable — this contact can't be opened right now. The reason is intentionally not disclosed (no consent, expired, capped all look identical).";
+  "We couldn't open this contact right now. Please try again.";
 
 /** The single neutral masked-reveal message (WAITING masked-resume shim). */
 export const NEUTRAL_REVEAL_MESSAGE =
-  "Unavailable — this applicant's masked resume can't be shown right now. The reason is intentionally not disclosed.";
+  "We couldn't show this resume right now. Please try again.";
 
 /**
  * The LIVE reveal view — a ROUTED contact handle ONLY. There is deliberately NO

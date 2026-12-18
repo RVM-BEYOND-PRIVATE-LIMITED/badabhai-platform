@@ -199,7 +199,12 @@ export async function updatePostingAction(
       }
     }
     if (isPayerStatus(e, 400)) {
-      return { ok: false, error: publish ? PUBLISH_REFUSED_MESSAGE : "No changes to save." };
+      return {
+        ok: false,
+        error: publish
+          ? PUBLISH_REFUSED_MESSAGE
+          : "Could not save these changes. Please check the form and try again.",
+      };
     }
     if (isPayerStatus(e, 409)) {
       return { ok: false, error: "This posting can no longer be edited." };
