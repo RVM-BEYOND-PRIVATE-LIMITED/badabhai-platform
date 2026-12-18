@@ -12,7 +12,7 @@ import { RequestIdempotency } from "../common/idempotency/request-idempotency.se
 import { caught, renderedError } from "../common/idempotency/replay-fidelity.test-support";
 import { assertExpectedPrice } from "../pricing/charge-price";
 import { noActivePlanToTopUp } from "../posting-plans/no-active-plan-conflict";
-import { PayerJobPostingsController } from "./payer-job-postings.controller";
+import { PayerJobPostingsController, jobCreateFingerprint } from "./payer-job-postings.controller";
 import type { AuthenticatedPayer } from "../payers/payer-auth.guard";
 import type { RequestContext } from "../common/request-context";
 import type { PostingStats } from "../posting-plans/posting-plans.service";
@@ -112,7 +112,7 @@ describe("PayerJobPostingsController — identity from the session, never the bo
 
   it("create stamps the SESSION payer as owner (the DTO carries no created_by / payer_id)", async () => {
     const dto = { org_label: "Acme", role_title: "VMC Operator", vacancy_band: "2-5" as const };
-    await d.ctrl.create(dto, PAYER_A, CTX);
+    await d.ctrl.create(dto, PAYER_A, NO_KEY, CTX);
     expect(d.jobPostings.createForPayer).toHaveBeenCalledWith(PAYER_A.id, dto, CTX);
     // No created_by/payer_id is ever forwarded from the controller (they aren't in the DTO).
     expect(d.jobPostings.createForPayer.mock.calls[0]![1]).not.toHaveProperty("created_by");
@@ -159,6 +159,131 @@ describe("PayerJobPostingsController — identity from the session, never the bo
  * resolution per request, ADR-0053 P2c). A plan-less posting carries nulls/false — never a
  * fabricated number.
  */
+// #3180 (P-60) - POST /payer/job-postings honours Idempotency-Key, through the same
+// RequestIdempotency seam, scoped to the session payer, with the key bound to the body.
+describe("#3180 - job create honours Idempotency-Key", () => {
+  const withKey = (key: string): Request =>
+    ({
+      header: (n: string) => (n.toLowerCase() === "idempotency-key" ? key : undefined),
+    }) as unknown as Request;
+
+  function ctrlWithRealSeam() {
+    const store = new Map<string, string>();
+    const redis = {
+      async set(key: string, value: string, _m: string, _s: number, nx?: string) {
+        if (nx === "NX" && store.has(key)) return null;
+        store.set(key, value);
+        return "OK";
+      },
+      async get(key: string) {
+        return store.get(key) ?? null;
+      },
+    };
+    const pii = {
+      hmac: (v: string) => createHash("sha256").update(v).digest("hex"),
+      encrypt: (v: string) => v,
+      decrypt: (v: string) => v,
+    };
+    const seam = new RequestIdempotency(pii as never, { client: Promise.resolve(redis) } as never);
+    const d = makeCtrl();
+    let created = 0;
+    d.jobPostings.createForPayer.mockImplementation(async () => {
+      created += 1;
+      return { id: `posting-${created}` };
+    });
+    const ctrl = new PayerJobPostingsController(
+      d.jobPostings as never,
+      d.postingPlans as never,
+      seam,
+    );
+    return { ctrl, create: d.jobPostings.createForPayer, store };
+  }
+
+  const DTO = { org_label: "Acme", role_title: "VMC Operator", vacancy_band: "2-5" as const };
+
+  it("THE DUPLICATE: the same key and body twice creates ONE posting and replays the first result", async () => {
+    const { ctrl, create } = ctrlWithRealSeam();
+    const first = await ctrl.create(DTO, PAYER_A, withKey("post-1"), CTX);
+    const second = await ctrl.create(DTO, PAYER_A, withKey("post-1"), CTX);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(first).toEqual({ id: "posting-1" });
+    expect(second).toStrictEqual(first);
+  });
+
+  it("a different key creates again", async () => {
+    const { ctrl, create } = ctrlWithRealSeam();
+    await ctrl.create(DTO, PAYER_A, withKey("post-a"), CTX);
+    const second = await ctrl.create(DTO, PAYER_A, withKey("post-b"), CTX);
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(second).toEqual({ id: "posting-2" });
+  });
+
+  it("no key behaves exactly as before and reserves nothing", async () => {
+    const { ctrl, create, store } = ctrlWithRealSeam();
+    await ctrl.create(DTO, PAYER_A, NO_KEY, CTX);
+    await ctrl.create(DTO, PAYER_A, NO_KEY, CTX);
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(store.size).toBe(0);
+  });
+
+  it("the same key with a different body is 422 idempotency_key_reused and never creates again", async () => {
+    const { ctrl, create } = ctrlWithRealSeam();
+    await ctrl.create(DTO, PAYER_A, withKey("post-2"), CTX);
+    await expect(
+      ctrl.create({ ...DTO, role_title: "CNC Operator" }, PAYER_A, withKey("post-2"), CTX),
+    ).rejects.toMatchObject({ status: 422, response: { reason: "idempotency_key_reused" } });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("a duplicate landing mid-flight is 409 in_flight and never starts a second create", async () => {
+    const { ctrl, create } = ctrlWithRealSeam();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    create.mockImplementationOnce(async () => {
+      await gate;
+      return { id: "posting-1" };
+    });
+    const inflight = ctrl.create(DTO, PAYER_A, withKey("post-3"), CTX);
+    await expect(ctrl.create(DTO, PAYER_A, withKey("post-3"), CTX)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    release();
+    await inflight;
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failed create is stored under the key and replayed without running the work twice", async () => {
+    const { ctrl, create } = ctrlWithRealSeam();
+    create.mockRejectedValueOnce(new ConflictException("The posting could not be saved"));
+    await expect(ctrl.create(DTO, PAYER_A, withKey("post-4"), CTX)).rejects.toMatchObject({
+      status: 409,
+    });
+    await expect(ctrl.create(DTO, PAYER_A, withKey("post-4"), CTX)).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses its own scope and the session payer; another payer's key is a separate bucket", async () => {
+    const { ctrl, create, store } = ctrlWithRealSeam();
+    const raw = "raw-header-job-create";
+    await ctrl.create(DTO, PAYER_A, withKey(raw), CTX);
+    expect([...store.keys()][0]).toContain(`payer_idem:job_create:${PAYER_A.id}:`);
+    expect([...store.keys()][0]).not.toContain(raw);
+    await ctrl.create(DTO, PAYER_B, withKey(raw), CTX);
+    expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it("the fingerprint is stable for the same body and changes with the body", () => {
+    expect(jobCreateFingerprint(DTO)).toBe(jobCreateFingerprint({ ...DTO }));
+    expect(jobCreateFingerprint(DTO)).not.toBe(
+      jobCreateFingerprint({ ...DTO, role_title: "CNC Operator" }),
+    );
+  });
+});
+
 describe("PayerJobPostingsController — postings enriched with honest per-posting stats", () => {
   let d: ReturnType<typeof makeCtrl>;
   beforeEach(() => {
@@ -308,7 +433,9 @@ describe("PayerJobPostingsController — quota top-up is session-scoped + owners
 
   it("on an unknown OR foreign posting (404) NEVER reaches the money path", async () => {
     d.postingPlans.forOwnedPosting.mockRejectedValueOnce(new Error("Job posting not found"));
-    await expect(d.ctrl.topUpQuota(POSTING, { tier: "topup_10" }, PAYER_A, NO_KEY, CTX)).rejects.toThrow();
+    await expect(
+      d.ctrl.topUpQuota(POSTING, { tier: "topup_10" }, PAYER_A, NO_KEY, CTX),
+    ).rejects.toThrow();
     expect(d.owned.topUpQuota).not.toHaveBeenCalled();
   });
 });
@@ -532,73 +659,78 @@ const BOOST_ROUTE: PaidRoute = {
   charge: (c) => c.owned.buyBoost,
 };
 
-describe.each([PLAN_ROUTE, BOOST_ROUTE])("#2103 — one confirmed tap is one $name purchase", (route) => {
-  it("THE DOUBLE CHARGE: the same key twice charges ONCE and replays the original result", async () => {
-    const c = postingCtrlWithRealSeam();
-    const first = await route.call(c, PAYER_B, keyed("tap-1"));
-    const second = await route.call(c, PAYER_B, keyed("tap-1"));
-    expect(route.charge(c)).toHaveBeenCalledTimes(1);
-    expect(second).toStrictEqual(first);
-  });
-
-  it("a DIFFERENT key charges again — two confirmed purchases are two charges", async () => {
-    const c = postingCtrlWithRealSeam();
-    const first = await route.call(c, PAYER_B, keyed("tap-a"));
-    const second = await route.call(c, PAYER_B, keyed("tap-b"));
-    expect(route.charge(c)).toHaveBeenCalledTimes(2);
-    expect(second).not.toStrictEqual(first);
-  });
-
-  it("NO key behaves exactly as before (legacy clients) and reserves nothing", async () => {
-    const c = postingCtrlWithRealSeam();
-    await route.call(c, PAYER_B, NO_KEY);
-    await route.call(c, PAYER_B, NO_KEY);
-    expect(route.charge(c)).toHaveBeenCalledTimes(2);
-    expect(c.store.size).toBe(0);
-  });
-
-  it("a duplicate landing MID-FLIGHT is refused 409 and never starts a second charge", async () => {
-    const c = postingCtrlWithRealSeam();
-    let release!: () => void;
-    const gate = new Promise<void>((r) => {
-      release = r;
+describe.each([PLAN_ROUTE, BOOST_ROUTE])(
+  "#2103 — one confirmed tap is one $name purchase",
+  (route) => {
+    it("THE DOUBLE CHARGE: the same key twice charges ONCE and replays the original result", async () => {
+      const c = postingCtrlWithRealSeam();
+      const first = await route.call(c, PAYER_B, keyed("tap-1"));
+      const second = await route.call(c, PAYER_B, keyed("tap-1"));
+      expect(route.charge(c)).toHaveBeenCalledTimes(1);
+      expect(second).toStrictEqual(first);
     });
-    const charge = route.charge(c) as ReturnType<typeof vi.fn>;
-    charge.mockImplementationOnce(async () => {
-      await gate;
-      return { id: "slow" };
+
+    it("a DIFFERENT key charges again — two confirmed purchases are two charges", async () => {
+      const c = postingCtrlWithRealSeam();
+      const first = await route.call(c, PAYER_B, keyed("tap-a"));
+      const second = await route.call(c, PAYER_B, keyed("tap-b"));
+      expect(route.charge(c)).toHaveBeenCalledTimes(2);
+      expect(second).not.toStrictEqual(first);
     });
-    const inflight = route.call(c, PAYER_B, keyed("tap-2"));
-    await expect(route.call(c, PAYER_B, keyed("tap-2"))).rejects.toBeInstanceOf(ConflictException);
-    release();
-    await inflight;
-    expect(charge).toHaveBeenCalledTimes(1);
-  });
 
-  it("another payer's key does NOT reach this payer's bucket (XB-A)", async () => {
-    const c = postingCtrlWithRealSeam();
-    const a = await route.call(c, PAYER_A, keyed("shared"));
-    const b = await route.call(c, PAYER_B, keyed("shared"));
-    expect(route.charge(c)).toHaveBeenCalledTimes(2);
-    expect(b).not.toStrictEqual(a);
-  });
+    it("NO key behaves exactly as before (legacy clients) and reserves nothing", async () => {
+      const c = postingCtrlWithRealSeam();
+      await route.call(c, PAYER_B, NO_KEY);
+      await route.call(c, PAYER_B, NO_KEY);
+      expect(route.charge(c)).toHaveBeenCalledTimes(2);
+      expect(c.store.size).toBe(0);
+    });
 
-  it("uses its OWN scope + the session payer, never the raw header, and checks ownership before reserving", async () => {
-    const c = postingCtrlWithRealSeam();
-    const raw = "raw-header-2103";
-    await route.call(c, PAYER_B, keyed(raw));
-    const keys = [...c.store.keys()];
-    expect(keys).toHaveLength(1);
-    expect(keys[0]).toContain(`payer_idem:${route.scope}:${PAYER_B.id}:`);
-    expect(keys[0]).not.toContain(raw);
+    it("a duplicate landing MID-FLIGHT is refused 409 and never starts a second charge", async () => {
+      const c = postingCtrlWithRealSeam();
+      let release!: () => void;
+      const gate = new Promise<void>((r) => {
+        release = r;
+      });
+      const charge = route.charge(c) as ReturnType<typeof vi.fn>;
+      charge.mockImplementationOnce(async () => {
+        await gate;
+        return { id: "slow" };
+      });
+      const inflight = route.call(c, PAYER_B, keyed("tap-2"));
+      await expect(route.call(c, PAYER_B, keyed("tap-2"))).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      release();
+      await inflight;
+      expect(charge).toHaveBeenCalledTimes(1);
+    });
 
-    // A foreign/unknown posting is a neutral 404 BEFORE any reservation or charge.
-    c.postingPlans.forOwnedPosting.mockRejectedValueOnce(new Error("Job posting not found"));
-    await expect(route.call(c, PAYER_B, keyed("foreign"))).rejects.toThrow();
-    expect(c.store.size).toBe(1);
-    expect(route.charge(c)).toHaveBeenCalledTimes(1);
-  });
-});
+    it("another payer's key does NOT reach this payer's bucket (XB-A)", async () => {
+      const c = postingCtrlWithRealSeam();
+      const a = await route.call(c, PAYER_A, keyed("shared"));
+      const b = await route.call(c, PAYER_B, keyed("shared"));
+      expect(route.charge(c)).toHaveBeenCalledTimes(2);
+      expect(b).not.toStrictEqual(a);
+    });
+
+    it("uses its OWN scope + the session payer, never the raw header, and checks ownership before reserving", async () => {
+      const c = postingCtrlWithRealSeam();
+      const raw = "raw-header-2103";
+      await route.call(c, PAYER_B, keyed(raw));
+      const keys = [...c.store.keys()];
+      expect(keys).toHaveLength(1);
+      expect(keys[0]).toContain(`payer_idem:${route.scope}:${PAYER_B.id}:`);
+      expect(keys[0]).not.toContain(raw);
+
+      // A foreign/unknown posting is a neutral 404 BEFORE any reservation or charge.
+      c.postingPlans.forOwnedPosting.mockRejectedValueOnce(new Error("Job posting not found"));
+      await expect(route.call(c, PAYER_B, keyed("foreign"))).rejects.toThrow();
+      expect(c.store.size).toBe(1);
+      expect(route.charge(c)).toHaveBeenCalledTimes(1);
+    });
+  },
+);
 
 describe("#2103 — plan and boost never share a dedupe bucket", () => {
   it("the same key on plan then boost charges BOTH (separate scopes)", async () => {
@@ -643,25 +775,28 @@ describe("#2103 — a replayed price_mismatch 409 carries the IDENTICAL structur
     },
   ];
 
-  it.each(ROUTES)("$name: the retry gets the same status and the same error body, uncharged", async (r) => {
-    const c = postingCtrlWithRealSeam();
-    const charge = r.charge(c);
-    // The REAL price guard, so the body under test is exactly what production throws.
-    charge.mockImplementationOnce(async () => {
-      assertExpectedPrice(1, 499);
-      return {};
-    });
-    const first = await caught(r.call(c, keyed("tap-pm")));
-    const replay = await caught(r.call(c, keyed("tap-pm")));
-    expect(charge).toHaveBeenCalledTimes(1);
-    expect(replay).toMatchObject({ status: 409 });
-    expect(renderedError(replay)).toStrictEqual(renderedError(first));
-    expect(renderedError(replay)).toMatchObject({
-      reason: "price_mismatch",
-      expected_price_inr: 1,
-      current_price_inr: 499,
-    });
-  });
+  it.each(ROUTES)(
+    "$name: the retry gets the same status and the same error body, uncharged",
+    async (r) => {
+      const c = postingCtrlWithRealSeam();
+      const charge = r.charge(c);
+      // The REAL price guard, so the body under test is exactly what production throws.
+      charge.mockImplementationOnce(async () => {
+        assertExpectedPrice(1, 499);
+        return {};
+      });
+      const first = await caught(r.call(c, keyed("tap-pm")));
+      const replay = await caught(r.call(c, keyed("tap-pm")));
+      expect(charge).toHaveBeenCalledTimes(1);
+      expect(replay).toMatchObject({ status: 409 });
+      expect(renderedError(replay)).toStrictEqual(renderedError(first));
+      expect(renderedError(replay)).toMatchObject({
+        reason: "price_mismatch",
+        expected_price_inr: 1,
+        current_price_inr: 499,
+      });
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -818,7 +953,11 @@ describe("#2746 — job audience at the payer posting edge", () => {
 
   it("#2751 — a publish carrying the posting choice reaches the service untouched", async () => {
     const d = makeCtrl();
-    const dto = { status: "open" as const, posting_choice: "free_plus_pack" as const, surface: "app" as const };
+    const dto = {
+      status: "open" as const,
+      posting_choice: "free_plus_pack" as const,
+      surface: "app" as const,
+    };
     await d.ctrl.update(POSTING, dto, PAYER_B, CTX);
     expect(d.jobPostings.updateForPayer).toHaveBeenCalledWith(POSTING, PAYER_B.id, dto, CTX);
   });
