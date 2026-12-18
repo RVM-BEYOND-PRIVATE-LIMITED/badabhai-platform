@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   Body,
   Controller,
@@ -33,8 +34,20 @@ import { PayerPostingPlansService, type PostingWithStats } from "./payer-posting
  * résumés-downloaded count. */
 type PayerJobPostingView = PayerJobPostingApi & PostingStats & { disclosures_count: number };
 
-/** The `payer_idem` scopes of the paid posting routes — one per route, never shared (#2103). */
-type PostingPurchaseScope = "plan_purchase" | "boost_purchase" | "quota_topup_purchase";
+/** The `payer_idem` scopes of the routes that honour Idempotency-Key - one per route, never shared. */
+type PostingPurchaseScope =
+  | "plan_purchase"
+  | "boost_purchase"
+  | "quota_topup_purchase"
+  | "job_create";
+
+/**
+ * #3180 (P-60) - bind a job-create Idempotency-Key to the body. The same key with a different
+ * body is a 422 `idempotency_key_reused`, never a replay of another draft.
+ */
+export function jobCreateFingerprint(dto: PayerCreateJobPostingWithAudienceDto): string {
+  return createHash("sha256").update(JSON.stringify(dto)).digest("hex");
+}
 import {
   PayerBuyPlanSchema,
   PayerBuyBoostSchema,
@@ -117,9 +130,25 @@ export class PayerJobPostingsController {
     @Body(new ZodValidationPipe(PayerCreateJobPostingWithAudienceSchema))
     dto: PayerCreateJobPostingWithAudienceDto,
     @CurrentPayer() payer: AuthenticatedPayer,
+    @Req() req: Request,
     @Ctx() ctx: RequestContext,
   ) {
-    return this.jobPostings.createForPayer(payer.id, dto, ctx);
+    return this.idempotency.runOnce({
+      namespace: "payer_idem",
+      scope: "job_create",
+      // The SESSION payer (XB-A): another payer's key can never replay this draft.
+      subject: payer.id,
+      subjectLabel: "payer",
+      logLabel: "payer",
+      idempotencyKey: req.header("idempotency-key"),
+      fingerprint: jobCreateFingerprint(dto),
+      inFlight: (): never => {
+        throw inFlightConflict(
+          "This job posting is already being created; check your postings before trying again",
+        );
+      },
+      work: () => this.jobPostings.createForPayer(payer.id, dto, ctx),
+    });
   }
 
   /**
