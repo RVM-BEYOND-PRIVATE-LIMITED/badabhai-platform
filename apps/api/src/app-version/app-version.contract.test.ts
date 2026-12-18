@@ -162,7 +162,18 @@ describe("GET /app-config — the apps' start-up check", () => {
           latest_build: 0,
           store_url: null,
           message_key: "update_default",
+          checkout: "none",
         });
+      }
+    }
+  });
+
+  it("tells app clients checkout is none (#3180)", async () => {
+    for (const a of ["worker", "payer"]) {
+      for (const p of ["android", "ios"]) {
+        const res = await call("GET", `/app-config?app=${a}&platform=${p}`);
+        expect(res.status).toBe(200);
+        expect(res.body.checkout).toBe("none");
       }
     }
   });
@@ -242,6 +253,7 @@ describe("with a minimum above a test build", () => {
       latest_build: 52,
       store_url: "https://play.google.com/store/apps/details?id=in.badabhai.worker",
       message_key: "update_default",
+      checkout: "none",
     });
   });
 

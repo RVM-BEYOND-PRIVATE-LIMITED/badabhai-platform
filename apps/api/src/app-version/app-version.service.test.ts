@@ -98,6 +98,7 @@ describe("blockingConfigFor — the guard's read", () => {
       latest_build: 9,
       store_url: null,
       message_key: "update_default",
+      checkout: "none",
     });
     expect(await service.blockingConfigFor("worker", "ios")).toBeNull();
   });
