@@ -164,7 +164,12 @@ export class CampusPostingsService {
   async postForCompany(
     body: z.infer<typeof CampusPostForCompanyBodySchema>,
     ctx: RequestContext,
-  ): Promise<{ posting_id: string; company_id: string; company_created: boolean }> {
+  ): Promise<{
+    posting_id: string;
+    company_id: string;
+    company_created: boolean;
+    review_state: "pending" | "approved" | "rejected";
+  }> {
     // The company form's own validation (field limits, the worker-visible place screen), so a
     // Campus posting can hold nothing the company form would refuse. FIRST, so a body the posting
     // would refuse never leaves a company behind.
@@ -217,7 +222,18 @@ export class CampusPostingsService {
     await this.repo.withTransaction((tx) =>
       this.repo.recordCampusCreated(tx, posting.id, body.staff_ref),
     );
-    return { posting_id: posting.id, company_id: companyId, company_created: created };
+    // #3285 step 2 (owner, 17 Dec 2026) — the posting's real review state, read the way the feed
+    // reads it, never a promise of approval. A new Campus posting has no review row yet, so this is
+    // `pending` until the BadaBhai admin decides. Fail closed: anything unreadable answers `pending`.
+    const review = await this.repo.reviewStateOf(posting.id);
+    const reviewState =
+      (review && rvmReviewStateFor(review.audience, review.reviewStateNow)) ?? "pending";
+    return {
+      posting_id: posting.id,
+      company_id: companyId,
+      company_created: created,
+      review_state: reviewState,
+    };
   }
 
   /**

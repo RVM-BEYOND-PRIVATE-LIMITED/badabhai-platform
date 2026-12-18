@@ -71,11 +71,8 @@ export class CampusJobsController {
       inFlight: () => {
         throw new ConflictException({ code: "REQUEST_IN_PROGRESS" });
       },
-      work: () =>
-        campusCall(async () => ({
-          ...(await this.postings.postForCompany(body, ctx)),
-          review_state: "approved" as const,
-        })),
+      // #3285 step 2 — the posting's real review state (`pending` until the BadaBhai admin decides).
+      work: () => campusCall(() => this.postings.postForCompany(body, ctx)),
     });
   }
 

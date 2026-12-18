@@ -550,6 +550,8 @@ describe.skipIf(!RUN)("#2752 part E — Campus jobs and applications against Pos
     // posting waits for the BadaBhai admin's one-step decision.
     expect(review?.state).toBe("pending");
     expect(review?.reviewerRef ?? null).not.toBe(STAFF);
+    // #3285 step 2 — the answer carries that real state, read the way the feed reads it.
+    expect(out.review_state).toBe("pending");
     const [trail] = await client.db
       .select()
       .from(auditLogs)

@@ -38,6 +38,8 @@ function harness(tenancy: {
     markCampusCompany: async () => undefined,
     approveAsCreated: async () => undefined,
     recordCampusCreated: async () => undefined,
+    // #3285 step 2 — a new Campus posting has no review row yet.
+    reviewStateOf: async () => ({ audience: "both", reviewStateNow: null }),
   };
   const service = new CampusPostingsService(
     repo as never,
@@ -60,7 +62,12 @@ describe("CampusPostingsService.postForCompany — the owner scope is read-only 
       },
     });
     const out = await h.service.postForCompany(h.body, CTX);
-    expect(out).toEqual({ posting_id: POSTING, company_id: COMPANY, company_created: true });
+    expect(out).toEqual({
+      posting_id: POSTING,
+      company_id: COMPANY,
+      company_created: true,
+      review_state: "pending",
+    });
     expect(h.readOnly).toHaveBeenCalledWith(COMPANY);
     expect(h.resolve).not.toHaveBeenCalled();
     expect(h.createForCampus.mock.calls[0]?.[0]).toEqual(scopeFor(COMPANY));

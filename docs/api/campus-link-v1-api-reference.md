@@ -304,8 +304,9 @@ gate: the options are global, and companies see them only where their own rollou
 ### POST job-postings
 
 **#3285:** a post from Campus is accepted whatever the company's approval on BadaBhai, and waits for
-the admin as it always has. `review_state` in the answer is unchanged for now: it becomes the real
-state only after the job portal accepts `pending | approved | rejected` (#3285 step 2).
+the admin as it always has. `review_state` in the answer is the posting's real review state, read
+exactly as the feed reads it (#3285 step 2), so a new posting answers `pending`. The job portal
+accepts `pending | approved | rejected` since its release of 18 Dec 2026.
 
 ```json
 {
@@ -328,9 +329,11 @@ signing in with a code; the `staff_ref` is in BadaBhai's audit log), and later p
 same phone reuse it. A phone that is a BadaBhai company Campus did not create answers 409
 `COMPANY_NOT_CAMPUS_CREATED` (as does a Campus company that is suspended or archived, or that has
 joined another employer's organisation): that company posts for RVM students from its own BadaBhai account, so
-a Campus token can never publish in another employer's name. The posting is open, for RVM
-students, with its review recorded as approved by `staff_ref` against the content as stored.
-Answers `201 { "posting_id", "company_id", "company_created", "review_state": "approved" }`.
+a Campus token can never publish in another employer's name. The posting is open, and waits for
+the BadaBhai admin's decision before it reaches RVM students (#3117); `staff_ref` is recorded as who
+made it, never as an approval.
+Answers `201 { "posting_id", "company_id", "company_created", "review_state" }`, `review_state`
+being `pending` for a new posting.
 `openings` is stored as the matching `vacancy_band`. `city` and `state` are stored as sent (trimmed)
 and come back in the feed's `location`. `state` is optional: a posting sent without one reads
 `null`. So does every posting made before #3276 shipped (until then `state` was accepted but not

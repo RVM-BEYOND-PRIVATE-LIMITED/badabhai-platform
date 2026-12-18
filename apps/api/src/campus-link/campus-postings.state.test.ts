@@ -34,6 +34,8 @@ function harness() {
     withTransaction: async <T>(work: (tx: unknown) => Promise<T>) => work({}),
     markCampusCompany: async () => undefined,
     recordCampusCreated: async () => undefined,
+    // #3285 step 2 — a new Campus posting has no review row yet.
+    reviewStateOf: async () => ({ audience: "both", reviewStateNow: null }),
   };
   const service = new CampusPostingsService(
     repo as never,
