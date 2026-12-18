@@ -273,6 +273,10 @@ export function createCampusLinkMock(options: { token: string }) {
         return ok({ ...examples.GROUP_1_PAGE_EXAMPLE, computed_at: now });
       }
 
+      // #3301 — the matching taxonomy for Campus's copy of engine v1.2.
+      case "GET match-skills":
+        return ok(examples.MATCH_SKILLS_EXAMPLE);
+
       // #3204 B1 — the trade catalogue and the example trade's form; any other trade is a 404.
       case "GET trades/:id": {
         if (segments[1] === "catalogue") return ok(examples.TRADE_CATALOGUE_EXAMPLE);

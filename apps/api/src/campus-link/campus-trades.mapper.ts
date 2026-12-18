@@ -1,10 +1,12 @@
-import { createHash } from "node:crypto";
 import type { z } from "zod";
 import type {
   PostingTradeCatalogueRow,
   PostingTradeDetail,
 } from "../posting-trades/posting-trades.service";
 import type { CampusTradeCatalogueSchema, CampusTradeFormSchema } from "./campus-link.contract";
+import { contentVersion } from "./campus-version";
+
+export { canonicalJson, contentVersion } from "./campus-version";
 
 /**
  * #3204 B1 — the Campus profile form's view of the posting catalogue. The rows come from
@@ -22,23 +24,6 @@ import type { CampusTradeCatalogueSchema, CampusTradeFormSchema } from "./campus
 
 type CampusCatalogue = z.input<typeof CampusTradeCatalogueSchema>;
 type CampusForm = z.input<typeof CampusTradeFormSchema>;
-
-/** JSON with every object's keys sorted, recursively. Arrays keep their order. */
-export function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value !== null && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
-  }
-  return JSON.stringify(value);
-}
-
-/** sha256 hex of the canonical JSON. */
-export function contentVersion(value: unknown): string {
-  return createHash("sha256").update(canonicalJson(value), "utf8").digest("hex");
-}
 
 export function toCampusCatalogue(rows: readonly PostingTradeCatalogueRow[]): CampusCatalogue {
   const trades = rows.map((row) => ({

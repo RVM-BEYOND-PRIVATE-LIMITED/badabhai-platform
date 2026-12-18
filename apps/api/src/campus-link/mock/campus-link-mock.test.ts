@@ -5,6 +5,7 @@ import {
   CampusApplicationsCheckResponseSchema,
   CampusErrorBodySchema,
   CampusGroup1PageSchema,
+  CampusMatchSkillsSchema,
   CampusPostingPageSchema,
   CampusReviewResponseSchema,
   CampusTargetingOptionsResponseSchema,
@@ -15,6 +16,7 @@ import {
   APPLICATIONS_CHECK_BODY_EXAMPLE,
   APPLY_BODY_EXAMPLE,
   GROUP_1_PAGE_EXAMPLE,
+  MATCH_SKILLS_EXAMPLE,
   POSTING_EXAMPLE,
   REVIEW_BODY_EXAMPLE,
   TARGETING_OPTIONS_BODY_EXAMPLE,
@@ -215,6 +217,13 @@ describe("Campus contract mock", () => {
       TRADE_FORM_EXAMPLE.form_version,
     );
     expect(handle(request("GET", "trades/no_such_trade")).status).toBe(404);
+  });
+
+  it("serves the matching taxonomy example (#3301)", () => {
+    const handle = createCampusLinkMock({ token: TOKEN });
+    const res = handle(request("GET", "match-skills"));
+    expect(res.status).toBe(200);
+    expect(CampusMatchSkillsSchema.parse(res.body)).toEqual(MATCH_SKILLS_EXAMPLE);
   });
 
   it("serves the example Group 1 page for the example posting, and 404s others (#3204 B5)", () => {
