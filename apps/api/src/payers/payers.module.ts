@@ -108,6 +108,7 @@ import { FeatureRolloutModule } from "../feature-rollout/feature-rollout.module"
     // #3115 - the Campus logo route (CampusJobsModule) reads the company logo through this.
     PayerLogoService,
     PayersRepository,
+    PayerAccountDeletionService,
     PayerPhoneProofsRepository,
     PayerOrgsRepository,
     PayerSessionService,

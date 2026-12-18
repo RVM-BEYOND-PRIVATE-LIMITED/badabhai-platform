@@ -9,6 +9,7 @@ import RefundPolicyPage from "./refund-policy/page";
 import DeliveryPolicyPage from "./delivery-policy/page";
 import EmployersPage from "./employers/page";
 import WorkersPage from "./workers/page";
+import DeleteAccountPage from "./delete-account/page";
 import { COMPLIANCE_LINKS, SITE, gstTotalInr, priceWithGst } from "../site-config";
 
 /**
@@ -41,6 +42,7 @@ describe("Razorpay review pages", () => {
     ["delivery-policy", () => renderToStaticMarkup(<DeliveryPolicyPage />)],
     ["employers", () => renderToStaticMarkup(<EmployersPage />)],
     ["workers", () => renderToStaticMarkup(<WorkersPage />)],
+    ["delete-account", () => renderToStaticMarkup(<DeleteAccountPage />)],
   ];
 
   it("the footer link list is exactly the six policy pages", () => {

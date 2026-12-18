@@ -1,5 +1,5 @@
 import { Inject, Injectable, Optional } from "@nestjs/common";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { type Database, payers, type Payer, type PayerRole, type PayerStatus } from "@badabhai/db";
 import { restampCompanyDriveRequests } from "../campus-drives/campus-drive-feed-stamp";
 import { DATABASE } from "../database/database.module";
@@ -264,6 +264,58 @@ export class PayersRepository {
   async findById(id: string, tx?: Database): Promise<Payer | undefined> {
     const [row] = await (tx ?? this.db).select().from(payers).where(eq(payers.id, id)).limit(1);
     return row;
+  }
+
+  /**
+   * #3180 (P-09) - stamp the payer's deletion due time (ADR-0031-style grace window).
+   * ATOMIC set-if-not-set: exactly one concurrent request owns the transition and the clock
+   * never resets without a cancel. Returns the updated row when set, undefined if pending
+   * already or no row matched.
+   */
+  async scheduleDeletion(id: string, scheduledAt: Date): Promise<Payer | undefined> {
+    const [row] = await this.db
+      .update(payers)
+      .set({ deletionScheduledAt: scheduledAt, updatedAt: new Date() })
+      .where(and(eq(payers.id, id), isNull(payers.deletionScheduledAt)))
+      .returning();
+    return row;
+  }
+
+  /** #3180 (P-09) - clear a pending deletion marker (atomic clear-if-set). */
+  async cancelDeletion(id: string): Promise<Payer | undefined> {
+    const [row] = await this.db
+      .update(payers)
+      .set({ deletionScheduledAt: null, updatedAt: new Date() })
+      .where(and(eq(payers.id, id), isNotNull(payers.deletionScheduledAt)))
+      .returning();
+    return row;
+  }
+
+  /** #3180 (P-09) - ids of payers whose deletion grace has elapsed (partial due index). */
+  async findDueDeletions(now: Date, limit: number): Promise<string[]> {
+    const rows = await this.db
+      .select({ id: payers.id })
+      .from(payers)
+      .where(and(isNotNull(payers.deletionScheduledAt), lte(payers.deletionScheduledAt, now)))
+      .orderBy(asc(payers.deletionScheduledAt))
+      .limit(limit);
+    return rows.map((r) => r.id);
+  }
+
+  /** #3180 (P-09) - atomically re-check a payer is still pending AND overdue before erasing. */
+  async claimDueDeletion(id: string, now: Date): Promise<boolean> {
+    const rows = await this.db
+      .update(payers)
+      .set({ updatedAt: new Date() })
+      .where(
+        and(
+          eq(payers.id, id),
+          isNotNull(payers.deletionScheduledAt),
+          lte(payers.deletionScheduledAt, now),
+        ),
+      )
+      .returning({ id: payers.id });
+    return rows.length > 0;
   }
 
   /**

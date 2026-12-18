@@ -135,6 +135,80 @@ function makeService(opts: {
   };
 }
 
+describe("PayerAccountDeletionService - real self-serve grace window (#3180 P-09)", () => {
+  function makeSchedule(over: { row?: { id: string; deletionScheduledAt: Date | null } | null; owned?: boolean } = {}) {
+    const current = over.row === null
+      ? null
+      : (over.row ?? { id: PAYER, deletionScheduledAt: null as Date | null });
+    const payersRepo = {
+      findById: vi.fn(async () => current ?? undefined),
+      scheduleDeletion: vi.fn(async (_id: string, at: Date) => {
+        if (over.owned === false || !current) return undefined;
+        current.deletionScheduledAt = at;
+        return current;
+      }),
+      cancelDeletion: vi.fn(async () => {
+        if (!current || current.deletionScheduledAt === null) return undefined;
+        current.deletionScheduledAt = null;
+        return current;
+      }),
+    };
+    const events = { emit: vi.fn(async () => undefined) };
+    const svc = new PayerAccountDeletionService(
+      {} as never,
+      payersRepo as never,
+      {} as never,
+      events as never,
+      {} as never,
+      undefined,
+      { ACCOUNT_DELETION_GRACE_DAYS: 7 } as never,
+    );
+    return { svc, payersRepo, events, current };
+  }
+
+  it("schedules 7 days out, emits payer.deletion_scheduled and is idempotent without extending", async () => {
+    const h = makeSchedule();
+    const before = Date.now();
+    const out = await h.svc.schedule(PAYER, { ...CTX });
+    const due = Date.parse(out.scheduled_for);
+    expect(due).toBeGreaterThanOrEqual(before + 7 * 86_400_000 - 50);
+    expect(due).toBeLessThanOrEqual(Date.now() + 7 * 86_400_000 + 50);
+    expect(h.events.emit).toHaveBeenCalledOnce();
+    expect((h.events.emit as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toMatchObject({
+      event_name: "payer.deletion_scheduled",
+      payload: { payer_id: PAYER, scheduled_for: out.scheduled_for },
+    });
+    const again = await h.svc.schedule(PAYER, { ...CTX });
+    expect(again).toEqual(out);
+    expect(h.payersRepo.scheduleDeletion).toHaveBeenCalledTimes(1);
+    expect(h.events.emit).toHaveBeenCalledTimes(1);
+  });
+
+  it("404s neutrally for an unknown payer", async () => {
+    const h = makeSchedule({ row: null });
+    await expect(h.svc.schedule(PAYER, { ...CTX })).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("rolls the marker back if the schedule event fails", async () => {
+    const h = makeSchedule();
+    (h.events.emit as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("events down"));
+    await expect(h.svc.schedule(PAYER, { ...CTX })).rejects.toThrow("events down");
+    expect(h.payersRepo.cancelDeletion).toHaveBeenCalledWith(PAYER);
+  });
+
+  it("cancels a pending deletion, emits payer.deletion_cancelled, and is a no-op when nothing is pending", async () => {
+    const h = makeSchedule({ row: { id: PAYER, deletionScheduledAt: new Date(Date.now() + 60_000) } });
+    await expect(h.svc.cancel(PAYER, { ...CTX })).resolves.toEqual({ cancelled: true });
+    expect(h.events.emit).toHaveBeenCalledOnce();
+    expect((h.events.emit as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toMatchObject({
+      event_name: "payer.deletion_cancelled",
+      payload: { payer_id: PAYER },
+    });
+    await expect(h.svc.cancel(PAYER, { ...CTX })).resolves.toEqual({ cancelled: false });
+    expect(h.events.emit).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("PayerAccountDeletionService.execute (QA immediate seam)", () => {
   it("is a no-op on an already-gone payer (idempotent re-run)", async () => {
     const { svc, sessions, events, db } = makeService({ rowFound: false });

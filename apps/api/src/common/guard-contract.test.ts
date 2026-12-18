@@ -878,11 +878,12 @@ const CONTRACT: ControllerContract[] = [
     ctor: OccupationController,
     routes: { resolve: [SI], questionPack: [SI], recordUnresolved: [SI], domain: [SI] },
   },
-  // Deliberate, PII-free static content, per-IP rate-limited (TD24 precedent) -- open by design.
+  // Deliberate, PII-free static content, rate-limited (TD24 precedent; #3180 W-38 per worker
+  // when a session rides along) -- open by design. OW is attribution only, never denies.
   {
     name: "InterviewKits",
     ctor: InterviewKitsController,
-    routes: { list: [], detail: [] },
+    routes: { list: [OW], detail: [OW] },
   },
   // Deliberate public no-oracle redirect, per-IP rate-limited -- open by design.
   {
@@ -943,9 +944,19 @@ const CONTRACT: ControllerContract[] = [
     routes: {
       me: [P, PCG],
       updateMe: [P, PCG],
+      // #3180 (P-09) - real self-serve account deletion (schedule + cancel) and the QA seam.
+      requestDelete: [P, PCG],
+      requestDeletePost: [P, PCG],
+      cancelDelete: [P, PCG],
+      deleteImmediate: [P, PCG],
       completeCompanyProfile: [P, PCG],
       updateCompanyProfile: [P, PCG],
       companyProfileMe: [P, PCG],
+      acceptTerms: [P, PCG],
+      logoUploadUrl: [P, PCG],
+      setLogo: [P, PCG],
+      getLogo: [P, PCG],
+      removeLogo: [P, PCG],
     },
   },
   // #2746 PR 6 — a company's campus-drive requests: employer-only on every route (the PayerRoleGuard

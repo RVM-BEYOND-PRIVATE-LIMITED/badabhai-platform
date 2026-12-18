@@ -35,8 +35,9 @@ import { PayerCompanyProfileRepository } from "./payer-company-profile.repositor
  * a request with no principal (public auth routes, other principals) passes through —
  * PayerAuthGuard owns those doors, not this gate. The pinned exempt list is
  * {@link COMPANY_PROFILE_GATE_EXEMPT}: everything a payer needs to FINISH registration
- * (company-profile, me, logout, refresh, password/set, phone-proof, theme, invites/accept,
- * QA delete). Widening it is a reviewed, tested change (see the static test).
+ * (company-profile, me, logout, refresh, password/set, phone-proof, theme, invites/accept),
+ * plus account deletion (the real self-serve schedule/cancel/confirm routes and the QA
+ * seam). Widening it is a reviewed, tested change (see the static test).
  */
 @Injectable()
 export class PayerCompanyProfileGuard implements CanActivate {
@@ -122,6 +123,11 @@ export const COMPANY_PROFILE_GATE_EXEMPT: ReadonlySet<string> = new Set([
   "PATCH /payer/me/display-prefs",
   // Joining the org is what completes an invited member.
   "POST /payer/org/invites/accept",
+  // #3180 (P-09) - account deletion (the real self-serve schedule/cancel routes) must never be
+  // gated: a payer held at company registration still has the DPDP right to delete their account.
+  "DELETE /payer/me",
+  "POST /payer/me/delete",
+  "POST /payer/me/delete/cancel",
   // The QA erasure seam must never be gated.
   "POST /payer/me/delete/immediate",
 ]);

@@ -1,0 +1,51 @@
+-- ===========================================================================
+-- 0209 - payer self-serve account deletion grace marker (#3180 P-09, PL-K23)
+--
+-- Adds the nullable `payers.deletion_scheduled_at` marker and a partial due-index,
+-- mirroring `workers.deletion_scheduled_at` (ADR-0031 shape). NULL = active; a
+-- timestamp = a self-serve deletion was requested and becomes due at/after that
+-- instant unless the payer cancels first (POST /payer/me/delete/cancel).
+--
+-- ONE NEW COLUMN + ONE PARTIAL INDEX, ADDITIVE. No table rebuilt, no row written
+-- or backfilled: every existing payer reads `deletion_scheduled_at = NULL` (no
+-- deletion pending), so no stored row can fail and no status value is added.
+--
+-- DEPLOY ORDER - APPLY-BEFORE-DEPLOY. The new build names the column in every
+-- `select().from(payers)` / `PayersRepository.findById` (Drizzle names every model
+-- column), including GET /payer/me, PATCH /payer/me, the schedule/cancel routes
+-- and the deletion sweep. On an unmigrated database those reads/writes throw
+-- 42703 (column does not exist) and answer 500. The OLD build on a migrated
+-- database is fine: it never names the column. Registered as
+-- `0209-payers-deletion-scheduled` in schema-contract.ts.
+--
+-- LOCKS. ADD COLUMN with no default is catalog-only on PG 11+ (brief ACCESS
+-- EXCLUSIVE, milliseconds). The non-concurrent CREATE INDEX takes SHARE lock on
+-- `payers` for its build (reads continue, writes wait), and because the partial
+-- predicate is `IS NOT NULL` the fresh table contributes zero rows. Apply in ONE
+-- explicit transaction with a lock timeout; retry on 55P03:
+--   BEGIN;
+--   SET LOCAL lock_timeout = '3s';
+--   <every statement below>
+--   COMMIT;
+--
+-- VERIFY AFTER APPLYING:
+--   SELECT column_name, data_type FROM information_schema.columns
+--   WHERE table_name = 'payers' AND column_name = 'deletion_scheduled_at';
+-- must show one row, `deletion_scheduled_at` / timestamp with time zone; and
+--   SELECT indexname FROM pg_indexes
+--   WHERE tablename = 'payers' AND indexname = 'payers_deletion_due_idx';
+-- must show that index. Then record it with the owner-db-ledger workflow.
+--
+-- ROLLBACK, only after rolling the API back to a build that does not name the
+-- column, and with no deletion pending or it is lost (re-request after rollback):
+--   BEGIN; SET LOCAL lock_timeout = '3s';
+--   DROP INDEX IF EXISTS "payers_deletion_due_idx";
+--   ALTER TABLE "payers" DROP COLUMN IF EXISTS "deletion_scheduled_at";
+--   DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1797578575477;
+--   COMMIT;
+--
+-- SAFE TO RE-RUN: no (ADD COLUMN / CREATE INDEX fail on the second run). Apply once.
+-- ===========================================================================
+SET lock_timeout='3s';--> statement-breakpoint
+ALTER TABLE "payers" ADD COLUMN "deletion_scheduled_at" timestamp with time zone;--> statement-breakpoint
+CREATE INDEX "payers_deletion_due_idx" ON "payers" USING btree ("deletion_scheduled_at") WHERE "deletion_scheduled_at" IS NOT NULL;

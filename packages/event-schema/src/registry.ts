@@ -650,6 +650,18 @@ export const EVENT_REGISTRY = {
     domain: "payer",
     payload: p.PayerAccountDeletedPayload,
   },
+  // #3180 (P-09) - payer self-serve deletion: scheduled (grace window starts) and cancelled
+  // (during grace). PII-free: opaque payer id + due ISO instant only. v1.
+  "payer.deletion_scheduled": {
+    version: 1,
+    domain: "payer",
+    payload: p.PayerDeletionScheduledPayload,
+  },
+  "payer.deletion_cancelled": {
+    version: 1,
+    domain: "payer",
+    payload: p.PayerDeletionCancelledPayload,
+  },
   // Payer org membership lifecycle (ADR-0027 / B5). PII-FREE: opaque row/org/actor ids +
   // org_role enum only — the invitee email lives encrypted in `payer_members`, never here.
   "payer_member.invited": { version: 1, domain: "payer", payload: p.PayerMemberInvitedPayload },

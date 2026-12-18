@@ -3,6 +3,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  NotFoundException,
 } from "@nestjs/common";
 import { eq } from "drizzle-orm";
 import {
@@ -24,8 +25,11 @@ import { StorageService } from "../storage/storage.service";
 import { payerLogoFolder } from "./payer-logo.service";
 
 /**
- * QA-only immediate payer erasure behind `POST /payer/me/delete/immediate`
- * (the payer mirror of the worker `AccountDeletionService.execute` seam).
+ * Payer account erasure. Two callers share the SAME `execute` cascade:
+ *   - the real self-serve flow (#3180 P-09): `schedule` stamps the 7-day grace marker and
+ *     `cancel` clears it during grace; the hourly account-deletion sweep runs `execute`
+ *     once `payers.deletion_scheduled_at <= now` (mirroring the worker ADR-0031 shape);
+ *   - the QA-only immediate seam behind `POST /payer/me/delete/immediate` (default off).
  *
  * Order (mirrors the worker seam: revoke FIRST, then erase):
  *   1. revoke EVERY live session for the payer (FIRST side effect, OUTSIDE the transaction — a
@@ -78,9 +82,76 @@ export class PayerAccountDeletionService {
     @Inject(SERVER_CONFIG) private readonly config?: ServerConfig,
   ) {}
 
+  /**
+   * #3180 (P-09) - real self-serve deletion request: schedule the payer's erasure after the
+   * grace window (default 7 days) instead of erasing in-request. IDEMPOTENT: an already
+   * pending deletion returns its existing due time and never re-extends the clock. A missing
+   * payer answers the same neutral 404 as the account read (no oracle).
+   */
+  async schedule(payerId: string, ctx: RequestContext): Promise<{ scheduled_for: string }> {
+    const row = await this.payersRepo.findById(payerId);
+    if (!row) throw new NotFoundException("Payer account not found");
+    if (row.deletionScheduledAt) {
+      return { scheduled_for: row.deletionScheduledAt.toISOString() };
+    }
+    const graceDays = this.config?.ACCOUNT_DELETION_GRACE_DAYS ?? 7;
+    const scheduledAt = new Date(Date.now() + graceDays * 86_400_000);
+    const owned = await this.payersRepo.scheduleDeletion(payerId, scheduledAt);
+    if (!owned) {
+      const current = await this.payersRepo.findById(payerId);
+      if (current?.deletionScheduledAt) {
+        return { scheduled_for: current.deletionScheduledAt.toISOString() };
+      }
+      throw new NotFoundException("Payer account not found");
+    }
+    try {
+      await this.events.emit({
+        event_name: "payer.deletion_scheduled",
+        actor: { actor_type: "payer", actor_id: payerId },
+        subject: { subject_type: "payer", subject_id: payerId },
+        payload: { payer_id: payerId, scheduled_for: scheduledAt.toISOString() },
+        correlationId: ctx.correlationId,
+        requestId: ctx.requestId,
+      });
+    } catch (err) {
+      await this.payersRepo.cancelDeletion(payerId).catch(() => undefined);
+      throw err;
+    }
+    this.logger.log(`payer deletion scheduled payer=${payerId.slice(0, 8)}`);
+    return { scheduled_for: scheduledAt.toISOString() };
+  }
+
+  /**
+   * #3180 (P-09) - cancel a pending payer deletion during grace. IDEMPOTENT: nothing pending
+   * (or unknown payer) is a clean `{ cancelled: false }` with no event.
+   */
+  async cancel(payerId: string, ctx: RequestContext): Promise<{ cancelled: boolean }> {
+    const before = await this.payersRepo.findById(payerId);
+    const previousDueAt = before?.deletionScheduledAt ?? null;
+    const flipped = await this.payersRepo.cancelDeletion(payerId);
+    if (!flipped) return { cancelled: false };
+    try {
+      await this.events.emit({
+        event_name: "payer.deletion_cancelled",
+        actor: { actor_type: "payer", actor_id: payerId },
+        subject: { subject_type: "payer", subject_id: payerId },
+        payload: { payer_id: payerId },
+        correlationId: ctx.correlationId,
+        requestId: ctx.requestId,
+      });
+    } catch (err) {
+      if (previousDueAt) {
+        await this.payersRepo.scheduleDeletion(payerId, previousDueAt).catch(() => undefined);
+      }
+      throw err;
+    }
+    this.logger.log(`payer deletion cancelled payer=${payerId.slice(0, 8)}`);
+    return { cancelled: true };
+  }
+
   async execute(
     payerId: string,
-    ctx: RequestContext,
+    ctx: RequestContext = { correlationId: "system", requestId: "system" } as RequestContext,
   ): Promise<{ deleted: boolean; sessionsRevoked: number; soloOrgDeleted: boolean }> {
     const row = await this.payersRepo.findById(payerId);
     if (!row) return { deleted: false, sessionsRevoked: 0, soloOrgDeleted: false };
@@ -169,10 +240,10 @@ export class PayerAccountDeletionService {
       }
     }
 
-    // Box-local marker (8-char prefix only — never contact PII). `warn` because
-    // on any box where this runs, someone armed irreversible deletion.
+    // Box-local marker (8-char prefix only - never contact PII). `warn` because the erasure
+    // is irreversible. The QA seam's controller adds its own route marker after this returns.
     this.logger.warn(
-      `QA immediate delete payer=${payerId.slice(0, 8)} (sessions revoked, row removed, solo_org_deleted=${soloOrgDeleted})`,
+      `payer account erased payer=${payerId.slice(0, 8)} (sessions revoked, row removed, solo_org_deleted=${soloOrgDeleted})`,
     );
 
     return { deleted: true, sessionsRevoked, soloOrgDeleted };

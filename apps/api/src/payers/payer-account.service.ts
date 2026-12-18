@@ -153,6 +153,10 @@ export class PayerAccountService {
       orgRole: org?.orgRole ?? null,
       postingOrgName,
       ...standing,
+      // #3180 (P-09) - present only while a self-serve deletion is pending in the grace window.
+      ...(row.deletionScheduledAt
+        ? { deletion_scheduled_for: row.deletionScheduledAt.toISOString() }
+        : {}),
       // A temporary password is NOT a usable one: the API refuses a session until it is
       // replaced (409 password_change_required), so it reads as absent here. The SAME reading
       // decides whether `POST /payer/password/set` asks for the current password (P-24).

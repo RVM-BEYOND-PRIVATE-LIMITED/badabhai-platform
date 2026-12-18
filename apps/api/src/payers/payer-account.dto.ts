@@ -94,6 +94,12 @@ export const PayerMeSchema = z.object({
    * never the password, never its hash.
    */
   has_password: z.boolean(),
+  /**
+   * #3180 (P-09) - present ONLY while a self-serve account deletion is pending in its 7-day
+   * grace window: the PII-free ISO-8601 instant the hard-delete becomes due. Omitted (never
+   * null) otherwise, matching the worker `/auth/me` contract.
+   */
+  deletion_scheduled_for: z.string().datetime().optional(),
 });
 export type PayerMeDto = z.infer<typeof PayerMeSchema>;
 
@@ -143,4 +149,14 @@ export type PayerUpdateDto = z.infer<typeof PayerUpdateSchema>;
  */
 export interface PayerDeleteImmediateResponse {
   ok: true;
+}
+
+/** #3180 (P-09) - response of scheduling a real self-serve payer account deletion. */
+export interface PayerDeleteScheduledResponse {
+  scheduled_for: string;
+}
+
+/** #3180 (P-09) - response of cancelling a pending payer deletion during grace. */
+export interface PayerDeleteCancelResponse {
+  cancelled: boolean;
 }

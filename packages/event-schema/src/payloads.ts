@@ -3137,6 +3137,30 @@ export const PayerAccountDeletedPayload = z
   .strict();
 export type PayerAccountDeletedPayload = z.infer<typeof PayerAccountDeletedPayload>;
 
+/**
+ * #3180 (P-09) - a payer requested their own account deletion and it is scheduled for the
+ * grace-window due time (`payers.deletion_scheduled_at`). PII-FREE: opaque payer id + due
+ * ISO instant only. `.strict()` backstop like every payer event.
+ */
+export const PayerDeletionScheduledPayload = z
+  .object({
+    payer_id: uuidSchema,
+    scheduled_for: z.string().datetime(),
+  })
+  .strict();
+export type PayerDeletionScheduledPayload = z.infer<typeof PayerDeletionScheduledPayload>;
+
+/**
+ * #3180 (P-09) - a payer cancelled their pending deletion during the grace window.
+ * PII-FREE: opaque payer id only. `.strict()`.
+ */
+export const PayerDeletionCancelledPayload = z
+  .object({
+    payer_id: uuidSchema,
+  })
+  .strict();
+export type PayerDeletionCancelledPayload = z.infer<typeof PayerDeletionCancelledPayload>;
+
 // ---------------------------------------------------------------------------
 // job.* — the `jobs` ENTITY lifecycle (ADR-0022 Agency Supply Portal demand slice).
 //

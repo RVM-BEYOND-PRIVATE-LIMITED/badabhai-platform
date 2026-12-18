@@ -2,6 +2,7 @@ import { InjectQueue, Processor, WorkerHost } from "@nestjs/bullmq";
 import {
   Inject,
   Logger,
+  Optional,
   type OnApplicationBootstrap,
   type OnModuleDestroy,
 } from "@nestjs/common";
@@ -13,6 +14,8 @@ import {
   ACCOUNT_DELETION_SWEEP_SCHEDULER_ID,
 } from "../queue/queue.constants";
 import { WorkersRepository } from "../workers/workers.repository";
+import { PayersRepository } from "../payers/payers.repository";
+import { PayerAccountDeletionService } from "../payers/payer-account-deletion.service";
 import { AccountDeletionService } from "./account-deletion.service";
 
 /** Per-run cap on due rows — a pathological backlog drains across ticks, never one
@@ -70,6 +73,10 @@ export class AccountDeletionSweepProcessor
     private readonly accountDeletion: AccountDeletionService,
     @InjectQueue(ACCOUNT_DELETION_QUEUE) private readonly queue: Queue,
     @Inject(SERVER_CONFIG) private readonly config: ServerConfig,
+    // #3180 (P-09) - optional so existing worker-sweep unit tests keep their 4-arg form;
+    // Nest injects both from PayersModule (imported by AuthModule).
+    @Optional() private readonly payers?: PayersRepository,
+    @Optional() private readonly payerDeletion?: PayerAccountDeletionService,
   ) {
     super();
   }
@@ -189,7 +196,40 @@ export class AccountDeletionSweepProcessor
       }
     }
 
-    if (due.length > 0) this.logger.log(`sweep complete due=${due.length} erased=${erased}`);
-    return { due: due.length, erased };
+    // #3180 (P-09) - the same marker-authoritative sweep erases overdue PAYER accounts whose
+    // 7-day grace elapsed. Separate table/marker, same claim-then-execute race guard; any
+    // per-payer failure logs the opaque prefix and continues (marker survives for retry).
+    let payerDue = 0;
+    let payerErased = 0;
+    if (this.payers && this.payerDeletion) {
+      const duePayers = await this.payers.findDueDeletions(now, SWEEP_BATCH_LIMIT);
+      payerDue = duePayers.length;
+      for (const payerId of duePayers) {
+        const idPrefix = payerId.slice(0, 8);
+        try {
+          const claimed = await this.payers.claimDueDeletion(payerId, now);
+          if (!claimed) {
+            this.logger.log(`sweep skip payer=${idPrefix} (cancelled or already erased)`);
+            continue;
+          }
+          await this.payerDeletion.execute(payerId);
+          payerErased += 1;
+        } catch (err) {
+          this.logger.warn(
+            `sweep erase failed payer=${idPrefix} (continuing; reason: ${
+              err instanceof Error ? err.message : String(err)
+            })`,
+          );
+        }
+      }
+      if (payerDue > 0) {
+        this.logger.log(`payer sweep complete due=${payerDue} erased=${payerErased}`);
+      }
+    }
+
+    const totalDue = due.length + payerDue;
+    const totalErased = erased + payerErased;
+    if (totalDue > 0) this.logger.log(`sweep complete due=${totalDue} erased=${totalErased}`);
+    return { due: totalDue, erased: totalErased };
   }
 }

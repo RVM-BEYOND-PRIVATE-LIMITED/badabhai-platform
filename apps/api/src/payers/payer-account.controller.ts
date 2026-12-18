@@ -23,7 +23,9 @@ import { PayerAccountService } from "./payer-account.service";
 import { PayerAccountDeletionService } from "./payer-account-deletion.service";
 import {
   PayerUpdateSchema,
+  type PayerDeleteCancelResponse,
   type PayerDeleteImmediateResponse,
+  type PayerDeleteScheduledResponse,
   type PayerMeDto,
   type PayerUpdateDto,
 } from "./payer-account.dto";
@@ -100,6 +102,43 @@ export class PayerAccountController {
     @Ctx() ctx: RequestContext,
   ): Promise<PayerMeDto> {
     return this.account.updateOwnAccount(payer.id, patch, ctx);
+  }
+
+  /**
+   * #3180 (P-09) - REAL self-serve payer account deletion: schedules the CALLING payer's
+   * erasure after the 7-day grace window (same marker + sweep shape as worker deletion).
+   * Identity is the guard's `payer.id` only; idempotent (a repeat returns the existing due
+   * time). The payer can cancel anytime during grace via POST /payer/me/delete/cancel.
+   */
+  @Delete("me")
+  @Header("Cache-Control", "no-store")
+  requestDelete(
+    @CurrentPayer() payer: AuthenticatedPayer,
+    @Ctx() ctx: RequestContext,
+  ): Promise<PayerDeleteScheduledResponse> {
+    return this.deletion.schedule(payer.id, ctx);
+  }
+
+  /** #3180 (P-09) - alias for the real deletion request (`POST /payer/me/delete`). */
+  @Post("me/delete")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  requestDeletePost(
+    @CurrentPayer() payer: AuthenticatedPayer,
+    @Ctx() ctx: RequestContext,
+  ): Promise<PayerDeleteScheduledResponse> {
+    return this.deletion.schedule(payer.id, ctx);
+  }
+
+  /** #3180 (P-09) - cancel a pending self-serve deletion during the grace window. */
+  @Post("me/delete/cancel")
+  @HttpCode(200)
+  @Header("Cache-Control", "no-store")
+  cancelDelete(
+    @CurrentPayer() payer: AuthenticatedPayer,
+    @Ctx() ctx: RequestContext,
+  ): Promise<PayerDeleteCancelResponse> {
+    return this.deletion.cancel(payer.id, ctx);
   }
 
   /**
