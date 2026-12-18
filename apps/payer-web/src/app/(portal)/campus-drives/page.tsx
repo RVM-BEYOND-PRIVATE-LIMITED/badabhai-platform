@@ -51,7 +51,7 @@ export default async function CampusDrivesPage({
     <div className="page">
       <PageHeader
         title="Campus drives"
-        description="Ask RVM's placement team for a campus drive."
+        description="Find RVM-trained, certified students and recruit directly from our 4 campuses — request a campus drive and our placement team plans it with you."
         primaryAction={newRequest}
       />
 
@@ -63,8 +63,9 @@ export default async function CampusDrivesPage({
             </span>
             <h2 className="state__title">No campus-drive requests yet</h2>
             <p className="state__body">
-              Ask RVM&rsquo;s placement team for a drive when you want to hire students in numbers.
-              You can name a posting, branches and preferred dates.
+              Recruit skilled, certified students trained at RVM&rsquo;s 4 campuses. Name a posting,
+              branches and preferred dates, and RVM&rsquo;s placement team will plan your campus
+              drive with you.
             </p>
             <div className="state__actions">
               <PortalLink
