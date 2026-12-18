@@ -12,10 +12,10 @@ commit stamp (#966), which cannot be ordered and is left as it is.
 
 ## Request headers (every app request, after #3049)
 
-| Header               | Value                            |
-| -------------------- | -------------------------------- |
-| `x-app-name`         | `worker` or `payer`              |
-| `x-app-platform`     | `android` or `ios`               |
+| Header               | Value                                      |
+| -------------------- | ------------------------------------------ |
+| `x-app-name`         | `worker` or `payer`                        |
+| `x-app-platform`     | `android` or `ios`                         |
 | `x-app-build-number` | the integer build number, `0`–`2147483647` |
 
 A request is checked only when **all three** are present and well formed. Values are trimmed and
@@ -33,7 +33,8 @@ Public, no sign-in. `Cache-Control: public, max-age=300`. No event.
   "min_supported_build": 0,
   "latest_build": 0,
   "store_url": null,
-  "message_key": "update_default"
+  "message_key": "update_default",
+  "checkout": "none"
 }
 ```
 
@@ -45,6 +46,8 @@ Public, no sign-in. `Cache-Control: public, max-age=300`. No event.
   listed), or `null` until the owner sets it.
 - `message_key`: a copy key (`^[a-z][a-z0-9_]{0,63}$`). Seeded `update_default`; an app reads any
   key it does not know as `update_default`.
+- `checkout`: always `"none"` (#3180). No mobile app takes payments; an app that sees `"none"`
+  hides every buy path, price and checkout entry.
 
 Errors: `400` for a missing or unknown `app` / `platform` (an extra query parameter is ignored);
 `503` when the policy cannot be read. **The apps let the user in on any failure.**
@@ -67,7 +70,8 @@ method, so a POST that only reads (the company candidate search) answers 426 too
       "min_supported_build": 50,
       "latest_build": 52,
       "store_url": "https://play.google.com/store/apps/details?id=...",
-      "message_key": "update_default"
+      "message_key": "update_default",
+      "checkout": "none"
     }
   },
   "requestId": "…",

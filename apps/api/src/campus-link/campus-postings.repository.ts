@@ -1,7 +1,9 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
+  andPostingCompanyShown,
   auditLogs,
+  companyRecordChangedAtSql,
   instituteCompanies,
   jobPostingInstituteReviews,
   payers,
@@ -20,6 +22,10 @@ import {
 } from "@badabhai/db";
 import type { VacancyBand } from "@badabhai/types";
 import { DATABASE } from "../database/database.module";
+import {
+  hidesUnapproved,
+  type CompanyJobsVisibility,
+} from "../company-approval/company-jobs-visibility";
 
 /** One posting as the Campus feed reads it: the columns a student sees, and its review now. */
 export interface CampusFeedRow {
@@ -72,6 +78,8 @@ export interface CampusFeedQuery {
   /** Keyset: rows strictly after `(changedAt, id)`. */
   after?: { changedAt: Date; id: string };
   limit: number;
+  /** #3285 — the read service's company-approval option (absent: today's statement). */
+  visibility?: CompanyJobsVisibility;
 }
 
 /** The `audit_logs.action` a Campus-created company is recorded under (with the staff ref). */
@@ -116,14 +124,24 @@ export class CampusPostingsRepository {
   async listFeed(q: CampusFeedQuery): Promise<CampusFeedRow[]> {
     // #3115 — a logo change moves the posting too, so Campus's pull refreshes the company's logo
     // time (its cache key). A removed logo moves nothing; Campus's next logo fetch reads null.
-    const changedAt = sql`GREATEST(jp.updated_at, COALESCE(r.updated_at, jp.updated_at), COALESCE(pl.updated_at, jp.updated_at))`;
+    //
+    // #3285 — with the company-approval gate on, a rejected or suspended company's jobs are hidden
+    // from students: absent from a full pull, and listed as no longer taking applications on a
+    // `changed_since` pull so Campus closes its copy. The company record's change time joins the
+    // row's, so that delta pull sees a job again the moment its company is rejected, suspended or
+    // approved again, with no write to the posting. Off: the statement is today's, byte for byte.
+    const hideUnapproved = hidesUnapproved(q.visibility);
+    const companyShown = andPostingCompanyShown("jp", hideUnapproved);
+    const changedAt = hideUnapproved
+      ? sql`GREATEST(jp.updated_at, COALESCE(r.updated_at, jp.updated_at), COALESCE(pl.updated_at, jp.updated_at), COALESCE(${companyRecordChangedAtSql(sql.raw("jp.payer_id"))}, jp.updated_at))`
+      : sql`GREATEST(jp.updated_at, COALESCE(r.updated_at, jp.updated_at), COALESCE(pl.updated_at, jp.updated_at))`;
     const stateNow = rvmReviewStateNow({ posting: "jp", review: "r" });
     const branchIds = sql`COALESCE(r.branch_ids, jp.rvm_branch_ids)`;
     const courseIds = sql`COALESCE(r.course_ids, jp.rvm_course_ids)`;
     const rvmNow = reachesRvmStudents(sql`jp.audience`);
     const filters = [sql`jp.payer_id IS NOT NULL`];
     if (q.changedSince === undefined) {
-      filters.push(sql`${rvmNow} AND jp.status = 'open' AND jp.hidden_at IS NULL`);
+      filters.push(sql`${rvmNow} AND jp.status = 'open' AND jp.hidden_at IS NULL${companyShown}`);
     } else {
       // #2956 — a posting an admin took OFF Campus (its audience lost its RVM part) keeps its review
       // row, which the decision bumped: it is listed here as `closed` (it no longer takes
@@ -161,7 +179,7 @@ export class CampusPostingsRepository {
              jp.benefits, jp.audience,
              jp.interview_mode, jp.interview_address, jp.interview_at,
              pl.updated_at AS logo_updated_at,
-             (jp.status = 'open' AND jp.hidden_at IS NULL AND ${rvmNow}) AS takes_applications,
+             (jp.status = 'open' AND jp.hidden_at IS NULL AND ${rvmNow}${companyShown}) AS takes_applications,
              ${rvmNow} AS rvm_now,
              ${branchIds} AS branch_ids,
              ${courseIds} AS course_ids,

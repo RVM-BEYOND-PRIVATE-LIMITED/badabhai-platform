@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import { interleaveMaxPerCompany } from "@badabhai/match-engine";
 import { matchSkillLabel } from "@badabhai/taxonomy";
 import type { PayloadInputOf } from "@badabhai/event-schema";
@@ -6,6 +6,7 @@ import type { TradeFormKindName } from "@badabhai/types";
 import type { RequestContext } from "../common/request-context";
 import { toWorkerRoleKind } from "../common/worker-role-kind";
 import { EventsService, type EmitParams } from "../events/events.service";
+import { CompanyApprovalService } from "../company-approval/company-approval.service";
 import { MatchConfigService } from "./match-config.service";
 import {
   MatchFeedRepository,
@@ -124,6 +125,9 @@ export class MatchFeedService {
     private readonly repo: MatchFeedRepository,
     private readonly config: MatchConfigService,
     private readonly events: EventsService,
+    // #3285 — whether a rejected or suspended company's jobs are hidden (@Global module).
+    // Optional only so hand-built instances compile (absent: today's read); Nest always injects it.
+    @Optional() private readonly companyApproval?: CompanyApprovalService,
   ) {}
 
   /**
@@ -264,11 +268,13 @@ export class MatchFeedService {
     const cfg = await this.config.get();
 
     const overfetch = Math.min(limit * OVERFETCH_MULTIPLIER, OVERFETCH_CAP);
+    // #3285 — a rejected or suspended company's jobs are hidden while the gate is on.
+    const visibility = this.companyApproval?.jobsVisibility();
     // The first page's read is the pre-cursor call, argument for argument.
     const batch =
       resume === undefined
-        ? await this.repo.listFeed(workerId, overfetch, filters)
-        : await this.repo.listFeed(workerId, overfetch, filters, resume.after);
+        ? await this.repo.listFeed(workerId, overfetch, filters, undefined, visibility)
+        : await this.repo.listFeed(workerId, overfetch, filters, resume.after, visibility);
     const carried = new Set(resume?.ahead ?? []);
     const candidates = batch.filter((row) => !carried.has(row.jobPostingId));
 

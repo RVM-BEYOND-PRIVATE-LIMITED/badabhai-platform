@@ -85,6 +85,7 @@ Headers: **`Idempotency-Key` is required** (8–200 characters of `A-Z a-z 0-9 .
 | 409    | `order_open`         | the job has an order that is paid and running, or unpaid at another tier |
 | 409    | `job_not_open`       | the job is not live                                                      |
 | 403    | `agency_account`     | agency or contractor account                                             |
+| 403    | `company_not_approved` | #3285, only while `COMPANY_APPROVAL_GATE_ENABLED` is on: the company is not approved by an admin (`company_status`: `pending`, `rejected` or `suspended`). Checked after the job's 404/409 and before any price or order; emits `payer.publish_refused_unapproved` |
 
 As for a credit pack (#2749 part 4), every payment needs a GST invoice, so the checkout is refused before any order while invoicing is not ready: a **503** `code: "INVOICES_UNAVAILABLE"` while BadaBhai's seller details are not set, and a **409** `code: "BILLING_DETAILS_REQUIRED"` until the company has saved its billing details (`PUT /payer/billing-details`). The invoice is issued when the payment is captured and is listed on `GET /payer/invoices`; its line reads "Managed Hiring — worker sourcing and screening for one job".
 

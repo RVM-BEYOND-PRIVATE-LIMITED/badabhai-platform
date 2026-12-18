@@ -38,6 +38,7 @@ import { sqlStateOf } from "../common/db-error";
 import type { RequestContext } from "../common/request-context";
 import { hasActiveConsent } from "../consent/consent-active";
 import { ConsentRepository } from "../consent/consent.repository";
+import { CompanyApprovalService } from "../company-approval/company-approval.service";
 import { EventsService } from "../events/events.service";
 import { FeatureRolloutService } from "../feature-rollout/feature-rollout.service";
 import type { PayerTenantScope, TenantKey } from "../payers/payer-tenant-scope";
@@ -245,6 +246,9 @@ export class ManagedHiringService implements OnModuleInit {
     // #3223 — the seller's GST mode (`seller-gst.ts`). The parsed server config is @Global, so it
     // is always injected in the app; absent (a hand-built test double) reads as `registered`.
     @Optional() @Inject(SERVER_CONFIG) private readonly config: SellerGstConfig = {},
+    // #3285 — Managed Hiring sells reach on a live job, so a company not approved by an admin cannot
+    // buy it (switch on). Optional only so hand-built instances compile; Nest always injects it.
+    @Optional() private readonly companyApproval?: CompanyApprovalService,
   ) {}
 
   /** #2751 item 6 — a captured `managed_hiring` payment activates its order (the ONE settle path). */
@@ -308,6 +312,16 @@ export class ManagedHiringService implements OnModuleInit {
     return this.guardTable(async () => {
       const company = await this.assertEmployer(scope.tenantKey);
       const job = await this.ownOpenJob(scope.tenantKey, input.jobPostingId);
+      // #3285 — after the ownership 404, before any price, order or checkout.
+      await this.companyApproval?.assertMayPublish(
+        {
+          payerId: scope.tenantKey,
+          action: "managed_hiring_order",
+          target: { type: "job_posting", id: job.id },
+          actor: { actor_type: "payer", actor_id: scope.actorPayerId },
+        },
+        ctx,
+      );
       const choice = managedHiringTierFor(job);
       if (choice.kind === "callback") {
         refused(

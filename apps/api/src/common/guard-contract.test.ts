@@ -110,6 +110,8 @@ import { StillLookingController } from "../still-looking/still-looking.controlle
 import { PayOnJoiningHiresController } from "../pay-on-joining/pay-on-joining-hires.controller";
 // #2753 item 10 — the company follow-up: the payer realm's guard, then its own switch.
 import { PayerUnlockOutcomesController } from "../unlock-outcomes/payer-unlock-outcomes.controller";
+// #3231 — the signed-in worker's own online-interview read.
+import { WorkerOnlineInterviewsController } from "../online-interviews/worker-online-interviews.controller";
 
 /**
  * AUTHZ CONTRACT — the single source of truth for which guards protect every
@@ -999,6 +1001,13 @@ const CONTRACT: ControllerContract[] = [
     name: "PayOnJoiningHires",
     ctor: PayOnJoiningHiresController,
     routes: { listHires: [A, POJ, AR], createHire: [A, POJ, AR], updateHire: [A, POJ, AR] },
+  },
+  // #3231 — the worker's own online-interview read: worker-self + consent-gated, like every
+  // other read of the signed-in worker's own application data.
+  {
+    name: "WorkerOnlineInterviews",
+    ctor: WorkerOnlineInterviewsController,
+    routes: { getInterview: [C, W] },
   },
   // #2753 item 10 — the company follow-up: PayerAuthGuard (the session payer, either role, like the
   // unlock routes it follows up) plus the switch. Ownership is the service's tenant chokepoint.

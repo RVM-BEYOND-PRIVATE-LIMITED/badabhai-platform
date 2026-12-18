@@ -4,6 +4,7 @@ import {
   applications,
   approvedForRvmStudents,
   instituteApplications,
+  orPostingCompanyHidden,
   reachesRvmStudents,
   type Database,
   type InstituteApplicationRow,
@@ -11,6 +12,10 @@ import {
 } from "@badabhai/db";
 import type { ApplicantStage } from "@badabhai/types";
 import { DATABASE } from "../database/database.module";
+import {
+  hidesUnapproved,
+  type CompanyJobsVisibility,
+} from "../company-approval/company-jobs-visibility";
 
 /** What an apply needs to know about a posting, read under the apply's lock. */
 export interface CampusPostingGate {
@@ -52,15 +57,18 @@ export class CampusApplicationsRepository {
   /**
    * The posting's apply facts, the row locked `FOR SHARE` inside a transaction: a close or an edit
    * committed first is seen (and refuses the apply), one arriving after waits for this apply. Undefined
-   * for an unknown posting.
+   * for an unknown posting. #3285: with the company-approval gate on, a rejected or suspended
+   * company's posting reads as hidden, so a new Campus application is refused.
    */
   async postingGate(
     postingId: string,
     tx: Database = this.db,
+    visibility?: CompanyJobsVisibility,
   ): Promise<CampusPostingGate | undefined> {
     const lock = tx === this.db ? sql`` : sql` FOR SHARE OF jp`;
+    const companyHidden = orPostingCompanyHidden("jp", hidesUnapproved(visibility));
     const rows = (await tx.execute(sql`
-      SELECT jp.status, (jp.hidden_at IS NOT NULL) AS hidden,
+      SELECT jp.status, (jp.hidden_at IS NOT NULL${companyHidden}) AS hidden,
              ${reachesRvmStudents(sql`jp.audience`)} AS reaches_rvm,
              ${approvedForRvmStudents("jp")} AS approved
       FROM job_postings jp

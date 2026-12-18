@@ -6,6 +6,7 @@ import {
   Optional,
 } from "@nestjs/common";
 import { WelcomeCreditsService } from "../credit-rules/welcome-credits.service";
+import { CompanyApprovalService } from "../company-approval/company-approval.service";
 import type { PayloadInputOf } from "@badabhai/event-schema";
 import type { Database, Job, JobPosting } from "@badabhai/db";
 import type { JobPostingVerificationStatus } from "@badabhai/types";
@@ -63,6 +64,9 @@ export class AdminPostingsService {
     // #2750 item 4 — a verified company's welcome credits after its first approved posting.
     // Optional only so hand-built unit instances keep compiling; Nest always injects it.
     @Optional() private readonly welcome?: WelcomeCreditsService,
+    // #3285 — an admin resume puts a job back in front of workers: refused while its company is not
+    // approved (switch on). Optional only so hand-built instances compile; Nest always injects it.
+    @Optional() private readonly companyApproval?: CompanyApprovalService,
   ) {}
 
   // ----- edit ---------------------------------------------------------------
@@ -242,6 +246,23 @@ export class AdminPostingsService {
     }
     if (AdminPostingsService.statusOf(target) !== "paused") {
       throw new ConflictException("Only a paused posting can be resumed");
+    }
+    // #3285 — the owning company (a posting's tenant, an agency job's agency) must be approved. An
+    // ops or seed row has no company and is never gated.
+    const owner = target.kind === "posting" ? target.posting.payerId : target.job.payerId;
+    if (owner !== null) {
+      await this.companyApproval?.assertMayPublish(
+        {
+          payerId: owner,
+          action: "admin_resume",
+          target: {
+            type: target.kind === "posting" ? "job_posting" : "job",
+            id: target.kind === "posting" ? target.posting.id : target.job.id,
+          },
+          actor: { actor_type: "admin", actor_id: adminId },
+        },
+        ctx,
+      );
     }
 
     if (target.kind === "posting") {

@@ -253,7 +253,7 @@ describe("union on — an id that is not an OPEN row is the identical neutral 40
         new NotFoundException("Job not found").getResponse(),
       );
     }
-    expect(repo.findOpenPostingRef).toHaveBeenCalledWith(POSTING); // the gate really ran
+    expect(repo.findOpenPostingRef).toHaveBeenCalledWith(POSTING, undefined); // the gate really ran
     expect(repo.upsertDecision).not.toHaveBeenCalled();
     expect(matchApply.upsertDecision).not.toHaveBeenCalled();
     expect(matchApply.trySnapshot).not.toHaveBeenCalled();

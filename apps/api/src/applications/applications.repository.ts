@@ -15,9 +15,15 @@ import {
   jobPostings,
   jobReach,
   reachesBadaBhaiWorkers,
+  jobCompanyShown,
+  postingCompanyShown,
 } from "@badabhai/db";
 import type { TradeKey } from "@badabhai/taxonomy";
 import { DATABASE } from "../database/database.module";
+import {
+  hidesUnapproved,
+  type CompanyJobsVisibility,
+} from "../company-approval/company-jobs-visibility";
 import { OPS_LIST_CAP } from "../common/pagination";
 import { feedPayFloorPredicate, feedShiftPredicate } from "./feed-filter.predicates";
 import {
@@ -246,12 +252,16 @@ export class ApplicationsRepository {
     limit: number,
     filters: OpenJobsFilters = {},
     after?: PostedKeysetPosition,
+    // #3285 — the read service's company-approval option (absent: today's read).
+    visibility?: CompanyJobsVisibility,
   ): Promise<FeedJobRow[]> {
     const conditions: (SQL | undefined)[] = [
       eq(jobs.status, "open"),
       // #2566 — a hidden posting is absent from the worker feed even while its status is
       // open. Hidden is a SEPARATE state (owner ruling), so every discovery read must ask.
       isNull(jobs.hiddenAt),
+      // #3285 — a rejected or suspended agency's jobs are hidden (read-time, reversible).
+      jobCompanyShown(undefined, hidesUnapproved(visibility)),
       sql`NOT EXISTS (
         SELECT 1 FROM ${applications}
         WHERE ${applications.workerId} = ${workerId}
@@ -340,12 +350,22 @@ export class ApplicationsRepository {
     return rows[0];
   }
 
-  /** A single OPEN job by id, or undefined (used to 404 unknown/closed jobs — no oracle). */
-  async findJobById(id: string): Promise<Job | undefined> {
+  /**
+   * A single OPEN job by id, or undefined (used to 404 unknown/closed jobs — no oracle). #3285: a
+   * rejected or suspended agency's job reads as undefined too while the gate is on.
+   */
+  async findJobById(id: string, visibility?: CompanyJobsVisibility): Promise<Job | undefined> {
     const rows = await this.db
       .select()
       .from(jobs)
-      .where(and(eq(jobs.id, id), eq(jobs.status, "open"), isNull(jobs.hiddenAt)))
+      .where(
+        and(
+          eq(jobs.id, id),
+          eq(jobs.status, "open"),
+          isNull(jobs.hiddenAt),
+          jobCompanyShown(undefined, hidesUnapproved(visibility)),
+        ),
+      )
       .limit(1);
     return rows[0];
   }
@@ -393,11 +413,14 @@ export class ApplicationsRepository {
       wantedSkillIds: readonly string[];
     },
     after?: PostedKeysetPosition,
+    // #3285 — the read service's company-approval option (absent: today's read).
+    visibility?: CompanyJobsVisibility,
   ): Promise<FeedPostingKeyedRow[]> {
     const conditions: (SQL | undefined)[] = [
       eq(jobPostings.status, "open"), // (1)
       isNull(jobPostings.hiddenAt), // (1b) #2566 — hidden leaves every worker surface
       reachesBadaBhaiWorkers(), // (1c) #2746 — an RVM-only posting is on no worker surface
+      postingCompanyShown(undefined, hidesUnapproved(visibility)), // (1d) #3285 — company approval
       isNotNull(jobPostings.publishedAt), // (2)
       sql`NOT EXISTS (
         SELECT 1 FROM ${applications}
@@ -476,9 +499,12 @@ export class ApplicationsRepository {
    * resolution, consulted only after the open-`jobs` read misses. Id-only on purpose — the
    * caller needs existence, and a wider projection is a leak waiting for a log line.
    * Unknown, draft, paused, suspended, closed, hidden and RVM-only (#2746) all read as
-   * undefined (no oracle).
+   * undefined (no oracle). #3285: so is a rejected or suspended company's posting, gate on.
    */
-  async findOpenPostingRef(id: string): Promise<{ id: string } | undefined> {
+  async findOpenPostingRef(
+    id: string,
+    visibility?: CompanyJobsVisibility,
+  ): Promise<{ id: string } | undefined> {
     const rows = await this.db
       .select({ id: jobPostings.id })
       .from(jobPostings)
@@ -488,6 +514,7 @@ export class ApplicationsRepository {
           eq(jobPostings.status, "open"),
           isNull(jobPostings.hiddenAt),
           reachesBadaBhaiWorkers(),
+          postingCompanyShown(undefined, hidesUnapproved(visibility)),
         ),
       )
       .limit(1);

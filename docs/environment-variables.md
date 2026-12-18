@@ -146,6 +146,36 @@ NestJS boot assertion).
   --body pilot`, then redeploy. **Rollback** is closing the switch: `gh variable set THEME_ROLLOUT
   --env production --body off`, then redeploy (no code change, no migration); every GET answers
   `light` from the first request on the new container, and the pilot rows can stay.
+- **Company approval gates its jobs** — `COMPANY_APPROVAL_GATE_ENABLED` (#3285, owner rulings of
+  17 Dec 2026, `booleanFromString`, default **off**). Off is today exactly: no publish reads a
+  company's approval and no read hides a job. On:
+  - a company whose admin approval (`employer_profiles` / `agency_profiles.verification_status`, set
+    with `PATCH /admin/companies/:id`; a missing record is `pending`) is not `verified` can save
+    drafts but cannot publish. A login answers to its own record and to its team org's: `suspended`
+    or `rejected` on either wins (a rejected company cannot borrow an approval by joining a team);
+    otherwise a team login reads its team's record, a solo login its own. The posting publish,
+    resume, agency job create and resume, Managed Hiring orders, an admin's "Publish now", admin
+    resume and the internal ops route's publish of a company draft are refused with `403` `reason: company_not_approved` before any write, each emitting
+    `payer.publish_refused_unapproved` v1. Campus posts are still accepted;
+  - a `rejected` or `suspended` company's open jobs are hidden (a read-time filter, never a write)
+    from every worker and student read: the feeds, detail, search, the companion's new jobs, the
+    greyed Campus cards, apply, the Campus jobs feed (listed as `closed` on a `changed_since` pull),
+    Group 1 and Campus apply. Approving the company again brings them back.
+
+  No migration. **Run the one-time approval step first** (every company that has ever published or
+  has an open job becomes `verified`; `backfill:grandfather-verified-companies`, see
+  `docs/ops/company-approval-grandfather-runbook.md`), or every company that posts today stops
+  publishing. Then
+  `gh variable set COMPANY_APPROVAL_GATE_ENABLED --env production --body true` and rerun the deploy
+  job. The flow check's synthetic company must be `verified` too, or its daily publish is refused.
+  After turning it on, ask Campus for one full `GET job-postings` pull (no `changed_since`) so it
+  drops the jobs of any company that was already rejected or suspended before the switch. Rollback:
+  set it to `false` and redeploy (nothing to undo in the data), then ask Campus for one more full
+  pull, since its `changed_since` window will not re-send the jobs it closed. Not gated, on purpose:
+  an admin lifting a payer ACCOUNT suspension restores that account's jobs to their earlier state
+  (the read-time hide still applies to a rejected or suspended company). A production **Variable** (#3147),
+  compose `${COMPANY_APPROVAL_GATE_ENABLED:-false}`, `ci.yml` `env:` + `envs:`, preflighted in
+  `scripts/deploy/staging-deploy.sh`.
 - **Payer org tenancy** — `PAYER_ORG_TENANCY_MODE` (`off` | `shadow` | `on`; ADR-0053,
   PAY-DB-01). `off` (the default, and what an empty value reads as) keys every payer read to the
   login, the pre-ADR behaviour; `shadow` serves `off` and logs what `on` would decide

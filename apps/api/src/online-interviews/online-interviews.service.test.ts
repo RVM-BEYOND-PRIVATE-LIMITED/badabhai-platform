@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import { describe, expect, it, vi } from "vitest";
 import { ConflictException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
-import { OnlineInterviewsService, toView } from "./online-interviews.service";
+import { OnlineInterviewsService, toView, toWorkerView } from "./online-interviews.service";
 import {
   composeCompanyInterviewEmail,
   composeStudentInterviewEmail,
@@ -50,6 +50,8 @@ function make(
     configured?: boolean;
     space?: boolean;
     existing?: Record<string, unknown> | null;
+    ownerApplication?: boolean;
+    tenancyScope?: boolean;
   } = {},
 ) {
   const tx = { tx: true };
@@ -58,6 +60,9 @@ function make(
     findOwnedPosting: vi.fn(async () => ({ id: POSTING, payerId: TENANT, title: "CNC Operator" })),
     findPosting: vi.fn(async () => ({ id: POSTING, payerId: TENANT, title: "CNC Operator" })),
     findApplicationId: vi.fn(async () => APPLICATION as string | null),
+    findOwnedApplicationPayerId: vi.fn(async () =>
+      opts.ownerApplication === false ? null : (TENANT as string | null),
+    ),
     isActiveCampusStudent: vi.fn(async () => opts.student ?? true),
     studentEmail: vi.fn(async () =>
       opts.email === false ? undefined : { emailEnc: "enc(student@fake.test)" },
@@ -74,7 +79,12 @@ function make(
     isEnabledFor: vi.fn(async () => opts.enabled ?? true),
     isLiveForServiceCaller: vi.fn(() => mode !== "off"),
   };
-  const tenancy = { resolve: vi.fn(async () => ({ actorPayerId: ACTOR, tenantKey: TENANT })) };
+  const tenancy = {
+    resolve: vi.fn(async () => ({ actorPayerId: ACTOR, tenantKey: TENANT })),
+    resolveReadOnly: vi.fn(async () =>
+      opts.tenancyScope === false ? null : { actorPayerId: ACTOR, tenantKey: TENANT },
+    ),
+  };
   const payers = {
     findById: vi.fn(async () => ({
       orgNameEnc: "enc(Fake Industries)",
@@ -99,8 +109,14 @@ function make(
     listConferenceRecords: vi.fn(async () => [] as unknown[]),
     listRecordings: vi.fn(async () => [] as unknown[]),
   };
-  const calendar = { upsert: vi.fn(async (..._a: unknown[]) => true), cancel: vi.fn(async (..._a: unknown[]) => true) };
-  const mailer = { sendToStudent: vi.fn(async (..._a: unknown[]) => true), sendToCompany: vi.fn(async (..._a: unknown[]) => true) };
+  const calendar = {
+    upsert: vi.fn(async (..._a: unknown[]) => true),
+    cancel: vi.fn(async (..._a: unknown[]) => true),
+  };
+  const mailer = {
+    sendToStudent: vi.fn(async (..._a: unknown[]) => true),
+    sendToCompany: vi.fn(async (..._a: unknown[]) => true),
+  };
   const service = new OnlineInterviewsService(
     repo as never,
     rollout as never,
@@ -397,6 +413,69 @@ describe("the recording sweep (the Campus state machine)", () => {
     expect(t.repo.moveRecording.mock.calls[0]![3]).toEqual({ recordingStatus: "not_recorded" });
     t.meet.listConferenceRecords.mockResolvedValueOnce(null as never);
     expect((await t.service.sweepRecordings(10, NOW)).errors).toBe(1);
+  });
+});
+
+describe("worker read (#3231)", () => {
+  it("own application with an interview: the view has no scheduled_by and emits nothing", async () => {
+    const t = make({
+      existing: { recordingStatus: "available", recordingUrl: "https://drive/x" },
+    });
+    const view = await t.service.getForWorker(WORKER, APPLICATION);
+    expect(view).toEqual({
+      id: "int-1",
+      status: "scheduled",
+      interview_at: AT.toISOString(),
+      duration_minutes: 45,
+      meeting_url: "https://meet.google.com/abc",
+      recording_status: "available",
+      recording_url: "https://drive/x",
+    });
+    expect(view).not.toHaveProperty("scheduled_by");
+    expect(t.repo.findOwnedApplicationPayerId).toHaveBeenCalledWith(APPLICATION, WORKER);
+    expect(t.rollout.isLiveForServiceCaller).toHaveBeenCalledWith("online_interviews");
+    expect(t.rollout.isEnabledFor).toHaveBeenCalledWith("online_interviews", TENANT);
+    expect(t.events.emit).not.toHaveBeenCalled();
+  });
+
+  it("own application without an interview: null", async () => {
+    const t = make();
+    expect(await t.service.getForWorker(WORKER, APPLICATION)).toBeNull();
+    expect(t.repo.findByApplication).toHaveBeenCalledWith(APPLICATION);
+  });
+
+  it("someone else's or unknown application: 404 and the interview is never read", async () => {
+    const t = make({ ownerApplication: false });
+    await expect(t.service.getForWorker(WORKER, APPLICATION)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(t.repo.findByApplication).not.toHaveBeenCalled();
+  });
+
+  it("switch off everywhere: 404 before any read", async () => {
+    const t = make({ mode: "off" });
+    await expect(t.service.getForWorker(WORKER, APPLICATION)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(t.repo.findOwnedApplicationPayerId).not.toHaveBeenCalled();
+    expect(t.repo.findByApplication).not.toHaveBeenCalled();
+  });
+
+  it("pilot with the owner company off the list, or tenancy unresolved: 404 and the interview is never read", async () => {
+    for (const opts of [{ enabled: false }, { tenancyScope: false }]) {
+      const t = make(opts);
+      await expect(t.service.getForWorker(WORKER, APPLICATION)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(t.repo.findByApplication).not.toHaveBeenCalled();
+    }
+  });
+
+  it("toWorkerView drops scheduled_by; a cancelled interview has no Meet link", () => {
+    const view = toWorkerView(row({ status: "cancelled" }) as never);
+    expect(view).not.toHaveProperty("scheduled_by");
+    expect(view.meeting_url).toBeNull();
+    expect(view.recording_url).toBeNull();
   });
 });
 

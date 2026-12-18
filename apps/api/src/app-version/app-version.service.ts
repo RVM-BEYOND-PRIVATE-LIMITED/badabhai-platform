@@ -31,6 +31,8 @@ export interface AppConfigView {
   readonly latest_build: number;
   readonly store_url: string | null;
   readonly message_key: string;
+  /** #3180 (P-44): no app takes payments; the apps hide every buy path when this is "none". */
+  readonly checkout: "none";
 }
 
 /** The admin screen's row: the public view plus who changed it and when. */
@@ -231,6 +233,7 @@ function publicView(
     latest_build: row?.latestBuild ?? 0,
     store_url: row?.storeUrl ?? null,
     message_key: row?.messageKey ?? DEFAULT_APP_MESSAGE_KEY,
+    checkout: "none",
   };
 }
 

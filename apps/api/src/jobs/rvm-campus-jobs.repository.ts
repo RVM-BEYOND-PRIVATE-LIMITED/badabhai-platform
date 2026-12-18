@@ -3,11 +3,16 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import {
   approvedForRvmStudents,
   jobPostings,
+  postingCompanyShown,
   workerInstituteLinks,
   type Database,
   type JobPayType,
 } from "@badabhai/db";
 import { DATABASE } from "../database/database.module";
+import {
+  hidesUnapproved,
+  type CompanyJobsVisibility,
+} from "../company-approval/company-jobs-visibility";
 
 /** One Campus-only job as a BadaBhai worker may see it: the greyed card's fields, nothing more. */
 export interface RvmCampusJobRow {
@@ -39,13 +44,21 @@ export interface RvmCampusJobRow {
 export class RvmCampusJobsRepository {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
 
-  async listOpen(q: { city?: string; limit: number }): Promise<RvmCampusJobRow[]> {
+  async listOpen(q: {
+    city?: string;
+    limit: number;
+    /** #3285 — the read service's company-approval option (absent: today's read). */
+    visibility?: CompanyJobsVisibility;
+  }): Promise<RvmCampusJobRow[]> {
     const filters = [
       eq(jobPostings.audience, "rvm_students"),
       eq(jobPostings.status, "open"),
       isNull(jobPostings.hiddenAt),
       approvedForRvmStudents(),
     ];
+    // #3285 — a rejected or suspended company's jobs are not advertised either.
+    const companyShown = postingCompanyShown(undefined, hidesUnapproved(q.visibility));
+    if (companyShown) filters.push(companyShown);
     if (q.city !== undefined) {
       filters.push(sql`lower(${jobPostings.city}) = lower(${q.city})`);
     }

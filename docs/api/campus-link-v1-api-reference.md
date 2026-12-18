@@ -156,6 +156,16 @@ posting's status and approval live.
 }
 ```
 
+**A company's jobs can be hidden (#3285, owner ruling of 17 Dec 2026).** When BadaBhai's company
+approval gate is on (`COMPANY_APPROVAL_GATE_ENABLED`, off until the owner turns it on) and an admin
+**rejects or suspends** a company, its open jobs are hidden from students: a full read (no
+`changed_since`) leaves them out, and a `changed_since` read lists them with `status: "closed"`,
+so close your copy exactly as for any close. The posting itself is not changed. When the admin
+approves the company again, the jobs come back as `status: "open"` on your next `changed_since`
+read. A company's approval change moves its postings' `changed_at` (the company record's change
+time joins the posting's and its review's), so your usual `changed_since` window picks it up. Only
+a rejected or suspended company is hidden: a company still waiting for approval is not.
+
 Empty `branch_ids` or `courses` means every branch or course. `status: "open"` takes applications
 only once `review_state` is `approved`. `content_hash` identifies the content shown above (every
 field a student sees): keep it with what the reviewer is shown and send it back on the review. It
@@ -293,6 +303,10 @@ gate: the options are global, and companies see them only where their own rollou
 
 ### POST job-postings
 
+**#3285:** a post from Campus is accepted whatever the company's approval on BadaBhai, and waits for
+the admin as it always has. `review_state` in the answer is unchanged for now: it becomes the real
+state only after the job portal accepts `pending | approved | rejected` (#3285 step 2).
+
 ```json
 {
   "company": { "phone": "9000000001", "name": "Sharma Precision Works" },
@@ -320,7 +334,9 @@ Answers `201 { "posting_id", "company_id", "company_created", "review_state": "a
 `openings` is stored as the matching `vacancy_band`. `city` and `state` are stored as sent (trimmed)
 and come back in the feed's `location`. `state` is optional: a posting sent without one reads
 `null`. So does every posting made before #3276 shipped (until then `state` was accepted but not
-stored), and every job moved by the Campus import, which does not carry `state` over. Workers see both, so both refuse contact details, a company name or a link with a 400
+stored), and every job moved by the Campus import, which does not carry `state` over. State and
+city move together: an edit on BadaBhai that changes or clears the job's city clears its state, so
+the feed never pairs a new city with the old city's state. Workers see both, so both refuse contact details, a company name or a link with a 400
 `VALIDATION_FAILED` naming the field. A posting has no lasting ref, so the
 `Idempotency-Key` is held for minutes: a retry inside that window answers the first result (or
 `REQUEST_IN_PROGRESS` while it still runs), never a second posting.
@@ -366,7 +382,8 @@ and the came-from itself. `applied_at` is kept as information only; BadaBhai ord
 applications by its own clock. One before 2026-01-01T00:00:00Z is a 400 `VALIDATION_FAILED`.
 
 BadaBhai takes it only for a posting that is open and not hidden (`POSTING_NOT_OPEN`, also for one
-that closes at the same moment), whose audience includes RVM students (`AUDIENCE_EXCLUDES_RVM`),
+that closes at the same moment, and since #3285 for a job whose company is rejected or suspended
+while the company approval gate is on; the student's earlier applications stay), whose audience includes RVM students (`AUDIENCE_EXCLUDES_RVM`),
 and whose review is approved for the content it has now (`POSTING_NOT_APPROVED`). Branch and
 course targeting is Campus's to enforce: the Student API returns the student's branch only by
 name. A second Campus ref for the same student and posting is `EXTERNAL_REF_CONFLICT`. The company
@@ -903,7 +920,8 @@ Query: `cursor`, `limit` (1–1000, default 500). Read-only: no `Idempotency-Key
   admin decides), and left out of one they do (`both`).
 - **Which jobs answer.** A job whose audience includes RVM students, that is open and not hidden,
   and that the placement team has approved. A job for BadaBhai workers only is a `404`, so the route
-  cannot be used to probe other jobs. A job that is not open: `409 POSTING_NOT_OPEN`. A job not
+  cannot be used to probe other jobs. A job that is not open, or (#3285) whose company is rejected
+  or suspended while the company approval gate is on: `409 POSTING_NOT_OPEN`. A job not
   approved: `409 POSTING_NOT_APPROVED`. A bad id, a `limit` outside 1–1000 or a `cursor` that is not
   well-formed: `400 VALIDATION_FAILED`.
 - **What Campus still applies.** The job's branch and course targeting, the weekly limit of one push

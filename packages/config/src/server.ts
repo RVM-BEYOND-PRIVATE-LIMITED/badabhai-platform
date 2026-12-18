@@ -1792,6 +1792,15 @@ export const serverEnvSchema = z.object({
   // nothing names the two 0190 tables. APPLY 0190 BEFORE TURNING IT ON. It gates the admin write
   // only: the stored audience and the Campus hold are honoured whatever it says (R81).
   ADMIN_JOB_AUDIENCE_ENABLED: booleanFromString,
+  // COMPANY APPROVAL GATES ITS JOBS (#3285, owner rulings of 17 Dec 2026). Default OFF: today
+  // exactly. On: a company (employer or agency) whose admin approval
+  // (`employer_profiles` / `agency_profiles.verification_status`) is not `verified` may sign in,
+  // set up and write drafts, but every publish is refused (403, reason `company_not_approved`) and
+  // emits `payer.publish_refused_unapproved`; and a `rejected` or `suspended` company's open jobs
+  // are hidden from every worker and student read (never closed: approving again brings them back).
+  // Campus posts are still accepted. No migration. A production Variable (#3147). RUN THE ONE-TIME
+  // APPROVAL STEP BEFORE TURNING IT ON, or every company that posts today stops publishing.
+  COMPANY_APPROVAL_GATE_ENABLED: booleanFromString,
   // How many whole days after a week ends (Sunday 23:59:59 India time) the nightly numbers sweep
   // FREEZES it (#2755 part B): from then on the sweep never recomputes that week, and only the
   // logged recompute tool (`recompute-numbers.cli.ts`) can change it. Default 3 (the issue's "a few

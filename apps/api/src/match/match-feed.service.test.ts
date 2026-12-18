@@ -117,7 +117,7 @@ describe("MatchFeedService — overfetch is what gives the interleave material",
 
     const out = await svc.getFeed(WORKER, 10, {}, CTX);
 
-    expect(repo.listFeed).toHaveBeenCalledWith(WORKER, 30, {});
+    expect(repo.listFeed).toHaveBeenCalledWith(WORKER, 30, {}, undefined, undefined);
     expect(out.jobs).toHaveLength(10);
   });
 
@@ -125,14 +125,14 @@ describe("MatchFeedService — overfetch is what gives the interleave material",
     const { svc, repo } = setup([]);
     // 500 * 3 = 1500 rows would be a table scan dressed as a feed request.
     await svc.getFeed(WORKER, 500, {}, CTX);
-    expect(repo.listFeed).toHaveBeenCalledWith(WORKER, 300, {});
+    expect(repo.listFeed).toHaveBeenCalledWith(WORKER, 300, {}, undefined, undefined);
   });
 
   it("hands the worker's own filters through untouched (a dropped filter is a wrong feed)", async () => {
     const { svc, repo } = setup([]);
     const filters = { city: "Pune", shift: "night", payMin: 20000 };
     await svc.getFeed(WORKER, 10, filters, CTX);
-    expect(repo.listFeed).toHaveBeenCalledWith(WORKER, 30, filters);
+    expect(repo.listFeed).toHaveBeenCalledWith(WORKER, 30, filters, undefined, undefined);
   });
 });
 
@@ -249,7 +249,7 @@ describe("MatchFeedService — the interleave over a MIXED-TIER page (direct bef
     ];
     const { svc, repo } = setup(rows);
     const out = await svc.getFeed(WORKER, 3, {}, CTX);
-    expect(repo.listFeed).toHaveBeenCalledWith(WORKER, 9, {});
+    expect(repo.listFeed).toHaveBeenCalledWith(WORKER, 9, {}, undefined, undefined);
     expect(out.jobs.map((j) => j.job_id)).toEqual(["a1", "a2", "b1"]);
     expect(out.jobs.map((j) => j.rank)).toEqual([1, 2, 3]);
   });

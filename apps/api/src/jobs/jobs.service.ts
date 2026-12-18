@@ -1,4 +1,5 @@
-import { Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { Injectable, Logger, NotFoundException, Optional } from "@nestjs/common";
+import { CompanyApprovalService } from "../company-approval/company-approval.service";
 import type { JobNeededBy, JobPayType, JobShift, TradeKey } from "@badabhai/db";
 import type { TradeFormKindName } from "@badabhai/types";
 import type { RequestContext } from "../common/request-context";
@@ -120,6 +121,9 @@ export class JobsService {
     private readonly workerSkills: WorkerSkillsRepository,
     // Migration 0141 — resolves the stored rung/chips to the labels a worker reads.
     private readonly postingTrades: PostingTradesService,
+    // #3285 — whether a rejected or suspended company's jobs are hidden (@Global module). Optional
+    // only so hand-built instances compile (absent: today's read); Nest always injects it.
+    @Optional() private readonly companyApproval?: CompanyApprovalService,
   ) {}
 
   /**
@@ -153,7 +157,10 @@ export class JobsService {
    * repurposed one.
    */
   async getWorkerVisibleJob(jobId: string): Promise<WorkerVisibleJob> {
-    const row = await this.repo.findWorkerVisibleJobById(jobId);
+    const row = await this.repo.findWorkerVisibleJobById(
+      jobId,
+      this.companyApproval?.jobsVisibility(),
+    );
     if (!row) throw new NotFoundException("Job not found");
     const trade = await this.postingTrades.describeSelection(
       row.roleKind,
@@ -234,6 +241,7 @@ export class JobsService {
       state: query.state ?? null,
       limit: query.limit,
       offset,
+      visibility: this.companyApproval?.jobsVisibility(),
     });
 
     try {

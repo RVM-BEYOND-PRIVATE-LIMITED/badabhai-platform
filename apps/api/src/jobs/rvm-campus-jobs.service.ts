@@ -1,6 +1,7 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import type { ServerConfig } from "@badabhai/config";
 import { SERVER_CONFIG } from "../config/config.module";
+import { CompanyApprovalService } from "../company-approval/company-approval.service";
 import { RvmCampusJobsRepository } from "./rvm-campus-jobs.repository";
 import type {
   RvmCampusJobAction,
@@ -26,12 +27,19 @@ export class RvmCampusJobsService {
   constructor(
     private readonly repo: RvmCampusJobsRepository,
     @Inject(SERVER_CONFIG) private readonly config: ServerConfig,
+    // #3285 — whether a rejected or suspended company's jobs are hidden (@Global module). Optional
+    // only so hand-built instances compile (absent: today's read); Nest always injects it.
+    @Optional() private readonly companyApproval?: CompanyApprovalService,
   ) {}
 
   async list(workerId: string, query: RvmCampusJobsQueryDto): Promise<RvmCampusJobsResponse> {
     const [student, rows] = await Promise.all([
       this.repo.isRvmStudent(workerId),
-      this.repo.listOpen({ city: query.city, limit: query.limit }),
+      this.repo.listOpen({
+        city: query.city,
+        limit: query.limit,
+        visibility: this.companyApproval?.jobsVisibility(),
+      }),
     ]);
     const campusBase = this.config.CAMPUS_JOBS_BASE_URL.replace(/\/+$/, "");
     return {

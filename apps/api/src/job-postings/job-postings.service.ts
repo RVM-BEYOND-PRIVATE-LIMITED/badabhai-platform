@@ -8,6 +8,7 @@ import {
 } from "@nestjs/common";
 import { sqlStateOf } from "../common/db-error";
 import { WelcomeCreditsService } from "../credit-rules/welcome-credits.service";
+import { CompanyApprovalService } from "../company-approval/company-approval.service";
 import {
   PostingChoiceService,
   type PostingChoiceOutcomeDto,
@@ -174,6 +175,9 @@ export class JobPostingsService {
     // #2751 items 1 to 3 — which posting button the company tapped, recorded after a publish
     // committed. Optional for hand-built instances (they record nothing, as with the switch off).
     @Optional() private readonly postingChoice?: PostingChoiceService,
+    // #3285 — the company-approval gate on every publish and resume (@Global module). Optional only
+    // so the hand-built instances compile; Nest always injects it (company-approval.wiring.test.ts).
+    @Optional() private readonly companyApproval?: CompanyApprovalService,
   ) {}
 
   /**
@@ -329,6 +333,19 @@ export class JobPostingsService {
     const current = await this.getOne(id);
     // ADR-0050 §4.3 — a twin is written by its sync alone; every edit goes through the agency job.
     assertNotAgencyTwin(current.sync_source);
+    // #3285 — the ops route can publish a COMPANY's draft too (it reads any posting): the same gate
+    // as the company's own publish (switch on). An ops posting (no company) is never gated.
+    if (isPublishing(current, dto) && current.payer_id !== null) {
+      await this.companyApproval?.assertMayPublish(
+        {
+          payerId: current.payer_id,
+          action: "ops_publish",
+          target: { type: "job_posting", id },
+          actor: { actor_type: "ops", actor_id: current.created_by },
+        },
+        ctx,
+      );
+    }
     // ONE prepared request for both the column patch and the reach rebuild: the rebuild used to
     // read the RAW request, so a trade-derived skill change never reached it and a client's raw
     // `match_skill_ids` did (#2635).
@@ -852,6 +869,23 @@ export class JobPostingsService {
     ctx: RequestContext,
   ): Promise<PayerJobPostingApi & { posting_choice?: PostingChoiceOutcomeDto }> {
     const id = current.id;
+    // #3285 — A COMPANY NOT APPROVED BY AN ADMIN CANNOT PUBLISH (switch on): the company's own
+    // publish and an admin's "Publish now" of a staff draft alike. First, before any other check or
+    // write, so the company is told the real reason. A draft edit is never refused.
+    if (isPublishing(current, dto)) {
+      await this.companyApproval?.assertMayPublish(
+        {
+          payerId: scope.tenantKey,
+          action: actor.actor_type === "admin" ? "staff_publish" : "company_publish",
+          target: { type: "job_posting", id },
+          actor: {
+            actor_type: actor.actor_type === "admin" ? "admin" : "payer",
+            actor_id: actor.actor_id,
+          },
+        },
+        ctx,
+      );
+    }
     // #2668 — the #2635 gate must run BEFORE trade-form validation. Both payer clients now
     // always send trade fields, so a publish carrying `trade_answers` on a role outside the
     // 16 used to hit `normalizeSelection`'s "trade fields are only available for a postable
@@ -1068,7 +1102,21 @@ export class JobPostingsService {
     ctx: RequestContext,
   ): Promise<PayerJobPostingApi> {
     const scope = await this.tenancy.resolve(actorPayerId);
-    await this.getOneInScope(id, scope); // no-oracle 404
+    const current = await this.getOneInScope(id, scope); // no-oracle 404
+    // #3285 — a resume puts the job back in front of workers: refused while the company is not
+    // approved (switch on). After the ownership 404 and only for a PAUSED posting (anything else is
+    // the 409 below, as before), before the transition.
+    if (current.status === "paused") {
+      await this.companyApproval?.assertMayPublish(
+      {
+        payerId: scope.tenantKey,
+          action: "company_resume",
+          target: { type: "job_posting", id },
+          actor: { actor_type: "payer", actor_id: scope.actorPayerId },
+        },
+        ctx,
+      );
+    }
     const resumed = await this.repo.transitionOwned(id, scope.tenantKey, "paused", "open");
     if (!resumed) throw new ConflictException("Only a paused job posting can be resumed");
 
@@ -1650,7 +1698,12 @@ export class JobPostingsService {
     // `match_skill_ids` / `unticked_related_ids` are DELIBERATELY not patched here:
     // they go through `PublishReachService`, which resolves the reach set server-side.
     // Their presence is only RECORDED on the changed-field list.
-    applyNullable("city", "city", dto.city, current.city, "city");
+    // #3276 (owner, 17 Dec 2026): the state and the city move together, state first. No edit
+    // surface carries a state, so a city edit or clear drops the stored one rather than leave
+    // the job in the old city's state (the Campus feed, student list and worker search read it).
+    // Reported under `city`: one location act, and no event schema change. NULL on a row whose
+    // state is already NULL writes the same value.
+    if (applyNullable("city", "city", dto.city, current.city, "city")) patch.state = null;
     // ONE key for the band, so a reader cannot infer WHICH end moved. Both ends route
     // through the helper independently, which is what makes "clear only pay_min and keep
     // pay_max" expressible — a legal one-sided band the card already renders.

@@ -1,9 +1,10 @@
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { Inject, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { and, eq, sql as dsql } from "drizzle-orm";
 import { skillMonthsFor, type WorkerSkillRow } from "@badabhai/match-engine";
 import { isMatchSkillId, matchSkillIndustry } from "@badabhai/taxonomy";
 import { applications, type Database } from "@badabhai/db";
 import { DATABASE } from "../database/database.module";
+import { CompanyApprovalService } from "../company-approval/company-approval.service";
 import { MatchConfigService } from "./match-config.service";
 import { WorkerSkillsRepository } from "./worker-skills.repository";
 
@@ -68,6 +69,9 @@ export class MatchApplyService {
     @Inject(DATABASE) private readonly db: Database,
     private readonly skills: WorkerSkillsRepository,
     private readonly config: MatchConfigService,
+    // #3285 — a rejected or suspended company's posting yields no snapshot, so it refuses a new
+    // apply (@Global module). Optional only so hand-built instances compile; Nest always injects it.
+    @Optional() private readonly companyApproval?: CompanyApprovalService,
   ) {}
 
   /**
@@ -103,7 +107,11 @@ export class MatchApplyService {
    * The applicant list already sorts NULL snapshots last. Never a fabricated tier.
    */
   async trySnapshot(workerId: string, jobPostingId: string): Promise<RankSnapshot | null> {
-    const reach = await this.skills.findReachRow(workerId, jobPostingId);
+    const reach = await this.skills.findReachRow(
+      workerId,
+      jobPostingId,
+      this.companyApproval?.jobsVisibility(),
+    );
     if (!reach) return null;
 
     const posting = await this.skills.findPostingSkillSets(jobPostingId);

@@ -223,6 +223,11 @@ function memberName(node: ts.Node | undefined): string {
 const NOT_STANDING_WRITES: Record<string, string> = {
   "payers/payers.repository.ts PayersRepository.setOrgName":
     "spreads orgNameTokens(): the company-name search-token columns (orgNameTokenHashes, orgNameTokenKeyId) only",
+  // #3285 — the daily synthetic run creates its own test company inside one rolled-back transaction
+  // and marks it approved, so its publish passes the company approval gate. A company created a line
+  // earlier has no drive request to re-stamp, and nothing of the run is ever committed.
+  "flow-check/synthetic-run.service.ts SyntheticRunService.setup":
+    "inserts the run's brand-new, rolled-back test company's employer profile (verified): no drive request exists",
 };
 
 /** The method calls chained after `call` (`.values(…)`, `.set(…)`, `.onConflictDoUpdate(…)`). */
