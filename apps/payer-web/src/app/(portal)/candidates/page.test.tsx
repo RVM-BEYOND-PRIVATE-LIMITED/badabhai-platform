@@ -644,7 +644,7 @@ describe("all candidates — the list and its counts (ADR-0040 Decision 3)", () 
     // One Unlock (the real card's), and it comes BEFORE the sample card's badge.
     expect(unlockButtons(out)).toHaveLength(1);
     expect(out.indexOf("Unlock contact")).toBeLessThan(out.indexOf(badge));
-    expect(textOf(out)).toContain("Worker ••0002"); // the masked handle stays
+    expect(textOf(out)).toContain("Candidate 0002"); // the masked handle stays
   });
 
   it("FACELESS: no phone/email-shaped run and never a full worker id in the visible text", async () => {
@@ -655,8 +655,8 @@ describe("all candidates — the list and its counts (ADR-0040 Decision 3)", () 
     for (const id of [W1, W2]) expect(text).not.toContain(id);
     // The handle is the id's LAST four digits — distinct per card even where every id shares its
     // prefix (the synthetic face2000… cohort), and the payer app's own label.
-    expect(text).toContain("Worker ••0001");
-    expect(text).toContain("Worker ••0002");
+    expect(text).toContain("Candidate 0001");
+    expect(text).toContain("Candidate 0002");
     expect(text).not.toContain("face2000…");
   });
 

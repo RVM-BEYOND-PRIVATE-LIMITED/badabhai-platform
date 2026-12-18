@@ -67,10 +67,12 @@ export function securityHeaders({ production }) {
     { key: "X-Frame-Options", value: "DENY" },
     // Portal URLs carry posting/worker ids in the path — never leak them to a third party.
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-    // No feature of the portal needs these; deny by default rather than on request.
+    // Camera and other unneeded features are denied. Voice description needs the microphone on
+    // this origin, and Razorpay's checkout iframe needs payment for UPI/cards on Android Chrome.
     {
       key: "Permissions-Policy",
-      value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
+      value:
+        'camera=(), microphone=(self), geolocation=(), payment=(self "https://checkout.razorpay.com" "https://api.razorpay.com"), usb=(), interest-cohort=()',
     },
     { key: "X-DNS-Prefetch-Control", value: "off" },
     { key: "Content-Security-Policy", value: contentSecurityPolicy({ production }) },

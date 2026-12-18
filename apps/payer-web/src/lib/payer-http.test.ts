@@ -138,6 +138,17 @@ describe("a non-2xx is a PayerHttpError with its status TYPED — and the histor
     expect(isPayerRateLimited(e)).toBe(true);
     expect(isPayerBadRequest(e)).toBe(false);
   });
+
+  it("passes an AbortSignal and aborts a stalled request after timeoutMs", async () => {
+    fetchMock.mockImplementationOnce(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal!.reason));
+        }),
+    );
+    await expect(payerFetch("/payer/x", { schema: z.unknown(), timeoutMs: 10 })).rejects.toBeDefined();
+    expect(fetchMock.mock.calls[0]![1]?.signal).toBeInstanceOf(AbortSignal);
+  });
 });
 
 describe("the compulsory company-registration 403 is a redirect, not an error (#3103)", () => {

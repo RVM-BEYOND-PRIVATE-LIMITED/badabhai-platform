@@ -100,8 +100,8 @@ describe("monthsLabel — ADR-0036 bucketed months as a COARSE label", () => {
 
 describe("workerHandle — the search card's handle, the same as the payer app's", () => {
   it("prints the LAST four hex digits, so one namespace's ids stay distinct", () => {
-    expect(workerHandle("face2000-0000-4000-8000-000000000003")).toBe("Worker ••0003");
-    expect(workerHandle("face2000-0000-4000-8000-0000000000b8")).toBe("Worker ••00b8");
+    expect(workerHandle("face2000-0000-4000-8000-000000000003")).toBe("Candidate 0003");
+    expect(workerHandle("face2000-0000-4000-8000-0000000000b8")).toBe("Candidate 00b8");
     // opaqueId's prefix would print the same chip for both — the defect this fixes.
     expect(opaqueId("face2000-0000-4000-8000-000000000003")).toBe(
       opaqueId("face2000-0000-4000-8000-0000000000b8"),

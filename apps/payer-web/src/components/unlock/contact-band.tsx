@@ -326,7 +326,7 @@ export function contactBand({
           {showOffer ? (
             <p className="applicant__hint" id={unlockHintId}>
               {quoteWaived
-                ? "This RVM applicant was waived by the placement team. Opening costs 0 credits. "
+                ? "This applicant was waived by the placement team. Opening costs 0 credits. "
                 : quoted && quoteCredits !== null && creditsAvailable !== null
                 ? `You need ${creditsLabel(quoteCredits)}, you have ${creditsAvailable}. ` +
                   "The Starter pack has more credits. Guidance only — this is your own " +

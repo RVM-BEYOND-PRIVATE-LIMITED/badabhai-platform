@@ -388,8 +388,8 @@ export default async function DashboardPage({
                       : "No closed postings yet"}
                 </h3>
                 <p className="state__body">
-                  Matched workers can only find you once a role is live. Publish a requisition now —
-                  posting is completely free through launch.
+                  Matched workers can only find you once a role is live. Publish a requisition to
+                  reach them.
                 </p>
                 <div className="dash-empty-panel__actions">
                   <PortalLink
@@ -415,9 +415,6 @@ export default async function DashboardPage({
                   </li>
                   <li>
                     <Icon name="check" /> Verified phone
-                  </li>
-                  <li>
-                    <Icon name="check" /> Zero brokerage
                   </li>
                 </ul>
               </div>

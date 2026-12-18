@@ -232,7 +232,7 @@ describe("updatePostingAction — outcome mapping", () => {
     updatePosting.mockRejectedValueOnce(new Error("payer API x returned 400"));
     expect(await updatePostingAction({ postingId: ID, roleTitle: "CNC", initial: INITIAL })).toEqual({
       ok: false,
-      error: "No changes to save.",
+      error: "Could not save these changes. Please check the form and try again.",
     });
 
     updatePosting.mockRejectedValueOnce(new Error("payer API x returned 409"));
@@ -287,7 +287,10 @@ describe("updatePostingAction — #2645: the role is the job's trade (#2635)", (
   it("another reason on a 400 keeps the existing copy — the reason decides, not the status", async () => {
     updatePosting.mockRejectedValueOnce(new PayerBadRequestError("/payer/job-postings/x", "other"));
     const res = await updatePostingAction({ postingId: ID, roleTitle: "CNC", initial: INITIAL });
-    expect(res).toEqual({ ok: false, error: "No changes to save." });
+    expect(res).toEqual({
+      ok: false,
+      error: "Could not save these changes. Please check the form and try again.",
+    });
   });
 
   describe("a PUBLISH refused with a 400 this app cannot place (no field, no known reason)", () => {
@@ -323,7 +326,10 @@ describe("updatePostingAction — #2645: the role is the job's trade (#2635)", (
       updatePosting.mockRejectedValueOnce(new PayerHttpError("/payer/job-postings/x", 400));
       expect(
         await updatePostingAction({ postingId: ID, roleTitle: "CNC", initial: INITIAL }),
-      ).toEqual({ ok: false, error: "No changes to save." });
+      ).toEqual({
+        ok: false,
+        error: "Could not save these changes. Please check the form and try again.",
+      });
     });
   });
 

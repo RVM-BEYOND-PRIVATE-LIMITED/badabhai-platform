@@ -55,7 +55,7 @@ export function opaqueId(id: string, length = 8): string {
  */
 export function workerHandle(id: string): string {
   const hex = id.replace(/[^0-9a-f]/gi, "");
-  return `Worker ••${hex.slice(-4)}`;
+  return `Candidate ${hex.slice(-4)}`;
 }
 
 /**

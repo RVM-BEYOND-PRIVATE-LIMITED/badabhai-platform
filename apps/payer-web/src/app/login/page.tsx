@@ -82,7 +82,7 @@ export default async function LoginPage({
 
           <aside className="login-aside" aria-label="Why hire with BadaBhai">
             <p className="login-aside__eyebrow">
-              India&rsquo;s leading blue &amp; grey collar hiring engine
+              Blue &amp; grey collar hiring for employers
             </p>
             <h2 className="login-aside__title">Hire workers directly. No middleman delays.</h2>
             <p className="login-aside__lead">

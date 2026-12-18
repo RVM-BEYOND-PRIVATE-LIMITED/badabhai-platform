@@ -12,6 +12,7 @@ import {
 import type { ManagedHiringOrder, ManagedHiringQuote } from "../../../../lib/managed-hiring";
 import { NETWORK_ERROR_MESSAGE } from "../../../../lib/api-error-messages";
 import { rethrowNavigation } from "../../../../lib/navigation-signal";
+import { workerHandle } from "../../../../lib/masking";
 
 function inr(paise: number): string {
   return `₹${Math.round(paise / 100).toLocaleString("en-IN")}`;
@@ -146,7 +147,7 @@ export function ManagedHiringCard({
                   <ul className="panel__sub">
                     {order.workers.map((w) => (
                       <li key={w.worker_id}>
-                        <span className="bb-mono">{w.worker_id.slice(0, 8)}</span>
+                        <span className="bb-mono">{workerHandle(w.worker_id)}</span>
                       </li>
                     ))}
                   </ul>
@@ -188,6 +189,7 @@ export function ManagedHiringCard({
 
 function deadline(iso: string): string {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return `by the end of ${new Date(d.getTime() - 86_400_000).toISOString().slice(0, 10)}`;
+  if (Number.isNaN(d.getTime())) return "-";
+  const end = new Date(d.getTime() - 86_400_000);
+  return `by ${end.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`;
 }

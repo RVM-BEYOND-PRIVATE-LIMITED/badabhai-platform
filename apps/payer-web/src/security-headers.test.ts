@@ -33,6 +33,10 @@ describe("the website's security headers (PL-K24)", () => {
       expect(header(headers, "X-Frame-Options")).toBe("DENY");
       expect(header(headers, "Referrer-Policy")).toBe("strict-origin-when-cross-origin");
       expect(header(headers, "Permissions-Policy")).toContain("camera=()");
+      expect(header(headers, "Permissions-Policy")).toContain("microphone=(self)");
+      expect(header(headers, "Permissions-Policy")).toContain(
+        'payment=(self "https://checkout.razorpay.com" "https://api.razorpay.com")',
+      );
       expect(header(headers, "X-DNS-Prefetch-Control")).toBe("off");
     }
   });

@@ -71,9 +71,13 @@ interface RequestOptions<T> {
    * behaves exactly as before (backward compatible — the header is optional by design).
    */
   idempotencyKey?: string;
-  /** Aborts the call (a best-effort caller's timeout — the invite click ping). */
+  /** Aborts the call (a best-effort caller's timeout - the invite click ping). */
   signal?: AbortSignal;
+  /** Request timeout in ms (default 15 seconds) so a stalled API never freezes a page. */
+  timeoutMs?: number;
 }
+
+const DEFAULT_TIMEOUT_MS = 15_000;
 
 /** Low-level authed JSON call to the payer API. Throws on 401 / non-2xx / parse fail. */
 export async function payerFetch<T>(path: string, opts: RequestOptions<T>): Promise<T> {
@@ -95,12 +99,14 @@ export async function payerFetch<T>(path: string, opts: RequestOptions<T>): Prom
   // so a retry of the same tap carries the same key and the backend dedupes it.
   if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
 
+  const timeout = AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
   const res = await fetch(`${apiBaseUrl}${path}`, {
     method: opts.method ?? "GET",
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     cache: "no-store",
-    ...(opts.signal ? { signal: opts.signal } : {}),
+    signal,
   });
 
   if (res.status === 401) throw new PayerUnauthorizedError();
@@ -275,6 +281,7 @@ export async function uploadToSignedUrl(input: {
     headers: { "content-type": input.contentType },
     redirect: "error",
     cache: "no-store",
+    signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
   });
   if (!res.ok) {
     throw new PayerHttpError("company logo upload", res.status);
