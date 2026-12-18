@@ -29,6 +29,9 @@ const STORAGE_CONFIGURED = {
   VOICE_NOTES_BUCKET: "worker-voice-notes",
   INTERVIEW_KIT_BUCKET: "interview-kits",
   WORKER_FEEDBACK_ATTACHMENTS_BUCKET: "worker-feedback-attachments",
+  WORKER_PORTFOLIO_BUCKET: "worker-portfolio",
+  RESUME_UPLOADS_BUCKET: "worker-resume-uploads",
+  COMPANY_LOGOS_BUCKET: "company-logos",
   RESUME_RENDER_ENABLED: true,
 };
 
@@ -41,6 +44,9 @@ const STORAGE_CONFIG_UP = {
     voice_notes: true,
     interview_kit: true,
     feedback_attachments: true,
+    portfolio: true,
+    resume_uploads: true,
+    company_logos: true,
   },
   resume_render_enabled: true,
   armed_without_credentials: false,
@@ -733,6 +739,9 @@ describe("HealthController.check — readiness probes", () => {
       voice_notes: true,
       interview_kit: true,
       feedback_attachments: true,
+      portfolio: true,
+      resume_uploads: true,
+      company_logos: true,
     });
   });
 
@@ -801,6 +810,9 @@ describe("HealthController.check — readiness probes", () => {
         voice_notes: false,
         interview_kit: true,
         feedback_attachments: false,
+        portfolio: false,
+        resume_uploads: false,
+        company_logos: false,
       },
       resume_render_enabled: false,
       // TRUE even here, and the 200 above is what proves the scoping works: the two
