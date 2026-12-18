@@ -902,6 +902,11 @@ label); the contract test parses it and recomputes its version.
 - **Cache the last good copy** and serve matching from it, like the trade catalogue. A refresh
   once an hour is enough; BadaBhai being down must not stop Campus matching.
 
+The engine v1.2 release cases (E1–E18), worked examples 1–8 and level cases Campus replays against
+its copy are checked in at `packages/match-engine/fixtures/campus-profile-form-v1.2.json` (#3302,
+with engine version and source commit). `campus-profile-form-fixture.test.ts` replays the whole
+fixture through the live engine in CI.
+
 ### PUT admin-events
 
 **New (#3240, ADR-0074 §6).** Campus → BadaBhai facts about a Campus admin, sent through Campus's
