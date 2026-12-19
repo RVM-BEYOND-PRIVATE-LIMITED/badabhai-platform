@@ -1,0 +1,1129 @@
+{
+  "_why": "Role track for Architectural / Interior Designer (T62), new trade (#3278). fam_architectural_design binds NCO 2161.0100, 2161.9900, 3118.0100 and 3432.0100.",
+  "_scope": "Design desk trade. The interview separates at senior_designer; higher contact price from designer.",
+  "_depth": "THE TIER GATE IS the experience question, asked FIRST. Its options carry value_number ONLY: pack-registry.service.ts resolves valueText ?? valueNumber, and a value_text would turn every gte below into a string compare that is false forever (the #776 defect).",
+  "_budget": "20 questions (easy 6, medium 6, advanced 8); 4 mandatory, 4 core. The fresher block asks only at experience 0; senior gates stay inside MAX_ENGINE_ASKS.",
+  "_sheet": "CEO pack v2, sheet T62 (Architectural / Interior Designer). Status: NEW",
+  "pack_id": "qp_architectural_design",
+  "version": 1,
+  "family_id": "fam_architectural_design",
+  "locale": "hi-IN",
+  "status": "active",
+  "review_note": "v1 (#3278, sheet T62): new trade approved by owner 19 Dec 2026.",
+  "items": [
+    {
+      "question_key": "architectural_experience",
+      "min_tier": "easy",
+      "prompt_text": "Architecture ya interior design ka kitna tajurba hai?",
+      "why_text": "Tajurbe ke hisaab se aage ke sawaal poochhe jaate hain.",
+      "target_kind": "attribute",
+      "target_field": "architectural_experience",
+      "answer_type": "single_select",
+      "is_core": true,
+      "is_mandatory": true,
+      "max_asks": 2,
+      "options": [
+        {
+          "option_key": "fresher",
+          "label_text": "Fresher",
+          "value_number": 0
+        },
+        {
+          "option_key": "below_one",
+          "label_text": "1 saal se kam",
+          "value_number": 0
+        },
+        {
+          "option_key": "one_to_three",
+          "label_text": "1 se 3 saal",
+          "value_number": 2
+        },
+        {
+          "option_key": "three_to_five",
+          "label_text": "3 se 5 saal",
+          "value_number": 4
+        },
+        {
+          "option_key": "five_to_ten",
+          "label_text": "5 se 10 saal",
+          "value_number": 7
+        },
+        {
+          "option_key": "above_ten",
+          "label_text": "10 saal se zyada",
+          "value_number": 12
+        }
+      ],
+      "retry_text": "Lagbhag kitne saal Architecture ya interior design ka kaam kiya hai?"
+    },
+    {
+      "question_key": "architectural_level",
+      "min_tier": "easy",
+      "prompt_text": "Design office me aap kya karte hain?",
+      "why_text": "Level ke hisaab se sahi sawaal poochhe jaate hain.",
+      "target_kind": "attribute",
+      "target_field": "architectural_level",
+      "answer_type": "single_select",
+      "is_core": true,
+      "is_mandatory": true,
+      "max_asks": 2,
+      "options": [
+        {
+          "option_key": "trainee",
+          "label_text": "Trainee",
+          "value_text": "trainee"
+        },
+        {
+          "option_key": "designer",
+          "label_text": "Architectural / Interior Designer",
+          "value_text": "designer"
+        },
+        {
+          "option_key": "senior_designer",
+          "label_text": "Senior Designer",
+          "value_text": "senior_designer"
+        },
+        {
+          "option_key": "lead",
+          "label_text": "Lead / Project Architect",
+          "value_text": "lead"
+        },
+        {
+          "option_key": "supervisor",
+          "label_text": "Studio Head / Manager",
+          "value_text": "supervisor"
+        }
+      ],
+      "retry_text": "Design office me trainee, designer ya senior designer hain?"
+    },
+    {
+      "question_key": "architectural_senior_designer_confirm",
+      "min_tier": "easy",
+      "prompt_text": "Concept se working drawing tak ka design aap akele nikaal lete ho?",
+      "why_text": "Akele poora design nikaalne wale senior ko alag kaam milta hai.",
+      "target_kind": "attribute",
+      "target_field": "architectural_senior_designer_confirm",
+      "answer_type": "single_select",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "self",
+          "label_text": "Haan, akele nikaal leta hoon",
+          "value_text": "self"
+        },
+        {
+          "option_key": "other",
+          "label_text": "Nahi, senior ke concept par kaam karta hoon",
+          "value_text": "other"
+        }
+      ],
+      "ask_if": {
+        "op": "in",
+        "left": {
+          "field": "architectural_level"
+        },
+        "right": {
+          "const": [
+            "senior_designer"
+          ]
+        }
+      }
+    },
+    {
+      "question_key": "architectural_lead_confirm",
+      "min_tier": "easy",
+      "prompt_text": "Client approval ke baad final drawing par sign aapka hota hai?",
+      "why_text": "Design release ki zimmedari lene wale lead ki alag maang hai.",
+      "target_kind": "attribute",
+      "target_field": "architectural_lead_confirm",
+      "answer_type": "single_select",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "self",
+          "label_text": "Haan, mera sign hota hai",
+          "value_text": "self"
+        },
+        {
+          "option_key": "other",
+          "label_text": "Nahi, senior ya HOD ka hota hai",
+          "value_text": "other"
+        }
+      ],
+      "ask_if": {
+        "op": "in",
+        "left": {
+          "field": "architectural_level"
+        },
+        "right": {
+          "const": [
+            "lead"
+          ]
+        }
+      }
+    },
+    {
+      "question_key": "architectural_team_confirm",
+      "min_tier": "easy",
+      "prompt_text": "Kitne designer aapke under hain aur kaunse project aap sambhalte hain?",
+      "why_text": "Team sambhalne wale design head ko alag zimmedari milti hai.",
+      "target_kind": "attribute",
+      "target_field": "architectural_team_confirm",
+      "answer_type": "text",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "ask_if": {
+        "op": "in",
+        "left": {
+          "field": "architectural_level"
+        },
+        "right": {
+          "const": [
+            "supervisor"
+          ]
+        }
+      }
+    },
+    {
+      "question_key": "architectural_work_area",
+      "min_tier": "medium",
+      "prompt_text": "Aap kis tarah ke project ka design karte hain?",
+      "why_text": "Project ki line ke hisaab se sahi company dikhayi jaati hai.",
+      "target_kind": "attribute",
+      "target_field": "architectural_work_area",
+      "answer_type": "multi_select",
+      "is_core": true,
+      "is_mandatory": true,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "residential",
+          "label_text": "Residential building",
+          "value_text": "residential"
+        },
+        {
+          "option_key": "commercial",
+          "label_text": "Commercial office ya retail",
+          "value_text": "commercial"
+        },
+        {
+          "option_key": "interior_design",
+          "label_text": "Interior design",
+          "value_text": "interior_design"
+        },
+        {
+          "option_key": "hospitality",
+          "label_text": "Hotel ya restaurant",
+          "value_text": "hospitality"
+        },
+        {
+          "option_key": "healthcare",
+          "label_text": "Hospital ya clinic",
+          "value_text": "healthcare"
+        },
+        {
+          "option_key": "industrial",
+          "label_text": "Industrial ya factory building",
+          "value_text": "industrial"
+        },
+        {
+          "option_key": "visualisation",
+          "label_text": "3D visualisation",
+          "value_text": "visualisation"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Inme se koi nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ]
+    },
+    {
+      "question_key": "architectural_software",
+      "min_tier": "medium",
+      "prompt_text": "Design ke liye kaunsa software chalate hain?",
+      "why_text": "Software ke hisaab se sahi kaam dikhaya jaata hai.",
+      "target_kind": "attribute",
+      "target_field": "architectural_software",
+      "answer_type": "multi_select",
+      "is_core": true,
+      "is_mandatory": true,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "autocad",
+          "label_text": "AutoCAD",
+          "value_text": "autocad"
+        },
+        {
+          "option_key": "revit",
+          "label_text": "Revit",
+          "value_text": "revit"
+        },
+        {
+          "option_key": "sketchup",
+          "label_text": "SketchUp",
+          "value_text": "sketchup"
+        },
+        {
+          "option_key": "three_ds_max",
+          "label_text": "3ds Max",
+          "value_text": "three_ds_max"
+        },
+        {
+          "option_key": "photoshop",
+          "label_text": "Photoshop",
+          "value_text": "photoshop"
+        },
+        {
+          "option_key": "rendering_software",
+          "label_text": "Enscape ya Lumion",
+          "value_text": "rendering_software"
+        },
+        {
+          "option_key": "other_bim",
+          "label_text": "ArchiCAD ya Vectorworks",
+          "value_text": "other_bim"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Koi aur software",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ]
+    },
+    {
+      "question_key": "architectural_drawing_work",
+      "min_tier": "medium",
+      "prompt_text": "Drawing aur model ka kaunsa kaam khud karte hain?",
+      "why_text": "Kaam ke naam se employer samajhta hai aap kya kar sakte hain.",
+      "target_kind": "attribute",
+      "target_field": "architectural_drawing_work",
+      "answer_type": "multi_select",
+      "is_core": true,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "concept_layout",
+          "label_text": "Concept sketch aur layout",
+          "value_text": "concept_layout"
+        },
+        {
+          "option_key": "three_d_modelling",
+          "label_text": "3D model banana",
+          "value_text": "three_d_modelling"
+        },
+        {
+          "option_key": "working_drawing",
+          "label_text": "Working drawing aur detailing",
+          "value_text": "working_drawing"
+        },
+        {
+          "option_key": "elevation_section",
+          "label_text": "Elevation aur section",
+          "value_text": "elevation_section"
+        },
+        {
+          "option_key": "quantity_takeoff",
+          "label_text": "BOQ aur material takeoff",
+          "value_text": "quantity_takeoff"
+        },
+        {
+          "option_key": "site_measurement",
+          "label_text": "Site visit aur measurement",
+          "value_text": "site_measurement"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Inme se koi nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ]
+    },
+    {
+      "question_key": "architectural_design_work",
+      "min_tier": "medium",
+      "prompt_text": "Design ka kaunsa kaam aap khud karte hain?",
+      "why_text": "Kaam ke naam se employer samajhta hai aap kya kar sakte hain.",
+      "target_kind": "attribute",
+      "target_field": "architectural_design_work",
+      "answer_type": "multi_select",
+      "is_core": true,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "space_planning",
+          "label_text": "Space planning",
+          "value_text": "space_planning"
+        },
+        {
+          "option_key": "facade_design",
+          "label_text": "Facade ya elevation design",
+          "value_text": "facade_design"
+        },
+        {
+          "option_key": "interior_layout",
+          "label_text": "Interior layout",
+          "value_text": "interior_layout"
+        },
+        {
+          "option_key": "material_selection",
+          "label_text": "Material aur finish selection",
+          "value_text": "material_selection"
+        },
+        {
+          "option_key": "furniture_layout",
+          "label_text": "Furniture aur fixture layout",
+          "value_text": "furniture_layout"
+        },
+        {
+          "option_key": "lighting_layout",
+          "label_text": "Lighting aur electrical layout",
+          "value_text": "lighting_layout"
+        },
+        {
+          "option_key": "client_presentation",
+          "label_text": "Client presentation",
+          "value_text": "client_presentation"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Inme se koi nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ]
+    },
+    {
+      "question_key": "architectural_codes",
+      "min_tier": "hard",
+      "prompt_text": "Kaunse code aur standard ke hisaab se kaam kiya hai?",
+      "why_text": "Code jaanne wale designer ki drawing bina galti ke nikalti hai.",
+      "target_kind": "attribute",
+      "target_field": "architectural_codes",
+      "answer_type": "multi_select",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "nbc",
+          "label_text": "NBC, building code",
+          "value_text": "nbc"
+        },
+        {
+          "option_key": "bye_laws",
+          "label_text": "Municipal building bye-laws",
+          "value_text": "bye_laws"
+        },
+        {
+          "option_key": "fire_norm",
+          "label_text": "Fire safety norm",
+          "value_text": "fire_norm"
+        },
+        {
+          "option_key": "vaastu",
+          "label_text": "Vaastu",
+          "value_text": "vaastu"
+        },
+        {
+          "option_key": "green_building",
+          "label_text": "Green building standard",
+          "value_text": "green_building"
+        },
+        {
+          "option_key": "accessibility",
+          "label_text": "Universal accessibility norm",
+          "value_text": "accessibility"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Inme se koi nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ],
+      "ask_if": {
+        "op": "any",
+        "predicates": [
+          {
+            "op": "gte",
+            "left": {
+              "field": "architectural_experience"
+            },
+            "right": {
+              "const": 2
+            }
+          },
+          {
+            "op": "in",
+            "left": {
+              "field": "architectural_level"
+            },
+            "right": {
+              "const": [
+                "senior_designer",
+                "lead",
+                "supervisor"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "question_key": "architectural_project_type",
+      "min_tier": "hard",
+      "prompt_text": "Kis tarah ke project par kaam kiya hai?",
+      "why_text": "Project ka tajurba usi line ke employer dhoondhte hain.",
+      "target_kind": "attribute",
+      "target_field": "architectural_project_type",
+      "answer_type": "multi_select",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "residential",
+          "label_text": "Residential apartment",
+          "value_text": "residential"
+        },
+        {
+          "option_key": "commercial",
+          "label_text": "Office ya commercial",
+          "value_text": "commercial"
+        },
+        {
+          "option_key": "retail",
+          "label_text": "Retail ya showroom",
+          "value_text": "retail"
+        },
+        {
+          "option_key": "hospitality",
+          "label_text": "Hotel ya restaurant",
+          "value_text": "hospitality"
+        },
+        {
+          "option_key": "healthcare",
+          "label_text": "Hospital ya clinic",
+          "value_text": "healthcare"
+        },
+        {
+          "option_key": "education",
+          "label_text": "School ya college",
+          "value_text": "education"
+        },
+        {
+          "option_key": "industrial",
+          "label_text": "Factory ya warehouse",
+          "value_text": "industrial"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Inme se koi nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ],
+      "ask_if": {
+        "op": "any",
+        "predicates": [
+          {
+            "op": "gte",
+            "left": {
+              "field": "architectural_experience"
+            },
+            "right": {
+              "const": 2
+            }
+          },
+          {
+            "op": "in",
+            "left": {
+              "field": "architectural_level"
+            },
+            "right": {
+              "const": [
+                "senior_designer",
+                "lead",
+                "supervisor"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "question_key": "architectural_bim_work",
+      "min_tier": "hard",
+      "prompt_text": "BIM ya 3D model par kaunse kaam karte hain?",
+      "why_text": "BIM ka kaam jaanne wale designer ko bade project milte hain.",
+      "target_kind": "attribute",
+      "target_field": "architectural_bim_work",
+      "answer_type": "multi_select",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "revit_modelling",
+          "label_text": "Revit me model banana",
+          "value_text": "revit_modelling"
+        },
+        {
+          "option_key": "clash_detection",
+          "label_text": "Clash detection",
+          "value_text": "clash_detection"
+        },
+        {
+          "option_key": "family_template",
+          "label_text": "Family aur template banana",
+          "value_text": "family_template"
+        },
+        {
+          "option_key": "sheet_setup",
+          "label_text": "Sheet aur drawing setup",
+          "value_text": "sheet_setup"
+        },
+        {
+          "option_key": "model_coordination",
+          "label_text": "Model review aur coordination",
+          "value_text": "model_coordination"
+        },
+        {
+          "option_key": "walkthrough",
+          "label_text": "3D walkthrough banana",
+          "value_text": "walkthrough"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Inme se koi nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ],
+      "ask_if": {
+        "op": "any",
+        "predicates": [
+          {
+            "op": "gte",
+            "left": {
+              "field": "architectural_experience"
+            },
+            "right": {
+              "const": 2
+            }
+          },
+          {
+            "op": "in",
+            "left": {
+              "field": "architectural_level"
+            },
+            "right": {
+              "const": [
+                "senior_designer",
+                "lead",
+                "supervisor"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "question_key": "architectural_visualisation",
+      "min_tier": "hard",
+      "prompt_text": "Render aur visualisation ka kaunsa kaam karte hain?",
+      "why_text": "Visualisation jaanne wale designer ka portfolio mazboot hota hai.",
+      "target_kind": "attribute",
+      "target_field": "architectural_visualisation",
+      "answer_type": "multi_select",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "view_setup",
+          "label_text": "3D model se view banana",
+          "value_text": "view_setup"
+        },
+        {
+          "option_key": "material_texture",
+          "label_text": "Material aur texture lagana",
+          "value_text": "material_texture"
+        },
+        {
+          "option_key": "lighting_setup",
+          "label_text": "Lighting setup",
+          "value_text": "lighting_setup"
+        },
+        {
+          "option_key": "camera_composition",
+          "label_text": "Camera aur composition",
+          "value_text": "camera_composition"
+        },
+        {
+          "option_key": "render_engine",
+          "label_text": "Render engine chalana",
+          "value_text": "render_engine"
+        },
+        {
+          "option_key": "post_edit",
+          "label_text": "Post editing",
+          "value_text": "post_edit"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Inme se koi nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ],
+      "ask_if": {
+        "op": "any",
+        "predicates": [
+          {
+            "op": "gte",
+            "left": {
+              "field": "architectural_experience"
+            },
+            "right": {
+              "const": 2
+            }
+          },
+          {
+            "op": "in",
+            "left": {
+              "field": "architectural_level"
+            },
+            "right": {
+              "const": [
+                "senior_designer",
+                "lead",
+                "supervisor"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "question_key": "architectural_site_exposure",
+      "min_tier": "hard",
+      "prompt_text": "Site ya execution par kaunsa kaam kiya hai?",
+      "why_text": "Site dekh chuke designer ki drawing zyada practical hoti hai.",
+      "target_kind": "attribute",
+      "target_field": "architectural_site_exposure",
+      "answer_type": "multi_select",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "site_visit",
+          "label_text": "Site visit aur measurement",
+          "value_text": "site_visit"
+        },
+        {
+          "option_key": "site_query",
+          "label_text": "Site query ka jawab",
+          "value_text": "site_query"
+        },
+        {
+          "option_key": "vendor_coordination",
+          "label_text": "Contractor ya vendor coordination",
+          "value_text": "vendor_coordination"
+        },
+        {
+          "option_key": "as_built",
+          "label_text": "As-built drawing update",
+          "value_text": "as_built"
+        },
+        {
+          "option_key": "material_approval",
+          "label_text": "Material sample approval",
+          "value_text": "material_approval"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Site ka tajurba nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ],
+      "ask_if": {
+        "op": "any",
+        "predicates": [
+          {
+            "op": "gte",
+            "left": {
+              "field": "architectural_experience"
+            },
+            "right": {
+              "const": 2
+            }
+          },
+          {
+            "op": "in",
+            "left": {
+              "field": "architectural_level"
+            },
+            "right": {
+              "const": [
+                "senior_designer",
+                "lead",
+                "supervisor"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "question_key": "architectural_employer_type",
+      "min_tier": "hard",
+      "prompt_text": "Aapne kis tarah ki company me kaam kiya hai?",
+      "why_text": "Company ke type se kaam ka tareeka samajh aata hai.",
+      "target_kind": "attribute",
+      "target_field": "architectural_employer_type",
+      "answer_type": "multi_select",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "architecture_firm",
+          "label_text": "Architecture firm",
+          "value_text": "architecture_firm"
+        },
+        {
+          "option_key": "interior_studio",
+          "label_text": "Interior design studio",
+          "value_text": "interior_studio"
+        },
+        {
+          "option_key": "construction",
+          "label_text": "Construction company",
+          "value_text": "construction"
+        },
+        {
+          "option_key": "builder_developer",
+          "label_text": "Builder ya developer",
+          "value_text": "builder_developer"
+        },
+        {
+          "option_key": "pmc",
+          "label_text": "PMC ya project consultant",
+          "value_text": "pmc"
+        },
+        {
+          "option_key": "captive_design",
+          "label_text": "Manufacturing company ka design office",
+          "value_text": "captive_design"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Koi aur",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ]
+    },
+    {
+      "question_key": "architectural_validation_work",
+      "min_tier": "hard",
+      "prompt_text": "Design ko finalise karne se pehle kya check karte hain?",
+      "why_text": "Design khud check karne wale ko lead ka kaam diya jaata hai.",
+      "target_kind": "attribute",
+      "target_field": "architectural_validation_work",
+      "answer_type": "multi_select",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "drawing_coordination",
+          "label_text": "Drawing coordination check",
+          "value_text": "drawing_coordination"
+        },
+        {
+          "option_key": "code_check",
+          "label_text": "Building code check",
+          "value_text": "code_check"
+        },
+        {
+          "option_key": "site_verification",
+          "label_text": "Site measurement se match",
+          "value_text": "site_verification"
+        },
+        {
+          "option_key": "cost_area_check",
+          "label_text": "Cost aur area check",
+          "value_text": "cost_area_check"
+        },
+        {
+          "option_key": "client_feedback",
+          "label_text": "Client feedback lagana",
+          "value_text": "client_feedback"
+        },
+        {
+          "option_key": "peer_review",
+          "label_text": "Peer review",
+          "value_text": "peer_review"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Inme se koi nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ],
+      "ask_if": {
+        "op": "any",
+        "predicates": [
+          {
+            "op": "gte",
+            "left": {
+              "field": "architectural_experience"
+            },
+            "right": {
+              "const": 5
+            }
+          },
+          {
+            "op": "in",
+            "left": {
+              "field": "architectural_level"
+            },
+            "right": {
+              "const": [
+                "lead",
+                "supervisor"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "question_key": "architectural_project_ownership",
+      "min_tier": "hard",
+      "prompt_text": "Project me aap kaunsi zimmedari sambhalte hain?",
+      "why_text": "Project sambhalne wale designer ko lead banaya jaata hai.",
+      "target_kind": "attribute",
+      "target_field": "architectural_project_ownership",
+      "answer_type": "multi_select",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "client_discussion",
+          "label_text": "Client se design discussion",
+          "value_text": "client_discussion"
+        },
+        {
+          "option_key": "consultant_coordination",
+          "label_text": "Consultant coordination",
+          "value_text": "consultant_coordination"
+        },
+        {
+          "option_key": "junior_check",
+          "label_text": "Junior ki drawing check",
+          "value_text": "junior_check"
+        },
+        {
+          "option_key": "vendor_followup",
+          "label_text": "Vendor aur site follow-up",
+          "value_text": "vendor_followup"
+        },
+        {
+          "option_key": "approval_coordination",
+          "label_text": "Approval coordinate",
+          "value_text": "approval_coordination"
+        },
+        {
+          "option_key": "team_timeline",
+          "label_text": "Team aur timeline manage",
+          "value_text": "team_timeline"
+        },
+        {
+          "option_key": "design_standard",
+          "label_text": "Design standard banana",
+          "value_text": "design_standard"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Inme se koi nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ],
+      "ask_if": {
+        "op": "any",
+        "predicates": [
+          {
+            "op": "gte",
+            "left": {
+              "field": "architectural_experience"
+            },
+            "right": {
+              "const": 5
+            }
+          },
+          {
+            "op": "in",
+            "left": {
+              "field": "architectural_level"
+            },
+            "right": {
+              "const": [
+                "lead",
+                "supervisor"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "question_key": "architectural_qualification_branch",
+      "min_tier": "medium",
+      "prompt_text": "Aapki padhai kis branch ya course se hai?",
+      "why_text": "Kai company branch dekhkar hi bulati hain.",
+      "target_kind": "attribute",
+      "target_field": "architectural_qualification_branch",
+      "answer_type": "single_select",
+      "is_core": true,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "b_arch",
+          "label_text": "B.Arch",
+          "value_text": "b_arch"
+        },
+        {
+          "option_key": "diploma_arch",
+          "label_text": "Diploma Architecture",
+          "value_text": "diploma_arch"
+        },
+        {
+          "option_key": "interior_degree",
+          "label_text": "Interior design degree ya diploma",
+          "value_text": "interior_degree"
+        },
+        {
+          "option_key": "civil_engineering",
+          "label_text": "Civil engineering",
+          "value_text": "civil_engineering"
+        },
+        {
+          "option_key": "other_engineering",
+          "label_text": "B.Tech ya BE other",
+          "value_text": "other_engineering"
+        },
+        {
+          "option_key": "iti_draughtsman",
+          "label_text": "ITI Draughtsman Civil",
+          "value_text": "iti_draughtsman"
+        },
+        {
+          "option_key": "other_degree",
+          "label_text": "B.Sc ya koi aur degree",
+          "value_text": "other_degree"
+        },
+        {
+          "option_key": "private_institute",
+          "label_text": "Sirf private CAD institute ka course",
+          "value_text": "private_institute"
+        }
+      ]
+    },
+    {
+      "question_key": "architectural_training_exposure",
+      "min_tier": "easy",
+      "prompt_text": "Padhai ke dauraan design ka kaunsa exposure mila hai?",
+      "why_text": "Training ka exposure bhi tajurba hai, employer ise dekhte hain.",
+      "target_kind": "attribute",
+      "target_field": "architectural_training_exposure",
+      "answer_type": "multi_select",
+      "is_core": true,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "internship",
+          "label_text": "Internship firm me",
+          "value_text": "internship"
+        },
+        {
+          "option_key": "apprenticeship",
+          "label_text": "Apprenticeship",
+          "value_text": "apprenticeship"
+        },
+        {
+          "option_key": "college_project",
+          "label_text": "College ka major project",
+          "value_text": "college_project"
+        },
+        {
+          "option_key": "cad_course",
+          "label_text": "Private CAD ya BIM course",
+          "value_text": "cad_course"
+        },
+        {
+          "option_key": "site_visit",
+          "label_text": "Site visit hi hua hai",
+          "value_text": "site_visit"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Kuch nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ],
+      "ask_if": {
+        "op": "lte",
+        "left": {
+          "field": "architectural_experience"
+        },
+        "right": {
+          "const": 0
+        }
+      }
+    },
+    {
+      "question_key": "architectural_portfolio_work",
+      "min_tier": "medium",
+      "prompt_text": "College ya training me kya design project banaya tha? Apne shabdon me bataiye.",
+      "why_text": "Banaya hua project dikhata hai ki aap kya kar sakte hain.",
+      "target_kind": "attribute",
+      "target_field": "architectural_portfolio_work",
+      "answer_type": "text",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "ask_if": {
+        "op": "lte",
+        "left": {
+          "field": "architectural_experience"
+        },
+        "right": {
+          "const": 0
+        }
+      }
+    }
+  ]
+}

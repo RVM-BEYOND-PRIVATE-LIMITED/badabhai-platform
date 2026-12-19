@@ -305,4 +305,18 @@ export const TRADES_V2_RUNG_EVIDENCE: Readonly<Record<string, Readonly<Record<st
     lead: "Isometric aur GA check karke IFC release aap karte ho?",
     supervisor: "Kitne designer aapke under hain aur kitne bade project aap sambhalte hain?",
   },
+  civil_structural_designer: {
+    trainee: "Trainee",
+    engineer: "Design Engineer",
+    senior_engineer: "Building ya bridge ka design calculation aap akele kar lete ho?",
+    lead: "Design review ke baad drawing par final sign aapka hota hai?",
+    supervisor: "Kitne designer aapke under hain aur kaunse project aap sambhalte hain?",
+  },
+  architectural_designer: {
+    trainee: "Trainee",
+    designer: "Designer",
+    senior_designer: "Concept se working drawing tak ka design aap akele nikaal lete ho?",
+    lead: "Client approval ke baad final drawing par sign aapka hota hai?",
+    supervisor: "Kitne designer aapke under hain aur kaunse project aap sambhalte hain?",
+  },
 };

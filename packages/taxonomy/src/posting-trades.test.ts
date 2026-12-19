@@ -31,10 +31,10 @@ describe("posting trade catalogue", () => {
     }
   });
 
-  it("#3005: declares all 60 catalogue trades, once each, every one a declared role kind", () => {
-    expect(POSTING_TRADE_KINDS).toHaveLength(60);
-    expect(new Set(POSTING_TRADE_KINDS).size).toBe(60);
-    expect(POSTING_TRADES).toHaveLength(60);
+  it("#3005: declares all 62 catalogue trades, once each, every one a declared role kind", () => {
+    expect(POSTING_TRADE_KINDS).toHaveLength(62);
+    expect(new Set(POSTING_TRADE_KINDS).size).toBe(62);
+    expect(POSTING_TRADES).toHaveLength(62);
     expect(new Set(POSTING_TRADE_KINDS)).toEqual(new Set(TRADE_CATALOGUE.map((e) => e.roleKind)));
     expect(TRADES_V2_POSTING_KINDS).toEqual(
       TRADE_CATALOGUE.filter((e) => e.wave > 0).map((e) => e.roleKind),
@@ -208,7 +208,7 @@ describe("posting trade catalogue", () => {
     expect(postingTradeFor("quality_inspector")?.legacyRungs).toEqual(["lead"]);
   });
 
-  it("resolves only the 60 postable kinds", () => {
+  it("resolves only the 62 postable kinds", () => {
     for (const kind of POSTING_TRADE_KINDS) {
       expect(postingTradeFor(kind)?.roleKind).toBe(kind);
       expect(isPostingTradeKind(kind)).toBe(true);

@@ -100,6 +100,9 @@ const WAVE_3_FORMS = [
   "qp_piping_design",
 ];
 
+/** The 2 forms Wave 4 writes (#3278). */
+const WAVE_4_FORMS = ["qp_civil_structural_design", "qp_architectural_design"];
+
 function compileAll(): PackRecord[] {
   const overrides = loadSheetOverrides(OVERRIDES);
   return compileAllSheets(readFileSync(PACK, "utf8"), overrides);
@@ -127,10 +130,10 @@ function testCorpus(packs: PackRecord[]): QuestionPackCorpus {
 }
 
 describe("sheet compiler", () => {
-  it("lists 44 forms and 977 questions", () => {
+  it("lists 46 forms and 1017 questions", () => {
     const result = dryRun(PACK, OVERRIDES, PACKS_DIR);
-    expect(result.packs).toHaveLength(44);
-    expect(result.questions).toBe(977);
+    expect(result.packs).toHaveLength(46);
+    expect(result.questions).toBe(1017);
   });
 
   it("compiles T18 as a new form", () => {
@@ -279,7 +282,7 @@ describe("sheet compiler", () => {
 
   it("selects a subset of forms, and refuses a form id it did not compile", () => {
     const packs = compileAll();
-    expect(selectForms(packs, null)).toHaveLength(44);
+    expect(selectForms(packs, null)).toHaveLength(46);
     expect(selectForms(packs, ["qp_cmm", "qp_ppc"]).map((p) => p.pack_id)).toEqual([
       "qp_cmm",
       "qp_ppc",
@@ -306,7 +309,7 @@ describe("sheet compiler", () => {
   it("refuses a version the ledger already publishes", () => {
     // Pinned to reality: the live thin EDM form shipped, so v1 is published; Wave 1
     // (#3008) published its 15 compiled forms and the foundry split (#3009) its three; Wave 2
-    // (#3016) published its 18; Wave 3 is not published yet.
+    // (#3016) published its 18; Wave 3 is not published yet; Wave 4 (#3278) is published.
     const published = loadPublishedVersions(LEDGER);
     expect(published.has("qp_edm_wirecut@1")).toBe(true);
     expect(published.has("qp_gear_cutting@1")).toBe(true);
@@ -314,6 +317,9 @@ describe("sheet compiler", () => {
     // Wave 3 (#3017) is not published yet: none of its 8 forms collides.
     for (const formId of WAVE_3_FORMS) {
       expect(published.has(`${formId}@1`), `${formId}@1 not published`).toBe(false);
+    }
+    for (const formId of WAVE_4_FORMS) {
+      expect(published.has(`${formId}@1`), `${formId}@1 published`).toBe(true);
     }
 
     const packs = compileAll();
@@ -324,7 +330,7 @@ describe("sheet compiler", () => {
       publishedCollisions(packs, published)
         .map((kv) => kv.split("@")[0])
         .sort(),
-    ).toEqual([...WAVE_1_FORMS, ...WAVE_2_FORMS].sort());
+    ).toEqual([...WAVE_1_FORMS, ...WAVE_2_FORMS, ...WAVE_4_FORMS].sort());
     expect(publishedCollisions([t18], published)).toEqual(["qp_gear_cutting@1"]);
     // A v1 recompile of the live form would collide; an unpublished version would not.
     expect(

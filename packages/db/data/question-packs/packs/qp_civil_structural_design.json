@@ -1,0 +1,1114 @@
+{
+  "_why": "Role track for Civil / Structural Designer (T61), new trade (#3278). fam_civil_structural_design binds NCO 2142.0200, 2142.0300, 3118.0200 and 3118.0500.",
+  "_scope": "Design desk trade. The interview separates at senior_engineer; higher contact price from engineer.",
+  "_depth": "THE TIER GATE IS the experience question, asked FIRST. Its options carry value_number ONLY: pack-registry.service.ts resolves valueText ?? valueNumber, and a value_text would turn every gte below into a string compare that is false forever (the #776 defect).",
+  "_budget": "20 questions (easy 6, medium 6, advanced 8); 4 mandatory, 4 core. The fresher block asks only at experience 0; senior gates stay inside MAX_ENGINE_ASKS.",
+  "_sheet": "CEO pack v2, sheet T61 (Civil / Structural Designer). Status: NEW",
+  "pack_id": "qp_civil_structural_design",
+  "version": 1,
+  "family_id": "fam_civil_structural_design",
+  "locale": "hi-IN",
+  "status": "active",
+  "review_note": "v1 (#3278, sheet T61): new trade approved by owner 19 Dec 2026.",
+  "items": [
+    {
+      "question_key": "civil_experience",
+      "min_tier": "easy",
+      "prompt_text": "Civil ya structural design ka kitna tajurba hai?",
+      "why_text": "Tajurbe ke hisaab se aage ke sawaal poochhe jaate hain.",
+      "target_kind": "attribute",
+      "target_field": "civil_experience",
+      "answer_type": "single_select",
+      "is_core": true,
+      "is_mandatory": true,
+      "max_asks": 2,
+      "options": [
+        {
+          "option_key": "fresher",
+          "label_text": "Fresher",
+          "value_number": 0
+        },
+        {
+          "option_key": "below_one",
+          "label_text": "1 saal se kam",
+          "value_number": 0
+        },
+        {
+          "option_key": "one_to_three",
+          "label_text": "1 se 3 saal",
+          "value_number": 2
+        },
+        {
+          "option_key": "three_to_five",
+          "label_text": "3 se 5 saal",
+          "value_number": 4
+        },
+        {
+          "option_key": "five_to_ten",
+          "label_text": "5 se 10 saal",
+          "value_number": 7
+        },
+        {
+          "option_key": "above_ten",
+          "label_text": "10 saal se zyada",
+          "value_number": 12
+        }
+      ],
+      "retry_text": "Lagbhag kitne saal Civil ya structural design ka kaam kiya hai?"
+    },
+    {
+      "question_key": "civil_level",
+      "min_tier": "easy",
+      "prompt_text": "Design office me aap kya karte hain?",
+      "why_text": "Level ke hisaab se sahi sawaal poochhe jaate hain.",
+      "target_kind": "attribute",
+      "target_field": "civil_level",
+      "answer_type": "single_select",
+      "is_core": true,
+      "is_mandatory": true,
+      "max_asks": 2,
+      "options": [
+        {
+          "option_key": "trainee",
+          "label_text": "Trainee",
+          "value_text": "trainee"
+        },
+        {
+          "option_key": "engineer",
+          "label_text": "Design Engineer",
+          "value_text": "engineer"
+        },
+        {
+          "option_key": "senior_engineer",
+          "label_text": "Senior Design Engineer",
+          "value_text": "senior_engineer"
+        },
+        {
+          "option_key": "lead",
+          "label_text": "Lead / Project Engineer",
+          "value_text": "lead"
+        },
+        {
+          "option_key": "supervisor",
+          "label_text": "Design Head / Manager",
+          "value_text": "supervisor"
+        }
+      ],
+      "retry_text": "Design office me trainee, design engineer ya senior design engineer hain?"
+    },
+    {
+      "question_key": "civil_senior_engineer_confirm",
+      "min_tier": "easy",
+      "prompt_text": "Building ya bridge ka design calculation aap akele kar lete ho?",
+      "why_text": "Akele design nikaalne wale senior ko alag kaam milta hai.",
+      "target_kind": "attribute",
+      "target_field": "civil_senior_engineer_confirm",
+      "answer_type": "single_select",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "self",
+          "label_text": "Haan, akele kar leta hoon",
+          "value_text": "self"
+        },
+        {
+          "option_key": "other",
+          "label_text": "Nahi, senior ke design par kaam karta hoon",
+          "value_text": "other"
+        }
+      ],
+      "ask_if": {
+        "op": "in",
+        "left": {
+          "field": "civil_level"
+        },
+        "right": {
+          "const": [
+            "senior_engineer"
+          ]
+        }
+      }
+    },
+    {
+      "question_key": "civil_lead_confirm",
+      "min_tier": "easy",
+      "prompt_text": "Design review ke baad drawing par final sign aapka hota hai?",
+      "why_text": "Design release ki zimmedari lene wale lead ki alag maang hai.",
+      "target_kind": "attribute",
+      "target_field": "civil_lead_confirm",
+      "answer_type": "single_select",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "self",
+          "label_text": "Haan, mera sign hota hai",
+          "value_text": "self"
+        },
+        {
+          "option_key": "other",
+          "label_text": "Nahi, senior ya HOD ka hota hai",
+          "value_text": "other"
+        }
+      ],
+      "ask_if": {
+        "op": "in",
+        "left": {
+          "field": "civil_level"
+        },
+        "right": {
+          "const": [
+            "lead"
+          ]
+        }
+      }
+    },
+    {
+      "question_key": "civil_team_confirm",
+      "min_tier": "easy",
+      "prompt_text": "Kitne designer aapke under hain aur kaunse project aap sambhalte hain?",
+      "why_text": "Team sambhalne wale design head ko alag zimmedari milti hai.",
+      "target_kind": "attribute",
+      "target_field": "civil_team_confirm",
+      "answer_type": "text",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "ask_if": {
+        "op": "in",
+        "left": {
+          "field": "civil_level"
+        },
+        "right": {
+          "const": [
+            "supervisor"
+          ]
+        }
+      }
+    },
+    {
+      "question_key": "civil_work_area",
+      "min_tier": "medium",
+      "prompt_text": "Aap kis structure ka design karte hain?",
+      "why_text": "Structure ki line ke hisaab se sahi company dikhayi jaati hai.",
+      "target_kind": "attribute",
+      "target_field": "civil_work_area",
+      "answer_type": "multi_select",
+      "is_core": true,
+      "is_mandatory": true,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "building_rcc",
+          "label_text": "Building aur RCC structure",
+          "value_text": "building_rcc"
+        },
+        {
+          "option_key": "steel_structure",
+          "label_text": "Steel structure",
+          "value_text": "steel_structure"
+        },
+        {
+          "option_key": "bridge",
+          "label_text": "Bridge ya flyover",
+          "value_text": "bridge"
+        },
+        {
+          "option_key": "industrial_structure",
+          "label_text": "Industrial shed ya factory structure",
+          "value_text": "industrial_structure"
+        },
+        {
+          "option_key": "site_infra",
+          "label_text": "Water, drain ya site project",
+          "value_text": "site_infra"
+        },
+        {
+          "option_key": "bim_modelling",
+          "label_text": "BIM modelling aur coordination",
+          "value_text": "bim_modelling"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Inme se koi nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ]
+    },
+    {
+      "question_key": "civil_software",
+      "min_tier": "medium",
+      "prompt_text": "Design ke liye kaunsa software chalate hain?",
+      "why_text": "Software ke hisaab se sahi kaam dikhaya jaata hai.",
+      "target_kind": "attribute",
+      "target_field": "civil_software",
+      "answer_type": "multi_select",
+      "is_core": true,
+      "is_mandatory": true,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "autocad",
+          "label_text": "AutoCAD",
+          "value_text": "autocad"
+        },
+        {
+          "option_key": "revit",
+          "label_text": "Revit",
+          "value_text": "revit"
+        },
+        {
+          "option_key": "staad",
+          "label_text": "STAAD Pro",
+          "value_text": "staad"
+        },
+        {
+          "option_key": "etabs",
+          "label_text": "ETABS",
+          "value_text": "etabs"
+        },
+        {
+          "option_key": "sap_two_thousand",
+          "label_text": "SAP2000",
+          "value_text": "sap_two_thousand"
+        },
+        {
+          "option_key": "tekla",
+          "label_text": "Tekla Structures",
+          "value_text": "tekla"
+        },
+        {
+          "option_key": "manual_excel",
+          "label_text": "Excel ya manual calculation",
+          "value_text": "manual_excel"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Koi aur software",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ]
+    },
+    {
+      "question_key": "civil_drawing_work",
+      "min_tier": "medium",
+      "prompt_text": "Drawing aur model ka kaunsa kaam khud karte hain?",
+      "why_text": "Kaam ke naam se employer samajhta hai aap kya kar sakte hain.",
+      "target_kind": "attribute",
+      "target_field": "civil_drawing_work",
+      "answer_type": "multi_select",
+      "is_core": true,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "two_d_detailing",
+          "label_text": "2D drawing aur detailing",
+          "value_text": "two_d_detailing"
+        },
+        {
+          "option_key": "three_d_modelling",
+          "label_text": "3D model banana",
+          "value_text": "three_d_modelling"
+        },
+        {
+          "option_key": "rebar_detailing",
+          "label_text": "Reinforcement detailing",
+          "value_text": "rebar_detailing"
+        },
+        {
+          "option_key": "steel_detailing",
+          "label_text": "Steel connection detailing",
+          "value_text": "steel_detailing"
+        },
+        {
+          "option_key": "quantity_takeoff",
+          "label_text": "BOQ aur quantity nikalna",
+          "value_text": "quantity_takeoff"
+        },
+        {
+          "option_key": "site_measurement",
+          "label_text": "Site visit aur measurement",
+          "value_text": "site_measurement"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Inme se koi nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ]
+    },
+    {
+      "question_key": "civil_design_work",
+      "min_tier": "medium",
+      "prompt_text": "Design ka kaunsa kaam aap khud karte hain?",
+      "why_text": "Kaam ke naam se employer samajhta hai aap kya kar sakte hain.",
+      "target_kind": "attribute",
+      "target_field": "civil_design_work",
+      "answer_type": "multi_select",
+      "is_core": true,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "load_calculation",
+          "label_text": "Load calculation",
+          "value_text": "load_calculation"
+        },
+        {
+          "option_key": "rcc_design",
+          "label_text": "RCC design",
+          "value_text": "rcc_design"
+        },
+        {
+          "option_key": "steel_design",
+          "label_text": "Steel design",
+          "value_text": "steel_design"
+        },
+        {
+          "option_key": "foundation_design",
+          "label_text": "Foundation design",
+          "value_text": "foundation_design"
+        },
+        {
+          "option_key": "bridge_design",
+          "label_text": "Bridge ya culvert design",
+          "value_text": "bridge_design"
+        },
+        {
+          "option_key": "bim_coordination",
+          "label_text": "BIM model aur clash check",
+          "value_text": "bim_coordination"
+        },
+        {
+          "option_key": "drawing_revision",
+          "label_text": "Drawing revision aur update",
+          "value_text": "drawing_revision"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Inme se koi nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ]
+    },
+    {
+      "question_key": "civil_codes",
+      "min_tier": "hard",
+      "prompt_text": "Kaunse code aur standard ke hisaab se kaam kiya hai?",
+      "why_text": "Code jaanne wale designer ki drawing bina galti ke nikalti hai.",
+      "target_kind": "attribute",
+      "target_field": "civil_codes",
+      "answer_type": "multi_select",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "is_rcc",
+          "label_text": "IS 456, RCC",
+          "value_text": "is_rcc"
+        },
+        {
+          "option_key": "is_steel",
+          "label_text": "IS 800, steel",
+          "value_text": "is_steel"
+        },
+        {
+          "option_key": "is_seismic",
+          "label_text": "IS 1893, earthquake",
+          "value_text": "is_seismic"
+        },
+        {
+          "option_key": "is_load",
+          "label_text": "IS 875, load",
+          "value_text": "is_load"
+        },
+        {
+          "option_key": "irc_bridge",
+          "label_text": "IRC, bridge",
+          "value_text": "irc_bridge"
+        },
+        {
+          "option_key": "nbc",
+          "label_text": "NBC, building",
+          "value_text": "nbc"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Inme se koi nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ],
+      "ask_if": {
+        "op": "any",
+        "predicates": [
+          {
+            "op": "gte",
+            "left": {
+              "field": "civil_experience"
+            },
+            "right": {
+              "const": 2
+            }
+          },
+          {
+            "op": "in",
+            "left": {
+              "field": "civil_level"
+            },
+            "right": {
+              "const": [
+                "senior_engineer",
+                "lead",
+                "supervisor"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "question_key": "civil_structure_type",
+      "min_tier": "hard",
+      "prompt_text": "Kis tarah ke structure par kaam kiya hai?",
+      "why_text": "Structure ka tajurba usi line ke employer dhoondhte hain.",
+      "target_kind": "attribute",
+      "target_field": "civil_structure_type",
+      "answer_type": "multi_select",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "building",
+          "label_text": "Multi-storey building",
+          "value_text": "building"
+        },
+        {
+          "option_key": "industrial_shed",
+          "label_text": "Industrial shed ya factory",
+          "value_text": "industrial_shed"
+        },
+        {
+          "option_key": "bridge",
+          "label_text": "Bridge ya flyover",
+          "value_text": "bridge"
+        },
+        {
+          "option_key": "water_tank",
+          "label_text": "Water tank ya silo",
+          "value_text": "water_tank"
+        },
+        {
+          "option_key": "site_infra",
+          "label_text": "Road, drain ya site work",
+          "value_text": "site_infra"
+        },
+        {
+          "option_key": "metro_rail",
+          "label_text": "Metro ya railway structure",
+          "value_text": "metro_rail"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Inme se koi nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ],
+      "ask_if": {
+        "op": "any",
+        "predicates": [
+          {
+            "op": "gte",
+            "left": {
+              "field": "civil_experience"
+            },
+            "right": {
+              "const": 2
+            }
+          },
+          {
+            "op": "in",
+            "left": {
+              "field": "civil_level"
+            },
+            "right": {
+              "const": [
+                "senior_engineer",
+                "lead",
+                "supervisor"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "question_key": "civil_analysis_work",
+      "min_tier": "hard",
+      "prompt_text": "Analysis aur design check ke liye kya karte hain?",
+      "why_text": "Analysis jaanne wale designer par employer zyada bharosa karte hain.",
+      "target_kind": "attribute",
+      "target_field": "civil_analysis_work",
+      "answer_type": "multi_select",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "staad_etabs_model",
+          "label_text": "STAAD ya ETABS model",
+          "value_text": "staad_etabs_model"
+        },
+        {
+          "option_key": "other_analysis",
+          "label_text": "SAP ya other analysis",
+          "value_text": "other_analysis"
+        },
+        {
+          "option_key": "load_combination",
+          "label_text": "Load combination banana",
+          "value_text": "load_combination"
+        },
+        {
+          "option_key": "manual_calculation",
+          "label_text": "Manual calculation sheet",
+          "value_text": "manual_calculation"
+        },
+        {
+          "option_key": "design_check",
+          "label_text": "Design check ya peer review",
+          "value_text": "design_check"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Inme se koi nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ],
+      "ask_if": {
+        "op": "any",
+        "predicates": [
+          {
+            "op": "gte",
+            "left": {
+              "field": "civil_experience"
+            },
+            "right": {
+              "const": 2
+            }
+          },
+          {
+            "op": "in",
+            "left": {
+              "field": "civil_level"
+            },
+            "right": {
+              "const": [
+                "senior_engineer",
+                "lead",
+                "supervisor"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "question_key": "civil_bim_work",
+      "min_tier": "hard",
+      "prompt_text": "BIM ya 3D model par kaunse kaam karte hain?",
+      "why_text": "BIM ka kaam jaanne wale designer ko bade project milte hain.",
+      "target_kind": "attribute",
+      "target_field": "civil_bim_work",
+      "answer_type": "multi_select",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "revit_modelling",
+          "label_text": "Revit me model banana",
+          "value_text": "revit_modelling"
+        },
+        {
+          "option_key": "clash_detection",
+          "label_text": "Clash detection",
+          "value_text": "clash_detection"
+        },
+        {
+          "option_key": "family_template",
+          "label_text": "Family aur template banana",
+          "value_text": "family_template"
+        },
+        {
+          "option_key": "rebar_modelling",
+          "label_text": "Rebar modelling",
+          "value_text": "rebar_modelling"
+        },
+        {
+          "option_key": "shop_drawing_model",
+          "label_text": "Shop drawing se model milana",
+          "value_text": "shop_drawing_model"
+        },
+        {
+          "option_key": "model_coordination",
+          "label_text": "Model review aur coordination",
+          "value_text": "model_coordination"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Inme se koi nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ],
+      "ask_if": {
+        "op": "any",
+        "predicates": [
+          {
+            "op": "gte",
+            "left": {
+              "field": "civil_experience"
+            },
+            "right": {
+              "const": 2
+            }
+          },
+          {
+            "op": "in",
+            "left": {
+              "field": "civil_level"
+            },
+            "right": {
+              "const": [
+                "senior_engineer",
+                "lead",
+                "supervisor"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "question_key": "civil_site_exposure",
+      "min_tier": "hard",
+      "prompt_text": "Site par kaunsa kaam kiya hai?",
+      "why_text": "Site dekh chuke designer ki drawing zyada practical hoti hai.",
+      "target_kind": "attribute",
+      "target_field": "civil_site_exposure",
+      "answer_type": "multi_select",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "site_visit",
+          "label_text": "Site visit aur naap",
+          "value_text": "site_visit"
+        },
+        {
+          "option_key": "site_query",
+          "label_text": "Site query ka jawab",
+          "value_text": "site_query"
+        },
+        {
+          "option_key": "contractor_coordination",
+          "label_text": "Contractor se drawing coordination",
+          "value_text": "contractor_coordination"
+        },
+        {
+          "option_key": "as_built",
+          "label_text": "As-built drawing update",
+          "value_text": "as_built"
+        },
+        {
+          "option_key": "site_change",
+          "label_text": "Site par design change",
+          "value_text": "site_change"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Site ka tajurba nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ],
+      "ask_if": {
+        "op": "any",
+        "predicates": [
+          {
+            "op": "gte",
+            "left": {
+              "field": "civil_experience"
+            },
+            "right": {
+              "const": 2
+            }
+          },
+          {
+            "op": "in",
+            "left": {
+              "field": "civil_level"
+            },
+            "right": {
+              "const": [
+                "senior_engineer",
+                "lead",
+                "supervisor"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "question_key": "civil_employer_type",
+      "min_tier": "hard",
+      "prompt_text": "Aapne kis tarah ki company me kaam kiya hai?",
+      "why_text": "Company ke type se kaam ka tareeka samajh aata hai.",
+      "target_kind": "attribute",
+      "target_field": "civil_employer_type",
+      "answer_type": "multi_select",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "consultancy",
+          "label_text": "Design consultancy",
+          "value_text": "consultancy"
+        },
+        {
+          "option_key": "construction",
+          "label_text": "Construction company",
+          "value_text": "construction"
+        },
+        {
+          "option_key": "epc",
+          "label_text": "EPC company",
+          "value_text": "epc"
+        },
+        {
+          "option_key": "government",
+          "label_text": "Government ya PSU project",
+          "value_text": "government"
+        },
+        {
+          "option_key": "builder_developer",
+          "label_text": "Builder ya developer",
+          "value_text": "builder_developer"
+        },
+        {
+          "option_key": "captive_design",
+          "label_text": "Manufacturing company ka design office",
+          "value_text": "captive_design"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Koi aur",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ]
+    },
+    {
+      "question_key": "civil_validation_work",
+      "min_tier": "hard",
+      "prompt_text": "Design validate karne ke liye aap kya karte hain?",
+      "why_text": "Design khud validate karne wale ko lead ka kaam diya jaata hai.",
+      "target_kind": "attribute",
+      "target_field": "civil_validation_work",
+      "answer_type": "multi_select",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "calculation_check",
+          "label_text": "Design calculation check",
+          "value_text": "calculation_check"
+        },
+        {
+          "option_key": "drawing_review",
+          "label_text": "Drawing check ya peer review",
+          "value_text": "drawing_review"
+        },
+        {
+          "option_key": "site_verification",
+          "label_text": "Site measurement se match",
+          "value_text": "site_verification"
+        },
+        {
+          "option_key": "load_test",
+          "label_text": "Load test ya proof check",
+          "value_text": "load_test"
+        },
+        {
+          "option_key": "value_engineering",
+          "label_text": "Value engineering",
+          "value_text": "value_engineering"
+        },
+        {
+          "option_key": "client_review",
+          "label_text": "Client ya consultant review",
+          "value_text": "client_review"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Inme se koi nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ],
+      "ask_if": {
+        "op": "any",
+        "predicates": [
+          {
+            "op": "gte",
+            "left": {
+              "field": "civil_experience"
+            },
+            "right": {
+              "const": 5
+            }
+          },
+          {
+            "op": "in",
+            "left": {
+              "field": "civil_level"
+            },
+            "right": {
+              "const": [
+                "lead",
+                "supervisor"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "question_key": "civil_project_ownership",
+      "min_tier": "hard",
+      "prompt_text": "Project me aap kaunsi zimmedari sambhalte hain?",
+      "why_text": "Project sambhalne wale designer ko lead banaya jaata hai.",
+      "target_kind": "attribute",
+      "target_field": "civil_project_ownership",
+      "answer_type": "multi_select",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "client_discussion",
+          "label_text": "Client se technical discussion",
+          "value_text": "client_discussion"
+        },
+        {
+          "option_key": "cost_estimate",
+          "label_text": "Cost aur quantity estimate",
+          "value_text": "cost_estimate"
+        },
+        {
+          "option_key": "junior_check",
+          "label_text": "Junior ki drawing check",
+          "value_text": "junior_check"
+        },
+        {
+          "option_key": "vendor_followup",
+          "label_text": "Vendor ya contractor follow-up",
+          "value_text": "vendor_followup"
+        },
+        {
+          "option_key": "change_management",
+          "label_text": "Design change management",
+          "value_text": "change_management"
+        },
+        {
+          "option_key": "approval_coordination",
+          "label_text": "Approval coordinate",
+          "value_text": "approval_coordination"
+        },
+        {
+          "option_key": "design_standard",
+          "label_text": "Design standard banana",
+          "value_text": "design_standard"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Inme se koi nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ],
+      "ask_if": {
+        "op": "any",
+        "predicates": [
+          {
+            "op": "gte",
+            "left": {
+              "field": "civil_experience"
+            },
+            "right": {
+              "const": 5
+            }
+          },
+          {
+            "op": "in",
+            "left": {
+              "field": "civil_level"
+            },
+            "right": {
+              "const": [
+                "lead",
+                "supervisor"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "question_key": "civil_qualification_branch",
+      "min_tier": "medium",
+      "prompt_text": "Aapki padhai kis branch ya course se hai?",
+      "why_text": "Kai company branch dekhkar hi bulati hain.",
+      "target_kind": "attribute",
+      "target_field": "civil_qualification_branch",
+      "answer_type": "single_select",
+      "is_core": true,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "diploma_civil",
+          "label_text": "Diploma Civil",
+          "value_text": "diploma_civil"
+        },
+        {
+          "option_key": "btech_civil",
+          "label_text": "B.Tech ya BE Civil",
+          "value_text": "btech_civil"
+        },
+        {
+          "option_key": "mtech_structural",
+          "label_text": "M.Tech Structural",
+          "value_text": "mtech_structural"
+        },
+        {
+          "option_key": "iti_civil_draughtsman",
+          "label_text": "ITI Draughtsman Civil",
+          "value_text": "iti_civil_draughtsman"
+        },
+        {
+          "option_key": "architecture_degree",
+          "label_text": "Architecture degree",
+          "value_text": "architecture_degree"
+        },
+        {
+          "option_key": "other_engineering",
+          "label_text": "Mechanical ya other engineering",
+          "value_text": "other_engineering"
+        },
+        {
+          "option_key": "other_degree",
+          "label_text": "B.Sc ya koi aur degree",
+          "value_text": "other_degree"
+        },
+        {
+          "option_key": "private_institute",
+          "label_text": "Sirf private CAD institute ka course",
+          "value_text": "private_institute"
+        }
+      ]
+    },
+    {
+      "question_key": "civil_training_exposure",
+      "min_tier": "easy",
+      "prompt_text": "Padhai ke dauraan civil design ka kaunsa exposure mila hai?",
+      "why_text": "Training ka exposure bhi tajurba hai, employer ise dekhte hain.",
+      "target_kind": "attribute",
+      "target_field": "civil_training_exposure",
+      "answer_type": "multi_select",
+      "is_core": true,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "options": [
+        {
+          "option_key": "internship",
+          "label_text": "Internship company me",
+          "value_text": "internship"
+        },
+        {
+          "option_key": "apprenticeship",
+          "label_text": "Apprenticeship",
+          "value_text": "apprenticeship"
+        },
+        {
+          "option_key": "college_project",
+          "label_text": "College ka major project",
+          "value_text": "college_project"
+        },
+        {
+          "option_key": "cad_course",
+          "label_text": "Private CAD ya BIM course",
+          "value_text": "cad_course"
+        },
+        {
+          "option_key": "site_visit",
+          "label_text": "Site visit hi hua hai",
+          "value_text": "site_visit"
+        },
+        {
+          "option_key": "unknown",
+          "label_text": "Kuch nahi",
+          "value_text": "unknown",
+          "is_none_of_above": true
+        }
+      ],
+      "ask_if": {
+        "op": "lte",
+        "left": {
+          "field": "civil_experience"
+        },
+        "right": {
+          "const": 0
+        }
+      }
+    },
+    {
+      "question_key": "civil_portfolio_work",
+      "min_tier": "medium",
+      "prompt_text": "College ya training me kya design project banaya tha? Apne shabdon me bataiye.",
+      "why_text": "Banaya hua project dikhata hai ki aap kya kar sakte hain.",
+      "target_kind": "attribute",
+      "target_field": "civil_portfolio_work",
+      "answer_type": "text",
+      "is_core": false,
+      "is_mandatory": false,
+      "max_asks": 1,
+      "ask_if": {
+        "op": "lte",
+        "left": {
+          "field": "civil_experience"
+        },
+        "right": {
+          "const": 0
+        }
+      }
+    }
+  ]
+}

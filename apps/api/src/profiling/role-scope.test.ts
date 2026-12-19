@@ -53,7 +53,6 @@ describe("classifyRoleScope", () => {
       "Software developer",
       "Pilot",
       "Commercial pilot",
-      "Interior designer",
       "Trader",
       "Cook",
       "Tandoor cook",
@@ -101,9 +100,9 @@ describe("classifyRoleScope", () => {
     it("a qualified shared rung is decided by its qualifier, as the rung's own role file rules", () => {
       // `fitter.role.ts`: a pipe fitter is plumbing, not the 63's fitter.
       expect(scope("Pipe fitter")).toBe("outside");
-      // `cad-draughtsman.role.ts`: the bare draughtsman belongs to twelve occupations; civil is
-      // one of the ones the 63 does not model.
-      expect(scope("Civil draughtsman")).toBe("outside");
+      // `cad-draughtsman.role.ts`: the bare draughtsman belongs to twelve occupations. Since
+      // #3278 civil and structural draughting is a declared trade, so the qualifier decides it.
+      expect(scope("Civil draughtsman")).toBe("declared");
     });
   });
 
@@ -538,7 +537,7 @@ describe("classifyRoleScope", () => {
 
 describe("the closed sets", () => {
   it("DECLARED_FAMILY_IDS is exactly the 63 descriptors' families", () => {
-    expect(ROLE_FORM_DESCRIPTORS).toHaveLength(63);
+    expect(ROLE_FORM_DESCRIPTORS).toHaveLength(65);
     expect([...DECLARED_FAMILY_IDS].sort()).toEqual(
       ROLE_FORM_DESCRIPTORS.map((descriptor) => descriptor.familyId).sort(),
     );

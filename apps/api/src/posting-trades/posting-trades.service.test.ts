@@ -407,9 +407,9 @@ const v2Packs = {
   },
 } as unknown as PackRegistryService;
 
-describe("#3005 — the 60-trade posting catalogue", () => {
-  it("declares all 60 trades: the 16 live first, then the 44 in catalogue order", () => {
-    expect(POSTING_TRADES).toHaveLength(60);
+describe("#3005 — the 62-trade posting catalogue", () => {
+  it("declares all 62 trades: the 16 live first, then the 46 in catalogue order", () => {
+    expect(POSTING_TRADES).toHaveLength(62);
     expect(POSTING_TRADES.map((t) => t.roleKind)).toEqual([
       ...LIVE_POSTING_TRADE_KINDS,
       ...TRADES_V2_POSTING_KINDS,

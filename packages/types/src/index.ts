@@ -1262,6 +1262,9 @@ export const TRADE_FORM_KINDS_ALL = Object.freeze([
   "crane_operator", // T57 — Wave 2
   "cae_analyst", // T59 — Wave 3
   "piping_designer", // T60 — Wave 3
+  // Issue #3278 — civil/structural and architecture design trades.
+  "civil_structural_designer", // T61 — Civil / Structural Designer
+  "architectural_designer", // T62 — Architectural / Interior Designer
 ] as const);
 
 export type TradeFormKindName = (typeof TRADE_FORM_KINDS_ALL)[number];
@@ -1440,6 +1443,8 @@ export const JOB_ROLE_LABELS: Readonly<Record<TradeFormKindName, JobRoleLabel>> 
   crane_operator: { label: "EOT Crane Operator / Rigger", family: "supply_chain" },
   cae_analyst: { label: "CAE / FEA Analyst", family: "engineering_desk" },
   piping_designer: { label: "Piping Designer / Draughtsman", family: "engineering_desk" },
+  civil_structural_designer: { label: "Civil / Structural Designer", family: "design" },
+  architectural_designer: { label: "Architectural / Interior Designer", family: "design" },
 } satisfies Record<TradeFormKindName, JobRoleLabel>);
 
 /**
@@ -1539,6 +1544,8 @@ export const JOB_ROLE_DEPARTMENT_BY_KIND: Readonly<Record<TradeFormKindName, Job
     crane_operator: "planning_supply_chain",
     cae_analyst: "design",
     piping_designer: "design",
+    civil_structural_designer: "design",
+    architectural_designer: "design",
   });
 
 /**

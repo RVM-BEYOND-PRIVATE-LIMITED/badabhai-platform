@@ -228,7 +228,14 @@ describe("the declared-role set", () => {
         "spm_finishing_operator",
         "cnc_router_operator",
       ],
-      design: ["cam_programmer", "cad_draughtsman", "cad_designer_3d"],
+      design: [
+        "cam_programmer",
+        "cad_draughtsman",
+        "cad_designer_3d",
+        // #3278 — the civil/structural and architecture design trades, formless like 3D.
+        "civil_structural_designer",
+        "architectural_designer",
+      ],
       fabrication: [
         "welder",
         "sheet_metal_worker",

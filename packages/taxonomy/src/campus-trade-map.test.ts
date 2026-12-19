@@ -113,13 +113,13 @@ const PACK_7_2: readonly [string, string][] = [
   ["Instrumentation Engineer", "T40"],
   ["Safety Engineer", "T49"],
   ["EHS Engineer", "T49"],
-  ["Structural Design Engineer", "label_only"],
-  ["Bridge Design Engineer", "label_only"],
-  ["BIM Modeller", "label_only"],
-  ["CAD Drafter (Civil)", "label_only"],
-  ["Architectural Designer", "label_only"],
-  ["Interior Designer", "label_only"],
-  ["3D Architectural Visualizer", "label_only"],
+  ["Structural Design Engineer", "T61"],
+  ["Bridge Design Engineer", "T61"],
+  ["BIM Modeller", "T61"],
+  ["CAD Drafter (Civil)", "T61"],
+  ["Architectural Designer", "T62"],
+  ["Interior Designer", "T62"],
+  ["3D Architectural Visualizer", "T62"],
 ];
 
 /** Pack section 7.3, transcribed independently (course → expected trade code, or label_only). */
@@ -151,8 +151,8 @@ const PACK_7_3: readonly [string, string][] = [
   ["SCADA", "T38"],
   ["Full Automation", "T38"],
   ["Robotics", "T39"],
-  ["Revit", "label_only"],
-  ["Staad Pro", "label_only"],
+  ["Revit", "T61"],
+  ["Staad Pro", "T61"],
 ];
 
 describe("pack 7.2 — Campus role to trade", () => {
@@ -185,6 +185,33 @@ describe("pack 7.2 — Campus role to trade", () => {
       department: "Quality & Metrology",
       hint: null,
     });
+  });
+
+  it("keeps the live interior-designer skill on T62", () => {
+    const r = campusRoleTrade("Interior Designer", { postingEnabled: ALL });
+    expect(r.kind === "trade" && [r.code, r.roleKind, r.skillId]).toEqual([
+      "T62",
+      "architectural_designer",
+      "mskill_interior_designer",
+    ]);
+    const arch = campusRoleTrade("Architectural Designer", { postingEnabled: ALL });
+    expect(arch.kind === "trade" && arch.skillId).toBe("mskill_architectural_designer");
+  });
+
+  it("maps the seven design roles to T61 or T62", () => {
+    const expected: Readonly<Record<string, string>> = {
+      "Structural Design Engineer": "T61",
+      "Bridge Design Engineer": "T61",
+      "BIM Modeller": "T61",
+      "CAD Drafter (Civil)": "T61",
+      "Architectural Designer": "T62",
+      "Interior Designer": "T62",
+      "3D Architectural Visualizer": "T62",
+    };
+    for (const [role, code] of Object.entries(expected)) {
+      expect(campusRoleTrade(role, { postingEnabled: ALL }).kind, role).toBe("trade");
+      expect(campusRoleTrade(role, { postingEnabled: ALL }), role).toMatchObject({ code });
+    }
   });
 
   it("keeps the live CNC Programmer skill on T04", () => {
@@ -324,6 +351,11 @@ describe("pack 7.3 — RVM course to trade", () => {
     }
   });
 
+  it("maps Revit and Staad families to T61", () => {
+    expect(rvmCourseTrades("Revit Architecture", ALL).trades.map((t) => t.code)).toEqual(["T61"]);
+    expect(rvmCourseTrades("STAAD Pro", ALL).trades.map((t) => t.code)).toEqual(["T61"]);
+  });
+
   it("never gives CNC Programmer from the word CNC", () => {
     for (const course of ["CNC", "CNC Operating + Setting", "CNC C-Axis", "CNC Y-Axis"]) {
       const skills = rvmCourseTrades(course, ALL).trades.map((t) => t.skillId);
@@ -416,8 +448,8 @@ describe("pack 7.1 — Campus domain to department", () => {
     ["Industrial Automation (Electrical)", null, "Maintenance & Automation"],
     ["HSE / Safety", null, "Production & Engineering"],
     ["Technical Sales & Marketing", null, "Production & Engineering"],
-    ["Design Civil", null, null],
-    ["Design Architecture", null, null],
+    ["Design Civil", null, "Design"],
+    ["Design Architecture", null, "Design"],
     ["Production", "CNC Turner", "Machining"],
     ["Production", "Welder", "Sheet Metal & Fabrication"],
     ["Production", "Production Supervisor", "Production & Engineering"],
@@ -446,25 +478,29 @@ describe("pack 7.1 — Campus domain to department", () => {
 });
 
 describe("#3033 — the label-only display", () => {
-  it.each([
-    "BIM Modeller",
-    "Interior Designer",
-    "Architectural Designer",
-    "HVAC Design Engineer",
-    "Structural Design Engineer",
-    "3D Architectural Visualizer",
-  ])("%s is label only", (role) => {
+  it.each(["HVAC Design Engineer"])("%s is label only", (role) => {
     expect(isCampusLabelOnlyRole(role)).toBe(true);
     expect(campusRoleDisplayLabel(role, "campus")).toBe(`Campus role: ${role}`);
   });
 
-  it.each(["CNC Operator", "Machine Operator", "CNC Turner", "Welder", "Senior CNC Operator"])(
-    "%s is not label only",
-    (role) => {
-      expect(isCampusLabelOnlyRole(role)).toBe(false);
-      expect(campusRoleDisplayLabel(role, "campus")).toBeNull();
-    },
-  );
+  it.each([
+    "CNC Operator",
+    "Machine Operator",
+    "CNC Turner",
+    "Welder",
+    "Senior CNC Operator",
+    // #3278: these seven design roles are now trades, not labels.
+    "BIM Modeller",
+    "Interior Designer",
+    "Architectural Designer",
+    "Structural Design Engineer",
+    "Bridge Design Engineer",
+    "CAD Drafter (Civil)",
+    "3D Architectural Visualizer",
+  ])("%s is not label only", (role) => {
+    expect(isCampusLabelOnlyRole(role)).toBe(false);
+    expect(campusRoleDisplayLabel(role, "campus")).toBeNull();
+  });
 
   it("prints the label only for a Campus import", () => {
     // Held, trade and empty names never take the prefix, whatever the source.
@@ -473,14 +509,14 @@ describe("#3033 — the label-only display", () => {
     expect(campusRoleDisplayLabel("", "campus")).toBeNull();
     expect(campusRoleDisplayLabel(null, "campus")).toBeNull();
     // A non-Campus label renders as today, even when the name is label-only elsewhere.
-    expect(campusRoleDisplayLabel("Interior Designer", null)).toBeNull();
-    expect(campusRoleDisplayLabel("Interior Designer", "chat")).toBeNull();
-    expect(campusRoleDisplayLabel("Interior Designer", "")).toBeNull();
+    expect(campusRoleDisplayLabel("HVAC Design Engineer", null)).toBeNull();
+    expect(campusRoleDisplayLabel("HVAC Design Engineer", "chat")).toBeNull();
+    expect(campusRoleDisplayLabel("HVAC Design Engineer", "")).toBeNull();
   });
 
   it("matches on the normalised name and states the stored text", () => {
-    expect(campusRoleDisplayLabel("  interior   designer ", "campus")).toBe(
-      "Campus role: interior designer",
+    expect(campusRoleDisplayLabel("  hvac   design   engineer ", "campus")).toBe(
+      "Campus role: hvac design engineer",
     );
   });
 });

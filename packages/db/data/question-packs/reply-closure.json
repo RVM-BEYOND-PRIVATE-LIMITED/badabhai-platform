@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "clip_count": 3935,
+  "clip_count": 3993,
   "producers": {
-    "clarify": 1483,
-    "retry": 210,
-    "prompt": 1215,
-    "why": 930,
+    "clarify": 1508,
+    "retry": 213,
+    "prompt": 1236,
+    "why": 939,
     "constant": 97
   },
   "clips": [
@@ -153,6 +153,11 @@
       "id": "0213c1de1eb3deae",
       "text": "Bade customer aur dealer ka kaunsa kaam aapne kiya hai?",
       "producer": "prompt"
+    },
+    {
+      "id": "0238d3b06ea0f12b",
+      "text": "Site dekh chuke designer ki drawing zyada practical hoti hai. Site par kaunsa kaam kiya hai?",
+      "producer": "clarify"
     },
     {
       "id": "025041551e5f000a",
@@ -402,6 +407,11 @@
     {
       "id": "04d1667d5dd85e02",
       "text": "Loading sahi plan karne wala freight ka kharcha bachata hai. Gaadi aur loading ki planning me aap kya karte hain?",
+      "producer": "clarify"
+    },
+    {
+      "id": "04e5f367daedd807",
+      "text": "Training ka exposure bhi tajurba hai, employer ise dekhte hain. Padhai ke dauraan design ka kaunsa exposure mila hai?",
       "producer": "clarify"
     },
     {
@@ -668,6 +678,11 @@
       "id": "0812c61324e67a98",
       "text": "Programme likhne wale ko sabse zyada vetan milta hai.",
       "producer": "why"
+    },
+    {
+      "id": "0818955aab5c8566",
+      "text": "Site par kaunsa kaam kiya hai?",
+      "producer": "prompt"
     },
     {
       "id": "0822cffd9e9de65a",
@@ -1095,6 +1110,11 @@
       "producer": "prompt"
     },
     {
+      "id": "0d500e63ce1ed37d",
+      "text": "Structure ki line ke hisaab se sahi company dikhayi jaati hai.",
+      "producer": "why"
+    },
+    {
       "id": "0d5e1fc6914510e0",
       "text": "Kitne technician aur kitni site ya kitna tonnage aapke under hai?",
       "producer": "prompt"
@@ -1353,6 +1373,11 @@
       "id": "0f8b046086d2d9e4",
       "text": "MIG, TIG, arc ya spot mein se kaunsi?",
       "producer": "retry"
+    },
+    {
+      "id": "0f92b469e93d33a8",
+      "text": "Kai company branch dekhkar hi bulati hain. Aapki padhai kis branch ya course se hai?",
+      "producer": "clarify"
     },
     {
       "id": "0fd18117db846b2a",
@@ -1713,6 +1738,11 @@
       "id": "14939e6c415947d3",
       "text": "Belt, gear ya bearing ki dikkat kya khud theek karte hain?",
       "producer": "retry"
+    },
+    {
+      "id": "14a44f9df944ceef",
+      "text": "Design release ki zimmedari lene wale lead ki alag maang hai. Design review ke baad drawing par final sign aapka hota hai?",
+      "producer": "clarify"
     },
     {
       "id": "14c44c4c6acff900",
@@ -2330,6 +2360,11 @@
       "producer": "clarify"
     },
     {
+      "id": "1ca720d5690c1f8f",
+      "text": "Design khud check karne wale ko lead ka kaam diya jaata hai.",
+      "producer": "why"
+    },
+    {
       "id": "1cb68aaa5133e3d4",
       "text": "Maintenance engineer ke kaam ka kitna tajurba hai?",
       "producer": "prompt"
@@ -2357,6 +2392,11 @@
     {
       "id": "1cf3b97355a0bc75",
       "text": "Pharma plant clean room ka tajurba alag se dekhte hain. Clean room HVAC ka kaunsa kaam kiya hai?",
+      "producer": "clarify"
+    },
+    {
+      "id": "1cfd82847a48cecd",
+      "text": "Design release ki zimmedari lene wale lead ki alag maang hai. Client approval ke baad final drawing par sign aapka hota hai?",
       "producer": "clarify"
     },
     {
@@ -2407,6 +2447,11 @@
     {
       "id": "1daedfad58b00885",
       "text": "Site sambhalne wale ko supervisor ka kaam diya jaata hai. Site par kaunsa kaam aap sambhalte hain?",
+      "producer": "clarify"
+    },
+    {
+      "id": "1dbc78f9f7f410c5",
+      "text": "Level ke hisaab se sahi sawaal poochhe jaate hain. Design office me trainee, design engineer ya senior design engineer hain?",
       "producer": "clarify"
     },
     {
@@ -2657,6 +2702,11 @@
     {
       "id": "206c56f3ba4f572f",
       "text": "Kis tarah ka kaam zyada karte ho?",
+      "producer": "prompt"
+    },
+    {
+      "id": "2088fd4980e726b9",
+      "text": "Aap kis tarah ke project ka design karte hain?",
       "producer": "prompt"
     },
     {
@@ -3640,6 +3690,11 @@
       "producer": "why"
     },
     {
+      "id": "2d450a5939893de3",
+      "text": "Lagbhag kitne saal Civil ya structural design ka kaam kiya hai?",
+      "producer": "retry"
+    },
+    {
       "id": "2d46fd393f1d8f35",
       "text": "Setting mein aap kya kya karte hain?",
       "producer": "prompt"
@@ -3828,6 +3883,11 @@
       "id": "2fa61a29158666d1",
       "text": "Bhaari gaadi chalane wale operator kam milte hain. Sabse bhaari kitne ton ki forklift chalayi hai?",
       "producer": "clarify"
+    },
+    {
+      "id": "2fb9b43d37d718df",
+      "text": "BIM ya 3D model par kaunse kaam karte hain?",
+      "producer": "prompt"
     },
     {
       "id": "2fd2d33bb34b48bd",
@@ -4195,6 +4255,11 @@
       "producer": "prompt"
     },
     {
+      "id": "35158837712d1102",
+      "text": "Design office me trainee, design engineer ya senior design engineer hain?",
+      "producer": "retry"
+    },
+    {
       "id": "35181cc6ffdd0b97",
       "text": "Micron me naap lene wale ko fine kaam milta hai. Kaunse gauge aur instrument chala lete hain?",
       "producer": "clarify"
@@ -4435,6 +4500,11 @@
       "producer": "why"
     },
     {
+      "id": "38331f9844386a07",
+      "text": "Software ke hisaab se sahi kaam dikhaya jaata hai. Design ke liye kaunsa software chalate hain?",
+      "producer": "clarify"
+    },
+    {
       "id": "384662507ca31241",
       "text": "Stock wale ko godam sambhalne milta hai. Kya aap stock ginte hain?",
       "producer": "clarify"
@@ -4512,6 +4582,11 @@
     {
       "id": "395172091ca34256",
       "text": "Kitne log sambhale hain, employer ye zaroor dekhte hain.",
+      "producer": "why"
+    },
+    {
+      "id": "395d049e9874ea32",
+      "text": "BIM ka kaam jaanne wale designer ko bade project milte hain.",
       "producer": "why"
     },
     {
@@ -4892,6 +4967,11 @@
     {
       "id": "3ef94869420c35e7",
       "text": "Sahi naap lene wale ko accurate kaam milta hai. Naap aur fitting ke liye kaunse aujaar istemaal karte hain?",
+      "producer": "clarify"
+    },
+    {
+      "id": "3f01546876b313e9",
+      "text": "Kaam ke naam se employer samajhta hai aap kya kar sakte hain. Drawing aur model ka kaunsa kaam khud karte hain?",
       "producer": "clarify"
     },
     {
@@ -5302,6 +5382,11 @@
     {
       "id": "443e6e52fb19112c",
       "text": "Lagbhag kitne saal Forging ka kaam kiya hai?",
+      "producer": "retry"
+    },
+    {
+      "id": "444549764a0d9d17",
+      "text": "Lagbhag kitne saal Architecture ya interior design ka kaam kiya hai?",
       "producer": "retry"
     },
     {
@@ -5955,6 +6040,11 @@
       "producer": "clarify"
     },
     {
+      "id": "4d21bfa9303167c4",
+      "text": "Analysis jaanne wale designer par employer zyada bharosa karte hain. Analysis aur design check ke liye kya karte hain?",
+      "producer": "clarify"
+    },
+    {
       "id": "4d2d96583838f250",
       "text": "Grade jaanne wale ko badi site milti hai.",
       "producer": "why"
@@ -6290,6 +6380,11 @@
       "producer": "constant"
     },
     {
+      "id": "520cd95036c776d8",
+      "text": "Project ki line ke hisaab se sahi company dikhayi jaati hai. Aap kis tarah ke project ka design karte hain?",
+      "producer": "clarify"
+    },
+    {
       "id": "5218f37e3cce21ee",
       "text": "Licence bina gaadi ka kaam nahi milta. Kya aapke paas licence hai?",
       "producer": "clarify"
@@ -6348,6 +6443,11 @@
       "id": "528c93baff5827b0",
       "text": "Drawing samajhne wala buyer vendor se sahi part banwa pata hai.",
       "producer": "why"
+    },
+    {
+      "id": "5295127297600be7",
+      "text": "Akele design nikaalne wale senior ko alag kaam milta hai. Building ya bridge ka design calculation aap akele kar lete ho?",
+      "producer": "clarify"
     },
     {
       "id": "529bcbfb8feb896f",
@@ -7080,6 +7180,11 @@
       "producer": "clarify"
     },
     {
+      "id": "5baa56638706001a",
+      "text": "Padhai ke dauraan civil design ka kaunsa exposure mila hai?",
+      "producer": "prompt"
+    },
+    {
       "id": "5bbb3afdfd3faff4",
       "text": "Plant me safety training zaroori hoti hai. Kya aapne safety training li hai?",
       "producer": "clarify"
@@ -7188,6 +7293,11 @@
       "id": "5d5bd0434339538e",
       "text": "Die clearance kitni tolerance tak rakh lete hain?",
       "producer": "retry"
+    },
+    {
+      "id": "5d5f3c2d8ba2f95b",
+      "text": "Akele design nikaalne wale senior ko alag kaam milta hai.",
+      "producer": "why"
     },
     {
       "id": "5d7377ece21ac108",
@@ -7308,6 +7418,11 @@
       "id": "5f2be559e350b04b",
       "text": "Stock control jaanne wale ko senior ka kaam milta hai.",
       "producer": "why"
+    },
+    {
+      "id": "5f31a03fa745b2cb",
+      "text": "Render aur visualisation ka kaunsa kaam karte hain?",
+      "producer": "prompt"
     },
     {
       "id": "5f79c2f7dcb1b49d",
@@ -7488,6 +7603,11 @@
       "id": "61b8c9b9bf27247b",
       "text": "Field ki naukri me travel ka tajurba sabse pehle dekha jaata hai.",
       "producer": "why"
+    },
+    {
+      "id": "61c8cd9fe471910f",
+      "text": "Concept se working drawing tak ka design aap akele nikaal lete ho?",
+      "producer": "prompt"
     },
     {
       "id": "61e3e1902af06c99",
@@ -8725,6 +8845,11 @@
       "producer": "prompt"
     },
     {
+      "id": "723ec76a724293dd",
+      "text": "Civil ya structural design ka kitna tajurba hai?",
+      "producer": "prompt"
+    },
+    {
       "id": "725d2169cc1002cd",
       "text": "Part ke naam se milti julti company dikhayi jaati hai.",
       "producer": "why"
@@ -8980,6 +9105,11 @@
       "producer": "why"
     },
     {
+      "id": "75808733b4585159",
+      "text": "Project ki line ke hisaab se sahi company dikhayi jaati hai.",
+      "producer": "why"
+    },
+    {
       "id": "758869db73f41329",
       "text": "Gear ka kaunsa process aap karte hain?",
       "producer": "prompt"
@@ -9053,6 +9183,11 @@
       "id": "76d231db42516a8e",
       "text": "Aap kaam kab se shuru kar sakte hain?",
       "producer": "prompt"
+    },
+    {
+      "id": "76d4c09b347945bd",
+      "text": "BIM ka kaam jaanne wale designer ko bade project milte hain. BIM ya 3D model par kaunse kaam karte hain?",
+      "producer": "clarify"
     },
     {
       "id": "76e06cbd1da348ee",
@@ -9955,6 +10090,11 @@
       "producer": "prompt"
     },
     {
+      "id": "82a9182fac2e8766",
+      "text": "Project ka tajurba usi line ke employer dhoondhte hain.",
+      "producer": "why"
+    },
+    {
       "id": "82b4503dc013d447",
       "text": "Kaam ke hisaab se sahi post dikhayi jaati hai.",
       "producer": "why"
@@ -10407,6 +10547,11 @@
     {
       "id": "87b488e18f106aed",
       "text": "Level ke hisaab se sahi sawaal poochhe jaate hain. Purchase department me aap kis post par hain?",
+      "producer": "clarify"
+    },
+    {
+      "id": "87c61ed96fe85d18",
+      "text": "Design khud check karne wale ko lead ka kaam diya jaata hai. Design ko finalise karne se pehle kya check karte hain?",
       "producer": "clarify"
     },
     {
@@ -11765,6 +11910,11 @@
       "producer": "clarify"
     },
     {
+      "id": "99980e7e25b9fbc7",
+      "text": "Akele poora design nikaalne wale senior ko alag kaam milta hai. Concept se working drawing tak ka design aap akele nikaal lete ho?",
+      "producer": "clarify"
+    },
+    {
       "id": "999a4f972f3618d3",
       "text": "Line par aur kaunsi zimmedaari sambhalte hain?",
       "producer": "prompt"
@@ -11945,6 +12095,11 @@
       "producer": "clarify"
     },
     {
+      "id": "9bd63c83b97258c8",
+      "text": "Project ka tajurba usi line ke employer dhoondhte hain. Kis tarah ke project par kaam kiya hai?",
+      "producer": "clarify"
+    },
+    {
       "id": "9bd8da9485f45fa7",
       "text": "Current sahi set karne se thickness aur finish sahi aati hai.",
       "producer": "why"
@@ -11973,6 +12128,11 @@
       "id": "9c38c5a87fe0d3b7",
       "text": "Usi brand ke dealer aur company aapko pehle dhoondhte hain.",
       "producer": "why"
+    },
+    {
+      "id": "9c3b73a417d346f4",
+      "text": "Analysis aur design check ke liye kya karte hain?",
+      "producer": "prompt"
     },
     {
       "id": "9c3c1b04c731f8ba",
@@ -12038,6 +12198,11 @@
       "id": "9cecd25602c26659",
       "text": "Field device jaanne wale ko line jaldi sambhalne di jaati hai.",
       "producer": "why"
+    },
+    {
+      "id": "9cf7bf3f42581681",
+      "text": "College ya training me kya design project banaya tha? Apne shabdon me bataiye.",
+      "producer": "prompt"
     },
     {
       "id": "9d15d4b24ba624f1",
@@ -12437,6 +12602,11 @@
     {
       "id": "a1b9fb47a102d315",
       "text": "Aapki casting kis industry me jaati hai?",
+      "producer": "prompt"
+    },
+    {
+      "id": "a1bf069d5cc34242",
+      "text": "Aap kis structure ka design karte hain?",
       "producer": "prompt"
     },
     {
@@ -13260,6 +13430,11 @@
       "producer": "retry"
     },
     {
+      "id": "ad7217af9673ccf7",
+      "text": "Training ka exposure bhi tajurba hai, employer ise dekhte hain. Padhai ke dauraan civil design ka kaunsa exposure mila hai?",
+      "producer": "clarify"
+    },
+    {
       "id": "ad9b3badfd64e010",
       "text": "Cost bachane wale buyer ko aage ki post milti hai. Cost aur system sudhaar ka kaunsa kaam kiya hai?",
       "producer": "clarify"
@@ -13368,6 +13543,11 @@
       "id": "aea59c27d35f79a9",
       "text": "NABL ka kaam jaanne wale ko lab in-charge banaya jaata hai.",
       "producer": "why"
+    },
+    {
+      "id": "aeb065142127d577",
+      "text": "Drawing aur model ka kaunsa kaam khud karte hain?",
+      "producer": "prompt"
     },
     {
       "id": "aeb1cf1983f81cbd",
@@ -13610,6 +13790,11 @@
       "producer": "retry"
     },
     {
+      "id": "b16f87e8428cd01d",
+      "text": "Client approval ke baad final drawing par sign aapka hota hai?",
+      "producer": "prompt"
+    },
+    {
       "id": "b1763aa1a1c0195d",
       "text": "Controller jaanne wale operator ko jaldi kaam milta hai.",
       "producer": "why"
@@ -13810,6 +13995,11 @@
       "producer": "clarify"
     },
     {
+      "id": "b41411e429a80e10",
+      "text": "Design ko finalise karne se pehle kya check karte hain?",
+      "producer": "prompt"
+    },
+    {
       "id": "b4167b7dd6939b0d",
       "text": "Purchase department me trainee, executive ya senior engineer hain?",
       "producer": "retry"
@@ -13833,6 +14023,11 @@
       "id": "b44fcd2dcfa6a3f6",
       "text": "Naya part khud nikaalne wale senior ki alag maang hai.",
       "producer": "why"
+    },
+    {
+      "id": "b4738006c7522263",
+      "text": "Tajurbe ke hisaab se aage ke sawaal poochhe jaate hain. Lagbhag kitne saal Architecture ya interior design ka kaam kiya hai?",
+      "producer": "clarify"
     },
     {
       "id": "b47c6c50acf7789c",
@@ -13928,6 +14123,11 @@
       "id": "b5fa25d6b94ceb0a",
       "text": "Safety aur team sambhalne wale ko supervisor banaya jaata hai.",
       "producer": "why"
+    },
+    {
+      "id": "b6044406e0b5a60e",
+      "text": "Building ya bridge ka design calculation aap akele kar lete ho?",
+      "producer": "prompt"
     },
     {
       "id": "b6239e548adebf25",
@@ -14650,6 +14850,11 @@
       "producer": "prompt"
     },
     {
+      "id": "bfda00ab28675893",
+      "text": "Tajurbe ke hisaab se aage ke sawaal poochhe jaate hain. Lagbhag kitne saal Civil ya structural design ka kaam kiya hai?",
+      "producer": "clarify"
+    },
+    {
       "id": "bfe0d7797613f17a",
       "text": "Setting karne wale ko operator se zyada paisa milta hai. Machine setting ka kaunsa kaam karte hain?",
       "producer": "clarify"
@@ -14770,6 +14975,11 @@
       "producer": "prompt"
     },
     {
+      "id": "c1a62a3cca9dff18",
+      "text": "Tajurbe ke hisaab se aage ke sawaal poochhe jaate hain. Architecture ya interior design ka kitna tajurba hai?",
+      "producer": "clarify"
+    },
+    {
       "id": "c1d6fce5c706d305",
       "text": "Calculation khud karne wale setter ki alag maang hai. Gear ka kaunsa calculation aap khud karte hain?",
       "producer": "clarify"
@@ -14880,6 +15090,11 @@
       "producer": "retry"
     },
     {
+      "id": "c359e11002195a0b",
+      "text": "Site ya execution par kaunsa kaam kiya hai?",
+      "producer": "prompt"
+    },
+    {
       "id": "c35d5f9b1373788d",
       "text": "NEBOSH jaise certificate se badi company aur bahar ka kaam milta hai. Safety diploma ke alawa kaunsa certificate aapke paas hai?",
       "producer": "clarify"
@@ -14903,6 +15118,11 @@
       "id": "c383b2ff89788ed7",
       "text": "Akele call close karne wale senior engineer ko alag kaam milta hai.",
       "producer": "why"
+    },
+    {
+      "id": "c38b60cc03e52db6",
+      "text": "Banaya hua project dikhata hai ki aap kya kar sakte hain. College ya training me kya design project banaya tha? Apne shabdon me bataiye.",
+      "producer": "clarify"
     },
     {
       "id": "c38c10bd8befdc2b",
@@ -14967,6 +15187,11 @@
     {
       "id": "c3eda0ac7c28547e",
       "text": "Tolerance sahi dene wale designer ki drawing seedha production me jaati hai.",
+      "producer": "why"
+    },
+    {
+      "id": "c3f53c61c3a717f3",
+      "text": "Visualisation jaanne wale designer ka portfolio mazboot hota hai.",
       "producer": "why"
     },
     {
@@ -15610,6 +15835,11 @@
       "producer": "clarify"
     },
     {
+      "id": "cc3cd3d17b4a0005",
+      "text": "Kis tarah ke project par kaam kiya hai?",
+      "producer": "prompt"
+    },
+    {
       "id": "cc3fa3f0c56ad6ab",
       "text": "Robot ka kaam dekh kar usi line ki company dikhayi jaati hai.",
       "producer": "why"
@@ -15850,6 +16080,11 @@
       "producer": "clarify"
     },
     {
+      "id": "cf1a50e13e74c3b8",
+      "text": "Tajurbe ke hisaab se aage ke sawaal poochhe jaate hain. Civil ya structural design ka kitna tajurba hai?",
+      "producer": "clarify"
+    },
+    {
       "id": "cf2a0be5bd5a58b1",
       "text": "Drawing se program banane wale programmer ki alag maang hai. Drawing se naya program khud banate ho, prove-out bhi aap?",
       "producer": "clarify"
@@ -15923,6 +16158,11 @@
       "id": "d0180ed4177b481b",
       "text": "Design banane wale ko sabse zyada paisa milta hai.",
       "producer": "why"
+    },
+    {
+      "id": "d01cab6073c427b6",
+      "text": "Site dekh chuke designer ki drawing zyada practical hoti hai. Site ya execution par kaunsa kaam kiya hai?",
+      "producer": "clarify"
     },
     {
       "id": "d020504664c2bbd2",
@@ -16155,6 +16395,11 @@
       "producer": "why"
     },
     {
+      "id": "d35fe841ce1b1afb",
+      "text": "Kis tarah ke structure par kaam kiya hai?",
+      "producer": "prompt"
+    },
+    {
       "id": "d374cada09738c91",
       "text": "PVC aur GI ka kaam alag hota hai. Aap kaunse pipe ka kaam karte hain?",
       "producer": "clarify"
@@ -16340,6 +16585,11 @@
       "producer": "why"
     },
     {
+      "id": "d5854b9e75b5594c",
+      "text": "Architecture ya interior design ka kitna tajurba hai?",
+      "producer": "prompt"
+    },
+    {
       "id": "d5ad809b1a789fe2",
       "text": "Industry ke hisaab se sahi plant ka kaam dikhaya jaata hai.",
       "producer": "why"
@@ -16413,6 +16663,11 @@
       "id": "d6809a17b990ec33",
       "text": "Robot welding ke kaunse parameter aap khud set karte hain?",
       "producer": "prompt"
+    },
+    {
+      "id": "d688f5cb0af5e1ca",
+      "text": "Structure ka tajurba usi line ke employer dhoondhte hain. Kis tarah ke structure par kaam kiya hai?",
+      "producer": "clarify"
     },
     {
       "id": "d68bfb706db94cf5",
@@ -16930,6 +17185,11 @@
       "producer": "why"
     },
     {
+      "id": "ddc6929555c9ed27",
+      "text": "Structure ki line ke hisaab se sahi company dikhayi jaati hai. Aap kis structure ka design karte hain?",
+      "producer": "clarify"
+    },
+    {
       "id": "ddc7dd01612d5f84",
       "text": "Robot aur PLC ke beech ka kaunsa kaam aap karte hain?",
       "producer": "prompt"
@@ -17315,6 +17575,11 @@
       "producer": "clarify"
     },
     {
+      "id": "e232a7bfea1a026c",
+      "text": "Visualisation jaanne wale designer ka portfolio mazboot hota hai. Render aur visualisation ka kaunsa kaam karte hain?",
+      "producer": "clarify"
+    },
+    {
       "id": "e23487511a448209",
       "text": "Masala banane wale ki alag maang hai.",
       "producer": "why"
@@ -17472,6 +17737,11 @@
     {
       "id": "e3acda1969211549",
       "text": "Test aur validation ke saath aap kya kaam karte hain?",
+      "producer": "prompt"
+    },
+    {
+      "id": "e3b019a0634e0d12",
+      "text": "Padhai ke dauraan design ka kaunsa exposure mila hai?",
       "producer": "prompt"
     },
     {
@@ -18320,6 +18590,11 @@
       "producer": "clarify"
     },
     {
+      "id": "ed0636e907047148",
+      "text": "Analysis jaanne wale designer par employer zyada bharosa karte hain.",
+      "producer": "why"
+    },
+    {
       "id": "ed0ab72d39311498",
       "text": "Aas-paas ki naukri dikhane ke liye doori pata honi chahiye. Ghar se kitne km door tak kaam kar sakte hain?",
       "producer": "clarify"
@@ -18467,6 +18742,11 @@
     {
       "id": "eec190a1efd92b3c",
       "text": "Film interpretation karne wale ki alag maang hai.",
+      "producer": "why"
+    },
+    {
+      "id": "eed611bf3f2d30f7",
+      "text": "Structure ka tajurba usi line ke employer dhoondhte hain.",
       "producer": "why"
     },
     {
@@ -18845,6 +19125,11 @@
       "producer": "constant"
     },
     {
+      "id": "f3bd3d73c7df0e68",
+      "text": "Design review ke baad drawing par final sign aapka hota hai?",
+      "producer": "prompt"
+    },
+    {
       "id": "f3d2457d87270221",
       "text": "Tajurbe ke hisaab se aage ke sawaal poochhe jaate hain. Plating ya surface treatment ka kitna tajurba hai?",
       "producer": "clarify"
@@ -18938,6 +19223,11 @@
       "id": "f4f8ae07fc678b49",
       "text": "Auxiliary equipment sambhalne wale ko setter ka kaam jaldi milta hai. Machine ke saath kaunsa auxiliary equipment aap chalate hain?",
       "producer": "clarify"
+    },
+    {
+      "id": "f500f4b3dd213482",
+      "text": "Design ke liye kaunsa software chalate hain?",
+      "producer": "prompt"
     },
     {
       "id": "f515d06008029948",

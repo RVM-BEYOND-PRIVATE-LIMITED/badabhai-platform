@@ -296,6 +296,9 @@ describe("MACHINE_ROW_LABELS — the split stays true to the trade maps (#2257)"
       "qp_dispatch_logistics",
       "qp_cae_fea",
       "qp_piping_design",
+      // #3278: desk trades whose capability is software and project types, not equipment.
+      "qp_civil_structural_design",
+      "qp_architectural_design",
     ]);
     for (const { pack_id } of TRADE_RESUME_MAPS) {
       const hasMachineRow = listRows.some(

@@ -870,6 +870,26 @@ export const MATCH_SKILLS = [
     source: "rvm",
     status: "active",
   },
+  {
+    // T61 (#3278): civil and structural design, on the design desk.
+    skillId: "mskill_civil_structural_designer",
+    labelEn: "Civil / Structural Designer",
+    labelHi: null,
+    industryId: "ind_industrial_manufacturing",
+    domainId: "cnc-programming",
+    source: "rvm",
+    status: "active",
+  },
+  {
+    // T62 (#3278): architectural and interior design, on the design desk.
+    skillId: "mskill_architectural_designer",
+    labelEn: "Architectural / Interior Designer",
+    labelHi: null,
+    industryId: "ind_industrial_manufacturing",
+    domainId: "cnc-programming",
+    source: "rvm",
+    status: "active",
+  },
 ] as const satisfies readonly MatchSkillSeed[];
 
 export type MatchSkillId = (typeof MATCH_SKILLS)[number]["skillId"];
@@ -941,6 +961,8 @@ export const MATCH_SKILL_RELATION_PAIRS: readonly MatchSkillRelationPair[] = [
   // CEO Launch Pack v1 (RULED 2026-11-02, reconciled): ONE welder trade — each process
   // ID related to the umbrella, which new assignments go to.
   ["mskill_arc_welder", "mskill_welder"],
+  // #3278: architecture design pairs with the live interior-designer skill.
+  ["mskill_architectural_designer", "mskill_interior_designer"],
   // CEO pack v2 (RULED 2026-11-23, section 5): Assembly Line Worker and Fitter are
   // paired — the line station and the bench cover each other's absence.
   ["mskill_assembly_line_worker", "mskill_fitter"],
@@ -953,6 +975,8 @@ export const MATCH_SKILL_RELATION_PAIRS: readonly MatchSkillRelationPair[] = [
   // CEO pack v2, Design: 3D CAD pairs with CAE analysis and NPD, and with 2D drafting
   // (the E0 3D/2D edge above stays for the old ID).
   ["mskill_cad_designer_3d", "mskill_cae_analyst"],
+  // #3278: civil/structural design shares the 3D design desk.
+  ["mskill_cad_designer_3d", "mskill_civil_structural_designer"],
   ["mskill_cad_designer_3d", "mskill_designer"],
   ["mskill_cad_designer_3d", "mskill_npd_engineer"],
   // CEO pack v2, Quality & Metrology: the calibration lab pairs with CMM,
@@ -966,6 +990,8 @@ export const MATCH_SKILL_RELATION_PAIRS: readonly MatchSkillRelationPair[] = [
   // CEO pack v2, Machining: the CNC router is programmed like a mill.
   ["mskill_cam_programmer", "mskill_cnc_router_operator"],
   ["mskill_cam_programmer", "mskill_designer"],
+  // #3278: civil/structural drafting reads the same 2D drawings as CAD drafting.
+  ["mskill_civil_structural_designer", "mskill_designer"],
   // CEO pack v2, Quality & Metrology: the CMM room answers to inspection.
   ["mskill_cmm_operator", "mskill_quality_inspector"],
   // CNC family.

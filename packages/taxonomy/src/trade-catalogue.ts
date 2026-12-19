@@ -42,8 +42,8 @@ export interface TradeCatalogueEntry {
   readonly kind: "shop_floor" | "desk";
   /** live, deepen or new, per pack section 3. */
   readonly status: "live" | "deepen" | "new";
-  /** 0 for the 16 live trades, then 1, 2, 3 per wave. */
-  readonly wave: 0 | 1 | 2 | 3;
+  /** 0 for the 16 live trades, then 1, 2, 3 per wave; 4 is #3278. */
+  readonly wave: 0 | 1 | 2 | 3 | 4;
   /** The worker question pack id. */
   readonly packId: string;
   /** The profiling family that owns the pack. */
@@ -74,7 +74,7 @@ export interface TradeCatalogueEntry {
 }
 
 /** Waves at or below this number are loaded, and the three tests check them. */
-export const LOADED_WAVE = 3;
+export const LOADED_WAVE = 4;
 
 export const TRADE_CATALOGUE: readonly TradeCatalogueEntry[] = [
   // ══ Wave 0 — the 16 live trades ═══════════════════════════════════════════
@@ -2703,5 +2703,84 @@ export const TRADE_CATALOGUE: readonly TradeCatalogueEntry[] = [
     ],
     // Binds the minted piping entries under NCO 3118 and 2144; no 8-digit code yet.
     ncoCodes: [],
+  },
+  // ══ Wave 4 — the two design trades of #3278 ══════════════════════════════════
+  {
+    code: "T61",
+    roleKind: "civil_structural_designer",
+    department: "Design",
+    kind: "desk",
+    status: "new",
+    wave: 4,
+    packId: "qp_civil_structural_design",
+    familyId: "fam_civil_structural_design",
+    matchSkillId: "mskill_civil_structural_designer",
+    ladder: [
+      { rung: "trainee", label: "Trainee" },
+      { rung: "engineer", label: "Design Engineer" },
+      { rung: "senior_engineer", label: "Senior Design Engineer" },
+      { rung: "lead", label: "Lead / Project Engineer" },
+      { rung: "supervisor", label: "Design Head / Manager" },
+    ],
+    confirmedFrom: "senior_engineer",
+    higherPriceFrom: "engineer",
+    levelKey: "civil_level",
+    claimQuestionKey: "civil_work_area",
+    relatedTo: ["mskill_designer", "mskill_cad_designer_3d"],
+    postingQuestionKeys: [
+      "civil_work_area",
+      "civil_software",
+      "civil_drawing_work",
+      "civil_design_work",
+      "civil_codes",
+      "civil_structure_type",
+      "civil_analysis_work",
+      "civil_bim_work",
+      "civil_site_exposure",
+      "civil_employer_type",
+      "civil_validation_work",
+      "civil_project_ownership",
+      "civil_qualification_branch",
+    ],
+    ncoCodes: ["2142.0200", "2142.0300", "3118.0200", "3118.0500"],
+  },
+  {
+    code: "T62",
+    roleKind: "architectural_designer",
+    department: "Design",
+    kind: "desk",
+    status: "new",
+    wave: 4,
+    packId: "qp_architectural_design",
+    familyId: "fam_architectural_design",
+    matchSkillId: "mskill_architectural_designer",
+    ladder: [
+      { rung: "trainee", label: "Trainee" },
+      { rung: "designer", label: "Designer" },
+      { rung: "senior_designer", label: "Senior Designer" },
+      { rung: "lead", label: "Lead / Project Architect" },
+      { rung: "supervisor", label: "Studio Head / Manager" },
+    ],
+    confirmedFrom: "senior_designer",
+    higherPriceFrom: "designer",
+    levelKey: "architectural_level",
+    claimQuestionKey: "architectural_work_area",
+    relatedTo: ["mskill_interior_designer"],
+    postingQuestionKeys: [
+      "architectural_work_area",
+      "architectural_software",
+      "architectural_drawing_work",
+      "architectural_design_work",
+      "architectural_codes",
+      "architectural_project_type",
+      "architectural_bim_work",
+      "architectural_visualisation",
+      "architectural_site_exposure",
+      "architectural_employer_type",
+      "architectural_validation_work",
+      "architectural_project_ownership",
+      "architectural_qualification_branch",
+    ],
+    ncoCodes: ["2161.0100", "2161.9900", "3118.0100", "3432.0100"],
   },
 ];

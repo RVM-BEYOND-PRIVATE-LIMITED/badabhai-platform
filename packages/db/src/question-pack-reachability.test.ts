@@ -657,10 +657,11 @@ describe("role-pack reachability — do a worker's own words reach the pack for 
       naksha: "fam_draughting",
       नक्शा: "fam_draughting",
       ड्राफ्ट्समैन: "fam_draughting",
-      "civil draughtsman": "fam_draughting",
+      // #3278: the civil, structural and architectural lines have their own trades now.
+      "civil draughtsman": "fam_civil_structural_design",
       "electrical draughtsman": "fam_draughting",
-      "architectural draughtsman": "fam_draughting",
-      "structural draughtsman": "fam_draughting",
+      "architectural draughtsman": "fam_architectural_design",
+      "structural draughtsman": "fam_civil_structural_design",
       "topographical draughtsman": "fam_draughting",
     });
   });
@@ -699,15 +700,18 @@ describe("role-pack reachability — do a worker's own words reach the pack for 
     }
   });
 
-  it("REPORTS what the unit-3118 router catches — the twelve codes CAD does not claim", () => {
+  it("REPORTS what the unit-3118 router catches — the codes CAD and the #3278 trades do not claim", () => {
     // WITHOUT `fam_draughting` EVERY ROW BELOW SAID `fam_universal` (specificity 0): eight
     // trade-agnostic questions, with not one drawing question among them, for a civil or
     // electrical draughtsman. Measured live before this batch: "draftsman" -> jd_nco_3118_0301 ->
     // fam_universal@0.
     //
-    // It is resolved by CODE rather than by alias phrase on purpose. Twelve of these fourteen
+    // It is resolved by CODE rather than by alias phrase on purpose. Most of these fourteen
     // occupations have no vernacular alias at all — their only alias is their formal NCO title —
     // so an alias-keyed table would report an absence of routing rather than the routing itself.
+    //
+    // #3278 binds the civil/structural and architectural codes to their new design trades; the
+    // remaining electrical, plumbing, topographical and other lines still land on the router.
     //
     // BUT A CODE TABLE ALONE IS NOT EVIDENCE THAT THE ROUTER IS REACHED. It reports the BINDING;
     // whether a worker's words land on one of these codes is a different question, and it is the
@@ -721,15 +725,15 @@ describe("role-pack reachability — do a worker's own words reach the pack for 
       }),
     );
     expect(routing).toEqual({
-      jd_nco_3118_0100: "fam_draughting@40", // Draughtsperson, Architectural
-      jd_nco_3118_0200: "fam_draughting@40", // Draughtsperson, Civil
+      jd_nco_3118_0100: "fam_architectural_design@50", // Draughtsperson, Architectural
+      jd_nco_3118_0200: "fam_civil_structural_design@50", // Draughtsperson, Civil
       jd_nco_3118_0201: "fam_draughting@40", // Plumbing Draftsman
       jd_nco_3118_0300: "fam_draughting@40", // Draughtsperson, Electrical
       jd_nco_3118_0301: "fam_draughting@40", // Draftsman — was fam_universal@0
       jd_nco_3118_0302: "fam_draughting@40", // Physical Design Engineer
       jd_nco_3118_0401: "fam_cad_drafting@50", // Draughtsperson, Mechanical — the role pack
       jd_nco_3118_0402: "fam_cad_drafting@50", // Draughtsman-Mechanical — the role pack
-      jd_nco_3118_0500: "fam_draughting@40", // Draught person, Structural
+      jd_nco_3118_0500: "fam_civil_structural_design@50", // Draught person, Structural
       jd_nco_3118_0600: "fam_draughting@40", // Draughtsperson, Topographical
       jd_nco_3118_0700: "fam_draughting@40", // Lithographic Designer
       jd_nco_3118_0800: "fam_draughting@40", // Tracer
@@ -5409,11 +5413,11 @@ describe("Must NOT lead here — Wave 1 sheets (#3027)", () => {
 });
 
 describe("Left-out guards — pack 10.2 (#3027)", () => {
-  it("five left-out words resolve to no trade form", () => {
-    // Civil, electronics, garment, helpers/housekeeping, plant head: left out on purpose.
+  it("four left-out words resolve to no trade form", () => {
+    // Electronics, garment, helpers/housekeeping, plant head: left out on purpose.
     // No phrase from this pack may point at a trade form for these (pack 10.2). Verified:
-    // universal/cleaning/null are not 60-trade families (generic fallback/router, not trade).
-    expect(familyFor("civil engineer"), "civil engineer").toBe("fam_universal");
+    // universal/cleaning/null are not trade families (generic fallback/router, not trade).
+    // Civil engineering left this list on 17 Dec 2026 when #3278 added the design trades.
     expect(familyFor("soldering operator"), "soldering operator").toBeNull();
     expect(familyFor("garment designer"), "garment designer").toBeNull();
     expect(familyFor("housekeeping supervisor"), "housekeeping supervisor").toBe("fam_cleaning");
@@ -5603,6 +5607,69 @@ describe("Wave 3 worker phrases (#3017) — every loaded phrase reaches its trad
     // Reachability proves the routing half: safety phrases reach only fam_safety_ehs.
     expect(familyFor("safety officer")).toBe("fam_safety_ehs");
     expect(familyFor("ehs officer")).toBe("fam_safety_ehs");
+  });
+});
+
+/**
+ * Wave 4 worker phrases (#3278) — the two design trades added on 17 Dec 2026.
+ */
+describe("Wave 4 worker phrases (#3278) — every loaded phrase reaches its trade", () => {
+  it("T61 Civil / Structural Designer — loaded phrases reach fam_civil_structural_design", () => {
+    const routing = Object.fromEntries(
+      [
+        "civil engineer",
+        "civil design",
+        "structural engineer",
+        "structural design",
+        "bridge design",
+        "bim modeller",
+        "civil draughtsman",
+        "staad",
+        "etabs",
+        "tekla",
+      ].map((p) => [p, familyFor(p)]),
+    );
+    expect(routing).toEqual({
+      "civil engineer": "fam_civil_structural_design",
+      "civil design": "fam_civil_structural_design",
+      "structural engineer": "fam_civil_structural_design",
+      "structural design": "fam_civil_structural_design",
+      "bridge design": "fam_civil_structural_design",
+      "bim modeller": "fam_civil_structural_design",
+      "civil draughtsman": "fam_civil_structural_design",
+      staad: "fam_civil_structural_design",
+      etabs: "fam_civil_structural_design",
+      tekla: "fam_civil_structural_design",
+    });
+  });
+
+  it("T62 Architectural / Interior Designer — loaded phrases reach fam_architectural_design", () => {
+    const routing = Object.fromEntries(
+      [
+        "architect",
+        "architectural designer",
+        "architecture design",
+        "interior designer",
+        "interior design",
+        "space planning",
+        "3d visualizer",
+        "architectural draughtsman",
+        "revit designer",
+        "sketchup designer",
+      ].map((p) => [p, familyFor(p)]),
+    );
+    expect(routing).toEqual({
+      architect: "fam_architectural_design",
+      "architectural designer": "fam_architectural_design",
+      "architecture design": "fam_architectural_design",
+      "interior designer": "fam_architectural_design",
+      "interior design": "fam_architectural_design",
+      "space planning": "fam_architectural_design",
+      "3d visualizer": "fam_architectural_design",
+      "architectural draughtsman": "fam_architectural_design",
+      "revit designer": "fam_architectural_design",
+      "sketchup designer": "fam_architectural_design",
+    });
   });
 });
 

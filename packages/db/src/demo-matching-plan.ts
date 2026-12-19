@@ -399,6 +399,44 @@ export const DEMO_TRADES: readonly DemoTrade[] = [
     ],
     shiftWeights: [10, 0, 0],
   },
+  // #3278 — the two Wave 4 design trades post under their own permanent IDs. Weight 4 each
+  // keeps the demo profile non-vacuous (measured on a throwaway DB: with the design rows in,
+  // the company interleave still changes a persona's top 10 and the boost still ranks above
+  // a fresher).
+  {
+    roleKind: "civil_structural_designer",
+    skillId: "mskill_civil_structural_designer",
+
+    weight: 4,
+    titles: ["Civil Structural Designer", "Structural Design Engineer", "Bridge Design Engineer"],
+    pay: [25000, 45000],
+    minExp: [1, 5],
+    unit: "design consultancy",
+    requirements: [
+      "AutoCAD and Revit",
+      "Staad Pro analysis",
+      "RCC and steel detailing",
+      "Structural drawings",
+    ],
+    shiftWeights: [10, 0, 0],
+  },
+  {
+    roleKind: "architectural_designer",
+    skillId: "mskill_architectural_designer",
+
+    weight: 4,
+    titles: ["Architectural Designer", "Interior Designer", "3D Architectural Visualizer"],
+    pay: [22000, 40000],
+    minExp: [1, 4],
+    unit: "architecture studio",
+    requirements: [
+      "AutoCAD layouts",
+      "Revit modelling",
+      "Interior space planning",
+      "3D visualisation",
+    ],
+    shiftWeights: [10, 0, 0],
+  },
   // ── fabrication ──
   {
     roleKind: "welder",

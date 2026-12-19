@@ -689,6 +689,26 @@
       "scope": "Design desk trade. The interview separates at senior_designer; higher contact price from designer.",
       "budget": "21 questions (easy 6, medium 5, advanced 10); 4 mandatory, 3 core. The fresher block asks only at experience 0; senior gates stay inside MAX_ENGINE_ASKS.",
       "reviewNote": "v1 (CEO pack v2, sheet T60): new trade."
+    },
+    "qp_civil_structural_design": {
+      "sheet": "T61",
+      "version": 1,
+      "retryExperience": "Lagbhag kitne saal Civil ya structural design ka kaam kiya hai?",
+      "retryLevel": "Design office me trainee, design engineer ya senior design engineer hain?",
+      "why": "Role track for Civil / Structural Designer (T61), new trade (#3278). fam_civil_structural_design binds NCO 2142.0200, 2142.0300, 3118.0200 and 3118.0500.",
+      "scope": "Design desk trade. The interview separates at senior_engineer; higher contact price from engineer.",
+      "budget": "20 questions (easy 6, medium 6, advanced 8); 4 mandatory, 4 core. The fresher block asks only at experience 0; senior gates stay inside MAX_ENGINE_ASKS.",
+      "reviewNote": "v1 (#3278, sheet T61): new trade approved by owner 19 Dec 2026."
+    },
+    "qp_architectural_design": {
+      "sheet": "T62",
+      "version": 1,
+      "retryExperience": "Lagbhag kitne saal Architecture ya interior design ka kaam kiya hai?",
+      "retryLevel": "Design office me trainee, designer ya senior designer hain?",
+      "why": "Role track for Architectural / Interior Designer (T62), new trade (#3278). fam_architectural_design binds NCO 2161.0100, 2161.9900, 3118.0100 and 3432.0100.",
+      "scope": "Design desk trade. The interview separates at senior_designer; higher contact price from designer.",
+      "budget": "20 questions (easy 6, medium 6, advanced 8); 4 mandatory, 4 core. The fresher block asks only at experience 0; senior gates stay inside MAX_ENGINE_ASKS.",
+      "reviewNote": "v1 (#3278, sheet T62): new trade approved by owner 19 Dec 2026."
     }
   }
 }

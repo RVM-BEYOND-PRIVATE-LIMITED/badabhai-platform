@@ -68,7 +68,7 @@ describe("the template gate (Layer A (i) — no map, no cliff)", () => {
   it("selects the trade sheet for EVERY one of the 63 predefined roles, form or not", () => {
     // The 63 are the owner's line, not the 16 with a form live today: the formless roles stay
     // on the trade sheet with the rest.
-    expect(ROLE_FORM_DESCRIPTORS).toHaveLength(63);
+    expect(ROLE_FORM_DESCRIPTORS).toHaveLength(65);
     for (const role of ROLE_FORM_DESCRIPTORS) {
       expect(packIsPredefinedRole(role.packId), role.packId).toBe(true);
       expect(templateIdForPack(role.packId), role.packId).toBe("bb_trade");

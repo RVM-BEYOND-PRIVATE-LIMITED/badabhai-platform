@@ -107,6 +107,9 @@ export const TRADES_V2_POSTING_KINDS = [
   "dispatch_logistics_executive",
   "cae_analyst",
   "piping_designer",
+  // Wave 4 (#3278)
+  "civil_structural_designer",
+  "architectural_designer",
 ] as const satisfies readonly TradeFormKindName[];
 
 /** Every postable trade: the 16 live ones first, then the 44 of trades v2. */

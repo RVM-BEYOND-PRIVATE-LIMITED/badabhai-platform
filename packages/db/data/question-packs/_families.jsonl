@@ -1145,3 +1145,16 @@
 # CEO pack v2, T60 (new, Wave 3, #3017): fam_piping_design binds the minted piping entry (#3007).
 {"kind":"family","family_id":"fam_piping_design","label_en":"Piping Designer / Draughtsman","label_hi":"पाइपिंग डिजाइनर","industry_id":"ind_industrial_manufacturing"}
 {"kind":"binding","family_id":"fam_piping_design","job_domain_id":"jd_rvm_piping_designer"}
+# Issue #3278, T61: fam_civil_structural_design, codes from the approved owner sheet.
+{"kind":"family","family_id":"fam_civil_structural_design","label_en":"Civil / Structural Designer","label_hi":"सिविल / स्ट्रक्चरल डिज़ाइनर","industry_id":"ind_industrial_manufacturing"}
+{"kind":"binding","family_id":"fam_civil_structural_design","job_domain_id":"jd_nco_2142_0200"}
+{"kind":"binding","family_id":"fam_civil_structural_design","job_domain_id":"jd_nco_2142_0300"}
+{"kind":"binding","family_id":"fam_civil_structural_design","job_domain_id":"jd_nco_3118_0200"}
+{"kind":"binding","family_id":"fam_civil_structural_design","job_domain_id":"jd_nco_3118_0500"}
+{"kind":"binding","family_id":"fam_civil_structural_design","isco_unit_code":"2142"}
+# Issue #3278, T62: fam_architectural_design, codes from the approved owner sheet.
+{"kind":"family","family_id":"fam_architectural_design","label_en":"Architectural / Interior Designer","label_hi":"आर्किटेक्चरल / इंटीरियर डिज़ाइनर","industry_id":"ind_industrial_manufacturing"}
+{"kind":"binding","family_id":"fam_architectural_design","job_domain_id":"jd_nco_2161_0100"}
+{"kind":"binding","family_id":"fam_architectural_design","job_domain_id":"jd_nco_2161_9900"}
+{"kind":"binding","family_id":"fam_architectural_design","job_domain_id":"jd_nco_3118_0100"}
+{"kind":"binding","family_id":"fam_architectural_design","job_domain_id":"jd_nco_3432_0100"}

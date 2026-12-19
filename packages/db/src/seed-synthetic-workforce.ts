@@ -270,6 +270,10 @@ const EXCLUDED_FROM_WORKFORCE = new Set([
   "mskill_heat_treatment_tech",
   "mskill_production_supervisor",
   "mskill_foundry_forging_operator",
+  // #3278: the two Wave 4 design trades are design, not industrial/mechanical - same exclusion
+  // as mskill_designer and mskill_interior_designer.
+  "mskill_civil_structural_designer",
+  "mskill_architectural_designer",
 ]);
 
 export interface WorkforceTrade extends DemoTrade {

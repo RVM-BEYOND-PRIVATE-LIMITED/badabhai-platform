@@ -27,7 +27,9 @@ describe("seed-synthetic-workforce — the cohort definition", () => {
     const excluded = DEMO_TRADES.map((t) => t.skillId).filter((id) => !inWorkforce.has(id));
     expect(excluded.sort()).toEqual(
       [
+        "mskill_architectural_designer",
         "mskill_cad_designer_3d",
+        "mskill_civil_structural_designer",
         "mskill_designer",
         "mskill_edm_wirecut_operator",
         "mskill_foundry_forging_operator",

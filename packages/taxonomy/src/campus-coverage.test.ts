@@ -72,8 +72,8 @@ describe("campusCoverage — the three numbers", () => {
   const out = campusCoverage(JOBS, STUDENTS, open, LIVE);
 
   it("1. Campus jobs with a trade (the general CNC skill counts)", () => {
-    // CNC Turner 4 + CNC Operator 3, of 14.
-    expect(out.campusJobsWithTrade).toEqual({ with: 7, of: 14, share: 0.5 });
+    // CNC Turner 4 + CNC Operator 3 + Interior Designer 1 (#3278 T62), of 14.
+    expect(out.campusJobsWithTrade).toEqual({ with: 8, of: 14, share: 8 / 14 });
   });
 
   it("2. RVM students with a trade from role or course", () => {

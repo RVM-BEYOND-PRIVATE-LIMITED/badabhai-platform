@@ -99,7 +99,8 @@ describe("the pack is structurally sound", () => {
     // + 1: Phase 2 #10 (sheet 23, 2026-11-04) minted the production supervisor.
     // + 1: Phase 2 #11 (sheet 19, 2026-11-04) minted the foundry / forging trade.
     // + 38: CEO pack v2 (#3001, ruled 2026-11-23) minted one skill per new trade.
-    expect(VALID.size).toBe(Q1_ERA_MATCH_SKILLS + MINTED_FOR_2022 + 9 + 38);
+    // + 2: #3278 (owner ruling 2026-12-19) minted one skill per design trade.
+    expect(VALID.size).toBe(Q1_ERA_MATCH_SKILLS + MINTED_FOR_2022 + 9 + 38 + 2);
     expect(VALID_AT_Q1.size).toBe(Q1_ERA_MATCH_SKILLS);
     for (const r of Q1_TRIAGE) {
       for (const c of r.candidates) expect(VALID_AT_Q1, `${r.skillId} -> ${c}`).toContain(c);
@@ -281,7 +282,8 @@ describe("what was applied, and what was not", () => {
     // + 1: Phase 2 #10 (sheet 23, 2026-11-04) minted the production supervisor.
     // + 1: Phase 2 #11 (sheet 19, 2026-11-04) minted the foundry / forging trade.
     // + 38: CEO pack v2 (#3001, ruled 2026-11-23) minted one skill per new trade.
-    expect(MATCH_SKILLS).toHaveLength(Q1_ERA_MATCH_SKILLS + MINTED_FOR_2022 + 9 + 38);
+    // + 2: #3278 (owner ruling 2026-12-19) minted one skill per design trade.
+    expect(MATCH_SKILLS).toHaveLength(Q1_ERA_MATCH_SKILLS + MINTED_FOR_2022 + 9 + 38 + 2);
     expect(SKILL_CORPUS).toHaveLength(49);
   });
 

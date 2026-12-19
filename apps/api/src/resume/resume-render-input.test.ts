@@ -324,18 +324,18 @@ describe("buildResumeRenderInput — the LLM-led labels", () => {
 
   it("#3033 prints a Campus label-only role as stated text, never as a trade", () => {
     // A moved student whose only role is label-only: the headline and the summary state it
-    // ("Campus role: Interior Designer"), and nothing here resolves it to a trade.
+    // ("Campus role: HVAC Design Engineer"), and nothing here resolves it to a trade.
     const input = buildResumeRenderInput(
-      { import_source: "campus", role_label: "Interior Designer" },
+      { import_source: "campus", role_label: "HVAC Design Engineer" },
       null,
       null,
       null,
       false,
       "worker",
     );
-    expect(input.canonicalRole).toBe("Campus role: Interior Designer");
-    expect(input.profileHeadline).toContain("Campus role: Interior Designer");
-    expect(input.summary).toContain("Campus role: Interior Designer");
+    expect(input.canonicalRole).toBe("Campus role: HVAC Design Engineer");
+    expect(input.profileHeadline).toContain("Campus role: HVAC Design Engineer");
+    expect(input.summary).toContain("Campus role: HVAC Design Engineer");
   });
 
   it("#3033 leaves the same text alone without the Campus marker", () => {
@@ -869,15 +869,15 @@ describe("buildResumeRenderInput — the résumé container", () => {
 
   it("#3033 prints a Campus label-only role as stated text, never as a trade", () => {
     const input = buildResumeRenderInput(
-      { import_source: "campus", resume_profile: { ...TRACE, role_label: "BIM Modeller" } },
+      { import_source: "campus", resume_profile: { ...TRACE, role_label: "HVAC Design Engineer" } },
       "Asha Kumari",
       "classic",
       null,
       false,
       "worker",
     );
-    expect(input.canonicalRole).toBe("Campus role: BIM Modeller");
-    expect(input.profileHeadline).toContain("Campus role: BIM Modeller");
+    expect(input.canonicalRole).toBe("Campus role: HVAC Design Engineer");
+    expect(input.profileHeadline).toContain("Campus role: HVAC Design Engineer");
   });
 
   describe("a typed notice period the model's word cannot state (#2469)", () => {

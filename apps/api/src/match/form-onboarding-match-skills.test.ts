@@ -235,6 +235,9 @@ describe("the reachable set per mapped pack — every chip, exhaustively", () =>
     qp_dispatch_logistics: ["mskill_dispatch_logistics_executive"],
     qp_cae_fea: ["mskill_cae_analyst"],
     qp_piping_design: ["mskill_piping_designer"],
+    // #3278: the two Wave 4 design trades each reach their own skill.
+    qp_civil_structural_design: ["mskill_civil_structural_designer"],
+    qp_architectural_design: ["mskill_architectural_designer"],
   };
 
   it("pins every mapped pack", () => {

@@ -203,11 +203,11 @@ describe("GET /payer/posting-trades/catalogue", () => {
     }
   }, 30_000);
 
-  it("names all 60 in the web's shape once every switch is on", async () => {
+  it("names all 62 in the web's shape once every switch is on", async () => {
     release = releaseServiceFor(TRADE_CATALOGUE.map((e) => e.roleKind));
     const { body } = await get("/payer/posting-trades/catalogue");
     web.postingTradeCatalogueWireSchema.parse(body);
-    expect(kindsOf(body)).toHaveLength(60);
+    expect(kindsOf(body)).toHaveLength(62);
   }, 30_000);
 
   it("answers the 0198 seed (the 16) while the table is missing", async () => {

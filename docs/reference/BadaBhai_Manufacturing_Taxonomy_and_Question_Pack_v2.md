@@ -6183,6 +6183,242 @@ Live, untouched: T05 2D CAD Draughtsman.
    - Reason told to the worker: "Banaya hua project dikhata hai ki aap kya kar sakte hain."
    - Asked only when: `piping_experience` is at most 0
 
+## T61 · Civil / Structural Designer
+
+| Field | Value |
+|---|---|
+| Trade key | `civil_structural_designer` |
+| Department | Design |
+| Kind | Desk |
+| Status | NEW |
+| Form id | `qp_civil_structural_design` |
+| Profiling family | `fam_civil_structural_design` |
+| Base match skill | `civil_structural_designer` |
+| NCO-2015 | Bind: 2142.0200 Civil Engineer, Building; 2142.0300 Civil Engineer, Structural; 3118.0200 Draughtsperson, Civil; 3118.0500 Draughtsperson, Structural. Unit group(s): 2142 Civil Engineers; 3118 Draughtspersons |
+| Training route | ITI (CTS): Draughtsman (Civil), 2 years, NSQF 4; Draughtsman Mechanical, 2 years, NSQF 4 (adjacent). Engineers: Diploma in Civil Engineering (polytechnic, 3 years); B.E. / B.Tech Civil or Structural; M.E. / M.Tech Structural. Private CAD and BIM institutes for Revit, STAAD, ETABS and Tekla (commonest route) |
+| Pay by rung | Trainee ₹15,000–22,000 · Design Engineer ₹25,000–40,000 · Senior Design Engineer ₹40,000–65,000 · Lead / Project Engineer ₹60,000–95,000 · Design Head / Manager ₹90,000–1,50,000 per month (ESTIMATE) |
+| Ladder | Trainee `trainee` → Design Engineer `engineer` → Senior Design Engineer `senior_engineer` → Lead / Project Engineer `lead` → Design Head / Manager `supervisor` |
+| Confirmed from | `senior_engineer` |
+| Higher contact price from | `engineer` |
+| Related trades | 2D CAD Draughtsman (T05); 3D CAD Designer / Mechanical Design Engineer (T58) |
+| Typical employers | Design consultancies, EPC and construction companies, infrastructure and bridge consultants, steel fabrication and detailing offices, BIM services firms, builders and developers |
+
+**Words that lead here (Hinglish):** civil design, civil engineer, structural design, structural engineer, structural designer, bridge design, bridge designer, steel structure design, rcc design, building design, bim modeller, bim designer, revit modeller, cad drafter civil, civil draughtsman, civil draftsman, staad, etabs, tekla
+**Words that must NOT lead here:** "hvac" → HVAC Design Engineer (label only); "piping" → Piping Designer / Draughtsman; "autocad" alone → 2D CAD Draughtsman; "analysis" / "fea" alone → CAE / FEA Analyst; "interior" / "architect" → Architectural / Interior Designer
+**Chips that add a second match skill:** None
+**Résumé headline:** `Civil / Structural Designer · {level} · {experience} · {civil_work_area} · {civil_software} · {city}`
+
+### Questions (20)
+
+1. **`civil_experience`** (tier: easy; pick one; mandatory)
+   - Asks: "Civil ya structural design ka kitna tajurba hai?"
+   - Reason told to the worker: "Tajurbe ke hisaab se aage ke sawaal poochhe jaate hain."
+   - Chips (label → stored value): Fresher → `0`; 1 saal se kam → `0`; 1 se 3 saal → `2`; 3 se 5 saal → `4`; 5 se 10 saal → `7`; 10 saal se zyada → `12`
+2. **`civil_level`** (tier: easy; pick one; mandatory)
+   - Asks: "Design office me aap kya karte hain?"
+   - Reason told to the worker: "Level ke hisaab se sahi sawaal poochhe jaate hain."
+   - Chips (label → stored value): Trainee → `trainee`; Design Engineer → `engineer`; Senior Design Engineer → `senior_engineer`; Lead / Project Engineer → `lead`; Design Head / Manager → `supervisor`
+3. **`civil_senior_engineer_confirm`** (tier: easy; pick one)
+   - Asks: "Building ya bridge ka design calculation aap akele kar lete ho?"
+   - Reason told to the worker: "Akele design nikaalne wale senior ko alag kaam milta hai."
+   - Chips (label → stored value): Haan, akele kar leta hoon → `self`; Nahi, senior ke design par kaam karta hoon → `other`
+   - Asked only when: `civil_level` is one of senior_engineer
+4. **`civil_lead_confirm`** (tier: easy; pick one)
+   - Asks: "Design review ke baad drawing par final sign aapka hota hai?"
+   - Reason told to the worker: "Design release ki zimmedari lene wale lead ki alag maang hai."
+   - Chips (label → stored value): Haan, mera sign hota hai → `self`; Nahi, senior ya HOD ka hota hai → `other`
+   - Asked only when: `civil_level` is one of lead
+5. **`civil_team_confirm`** (tier: easy; free text)
+   - Asks: "Kitne designer aapke under hain aur kaunse project aap sambhalte hain?"
+   - Reason told to the worker: "Team sambhalne wale design head ko alag zimmedari milti hai."
+   - Asked only when: `civil_level` is one of supervisor
+6. **`civil_work_area`** (tier: medium; pick any; mandatory)
+   - Asks: "Aap kis structure ka design karte hain?"
+   - Reason told to the worker: "Structure ki line ke hisaab se sahi company dikhayi jaati hai."
+   - Chips (label → stored value): Building aur RCC structure → `building_rcc`; Steel structure → `steel_structure`; Bridge ya flyover → `bridge`; Industrial shed ya factory structure → `industrial_structure`; Water, drain ya site project → `site_infra`; BIM modelling aur coordination → `bim_modelling`; Inme se koi nahi → `unknown` (escape chip)
+7. **`civil_software`** (tier: medium; pick any; mandatory)
+   - Asks: "Design ke liye kaunsa software chalate hain?"
+   - Reason told to the worker: "Software ke hisaab se sahi kaam dikhaya jaata hai."
+   - Chips (label → stored value): AutoCAD → `autocad`; Revit → `revit`; STAAD Pro → `staad`; ETABS → `etabs`; SAP2000 → `sap_two_thousand`; Tekla Structures → `tekla`; Excel ya manual calculation → `manual_excel`; Koi aur software → `unknown` (escape chip)
+8. **`civil_drawing_work`** (tier: medium; pick any; core)
+   - Asks: "Drawing aur model ka kaunsa kaam khud karte hain?"
+   - Reason told to the worker: "Kaam ke naam se employer samajhta hai aap kya kar sakte hain."
+   - Chips (label → stored value): 2D drawing aur detailing → `two_d_detailing`; 3D model banana → `three_d_modelling`; Reinforcement detailing → `rebar_detailing`; Steel connection detailing → `steel_detailing`; BOQ aur quantity nikalna → `quantity_takeoff`; Site visit aur measurement → `site_measurement`; Inme se koi nahi → `unknown` (escape chip)
+9. **`civil_design_work`** (tier: medium; pick any; core)
+   - Asks: "Design ka kaunsa kaam aap khud karte hain?"
+   - Reason told to the worker: "Kaam ke naam se employer samajhta hai aap kya kar sakte hain."
+   - Chips (label → stored value): Load calculation → `load_calculation`; RCC design → `rcc_design`; Steel design → `steel_design`; Foundation design → `foundation_design`; Bridge ya culvert design → `bridge_design`; BIM model aur clash check → `bim_coordination`; Drawing revision aur update → `drawing_revision`; Inme se koi nahi → `unknown` (escape chip)
+10. **`civil_codes`** (tier: advanced; pick any)
+   - Asks: "Kaunse code aur standard ke hisaab se kaam kiya hai?"
+   - Reason told to the worker: "Code jaanne wale designer ki drawing bina galti ke nikalti hai."
+   - Chips (label → stored value): IS 456, RCC → `is_rcc`; IS 800, steel → `is_steel`; IS 1893, earthquake → `is_seismic`; IS 875, load → `is_load`; IRC, bridge → `irc_bridge`; NBC, building → `nbc`; Inme se koi nahi → `unknown` (escape chip)
+   - Asked only when: `civil_experience` is at least 2 OR `civil_level` is one of senior_engineer, lead, supervisor
+11. **`civil_structure_type`** (tier: advanced; pick any)
+   - Asks: "Kis tarah ke structure par kaam kiya hai?"
+   - Reason told to the worker: "Structure ka tajurba usi line ke employer dhoondhte hain."
+   - Chips (label → stored value): Multi-storey building → `building`; Industrial shed ya factory → `industrial_shed`; Bridge ya flyover → `bridge`; Water tank ya silo → `water_tank`; Road, drain ya site work → `site_infra`; Metro ya railway structure → `metro_rail`; Inme se koi nahi → `unknown` (escape chip)
+   - Asked only when: `civil_experience` is at least 2 OR `civil_level` is one of senior_engineer, lead, supervisor
+12. **`civil_analysis_work`** (tier: advanced; pick any)
+   - Asks: "Analysis aur design check ke liye kya karte hain?"
+   - Reason told to the worker: "Analysis jaanne wale designer par employer zyada bharosa karte hain."
+   - Chips (label → stored value): STAAD ya ETABS model → `staad_etabs_model`; SAP ya other analysis → `other_analysis`; Load combination banana → `load_combination`; Manual calculation sheet → `manual_calculation`; Design check ya peer review → `design_check`; Inme se koi nahi → `unknown` (escape chip)
+   - Asked only when: `civil_experience` is at least 2 OR `civil_level` is one of senior_engineer, lead, supervisor
+13. **`civil_bim_work`** (tier: advanced; pick any)
+   - Asks: "BIM ya 3D model par kaunse kaam karte hain?"
+   - Reason told to the worker: "BIM ka kaam jaanne wale designer ko bade project milte hain."
+   - Chips (label → stored value): Revit me model banana → `revit_modelling`; Clash detection → `clash_detection`; Family aur template banana → `family_template`; Rebar modelling → `rebar_modelling`; Shop drawing se model milana → `shop_drawing_model`; Model review aur coordination → `model_coordination`; Inme se koi nahi → `unknown` (escape chip)
+   - Asked only when: `civil_experience` is at least 2 OR `civil_level` is one of senior_engineer, lead, supervisor
+14. **`civil_site_exposure`** (tier: advanced; pick any)
+   - Asks: "Site par kaunsa kaam kiya hai?"
+   - Reason told to the worker: "Site dekh chuke designer ki drawing zyada practical hoti hai."
+   - Chips (label → stored value): Site visit aur naap → `site_visit`; Site query ka jawab → `site_query`; Contractor se drawing coordination → `contractor_coordination`; As-built drawing update → `as_built`; Site par design change → `site_change`; Site ka tajurba nahi → `unknown` (escape chip)
+   - Asked only when: `civil_experience` is at least 2 OR `civil_level` is one of senior_engineer, lead, supervisor
+15. **`civil_employer_type`** (tier: advanced; pick any)
+   - Asks: "Aapne kis tarah ki company me kaam kiya hai?"
+   - Reason told to the worker: "Company ke type se kaam ka tareeka samajh aata hai."
+   - Chips (label → stored value): Design consultancy → `consultancy`; Construction company → `construction`; EPC company → `epc`; Government ya PSU project → `government`; Builder ya developer → `builder_developer`; Manufacturing company ka design office → `captive_design`; Koi aur → `unknown` (escape chip)
+16. **`civil_validation_work`** (tier: advanced; pick any)
+   - Asks: "Design validate karne ke liye aap kya karte hain?"
+   - Reason told to the worker: "Design khud validate karne wale ko lead ka kaam diya jaata hai."
+   - Chips (label → stored value): Design calculation check → `calculation_check`; Drawing check ya peer review → `drawing_review`; Site measurement se match → `site_verification`; Load test ya proof check → `load_test`; Value engineering → `value_engineering`; Client ya consultant review → `client_review`; Inme se koi nahi → `unknown` (escape chip)
+   - Asked only when: `civil_experience` is at least 5 OR `civil_level` is one of lead, supervisor
+17. **`civil_project_ownership`** (tier: advanced; pick any)
+   - Asks: "Project me aap kaunsi zimmedari sambhalte hain?"
+   - Reason told to the worker: "Project sambhalne wale designer ko lead banaya jaata hai."
+   - Chips (label → stored value): Client se technical discussion → `client_discussion`; Cost aur quantity estimate → `cost_estimate`; Junior ki drawing check → `junior_check`; Vendor ya contractor follow-up → `vendor_followup`; Design change management → `change_management`; Approval coordinate → `approval_coordination`; Design standard banana → `design_standard`; Inme se koi nahi → `unknown` (escape chip)
+   - Asked only when: `civil_experience` is at least 5 OR `civil_level` is one of lead, supervisor
+18. **`civil_qualification_branch`** (tier: medium; pick one; core)
+   - Asks: "Aapki padhai kis branch ya course se hai?"
+   - Reason told to the worker: "Kai company branch dekhkar hi bulati hain."
+   - Chips (label → stored value): Diploma Civil → `diploma_civil`; B.Tech ya BE Civil → `btech_civil`; M.Tech Structural → `mtech_structural`; ITI Draughtsman Civil → `iti_civil_draughtsman`; Architecture degree → `architecture_degree`; Mechanical ya other engineering → `other_engineering`; B.Sc ya koi aur degree → `other_degree`; Sirf private CAD institute ka course → `private_institute`
+19. **`civil_training_exposure`** (tier: easy; pick any; core)
+   - Asks: "Padhai ke dauraan civil design ka kaunsa exposure mila hai?"
+   - Reason told to the worker: "Training ka exposure bhi tajurba hai, employer ise dekhte hain."
+   - Chips (label → stored value): Internship company me → `internship`; Apprenticeship → `apprenticeship`; College ka major project → `college_project`; Private CAD ya BIM course → `cad_course`; Site visit hi hua hai → `site_visit`; Kuch nahi → `unknown` (escape chip)
+   - Asked only when: `civil_experience` is at most 0
+20. **`civil_portfolio_work`** (tier: medium; free text)
+   - Asks: "College ya training me kya design project banaya tha? Apne shabdon me bataiye."
+   - Reason told to the worker: "Banaya hua project dikhata hai ki aap kya kar sakte hain."
+   - Asked only when: `civil_experience` is at most 0
+
+## T62 · Architectural / Interior Designer
+
+| Field | Value |
+|---|---|
+| Trade key | `architectural_designer` |
+| Department | Design |
+| Kind | Desk |
+| Status | NEW |
+| Form id | `qp_architectural_design` |
+| Profiling family | `fam_architectural_design` |
+| Base match skill | `architectural_designer` |
+| NCO-2015 | Bind: 2161.0100 Architect; 2161.9900 Building Architects, Other; 3118.0100 Draughtsperson, Architectural; 3432.0100 Interior Designer. Unit group(s): 2161 Architects; 3118 Draughtspersons |
+| Training route | ITI (CTS): Draughtsman (Civil), 2 years, NSQF 4 (adjacent). Diploma in Architecture (3 years); B.Arch (5 years); Interior design diploma or degree. Private CAD, BIM and visualisation institutes for Revit, SketchUp and 3ds Max (commonest route) |
+| Pay by rung | Trainee ₹15,000–22,000 · Designer ₹25,000–45,000 · Senior Designer ₹45,000–75,000 · Lead / Project Architect ₹70,000–1,10,000 · Studio Head / Manager ₹1,00,000–1,60,000 per month (ESTIMATE) |
+| Ladder | Trainee `trainee` → Designer `designer` → Senior Designer `senior_designer` → Lead / Project Architect `lead` → Studio Head / Manager `supervisor` |
+| Confirmed from | `senior_designer` |
+| Higher contact price from | `designer` |
+| Related trades | Interior Designer (live skill) |
+| Typical employers | Architecture firms, interior design studios, builders and developers, construction and PMC companies, 3D visualisation studios, facility and workplace design teams |
+
+**Words that lead here (Hinglish):** architect, architectural designer, architecture design, interior designer, interior design, 3d visualizer, architectural visualizer, revit designer, sketchup designer, space planning, working drawing, facade design, vaastu
+**Words that must NOT lead here:** "hvac" → HVAC Design Engineer (label only); "civil" / "structural" / "bridge" → Civil / Structural Designer; "autocad" alone → 2D CAD Draughtsman; "piping" → Piping Designer / Draughtsman; "3d cad" / "mechanical design" → 3D CAD Designer / Mechanical Design Engineer
+**Chips that add a second match skill:** None
+**Résumé headline:** `Architectural / Interior Designer · {level} · {experience} · {architectural_work_area} · {architectural_software} · {city}`
+
+### Questions (20)
+
+1. **`architectural_experience`** (tier: easy; pick one; mandatory)
+   - Asks: "Architecture ya interior design ka kitna tajurba hai?"
+   - Reason told to the worker: "Tajurbe ke hisaab se aage ke sawaal poochhe jaate hain."
+   - Chips (label → stored value): Fresher → `0`; 1 saal se kam → `0`; 1 se 3 saal → `2`; 3 se 5 saal → `4`; 5 se 10 saal → `7`; 10 saal se zyada → `12`
+2. **`architectural_level`** (tier: easy; pick one; mandatory)
+   - Asks: "Design office me aap kya karte hain?"
+   - Reason told to the worker: "Level ke hisaab se sahi sawaal poochhe jaate hain."
+   - Chips (label → stored value): Trainee → `trainee`; Architectural / Interior Designer → `designer`; Senior Designer → `senior_designer`; Lead / Project Architect → `lead`; Studio Head / Manager → `supervisor`
+3. **`architectural_senior_designer_confirm`** (tier: easy; pick one)
+   - Asks: "Concept se working drawing tak ka design aap akele nikaal lete ho?"
+   - Reason told to the worker: "Akele poora design nikaalne wale senior ko alag kaam milta hai."
+   - Chips (label → stored value): Haan, akele nikaal leta hoon → `self`; Nahi, senior ke concept par kaam karta hoon → `other`
+   - Asked only when: `architectural_level` is one of senior_designer
+4. **`architectural_lead_confirm`** (tier: easy; pick one)
+   - Asks: "Client approval ke baad final drawing par sign aapka hota hai?"
+   - Reason told to the worker: "Design release ki zimmedari lene wale lead ki alag maang hai."
+   - Chips (label → stored value): Haan, mera sign hota hai → `self`; Nahi, senior ya HOD ka hota hai → `other`
+   - Asked only when: `architectural_level` is one of lead
+5. **`architectural_team_confirm`** (tier: easy; free text)
+   - Asks: "Kitne designer aapke under hain aur kaunse project aap sambhalte hain?"
+   - Reason told to the worker: "Team sambhalne wale design head ko alag zimmedari milti hai."
+   - Asked only when: `architectural_level` is one of supervisor
+6. **`architectural_work_area`** (tier: medium; pick any; mandatory)
+   - Asks: "Aap kis tarah ke project ka design karte hain?"
+   - Reason told to the worker: "Project ki line ke hisaab se sahi company dikhayi jaati hai."
+   - Chips (label → stored value): Residential building → `residential`; Commercial office ya retail → `commercial`; Interior design → `interior_design`; Hotel ya restaurant → `hospitality`; Hospital ya clinic → `healthcare`; Industrial ya factory building → `industrial`; 3D visualisation → `visualisation`; Inme se koi nahi → `unknown` (escape chip)
+7. **`architectural_software`** (tier: medium; pick any; mandatory)
+   - Asks: "Design ke liye kaunsa software chalate hain?"
+   - Reason told to the worker: "Software ke hisaab se sahi kaam dikhaya jaata hai."
+   - Chips (label → stored value): AutoCAD → `autocad`; Revit → `revit`; SketchUp → `sketchup`; 3ds Max → `three_ds_max`; Photoshop → `photoshop`; Enscape ya Lumion → `rendering_software`; ArchiCAD ya Vectorworks → `other_bim`; Koi aur software → `unknown` (escape chip)
+8. **`architectural_drawing_work`** (tier: medium; pick any; core)
+   - Asks: "Drawing aur model ka kaunsa kaam khud karte hain?"
+   - Reason told to the worker: "Kaam ke naam se employer samajhta hai aap kya kar sakte hain."
+   - Chips (label → stored value): Concept sketch aur layout → `concept_layout`; 3D model banana → `three_d_modelling`; Working drawing aur detailing → `working_drawing`; Elevation aur section → `elevation_section`; BOQ aur material takeoff → `quantity_takeoff`; Site visit aur measurement → `site_measurement`; Inme se koi nahi → `unknown` (escape chip)
+9. **`architectural_design_work`** (tier: medium; pick any; core)
+   - Asks: "Design ka kaunsa kaam aap khud karte hain?"
+   - Reason told to the worker: "Kaam ke naam se employer samajhta hai aap kya kar sakte hain."
+   - Chips (label → stored value): Space planning → `space_planning`; Facade ya elevation design → `facade_design`; Interior layout → `interior_layout`; Material aur finish selection → `material_selection`; Furniture aur fixture layout → `furniture_layout`; Lighting aur electrical layout → `lighting_layout`; Client presentation → `client_presentation`; Inme se koi nahi → `unknown` (escape chip)
+10. **`architectural_codes`** (tier: advanced; pick any)
+   - Asks: "Kaunse code aur standard ke hisaab se kaam kiya hai?"
+   - Reason told to the worker: "Code jaanne wale designer ki drawing bina galti ke nikalti hai."
+   - Chips (label → stored value): NBC, building code → `nbc`; Municipal building bye-laws → `bye_laws`; Fire safety norm → `fire_norm`; Vaastu → `vaastu`; Green building standard → `green_building`; Universal accessibility norm → `accessibility`; Inme se koi nahi → `unknown` (escape chip)
+   - Asked only when: `architectural_experience` is at least 2 OR `architectural_level` is one of senior_designer, lead, supervisor
+11. **`architectural_project_type`** (tier: advanced; pick any)
+   - Asks: "Kis tarah ke project par kaam kiya hai?"
+   - Reason told to the worker: "Project ka tajurba usi line ke employer dhoondhte hain."
+   - Chips (label → stored value): Residential apartment → `residential`; Office ya commercial → `commercial`; Retail ya showroom → `retail`; Hotel ya restaurant → `hospitality`; Hospital ya clinic → `healthcare`; School ya college → `education`; Factory ya warehouse → `industrial`; Inme se koi nahi → `unknown` (escape chip)
+   - Asked only when: `architectural_experience` is at least 2 OR `architectural_level` is one of senior_designer, lead, supervisor
+12. **`architectural_bim_work`** (tier: advanced; pick any)
+   - Asks: "BIM ya 3D model par kaunse kaam karte hain?"
+   - Reason told to the worker: "BIM ka kaam jaanne wale designer ko bade project milte hain."
+   - Chips (label → stored value): Revit me model banana → `revit_modelling`; Clash detection → `clash_detection`; Family aur template banana → `family_template`; Sheet aur drawing setup → `sheet_setup`; Model review aur coordination → `model_coordination`; 3D walkthrough banana → `walkthrough`; Inme se koi nahi → `unknown` (escape chip)
+   - Asked only when: `architectural_experience` is at least 2 OR `architectural_level` is one of senior_designer, lead, supervisor
+13. **`architectural_visualisation`** (tier: advanced; pick any)
+   - Asks: "Render aur visualisation ka kaunsa kaam karte hain?"
+   - Reason told to the worker: "Visualisation jaanne wale designer ka portfolio mazboot hota hai."
+   - Chips (label → stored value): 3D model se view banana → `view_setup`; Material aur texture lagana → `material_texture`; Lighting setup → `lighting_setup`; Camera aur composition → `camera_composition`; Render engine chalana → `render_engine`; Post editing → `post_edit`; Inme se koi nahi → `unknown` (escape chip)
+   - Asked only when: `architectural_experience` is at least 2 OR `architectural_level` is one of senior_designer, lead, supervisor
+14. **`architectural_site_exposure`** (tier: advanced; pick any)
+   - Asks: "Site ya execution par kaunsa kaam kiya hai?"
+   - Reason told to the worker: "Site dekh chuke designer ki drawing zyada practical hoti hai."
+   - Chips (label → stored value): Site visit aur measurement → `site_visit`; Site query ka jawab → `site_query`; Contractor ya vendor coordination → `vendor_coordination`; As-built drawing update → `as_built`; Material sample approval → `material_approval`; Site ka tajurba nahi → `unknown` (escape chip)
+   - Asked only when: `architectural_experience` is at least 2 OR `architectural_level` is one of senior_designer, lead, supervisor
+15. **`architectural_employer_type`** (tier: advanced; pick any)
+   - Asks: "Aapne kis tarah ki company me kaam kiya hai?"
+   - Reason told to the worker: "Company ke type se kaam ka tareeka samajh aata hai."
+   - Chips (label → stored value): Architecture firm → `architecture_firm`; Interior design studio → `interior_studio`; Construction company → `construction`; Builder ya developer → `builder_developer`; PMC ya project consultant → `pmc`; Manufacturing company ka design office → `captive_design`; Koi aur → `unknown` (escape chip)
+16. **`architectural_validation_work`** (tier: advanced; pick any)
+   - Asks: "Design ko finalise karne se pehle kya check karte hain?"
+   - Reason told to the worker: "Design khud check karne wale ko lead ka kaam diya jaata hai."
+   - Chips (label → stored value): Drawing coordination check → `drawing_coordination`; Building code check → `code_check`; Site measurement se match → `site_verification`; Cost aur area check → `cost_area_check`; Client feedback lagana → `client_feedback`; Peer review → `peer_review`; Inme se koi nahi → `unknown` (escape chip)
+   - Asked only when: `architectural_experience` is at least 5 OR `architectural_level` is one of lead, supervisor
+17. **`architectural_project_ownership`** (tier: advanced; pick any)
+   - Asks: "Project me aap kaunsi zimmedari sambhalte hain?"
+   - Reason told to the worker: "Project sambhalne wale designer ko lead banaya jaata hai."
+   - Chips (label → stored value): Client se design discussion → `client_discussion`; Consultant coordination → `consultant_coordination`; Junior ki drawing check → `junior_check`; Vendor aur site follow-up → `vendor_followup`; Approval coordinate → `approval_coordination`; Team aur timeline manage → `team_timeline`; Design standard banana → `design_standard`; Inme se koi nahi → `unknown` (escape chip)
+   - Asked only when: `architectural_experience` is at least 5 OR `architectural_level` is one of lead, supervisor
+18. **`architectural_qualification_branch`** (tier: medium; pick one; core)
+   - Asks: "Aapki padhai kis branch ya course se hai?"
+   - Reason told to the worker: "Kai company branch dekhkar hi bulati hain."
+   - Chips (label → stored value): B.Arch → `b_arch`; Diploma Architecture → `diploma_arch`; Interior design degree ya diploma → `interior_degree`; Civil engineering → `civil_engineering`; B.Tech ya BE other → `other_engineering`; ITI Draughtsman Civil → `iti_draughtsman`; B.Sc ya koi aur degree → `other_degree`; Sirf private CAD institute ka course → `private_institute`
+19. **`architectural_training_exposure`** (tier: easy; pick any; core)
+   - Asks: "Padhai ke dauraan design ka kaunsa exposure mila hai?"
+   - Reason told to the worker: "Training ka exposure bhi tajurba hai, employer ise dekhte hain."
+   - Chips (label → stored value): Internship firm me → `internship`; Apprenticeship → `apprenticeship`; College ka major project → `college_project`; Private CAD ya BIM course → `cad_course`; Site visit hi hua hai → `site_visit`; Kuch nahi → `unknown` (escape chip)
+   - Asked only when: `architectural_experience` is at most 0
+20. **`architectural_portfolio_work`** (tier: medium; free text)
+   - Asks: "College ya training me kya design project banaya tha? Apne shabdon me bataiye."
+   - Reason told to the worker: "Banaya hua project dikhata hai ki aap kya kar sakte hain."
+   - Asked only when: `architectural_experience` is at most 0
+
 
 ---
 

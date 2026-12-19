@@ -26,6 +26,9 @@ describe("instituteCourseMatchSkills", () => {
     ["Mastercam", "mskill_cam_programmer"],
     ["SolidWorks", "mskill_cad_designer_3d"],
     ["AutoCAD Mechanical", "mskill_designer"],
+    // #3278: Revit and Staad map to the civil/structural design trade.
+    ["Revit", "mskill_civil_structural_designer"],
+    ["Staad Pro", "mskill_civil_structural_designer"],
   ])("maps %s to %s with its industry", (course, skillId) => {
     expect(instituteCourseMatchSkills(course, ALL)).toEqual([
       { skillId, industryId: getMatchSkill(skillId)!.industryId },
@@ -55,13 +58,13 @@ describe("instituteCourseMatchSkills", () => {
     expect(skills("Robotics", ALL)).toEqual(["mskill_robot_operator_programmer"]);
     expect(skills("Robotics", LIVE)).toEqual([]);
     expect(skills("ArtCAM, CNC", LIVE)).toEqual(["mskill_cnc_turner"]);
+    expect(skills("Revit", LIVE)).toEqual([]);
     // A skill live before v2 passes: the grant a SolidWorks student gets today is unchanged.
     expect(skills("SolidWorks", LIVE)).toEqual(["mskill_cad_designer_3d"]);
   });
 
-  it("maps an unknown, label-only, empty or missing course to none", () => {
+  it("maps an unknown, empty or missing course to none", () => {
     expect(skills("Spoken English")).toEqual([]);
-    expect(skills("Revit")).toEqual([]);
     expect(skills("")).toEqual([]);
     expect(skills(null)).toEqual([]);
     expect(skills(undefined)).toEqual([]);

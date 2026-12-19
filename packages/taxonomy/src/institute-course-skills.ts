@@ -12,8 +12,8 @@ import { RVM_COURSE_ROWS, campusTradeEntry, rvmCourseTrades } from "./campus-tra
  * course gives its trade at level `trainee` (not confirmed), and a student with two courses gets
  * both. "CNC" is the CNC Turner, never the CNC Programmer.
  *
- * A course with no row, a "label only" course (Revit, Staad), or a course whose trade is new in
- * CEO pack v2 and companies cannot post yet (#3002 switch off) gives nothing; a skill live before
+ * A course with no row, or a course whose trade is new and companies cannot post yet (#3002 switch
+ * off) gives nothing; a skill live before
  * v2 always passes (`CAMPUS_PRE_V2_SKILLS`). The grant is still stored and lets that company
  * open him; he has no card in its search until his course gives a released trade.
  */
