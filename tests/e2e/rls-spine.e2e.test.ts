@@ -388,6 +388,10 @@ const LOCKED_TABLES = [
   // #3240: Campus admin SSO links (which BadaBhai admin is which Campus admin, who owns the role,
   // the session epoch). RLS+FORCE+REVOKE in the hand-written tail of `*_admin_campus_sso`.
   "admin_campus_links",
+  // #3242: per-admin row scopes (the scope mode/sync clock and the assigned company/job ids).
+  // RLS+FORCE+REVOKE in the hand-written tail of `*_admin_scope`.
+  "admin_access_scopes",
+  "admin_scope_grants",
 ] as const;
 
 // The three network-reachable PostgREST roles Supabase ships.

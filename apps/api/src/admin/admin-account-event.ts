@@ -2,7 +2,7 @@ import type { Database } from "@badabhai/db";
 import type { PayloadInputOf } from "@badabhai/event-schema";
 import type { RequestContext } from "../common/request-context";
 import type { EventsService } from "../events/events.service";
-import type { AdminActionCode } from "./admin-actions.service";
+import type { AdminActionCode } from "./admin-action-codes";
 
 export interface AdminAccountActionInput {
   /** Who acted — the session admin, or (unauthenticated reset) the admin the code proved. */

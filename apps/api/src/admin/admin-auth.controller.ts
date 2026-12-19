@@ -25,6 +25,7 @@ import { AdminAuthService } from "./admin-auth.service";
 import { AdminPasswordService } from "./admin-password.service";
 import { AdminMfaSelfService } from "./admin-mfa-self.service";
 import { capabilitiesFor } from "./admin-capabilities";
+import { adminDataScopeOf } from "./admin-data-scope";
 import {
   AdminLoginRequestSchema,
   AdminLoginVerifySchema,
@@ -123,7 +124,9 @@ export class AdminAuthController {
     @Body(new ZodValidationPipe(AdminPasswordLoginSchema)) dto: AdminPasswordLoginDto,
     @Req() req: Request,
     @Ctx() ctx: RequestContext,
-  ): Promise<AdminPasswordChangeRequiredResponse | AdminMfaRequiredResponse | AdminSessionResponse> {
+  ): Promise<
+    AdminPasswordChangeRequiredResponse | AdminMfaRequiredResponse | AdminSessionResponse
+  > {
     await this.assertWithinIpCap(req);
     return this.passwords.loginWithPassword(dto, ctx);
   }
@@ -221,7 +224,9 @@ export class AdminAuthController {
       admin_id: admin.id,
       role: admin.role,
       capabilities: capabilitiesFor(admin.role),
-      // 0144 — has_password / must_change_password / mfa_enabled, read from the live row.
+      // #3242 — mode only (ids/counts stay server-side; the UI renders scoped nav/empty states).
+      scope: { mode: adminDataScopeOf(admin).mode },
+      // 0144 - has_password / must_change_password / mfa_enabled, read from the live row.
       ...(await this.auth.accountFlags(admin.id)),
     };
   }

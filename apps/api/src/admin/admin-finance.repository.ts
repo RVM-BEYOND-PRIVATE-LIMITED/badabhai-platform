@@ -12,6 +12,7 @@ import {
 import { DATABASE } from "../database/database.module";
 import type { EntityCursor } from "./admin-entities.cursor";
 import { ADMIN_TOP_BALANCES } from "./admin-finance.dto";
+import { ADMIN_DATA_SCOPE_ALL, companyScopeSql, type AdminDataScope } from "./admin-data-scope";
 import type {
   AdminBalanceRow,
   AdminLedgerRow,
@@ -55,10 +56,13 @@ export class AdminFinanceRepository {
   // ---- credit balances ----------------------------------------------------
 
   /** Total credits held across every payer — the platform's outstanding liability. */
-  async outstandingCredits(): Promise<{ credits: number; payers: number }> {
+  async outstandingCredits(
+    scope: AdminDataScope = ADMIN_DATA_SCOPE_ALL,
+  ): Promise<{ credits: number; payers: number }> {
     const rows = await this.db
       .select({ total: sum(payerCredits.balance), payers: count() })
-      .from(payerCredits);
+      .from(payerCredits)
+      .where(scope.mode === "assigned" ? companyScopeSql(scope, payerCredits.payerId) : undefined);
     return {
       // `sum` returns a numeric STRING (or null on an empty table) — coerce explicitly
       // rather than letting `"0"` reach the UI as a string that renders but never adds up.
@@ -68,7 +72,10 @@ export class AdminFinanceRepository {
   }
 
   /** The largest balances. Bounded — a summary, never an export. */
-  async topBalances(limit = ADMIN_TOP_BALANCES): Promise<AdminBalanceRow[]> {
+  async topBalances(
+    limit = ADMIN_TOP_BALANCES,
+    scope: AdminDataScope = ADMIN_DATA_SCOPE_ALL,
+  ): Promise<AdminBalanceRow[]> {
     const rows = await this.db
       .select({
         payerId: payerCredits.payerId,
@@ -80,6 +87,7 @@ export class AdminFinanceRepository {
       })
       .from(payerCredits)
       .leftJoin(payers, eq(payers.id, payerCredits.payerId))
+      .where(scope.mode === "assigned" ? companyScopeSql(scope, payerCredits.payerId) : undefined)
       .orderBy(desc(payerCredits.balance), desc(payerCredits.payerId))
       .limit(limit);
     return rows.map((r) => ({
@@ -92,7 +100,10 @@ export class AdminFinanceRepository {
   // ---- ledger -------------------------------------------------------------
 
   /** Credit movement grouped by reason over a window. */
-  async ledgerByReason(since: Date): Promise<AdminReasonBucket[]> {
+  async ledgerByReason(
+    since: Date,
+    scope: AdminDataScope = ADMIN_DATA_SCOPE_ALL,
+  ): Promise<AdminReasonBucket[]> {
     const rows = await this.db
       .select({
         reason: creditLedger.reason,
@@ -110,7 +121,11 @@ export class AdminFinanceRepository {
         amountInr: sql<string>`coalesce(sum(${creditLedger.priceInr}), 0)`,
       })
       .from(creditLedger)
-      .where(gte(creditLedger.createdAt, since))
+      .where(
+        scope.mode === "assigned"
+          ? and(gte(creditLedger.createdAt, since), companyScopeSql(scope, creditLedger.payerId))
+          : gte(creditLedger.createdAt, since),
+      )
       .groupBy(creditLedger.reason);
 
     return rows.map((r) => ({
@@ -125,8 +140,10 @@ export class AdminFinanceRepository {
     filter: { payerId?: string; reason?: string },
     cursor: EntityCursor | null,
     limit: number,
+    scope: AdminDataScope = ADMIN_DATA_SCOPE_ALL,
   ): Promise<AdminLedgerRow[]> {
     const clauses: SQL[] = [];
+    if (scope.mode === "assigned") clauses.push(companyScopeSql(scope, creditLedger.payerId));
     if (filter.payerId) clauses.push(eq(creditLedger.payerId, filter.payerId));
     if (filter.reason) clauses.push(eq(creditLedger.reason, filter.reason as never));
     if (cursor) {
@@ -171,6 +188,7 @@ export class AdminFinanceRepository {
   /** Order counts + amounts by status over a window. */
   async ordersByStatus(
     since: Date,
+    scope: AdminDataScope = ADMIN_DATA_SCOPE_ALL,
   ): Promise<Array<{ status: string; count: number; amountInr: number; credits: number }>> {
     const rows = await this.db
       .select({
@@ -180,7 +198,11 @@ export class AdminFinanceRepository {
         credits: sql<string>`coalesce(sum(${paymentOrders.creditsGranted}), 0)`,
       })
       .from(paymentOrders)
-      .where(gte(paymentOrders.createdAt, since))
+      .where(
+        scope.mode === "assigned"
+          ? and(gte(paymentOrders.createdAt, since), companyScopeSql(scope, paymentOrders.payerId))
+          : gte(paymentOrders.createdAt, since),
+      )
       .groupBy(paymentOrders.status);
 
     return rows.map((r) => ({
@@ -195,8 +217,10 @@ export class AdminFinanceRepository {
     filter: { payerId?: string; status?: string },
     cursor: EntityCursor | null,
     limit: number,
+    scope: AdminDataScope = ADMIN_DATA_SCOPE_ALL,
   ): Promise<AdminOrderRow[]> {
     const clauses: SQL[] = [];
+    if (scope.mode === "assigned") clauses.push(companyScopeSql(scope, paymentOrders.payerId));
     if (filter.payerId) clauses.push(eq(paymentOrders.payerId, filter.payerId));
     if (filter.status) clauses.push(eq(paymentOrders.status, filter.status as never));
     if (cursor) {

@@ -7,6 +7,8 @@ import {
   CampusAdminEventsGuard,
 } from "./campus-admin-events.controller";
 import { CampusAdminEventsService } from "./campus-admin-events.service";
+import { CampusAdminScopesController } from "./campus-admin-scopes.controller";
+import { CampusAdminScopesService } from "./campus-admin-scopes.service";
 
 /**
  * #3240 / ADR-0074 §6 — the Campus admin-events receiver. A leaf above AdminModule (its admin and
@@ -14,7 +16,7 @@ import { CampusAdminEventsService } from "./campus-admin-events.service";
  */
 @Module({
   imports: [AdminModule, CampusLinkModule, EventsModule],
-  controllers: [CampusAdminEventsController],
-  providers: [CampusAdminEventsGuard, CampusAdminEventsService],
+  controllers: [CampusAdminEventsController, CampusAdminScopesController],
+  providers: [CampusAdminEventsGuard, CampusAdminEventsService, CampusAdminScopesService],
 })
 export class CampusAdminEventsModule {}

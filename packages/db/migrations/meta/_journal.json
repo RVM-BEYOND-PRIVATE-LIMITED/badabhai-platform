@@ -1472,6 +1472,13 @@
       "when": 1797578575477,
       "tag": "0209_payer_account_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 210,
+      "version": "7",
+      "when": 1797659047468,
+      "tag": "0210_admin_scope",
+      "breakpoints": true
     }
   ]
 }

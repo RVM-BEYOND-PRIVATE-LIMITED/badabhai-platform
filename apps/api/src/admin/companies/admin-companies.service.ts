@@ -17,6 +17,7 @@ import { PayersRepository } from "../../payers/payers.repository";
 import { PayerOrgsRepository } from "../../payers/payer-orgs.repository";
 import { PayerSessionService } from "../../payers/payer-session.service";
 import type { AuthenticatedAdmin } from "../admin-auth.guard";
+import { adminDataScopeOf } from "../admin-data-scope";
 import { ADMIN_ACTION_CODES, type AdminActionCode } from "../admin-action-codes";
 import { AdminActionsRepository } from "../admin-actions.repository";
 import { AdminIdentityService } from "../admin-identity.service";
@@ -116,12 +117,12 @@ export class AdminCompaniesService {
       filter.nameTokens = tokens.perKey.filter((k) => k.hashes.length > 0);
     }
 
-    const { rows, total } = await this.repo.listCompanies(
-      filter,
-      dto.sort,
-      (dto.page - 1) * dto.page_size,
-      dto.page_size,
-    );
+    const scope = adminDataScopeOf(admin);
+    const offset = (dto.page - 1) * dto.page_size;
+    const { rows, total } =
+      scope.mode === "assigned"
+        ? await this.repo.listCompanies(filter, dto.sort, offset, dto.page_size, scope)
+        : await this.repo.listCompanies(filter, dto.sort, offset, dto.page_size);
     const members = await this.repo.listMembers(
       rows.flatMap((r) => (r.orgId === null ? [] : [r.orgId])),
     );
@@ -148,7 +149,11 @@ export class AdminCompaniesService {
     id: string,
     ctx: RequestContext,
   ): Promise<AdminCompanyDetail> {
-    const row = await this.repo.findCompany(id);
+    const scope = adminDataScopeOf(admin);
+    const row =
+      scope.mode === "assigned"
+        ? await this.repo.findCompany(id, undefined, scope)
+        : await this.repo.findCompany(id);
     if (!row) throw new NotFoundException("Company not found");
     const members = await this.repo.listMembers(row.orgId === null ? [] : [row.orgId]);
     const profile = await this.repo.findProfile(row.role, id);

@@ -1,6 +1,10 @@
 import "reflect-metadata";
 import { describe, it, expect, vi } from "vitest";
-import { UnauthorizedException, type ExecutionContext } from "@nestjs/common";
+import {
+  ServiceUnavailableException,
+  UnauthorizedException,
+  type ExecutionContext,
+} from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import type { Queue } from "bullmq";
 import type { ServerConfig } from "@badabhai/config";
@@ -66,7 +70,10 @@ function makeSessionService(
   // simulate an in-flight suspend/demote.
   const admin = makeAdminRepo(live);
   return {
-    svc: new AdminSessionService(config, jwt, queue, admin.repo, { isCampusOwned: async () => false, findByAdminId: async () => undefined } as never),
+    svc: new AdminSessionService(config, jwt, queue, admin.repo, {
+      isCampusOwned: async () => false,
+      findByAdminId: async () => undefined,
+    } as never),
     jwt,
     redis,
     live: admin.state,
@@ -98,8 +105,16 @@ describe("AdminSessionService — audience pin + own namespace (horizontal isola
   it("REJECTS a token signed with the WORKER/PAYER secret (wrong signature → null)", async () => {
     // A token that LOOKS like an admin token (typ:"admin") but is signed with the worker/payer
     // secret must not validate — the admin session uses its OWN secret.
-    const foreignJwt = new JwtService({ secret: WORKER_PAYER_SECRET, signOptions: { algorithm: "HS256" } });
-    const forged = await foreignJwt.signAsync({ sub: ADMIN_ID, sid: "s", typ: "admin", role: "super_admin" });
+    const foreignJwt = new JwtService({
+      secret: WORKER_PAYER_SECRET,
+      signOptions: { algorithm: "HS256" },
+    });
+    const forged = await foreignJwt.signAsync({
+      sub: ADMIN_ID,
+      sid: "s",
+      typ: "admin",
+      role: "super_admin",
+    });
     const { svc } = makeSessionService(ADMIN_SECRET);
     expect(await svc.validateAndTouch(forged)).toBeNull();
   });
@@ -110,7 +125,12 @@ describe("AdminSessionService — audience pin + own namespace (horizontal isola
     const { svc, jwt } = makeSessionService(ADMIN_SECRET);
     const workerShaped = await jwt.signAsync({ sub: ADMIN_ID, sid: "s", typ: "worker" });
     expect(await svc.validateAndTouch(workerShaped)).toBeNull();
-    const payerShaped = await jwt.signAsync({ sub: ADMIN_ID, sid: "s", typ: "payer", role: "agent" });
+    const payerShaped = await jwt.signAsync({
+      sub: ADMIN_ID,
+      sid: "s",
+      typ: "payer",
+      role: "agent",
+    });
     expect(await svc.validateAndTouch(payerShaped)).toBeNull();
   });
 
@@ -140,7 +160,10 @@ describe("AdminSessionService — live status/role re-read (H1, in-flight)", () 
     const { svc, live } = makeSessionService(ADMIN_SECRET, { status: "active", role: "ops_admin" });
     const { token } = await svc.create(ADMIN_ID, "ops_admin", 0);
     // While the session is live, the admin is suspended in the SoR.
-    expect(await svc.validateAndTouch(token)).toMatchObject({ adminId: ADMIN_ID, role: "ops_admin" });
+    expect(await svc.validateAndTouch(token)).toMatchObject({
+      adminId: ADMIN_ID,
+      role: "ops_admin",
+    });
     live.status = "suspended";
     // Next request: the Redis blob + JWT still say active/ops_admin, but the live row wins → null.
     expect(await svc.validateAndTouch(token)).toBeNull();
@@ -161,7 +184,10 @@ describe("AdminSessionService — live status/role re-read (H1, in-flight)", () 
   });
 
   it("returns the CURRENT role from the row — a super_admin→analyst demotion is live (downgraded)", async () => {
-    const { svc, live } = makeSessionService(ADMIN_SECRET, { status: "active", role: "super_admin" });
+    const { svc, live } = makeSessionService(ADMIN_SECRET, {
+      status: "active",
+      role: "super_admin",
+    });
     const { token } = await svc.create(ADMIN_ID, "super_admin", 0);
     expect(await svc.validateAndTouch(token)).toMatchObject({ role: "super_admin" });
     // Demote in the SoR while the session is live; the JWT/Redis still say super_admin.
@@ -174,7 +200,9 @@ describe("AdminSessionService — live status/role re-read (H1, in-flight)", () 
   it("the guard 401s an in-flight suspended admin (end-to-end through AdminAuthGuard)", async () => {
     const { svc, live } = makeSessionService(ADMIN_SECRET, { status: "active", role: "ops_admin" });
     const { token } = await svc.create(ADMIN_ID, "ops_admin", 0);
-    const guard = new AdminAuthGuard(svc, config);
+    const guard = new AdminAuthGuard(svc, config, {
+      resolve: async () => ({ mode: "all" as const }),
+    } as never);
     const { ctx } = ctxWithAuth(`Bearer ${token}`);
     expect(await guard.canActivate(ctx)).toBe(true); // still active
     live.status = "suspended";
@@ -182,9 +210,14 @@ describe("AdminSessionService — live status/role re-read (H1, in-flight)", () 
   });
 
   it("the guard attaches the DEMOTED role to req.admin so AdminRolesGuard downgrades live", async () => {
-    const { svc, live } = makeSessionService(ADMIN_SECRET, { status: "active", role: "super_admin" });
+    const { svc, live } = makeSessionService(ADMIN_SECRET, {
+      status: "active",
+      role: "super_admin",
+    });
     const { token } = await svc.create(ADMIN_ID, "super_admin", 0);
-    const guard = new AdminAuthGuard(svc, config);
+    const guard = new AdminAuthGuard(svc, config, {
+      resolve: async () => ({ mode: "all" as const }),
+    } as never);
     const req: {
       header: (name: string) => string | undefined;
       admin?: { id: string; role: AdminRole; sid: string };
@@ -205,32 +238,74 @@ describe("AdminAuthGuard — fail closed", () => {
   it("ALLOWS a request bearing a valid admin token and attaches req.admin", async () => {
     const { svc } = makeSessionService(ADMIN_SECRET);
     const { token } = await svc.create(ADMIN_ID, "support", 0);
-    const guard = new AdminAuthGuard(svc, config);
+    const guard = new AdminAuthGuard(svc, config, {
+      resolve: async () => ({ mode: "all" as const }),
+    } as never);
     const { ctx } = ctxWithAuth(`Bearer ${token}`);
     expect(await guard.canActivate(ctx)).toBe(true);
   });
 
   it("REJECTS (401) a missing Authorization header", async () => {
     const { svc } = makeSessionService(ADMIN_SECRET);
-    const guard = new AdminAuthGuard(svc, config);
+    const guard = new AdminAuthGuard(svc, config, {
+      resolve: async () => ({ mode: "all" as const }),
+    } as never);
     const { ctx } = ctxWithAuth(undefined);
     await expect(guard.canActivate(ctx)).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   it("REJECTS (401) a malformed Authorization header (not Bearer)", async () => {
     const { svc } = makeSessionService(ADMIN_SECRET);
-    const guard = new AdminAuthGuard(svc, config);
+    const guard = new AdminAuthGuard(svc, config, {
+      resolve: async () => ({ mode: "all" as const }),
+    } as never);
     const { ctx } = ctxWithAuth("Basic abc");
     await expect(guard.canActivate(ctx)).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   it("REJECTS (401) a token signed with the worker/payer secret (horizontal isolation at the guard)", async () => {
-    const foreignJwt = new JwtService({ secret: WORKER_PAYER_SECRET, signOptions: { algorithm: "HS256" } });
-    const forged = await foreignJwt.signAsync({ sub: ADMIN_ID, sid: "s", typ: "admin", role: "super_admin" });
+    const foreignJwt = new JwtService({
+      secret: WORKER_PAYER_SECRET,
+      signOptions: { algorithm: "HS256" },
+    });
+    const forged = await foreignJwt.signAsync({
+      sub: ADMIN_ID,
+      sid: "s",
+      typ: "admin",
+      role: "super_admin",
+    });
     const { svc } = makeSessionService(ADMIN_SECRET);
-    const guard = new AdminAuthGuard(svc, config);
+    const guard = new AdminAuthGuard(svc, config, {
+      resolve: async () => ({ mode: "all" as const }),
+    } as never);
     const { ctx } = ctxWithAuth(`Bearer ${forged}`);
     await expect(guard.canActivate(ctx)).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it("attaches the resolved row scope and fails closed (503) when the scope lookup throws (#3242)", async () => {
+    const { svc } = makeSessionService(ADMIN_SECRET);
+    const { token } = await svc.create(ADMIN_ID, "analyst", 0);
+    const assigned = { mode: "assigned" as const, companyIds: ["c1"], jobIds: [] };
+    const req: {
+      header: (name: string) => string | undefined;
+      admin?: { id: string; role: AdminRole; sid: string; scope?: unknown };
+    } = {
+      header: (name: string) => (name === "authorization" ? `Bearer ${token}` : undefined),
+    };
+    const res = { setHeader: vi.fn() };
+    const ctx = {
+      switchToHttp: () => ({ getRequest: () => req, getResponse: () => res }),
+    } as unknown as ExecutionContext;
+    const guard = new AdminAuthGuard(svc, config, { resolve: async () => assigned } as never);
+    await guard.canActivate(ctx);
+    expect(req.admin?.scope).toEqual(assigned);
+
+    const failing = new AdminAuthGuard(svc, config, {
+      resolve: async () => {
+        throw new Error("scope db down");
+      },
+    } as never);
+    await expect(failing.canActivate(ctx)).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });
 
@@ -238,7 +313,9 @@ describe("AdminAuthGuard — credential epoch (security review B2)", () => {
   it("attaches the VALIDATED epoch to req.admin (what /admin/refresh re-mints with)", async () => {
     const { svc } = makeSessionService(ADMIN_SECRET);
     const { token } = await svc.create(ADMIN_ID, "support", 0);
-    const guard = new AdminAuthGuard(svc, config);
+    const guard = new AdminAuthGuard(svc, config, {
+      resolve: async () => ({ mode: "all" as const }),
+    } as never);
     const req: {
       header: (name: string) => string | undefined;
       admin?: { id: string; role: AdminRole; sid: string; passwordEpoch: number };
@@ -264,7 +341,9 @@ describe("AdminAuthGuard — credential epoch (security review B2)", () => {
       remainingSeconds: 60,
       passwordEpoch: 1_793_700_000_500,
     });
-    const guard = new AdminAuthGuard(svc, shortConfig);
+    const guard = new AdminAuthGuard(svc, shortConfig, {
+      resolve: async () => ({ mode: "all" as const }),
+    } as never);
     const { ctx, res } = ctxWithAuth(`Bearer ${token}`);
     await guard.canActivate(ctx);
     expect(mint).toHaveBeenCalledWith(ADMIN_ID, "sid-1", "support", 1_793_700_000_500);

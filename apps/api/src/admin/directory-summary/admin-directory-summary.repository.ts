@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { sql as dsql } from "drizzle-orm";
 import type { Database } from "@badabhai/db";
 import { DATABASE } from "../../database/database.module";
+import { ADMIN_DATA_SCOPE_ALL, companyScopeSql, type AdminDataScope } from "../admin-data-scope";
 import type {
   AdminCandidatesSummary,
   AdminCompaniesSummary,
@@ -26,7 +27,9 @@ const asCount = (v: unknown) => Number(v ?? 0);
 export class AdminDirectorySummaryRepository {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
 
-  async companiesSummary(): Promise<AdminCompaniesSummary> {
+  async companiesSummary(
+    scope: AdminDataScope = ADMIN_DATA_SCOPE_ALL,
+  ): Promise<AdminCompaniesSummary> {
     const rows = (await this.db.execute(dsql`
       WITH root AS (
         SELECT p.id, p.role, p.status,
@@ -43,6 +46,7 @@ export class AdminDirectorySummaryRepository {
             AND pm.status = 'active'
             AND mo.root_payer_id <> p.id
         )
+        AND ${companyScopeSql(scope, dsql`p.id`)}
       )
       SELECT 'kind' AS dim, role::text AS key, count(*)::int AS count FROM root GROUP BY role
       UNION ALL
@@ -201,7 +205,9 @@ export class AdminDirectorySummaryRepository {
       FROM admin_candidate_index GROUP BY 2
     `)) as unknown as Row[];
     const buckets = (dim: string): CountBucket[] =>
-      idxRows.filter((r) => r.dim === dim).map((r) => ({ key: String(r.key), count: asCount(r.count) }));
+      idxRows
+        .filter((r) => r.dim === dim)
+        .map((r) => ({ key: String(r.key), count: asCount(r.count) }));
 
     return {
       total: asCount(totals.total),

@@ -10,6 +10,7 @@ import { AdminRepository } from "../admin.repository";
 import { AdminActionsService } from "../admin-actions.service";
 import { AdminActionsRepository } from "../admin-actions.repository";
 import { AdminErasureReasonCheck } from "../admin-details-erasure";
+import { AdminScopeRepository } from "../admin-scope.repository";
 import { AdminCampusLinkRepository } from "./admin-campus-link.repository";
 import { CampusAdminEventsService, type CampusAdminEvent } from "./campus-admin-events.service";
 import { AdminSsoService } from "./admin-sso.service";
@@ -55,7 +56,13 @@ describe.skipIf(!RUN)("Campus admin SSO (#3240) — against real Postgres", () =
     const made = await admins.createPendingFromCampus({ email, name: "Campus Staff", role });
     created.push(made!.id);
     const sub = randomUUID();
-    await links.insert({ adminId: made!.id, campusAdminId: sub, roleSource: "campus", campusRole: "admin", campusSyncedAt: t0 });
+    await links.insert({
+      adminId: made!.id,
+      campusAdminId: sub,
+      roleSource: "campus",
+      campusRole: "admin",
+      campusSyncedAt: t0,
+    });
     if (status === "active") {
       await client.sql`UPDATE admin_campus_links SET approved_at = now() WHERE admin_id = ${made!.id}::uuid`;
       await client.sql`UPDATE admin_users SET status = 'active' WHERE id = ${made!.id}::uuid`;
@@ -65,14 +72,34 @@ describe.skipIf(!RUN)("Campus admin SSO (#3240) — against real Postgres", () =
 
   async function row(id: string) {
     const [r] = await client.sql<
-      { status: string; role: string; campus_deactivated: boolean; session_epoch: number; badabhai_suspended_at: Date | null }[]
+      {
+        status: string;
+        role: string;
+        campus_deactivated: boolean;
+        session_epoch: number;
+        badabhai_suspended_at: Date | null;
+      }[]
     >`SELECT u.status, u.role, l.campus_deactivated, l.session_epoch, l.badabhai_suspended_at
       FROM admin_users u JOIN admin_campus_links l ON l.admin_id = u.id WHERE u.id = ${id}::uuid`;
     return r!;
   }
 
-  const send = (sub: string, event_name: CampusAdminEvent["event_name"], occurred: number, campus_role?: CampusAdminEvent["campus_role"]) =>
-    receiver.apply({ event_id: randomUUID(), event_name, sub, occurred_at: at(occurred), ...(campus_role ? { campus_role } : {}) } as CampusAdminEvent, CTX);
+  const send = (
+    sub: string,
+    event_name: CampusAdminEvent["event_name"],
+    occurred: number,
+    campus_role?: CampusAdminEvent["campus_role"],
+  ) =>
+    receiver.apply(
+      {
+        event_id: randomUUID(),
+        event_name,
+        sub,
+        occurred_at: at(occurred),
+        ...(campus_role ? { campus_role } : {}),
+      } as CampusAdminEvent,
+      CTX,
+    );
 
   beforeAll(async () => {
     client = createDbClient(DATABASE_URL, { max: 4 });
@@ -81,11 +108,36 @@ describe.skipIf(!RUN)("Campus admin SSO (#3240) — against real Postgres", () =
     const events = new EventsService(new EventsRepository(client.db), config);
     admins = new AdminRepository(client.db, pii);
     links = new AdminCampusLinkRepository(client.db);
-    receiver = new CampusAdminEventsService(admins, links, events);
-    sso = new AdminSsoService(config, admins, links, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, events);
+    receiver = new CampusAdminEventsService(
+      admins,
+      links,
+      events,
+      new AdminScopeRepository(client.db),
+    );
+    sso = new AdminSsoService(
+      config,
+      admins,
+      links,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      events,
+    );
     actions = new AdminActionsService(
-      new AdminActionsRepository(client.db), admins, events, {} as never, {} as never, {} as never, {} as never,
-      undefined, undefined, links, new AdminErasureReasonCheck(pii),
+      new AdminActionsRepository(client.db),
+      admins,
+      events,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      undefined,
+      undefined,
+      links,
+      new AdminErasureReasonCheck(pii),
     );
     const [sa] = await client.sql<{ id: string }[]>`
       INSERT INTO admin_users (role, status, email_enc, email_hash)
@@ -111,7 +163,11 @@ describe.skipIf(!RUN)("Campus admin SSO (#3240) — against real Postgres", () =
   it("a deactivation suspends an active Campus-owned admin and bumps the epoch; an older fact is stale", async () => {
     const a = await campusAdmin("active");
     expect(await send(a.sub, "admin.deactivated", 20)).toBe("applied");
-    expect(await row(a.id)).toMatchObject({ status: "suspended", campus_deactivated: true, session_epoch: 1 });
+    expect(await row(a.id)).toMatchObject({
+      status: "suspended",
+      campus_deactivated: true,
+      session_epoch: 1,
+    });
     expect(await send(a.sub, "admin.reactivated", 10)).toBe("stale");
     expect((await row(a.id)).status).toBe("suspended");
     // A repeat of the same deactivation (a tie) still applies, and changes nothing harmful.
@@ -151,7 +207,9 @@ describe.skipIf(!RUN)("Campus admin SSO (#3240) — against real Postgres", () =
 
   it("BadaBhai cannot change a Campus-owned admin's role", async () => {
     const a = await campusAdmin("active");
-    await expect(actions.changeAdminRole(superAdmin, a.id, { role: "super_admin" }, CTX)).rejects.toThrow(/comes from Campus/);
+    await expect(
+      actions.changeAdminRole(superAdmin, a.id, { role: "super_admin" }, CTX),
+    ).rejects.toThrow(/comes from Campus/);
   });
 
   it("a BadaBhai-owned linked admin keeps its status and role; only the Campus sessions end", async () => {
@@ -160,10 +218,21 @@ describe.skipIf(!RUN)("Campus admin SSO (#3240) — against real Postgres", () =
       VALUES ('super_admin', 'active', 'x', ${`hash:3240-${T}-own`}) RETURNING id`;
     created.push(own!.id);
     const sub = randomUUID();
-    await links.insert({ adminId: own!.id, campusAdminId: sub, roleSource: "badabhai", campusRole: "super_admin", campusSyncedAt: t0 });
+    await links.insert({
+      adminId: own!.id,
+      campusAdminId: sub,
+      roleSource: "badabhai",
+      campusRole: "super_admin",
+      campusSyncedAt: t0,
+    });
     await send(sub, "admin.deactivated", 20);
     await send(sub, "admin.role_changed", 30, "admin");
-    expect(await row(own!.id)).toMatchObject({ status: "active", role: "super_admin", campus_deactivated: true, session_epoch: 2 });
+    expect(await row(own!.id)).toMatchObject({
+      status: "active",
+      role: "super_admin",
+      campus_deactivated: true,
+      session_epoch: 2,
+    });
   });
 
   it("approval: listed while pending, pending → active once, then gone from the list", async () => {
@@ -172,7 +241,9 @@ describe.skipIf(!RUN)("Campus admin SSO (#3240) — against real Postgres", () =
     const out = await sso.approve({ id: superAdmin } as never, p.id, CTX);
     expect(out).toEqual({ admin_id: p.id, status: "active" });
     expect((await row(p.id)).status).toBe("active");
-    await expect(sso.approve({ id: superAdmin } as never, p.id, CTX)).rejects.toThrow(/not awaiting approval/);
+    await expect(sso.approve({ id: superAdmin } as never, p.id, CTX)).rejects.toThrow(
+      /not awaiting approval/,
+    );
     expect((await sso.awaitingApproval()).map((r) => r.admin_id)).not.toContain(p.id);
   });
 
@@ -202,11 +273,29 @@ describe.skipIf(!RUN)("Campus admin SSO (#3240) — against real Postgres", () =
     const oldHash = admins.emailHash(a.email);
     expect((await admins.findByEmailHash(oldHash))?.id).toBe(a.id);
 
-    expect(await actions.eraseAdminDetails(superAdmin, a.id, ERASE_REASON, CTX)).toEqual({ target_id: a.id, changed: true });
+    expect(await actions.eraseAdminDetails(superAdmin, a.id, ERASE_REASON, CTX)).toEqual({
+      target_id: a.id,
+      changed: true,
+    });
 
-    const [u] = await client.sql<{ email_enc: string; email_hash: string; name_enc: string | null; status: string; mfa_secret_enc: string | null; password_hash: string | null }[]>`
+    const [u] = await client.sql<
+      {
+        email_enc: string;
+        email_hash: string;
+        name_enc: string | null;
+        status: string;
+        mfa_secret_enc: string | null;
+        password_hash: string | null;
+      }[]
+    >`
       SELECT email_enc, email_hash, name_enc, status, mfa_secret_enc, password_hash FROM admin_users WHERE id = ${a.id}::uuid`;
-    expect(u).toMatchObject({ email_enc: "erased", name_enc: null, status: "suspended", mfa_secret_enc: null, password_hash: null });
+    expect(u).toMatchObject({
+      email_enc: "erased",
+      name_enc: null,
+      status: "suspended",
+      mfa_secret_enc: null,
+      password_hash: null,
+    });
     expect(u!.email_hash).toMatch(/^erased:[0-9a-f]{64}$/);
     // The old email signs in nowhere: every door looks the admin up by this hash.
     expect(await admins.findByEmailHash(oldHash)).toBeUndefined();
@@ -216,7 +305,11 @@ describe.skipIf(!RUN)("Campus admin SSO (#3240) — against real Postgres", () =
     await send(a.sub, "admin.reactivated", 30);
     expect((await row(a.id)).status).toBe("suspended");
     // The same Campus account signing in again is refused (ADR-0074 §4, B5).
-    const signIn = (sso as unknown as { signIn: (c: unknown, r: string, d: undefined, x: unknown) => Promise<unknown> }).signIn.bind(sso);
+    const signIn = (
+      sso as unknown as {
+        signIn: (c: unknown, r: string, d: undefined, x: unknown) => Promise<unknown>;
+      }
+    ).signIn.bind(sso);
     await expect(signIn({ sub: a.sub }, "/", undefined, CTX)).rejects.toThrow(
       "campus sso refused: campus_deactivated",
     );
@@ -233,23 +326,36 @@ describe.skipIf(!RUN)("Campus admin SSO (#3240) — against real Postgres", () =
     expect(JSON.stringify(evs)).not.toContain(a.email);
 
     // Idempotent: a second erase changes nothing — same tombstone, no second audit row or event.
-    expect(await actions.eraseAdminDetails(superAdmin, a.id, ERASE_REASON, CTX)).toEqual({ target_id: a.id, changed: false });
-    const [again] = await client.sql<{ email_hash: string }[]>`SELECT email_hash FROM admin_users WHERE id = ${a.id}::uuid`;
+    expect(await actions.eraseAdminDetails(superAdmin, a.id, ERASE_REASON, CTX)).toEqual({
+      target_id: a.id,
+      changed: false,
+    });
+    const [again] = await client.sql<
+      { email_hash: string }[]
+    >`SELECT email_hash FROM admin_users WHERE id = ${a.id}::uuid`;
     expect(again!.email_hash).toBe(u!.email_hash);
     expect(await row(a.id)).toMatchObject({ session_epoch: 1 });
 
     // The same person under a NEW Campus account is a first sign-in: the email is free again.
-    const fresh = await admins.createPendingFromCampus({ email: a.email, name: "Campus Staff", role: "analyst" });
+    const fresh = await admins.createPendingFromCampus({
+      email: a.email,
+      name: "Campus Staff",
+      role: "analyst",
+    });
     expect(fresh?.id).toBeDefined();
     created.push(fresh!.id);
   });
 
   it("#3243: an erased PENDING admin can never be approved (the approval rolls back)", async () => {
     const p = await campusAdmin("pending");
-    expect((await actions.eraseAdminDetails(superAdmin, p.id, ERASE_REASON, CTX)).changed).toBe(true);
+    expect((await actions.eraseAdminDetails(superAdmin, p.id, ERASE_REASON, CTX)).changed).toBe(
+      true,
+    );
     expect((await sso.awaitingApproval()).map((r) => r.admin_id)).not.toContain(p.id);
     await expect(sso.approve({ id: superAdmin } as never, p.id, CTX)).rejects.toThrow();
-    const [l] = await client.sql<{ approved_at: Date | null }[]>`SELECT approved_at FROM admin_campus_links WHERE admin_id = ${p.id}::uuid`;
+    const [l] = await client.sql<
+      { approved_at: Date | null }[]
+    >`SELECT approved_at FROM admin_campus_links WHERE admin_id = ${p.id}::uuid`;
     expect(l!.approved_at).toBeNull();
     expect((await row(p.id)).status).toBe("suspended");
   });
@@ -257,7 +363,9 @@ describe.skipIf(!RUN)("Campus admin SSO (#3240) — against real Postgres", () =
   it("#3243: an admin Campus already deactivated is erased, and a later reactivation leaves it suspended", async () => {
     const a = await campusAdmin("active");
     await send(a.sub, "admin.deactivated", 20);
-    expect((await actions.eraseAdminDetails(superAdmin, a.id, ERASE_REASON, CTX)).changed).toBe(true);
+    expect((await actions.eraseAdminDetails(superAdmin, a.id, ERASE_REASON, CTX)).changed).toBe(
+      true,
+    );
     expect(await row(a.id)).toMatchObject({ status: "suspended", session_epoch: 2 });
     await send(a.sub, "admin.reactivated", 30);
     expect(await row(a.id)).toMatchObject({ status: "suspended", campus_deactivated: false });
@@ -268,8 +376,16 @@ describe.skipIf(!RUN)("Campus admin SSO (#3240) — against real Postgres", () =
       INSERT INTO admin_users (role, status, email_enc, email_hash)
       VALUES ('ops_admin', 'active', ${pii.encrypt(`own-${T}@b.test`)}, ${`hash:3243-${T}-own`}) RETURNING id`;
     created.push(own!.id);
-    await links.insert({ adminId: own!.id, campusAdminId: randomUUID(), roleSource: "badabhai", campusRole: "admin", campusSyncedAt: t0 });
-    await expect(actions.eraseAdminDetails(superAdmin, own!.id, ERASE_REASON, CTX)).rejects.toThrow(/Campus-created/);
+    await links.insert({
+      adminId: own!.id,
+      campusAdminId: randomUUID(),
+      roleSource: "badabhai",
+      campusRole: "admin",
+      campusSyncedAt: t0,
+    });
+    await expect(actions.eraseAdminDetails(superAdmin, own!.id, ERASE_REASON, CTX)).rejects.toThrow(
+      /Campus-created/,
+    );
     expect(await row(own!.id)).toMatchObject({ status: "active", session_epoch: 0 });
   });
 

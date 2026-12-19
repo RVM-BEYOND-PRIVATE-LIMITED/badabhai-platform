@@ -7,8 +7,10 @@ import {
 import { payers } from "@badabhai/db";
 import { DATABASE } from "../database/database.module";
 import type { Database } from "@badabhai/db";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { SERVER_CONFIG } from "../config/config.module";
+import type { AuthenticatedAdmin } from "./admin-auth.guard";
+import { adminDataScopeOf, companyScopeSql } from "./admin-data-scope";
 import { decodeEntityCursor, encodeEntityCursor } from "./admin-entities.cursor";
 import { AdminPaymentHistoryRepository } from "./admin-payment-history.repository";
 import type {
@@ -42,9 +44,22 @@ export class AdminPaymentHistoryService {
     };
   }
 
-  async history(payerId: string, dto: AdminPaymentHistoryQueryDto): Promise<AdminPaymentHistory> {
-    // 404 on an unknown payer (no-oracle beyond existence, like the entities detail).
-    const [payer] = await this.db.select({ id: payers.id }).from(payers).where(eq(payers.id, payerId)).limit(1);
+  async history(
+    payerId: string,
+    dto: AdminPaymentHistoryQueryDto,
+    admin?: AuthenticatedAdmin,
+  ): Promise<AdminPaymentHistory> {
+    // 404 on an unknown OR out-of-scope payer (same no-oracle answer, like the entities detail).
+    const scope = adminDataScopeOf(admin);
+    const [payer] = await this.db
+      .select({ id: payers.id })
+      .from(payers)
+      .where(
+        scope.mode === "assigned"
+          ? and(eq(payers.id, payerId), companyScopeSql(scope, payers.id))
+          : eq(payers.id, payerId),
+      )
+      .limit(1);
     if (!payer) throw new NotFoundException("Payer not found");
 
     const { anchor, memberPayerIds } = await this.repo.resolveOrgPayerIds(payerId);
@@ -88,7 +103,14 @@ export class AdminPaymentHistoryService {
     for (const r of merged) {
       if (typeof r.amount_inr === "number") {
         // Orders + stamped purchases add; spend rows carry no price (null → skipped).
-        if (r.type === "payment_order" || r.type === "credit_purchase" || r.type === "posting_plan" || r.type === "boost" || r.type === "capacity_purchase" || r.type === "quota_topup") {
+        if (
+          r.type === "payment_order" ||
+          r.type === "credit_purchase" ||
+          r.type === "posting_plan" ||
+          r.type === "boost" ||
+          r.type === "capacity_purchase" ||
+          r.type === "quota_topup"
+        ) {
           inrSpent += r.amount_inr;
         }
       }
@@ -128,11 +150,16 @@ export class AdminPaymentHistoryService {
     inrSpent =
       ledgerPurchases.reduce((s, r) => s + (r.amount_inr ?? 0), 0) +
       merged
-        .filter((r) => r.type === "posting_plan" || r.type === "boost" || r.type === "capacity_purchase" || r.type === "quota_topup")
+        .filter(
+          (r) =>
+            r.type === "posting_plan" ||
+            r.type === "boost" ||
+            r.type === "capacity_purchase" ||
+            r.type === "quota_topup",
+        )
         .reduce((s, r) => s + (r.amount_inr ?? 0), 0) +
       orderOnlyInr;
-    creditsBought =
-      ledgerPurchases.reduce((s, r) => s + (r.credits ?? 0), 0) + orderOnlyCredits;
+    creditsBought = ledgerPurchases.reduce((s, r) => s + (r.credits ?? 0), 0) + orderOnlyCredits;
 
     const balance = await this.repo.orgBalance(memberPayerIds);
 

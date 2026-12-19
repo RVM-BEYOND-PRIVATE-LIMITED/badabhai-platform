@@ -1,7 +1,8 @@
 import { Controller, Get, Param, Query, UseGuards } from "@nestjs/common";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
-import { AdminAuthGuard } from "./admin-auth.guard";
+import { AdminAuthGuard, CurrentAdmin, type AuthenticatedAdmin } from "./admin-auth.guard";
 import { AdminRolesGuard, RequireAdminRole } from "./admin-roles.guard";
+import { AdminScoped } from "./admin-scope.decorator";
 import { AdminPaymentHistoryService } from "./admin-payment-history.service";
 import {
   AdminPaymentHistoryParamsSchema,
@@ -36,12 +37,14 @@ export class AdminPaymentHistoryController {
    */
   @Get("payment-history")
   @RequireAdminRole("read_entities")
+  @AdminScoped("company")
   history(
+    @CurrentAdmin() admin: AuthenticatedAdmin,
     @Param(new ZodValidationPipe(AdminPaymentHistoryParamsSchema))
     params: AdminPaymentHistoryParamsDto,
     @Query(new ZodValidationPipe(AdminPaymentHistoryQuerySchema))
     query: AdminPaymentHistoryQueryDto,
   ) {
-    return this.service.history(params.id, query);
+    return this.service.history(params.id, query, admin);
   }
 }

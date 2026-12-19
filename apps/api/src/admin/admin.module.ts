@@ -18,6 +18,8 @@ import { WorkersModule } from "../workers/workers.module";
 import { PushQueueModule } from "../push/push-queue.module";
 import { AdminRepository } from "./admin.repository";
 import { AdminCampusLinkRepository } from "./campus-sso/admin-campus-link.repository";
+import { AdminScopeRepository } from "./admin-scope.repository";
+import { AdminScopeService } from "./admin-scope.service";
 import { AdminSsoStore } from "./campus-sso/admin-sso.store";
 import { CampusSsoClient } from "./campus-sso/campus-sso.client";
 import { CampusSsoFlowTokens } from "./campus-sso/campus-sso-flow";
@@ -367,8 +369,11 @@ import { WorkerQualificationsRepository } from "../profiles/worker-qualification
     AdminCorrectionsController,
   ],
   providers: [
-    // #3240 / ADR-0074 — Campus admin single sign-on.
+    // #3240 / ADR-0074 - Campus admin single sign-on.
     AdminCampusLinkRepository,
+    // #3242 / ADR-0075 - per-admin row scopes.
+    AdminScopeRepository,
+    AdminScopeService,
     AdminSsoStore,
     CampusSsoClient,
     CampusSsoFlowTokens,
@@ -633,6 +638,9 @@ import { WorkerQualificationsRepository } from "../profiles/worker-qualification
     AdminRepository,
     // #3240 — for the Campus admin-events receiver (CampusAdminEventsModule).
     AdminCampusLinkRepository,
+    // #3242 — for the Campus scope-snapshot receiver (CampusAdminEventsModule).
+    AdminScopeRepository,
+    AdminScopeService,
     AdminIdentityService,
   ],
 })

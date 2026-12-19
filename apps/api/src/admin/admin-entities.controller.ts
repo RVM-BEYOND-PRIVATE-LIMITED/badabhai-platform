@@ -3,6 +3,7 @@ import { Ctx, type RequestContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { AdminAuthGuard, CurrentAdmin, type AuthenticatedAdmin } from "./admin-auth.guard";
 import { AdminRolesGuard, RequireAdminRole } from "./admin-roles.guard";
+import { AdminScoped } from "./admin-scope.decorator";
 import { AdminEntitiesService } from "./admin-entities.service";
 import {
   AdminApplicationsQuerySchema,
@@ -96,6 +97,7 @@ export class AdminEntitiesController {
   @Get("payers")
   @Header("Cache-Control", "no-store")
   @RequireAdminRole("read_entities")
+  @AdminScoped("company")
   listPayers(
     @CurrentAdmin() admin: AuthenticatedAdmin,
     @Query(new ZodValidationPipe(AdminPayersQuerySchema)) query: AdminPayersQueryDto,
@@ -107,6 +109,7 @@ export class AdminEntitiesController {
   @Get("payers/:id")
   @Header("Cache-Control", "no-store")
   @RequireAdminRole("read_entities")
+  @AdminScoped("company")
   getPayer(
     @CurrentAdmin() admin: AuthenticatedAdmin,
     @Param(new ZodValidationPipe(AdminEntityParamsSchema)) params: AdminEntityParamsDto,
@@ -124,38 +127,46 @@ export class AdminEntitiesController {
    */
   @Get("payers/:id/credits")
   @RequireAdminRole("read_entities")
+  @AdminScoped("company")
   getPayerCredits(
+    @CurrentAdmin() admin: AuthenticatedAdmin,
     @Param(new ZodValidationPipe(AdminEntityParamsSchema)) params: AdminEntityParamsDto,
     @Query(new ZodValidationPipe(AdminCreditLedgerQuerySchema)) query: AdminCreditLedgerQueryDto,
   ) {
-    return this.service.getCredits(params.id, query);
+    return this.service.getCredits(params.id, query, admin);
   }
 
   // ---- job postings -------------------------------------------------------
 
   @Get("job-postings")
   @RequireAdminRole("read_entities")
+  @AdminScoped("job")
   listJobPostings(
+    @CurrentAdmin() admin: AuthenticatedAdmin,
     @Query(new ZodValidationPipe(AdminJobPostingsQuerySchema)) query: AdminJobPostingsQueryDto,
   ) {
-    return this.service.listJobPostings(query);
+    return this.service.listJobPostings(query, admin);
   }
 
   @Get("job-postings/:id")
   @RequireAdminRole("read_entities")
+  @AdminScoped("job")
   getJobPosting(
+    @CurrentAdmin() admin: AuthenticatedAdmin,
     @Param(new ZodValidationPipe(AdminEntityParamsSchema)) params: AdminEntityParamsDto,
   ) {
-    return this.service.getJobPosting(params.id);
+    return this.service.getJobPosting(params.id, admin);
   }
 
   // ---- applications -------------------------------------------------------
 
   @Get("applications")
   @RequireAdminRole("read_entities")
+  @AdminScoped("applications")
   listApplications(
+    @CurrentAdmin() admin: AuthenticatedAdmin,
     @Query(new ZodValidationPipe(AdminApplicationsQuerySchema)) query: AdminApplicationsQueryDto,
   ) {
-    return this.service.listApplications(query);
+    return this.service.listApplications(query, admin);
   }
 }

@@ -231,6 +231,12 @@ export interface AdminMeResponse {
   admin_id: string;
   role: AdminRole;
   capabilities: AdminCapability[];
+  /**
+   * #3242 / ADR-0075 — the horizontal row-scope mode: `all` (unscoped) or `assigned` (Campus Job
+   * Admin; only assigned companies/jobs are visible). Rendering hint only: the server checks both
+   * capability and scope on every request.
+   */
+  scope: { mode: "all" | "assigned" };
   /** 0144 — true once the admin has a password (else the Account page offers "set"). */
   has_password: boolean;
   /** 0144 — true while the admin still holds a super_admin-issued temporary password. */
