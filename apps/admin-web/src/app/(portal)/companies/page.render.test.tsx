@@ -22,6 +22,7 @@ const stub = vi.hoisted(() => {
     page: null as unknown,
     metrics: new Map<string, unknown>(),
     failure: null as unknown,
+    scope: null as { mode: string } | null,
     calls: [] as Array<Record<string, unknown>>,
     gates: [] as string[],
   };
@@ -36,7 +37,12 @@ vi.mock("next/navigation", () => ({
 vi.mock("../../../lib/auth", () => ({
   requireCapability: async (capability: string) => {
     stub.gates.push(capability);
-    return { adminId: "a-1", role: "ops_admin", capabilities: stub.capabilities };
+    return {
+      adminId: "a-1",
+      role: "ops_admin",
+      capabilities: stub.capabilities,
+      ...(stub.scope ? { scope: stub.scope } : {}),
+    };
   },
 }));
 
@@ -103,6 +109,7 @@ const render = async (searchParams: Record<string, string | undefined> = {}) =>
 
 beforeEach(() => {
   stub.capabilities = ["read_entities", "read_identity"];
+  stub.scope = null;
   stub.page = PAGE;
   stub.metrics = METRICS;
   stub.failure = null;
@@ -328,5 +335,19 @@ describe("the failure states", () => {
     const out = await render({ name: "Acme" });
     expect(out).toContain("Name search is unavailable");
     expect(out).toContain("Clear the name filter");
+  });
+});
+
+describe("an assigned Campus Job Admin (#3242 / ADR-0075)", () => {
+  it("shows the clear no-assignments state when the scope has no grants yet", async () => {
+    stub.scope = { mode: "assigned" };
+    stub.capabilities = ["read_entities", "read_events", "manage_companies"];
+    stub.page = { ...PAGE, items: [], total: 0, total_pages: 1 };
+    const out = await render();
+    expect(out).toContain("No companies in your assigned scope yet");
+    expect(out).toContain("Campus");
+    expect(out).not.toContain("No companies registered yet");
+    expect(out).not.toContain(">Add company<");
+    expect(out).not.toContain("View event timeline");
   });
 });

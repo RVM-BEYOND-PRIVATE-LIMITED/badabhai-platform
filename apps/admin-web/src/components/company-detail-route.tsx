@@ -1,9 +1,15 @@
 import { notFound } from "next/navigation";
 import { requireCapability } from "../lib/auth";
 import { can } from "../lib/auth/capabilities";
+import { isAssignedScope } from "../lib/auth/scope";
 import { getCompany, type CompanyDetail } from "../lib/companies";
 import { getPaymentHistory } from "../lib/payment-history";
-import { getPayerCredits, listCompanyJobPostings, type CreditsView, type JobPostingListItem } from "../lib/entities";
+import {
+  getPayerCredits,
+  listCompanyJobPostings,
+  type CreditsView,
+  type JobPostingListItem,
+} from "../lib/entities";
 import { getEntityTimeline, type EntityTimeline } from "../lib/events";
 import { getWaivers } from "../lib/waivers";
 import { isAdminRequestError } from "../lib/admin-http";
@@ -35,8 +41,9 @@ export async function CompanyDetailRoute({
   paymentsCursor: string | undefined;
   eventsCursor: string | undefined;
 }) {
-  const session = await requireCapability("read_entities");
-  const mayReadEvents = can(session.capabilities, "read_events");
+  const session = await requireCapability("read_entities", "company");
+  const assigned = isAssignedScope(session);
+  const mayReadEvents = !assigned && can(session.capabilities, "read_events");
 
   let company: CompanyDetail;
   try {
@@ -46,7 +53,9 @@ export async function CompanyDetailRoute({
     throw err;
   }
 
-  const active = parseTab(tab);
+  const requestedTab = parseTab(tab);
+  // #3242 — the event timeline is a global route; a scoped admin never sees it, even by URL.
+  const active = assigned && requestedTab === "timeline" ? "overview" : requestedTab;
   const paymentHistory = await getPaymentHistory(id, {
     limit: 50,
     ...(active === "payments" && paymentsCursor ? { cursor: paymentsCursor } : {}),
@@ -70,7 +79,7 @@ export async function CompanyDetailRoute({
   }
 
   let companyWaiver: { active: boolean; setBy: string | null } | undefined;
-  const mayManageWaivers = can(session.capabilities, "manage_waivers");
+  const mayManageWaivers = !assigned && can(session.capabilities, "manage_waivers");
   if (mayManageWaivers) {
     try {
       const page = await getWaivers({ companyId: id });
@@ -107,14 +116,15 @@ export async function CompanyDetailRoute({
       activeTab={active}
       basePath={customerHref(company.id)}
       mayReadEvents={mayReadEvents}
-      mayManageCompanies={can(session.capabilities, "manage_companies")}
-      mayManagePostings={can(session.capabilities, "manage_postings")}
-      maySuspend={can(session.capabilities, "suspend_payer")}
-      mayGrantCredits={can(session.capabilities, "grant_credits")}
+      hideTimelineTab={assigned}
+      mayManageCompanies={!assigned && can(session.capabilities, "manage_companies")}
+      mayManagePostings={!assigned && can(session.capabilities, "manage_postings")}
+      maySuspend={!assigned && can(session.capabilities, "suspend_payer")}
+      mayGrantCredits={!assigned && can(session.capabilities, "grant_credits")}
       mayReadIdentity={can(session.capabilities, "read_identity")}
-      isSuperAdmin={session.role === "super_admin"}
-      mayRefundPayments={can(session.capabilities, "refund_payments")}
-      mayOpenAccounts={can(session.capabilities, "manage_payer_credentials")}
+      isSuperAdmin={!assigned && session.role === "super_admin"}
+      mayRefundPayments={!assigned && can(session.capabilities, "refund_payments")}
+      mayOpenAccounts={!assigned && can(session.capabilities, "manage_payer_credentials")}
       companyWaiver={companyWaiver}
       mayManageWaivers={mayManageWaivers}
       cursors={{ ledger: ledgerCursor, payments: paymentsCursor, events: eventsCursor }}

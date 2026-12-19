@@ -277,7 +277,7 @@ describe("every sidebar item's capability is its page's own gate", () => {
   /** The page's gate: a capability, `"session"` for requireSession, or null when it has none. */
   const gateOf = (src: string): string | null => {
     const code = strip(src);
-    const cap = /requireCapability\(\s*"([a-z_]+)"\s*\)/.exec(code);
+    const cap = /requireCapability\(\s*"([a-z_]+)"(?:\s*,\s*"[a-z_]+")?\s*\)/.exec(code);
     const session = /requireSession\(\s*\)/.exec(code);
     if (cap && (!session || cap.index < session.index)) return cap[1]!;
     return session ? "session" : null;

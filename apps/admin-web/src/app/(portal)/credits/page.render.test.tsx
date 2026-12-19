@@ -27,12 +27,18 @@ const stub = vi.hoisted(() => ({
   order: [] as string[],
   summary: null as unknown,
   ledger: null as unknown,
+  scope: null as { mode: string } | null,
 }));
 
 vi.mock("../../../lib/auth", () => ({
   requireCapability: async (capability: string) => {
     stub.order.push(`gate:${capability}`);
-    return { adminId: "a-1", role: "ops_admin", capabilities: [capability] };
+    return {
+      adminId: "a-1",
+      role: "ops_admin",
+      capabilities: [capability],
+      ...(stub.scope ? { scope: stub.scope } : {}),
+    };
   },
 }));
 
@@ -90,6 +96,7 @@ const ledger = (payments: typeof MOCK | typeof REAL) => ({
 
 beforeEach(() => {
   stub.order.length = 0;
+  stub.scope = null;
   stub.summary = summary(MOCK);
   stub.ledger = ledger(MOCK);
 });
@@ -179,10 +186,14 @@ describe("the window and reason chips keep each other", () => {
   it("marks the active chip in each row for assistive tech", async () => {
     const out = await renderWith({ windowDays: "7", reason: "grant" });
     const current = out.match(/<[a-z]+ aria-current="true"[^>]*>(<i [^>]*><\/i>)?[^<]*/g) ?? [];
-    expect(current.map((tag) => tag.replace(/<i [^>]*><\/i>/, "").split(">").pop())).toEqual([
-      "7d",
-      "Credit grant",
-    ]);
+    expect(
+      current.map((tag) =>
+        tag
+          .replace(/<i [^>]*><\/i>/, "")
+          .split(">")
+          .pop(),
+      ),
+    ).toEqual(["7d", "Credit grant"]);
   });
 
   it("the active chips are text, never a link to the page they are on (final re-sweep O-2)", async () => {
@@ -196,7 +207,9 @@ describe("the window and reason chips keep each other", () => {
 
   it("clearing the reason keeps the window, and says it clears that one filter", async () => {
     const out = await renderWith({ windowDays: "7", reason: "grant" });
-    expect(out).toMatch(/href="\/credits\?windowDays=7">(<i [^>]*><\/i>)?Clear the reason filter(?:<span class="nav-pending" aria-hidden="true"><\/span>)?<\/a>/);
+    expect(out).toMatch(
+      /href="\/credits\?windowDays=7">(<i [^>]*><\/i>)?Clear the reason filter(?:<span class="nav-pending" aria-hidden="true"><\/span>)?<\/a>/,
+    );
     expect(out).not.toContain(">Clear filters<");
   });
 });
@@ -352,7 +365,11 @@ describe("credits — a top balance links the customer's own section (#2106)", (
 
 /** The href of the link whose visible label (after any glyph) is exactly `label`. */
 const hrefOf = (out: string, label: string) =>
-  [...out.matchAll(/href="([^"]*)">(?:<i [^>]*><\/i>)?([^<]*)(?:<span class="nav-pending" aria-hidden="true"><\/span>)?<\/a>/g)].find((m) => m[2] === label)?.[1];
+  [
+    ...out.matchAll(
+      /href="([^"]*)">(?:<i [^>]*><\/i>)?([^<]*)(?:<span class="nav-pending" aria-hidden="true"><\/span>)?<\/a>/g,
+    ),
+  ].find((m) => m[2] === label)?.[1];
 
 /**
  * A failed ledger read, by the console's one rule (final re-sweep O-3). The ledger is the paged
@@ -450,7 +467,11 @@ describe("a valid reason with a refused cursor gets the cursor's copy", () => {
     stub.ledger = new AdminRequestError(400, "cursor too long");
     const out = renderToStaticMarkup(
       await CreditsPage({
-        searchParams: Promise.resolve({ windowDays: "7", reason: "grant", cursor: "x".repeat(300) }),
+        searchParams: Promise.resolve({
+          windowDays: "7",
+          reason: "grant",
+          cursor: "x".repeat(300),
+        }),
       }),
     );
     expect(out).toContain("The server rejected this page");
@@ -464,7 +485,11 @@ describe("a valid reason with a refused cursor gets the cursor's copy", () => {
     stub.ledger = new AdminRequestError(400, "Invalid enum value");
     const out = renderToStaticMarkup(
       await CreditsPage({
-        searchParams: Promise.resolve({ windowDays: "7", reason: "bogus", cursor: "x".repeat(300) }),
+        searchParams: Promise.resolve({
+          windowDays: "7",
+          reason: "bogus",
+          cursor: "x".repeat(300),
+        }),
       }),
     );
     expect(out).toContain("The server rejected the reason filter");
@@ -477,6 +502,25 @@ describe("a valid reason with a refused cursor gets the cursor's copy", () => {
     );
     expect(out).toContain("The ledger is unavailable");
     expect(out).not.toContain("rejected");
+  });
+});
+
+describe("an assigned Campus Job Admin (#3242 / ADR-0075)", () => {
+  it("shows a clear no-assignments empty state for an empty scoped ledger", async () => {
+    stub.scope = { mode: "assigned" };
+    stub.summary = {
+      ...summary(MOCK),
+      outstanding_credits: 0,
+      payers_with_balance: 0,
+      by_reason: [],
+      top_balances: [],
+    };
+    stub.ledger = { payments: MOCK, nextCursor: null, items: [] };
+    const out = await render();
+    expect(out).toContain("No credit movement in your assigned scope in this window");
+    expect(out).toContain("No assigned customer holds a credit balance yet");
+    expect(out).toContain("No credit movements in your assigned scope yet");
+    expect(out).toContain("Campus");
   });
 });
 

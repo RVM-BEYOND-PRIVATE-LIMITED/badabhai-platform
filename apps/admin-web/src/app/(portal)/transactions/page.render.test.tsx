@@ -23,12 +23,18 @@ const stub = vi.hoisted(() => ({
   order: [] as string[],
   summary: null as unknown,
   orders: null as unknown,
+  scope: null as { mode: string } | null,
 }));
 
 vi.mock("../../../lib/auth", () => ({
   requireCapability: async (capability: string) => {
     stub.order.push(`gate:${capability}`);
-    return { adminId: "a-1", role: "ops_admin", capabilities: [capability] };
+    return {
+      adminId: "a-1",
+      role: "ops_admin",
+      capabilities: [capability],
+      ...(stub.scope ? { scope: stub.scope } : {}),
+    };
   },
 }));
 
@@ -52,7 +58,12 @@ const MOCK = { mode: "mock", blocked_reason: "PAYMENTS_ENABLE_REAL=false" } as c
 const REAL = { mode: "real", blocked_reason: null } as const;
 type Posture = typeof MOCK | typeof REAL;
 
-const PACK_PURCHASE = { reason: "pack_purchase", movements: 2, credits_delta: 200, amount_inr: 3000 };
+const PACK_PURCHASE = {
+  reason: "pack_purchase",
+  movements: 2,
+  credits_delta: 200,
+  amount_inr: 3000,
+};
 
 const summary = (payments: Posture, byReason: unknown[]) => ({
   payments,
@@ -86,6 +97,7 @@ const orders = (payments: Posture) => ({
 
 beforeEach(() => {
   stub.order.length = 0;
+  stub.scope = null;
   stub.summary = summary(MOCK, [PACK_PURCHASE]);
   stub.orders = orders(MOCK);
 });
@@ -166,7 +178,9 @@ describe("the status chips keep an account narrowing (owner brief 2026-10-01)", 
 
   it("marks the active chip, and only it — as text, not a link to this page (final re-sweep O-2)", async () => {
     const out = await renderWith({ status: "paid", payerId: PAYER });
-    expect(out).toMatch(/<span aria-current="true" class="btn btn--sm btn--selected">Settled<\/span>/);
+    expect(out).toMatch(
+      /<span aria-current="true" class="btn btn--sm btn--selected">Settled<\/span>/,
+    );
     expect((out.match(/aria-current="true"/g) ?? []).length).toBe(1);
     expect(out).not.toContain(`href="/transactions?status=paid&amp;payerId=${PAYER}"`);
   });
@@ -227,7 +241,11 @@ describe("the orders table links the customer's own section", () => {
 
 /** The href of the link whose visible label (after any glyph) is exactly `label`. */
 const hrefOf = (out: string, label: string) =>
-  [...out.matchAll(/href="([^"]*)">(?:<i [^>]*><\/i>)?([^<]*)(?:<span class="nav-pending" aria-hidden="true"><\/span>)?<\/a>/g)].find((m) => m[2] === label)?.[1];
+  [
+    ...out.matchAll(
+      /href="([^"]*)">(?:<i [^>]*><\/i>)?([^<]*)(?:<span class="nav-pending" aria-hidden="true"><\/span>)?<\/a>/g,
+    ),
+  ].find((m) => m[2] === label)?.[1];
 
 /**
  * A failed order read, by the console's one rule (final re-sweep O-3): the page read every
@@ -306,7 +324,9 @@ describe("valid filters with a refused cursor get the cursor's copy", () => {
     const out = await renderWith({ status: "paid", payerId: PAYER, cursor: "x".repeat(300) });
     expect(out).toContain("The server rejected this page");
     expect(out).not.toContain("The server rejected these filters");
-    expect(hrefOf(out, "Back to the first page")).toBe(`/transactions?status=paid&amp;payerId=${PAYER}`);
+    expect(hrefOf(out, "Back to the first page")).toBe(
+      `/transactions?status=paid&amp;payerId=${PAYER}`,
+    );
   });
 
   it("a status the chips do not offer, or a customer id that is not one, is the refused part", async () => {
@@ -314,9 +334,9 @@ describe("valid filters with a refused cursor get the cursor's copy", () => {
     expect(await renderWith({ status: "bogus", cursor: "x".repeat(300) })).toContain(
       "The server rejected these filters",
     );
-    expect(await renderWith({ status: "paid", payerId: "nope", cursor: "x".repeat(300) })).toContain(
-      "The server rejected these filters",
-    );
+    expect(
+      await renderWith({ status: "paid", payerId: "nope", cursor: "x".repeat(300) }),
+    ).toContain("The server rejected these filters");
   });
 
   it("valid filters with no cursor cannot have been refused: the 400 is ours — an outage", async () => {
@@ -324,6 +344,17 @@ describe("valid filters with a refused cursor get the cursor's copy", () => {
     const out = await renderWith({ status: "paid", payerId: PAYER });
     expect(out).toContain("Payment orders are unavailable");
     expect(out).not.toContain("rejected");
+  });
+});
+
+describe("an assigned Campus Job Admin (#3242 / ADR-0075)", () => {
+  it("shows a clear no-assignments empty state for an empty scoped order list", async () => {
+    stub.scope = { mode: "assigned" };
+    stub.orders = { payments: MOCK, items: [], nextCursor: null };
+    const out = await render();
+    expect(out).toContain("No payment orders in your assigned scope yet");
+    expect(out).toContain("Campus");
+    expect(out).not.toContain("No payment orders exist");
   });
 });
 

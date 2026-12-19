@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { requireSession } from "../../../lib/auth";
+import { isAssignedScope } from "../../../lib/auth/scope";
 import { can } from "../../../lib/auth/capabilities";
 import { getHealth } from "../../../lib/events";
 import { getKillSwitchStatus } from "../../../lib/entities";
@@ -41,6 +43,7 @@ function switchTone(state: string, realSpend: boolean): "ok" | "warn" | "bad" | 
  */
 export default async function SystemPage() {
   const session = await requireSession();
+  if (isAssignedScope(session)) redirect("/companies");
   const maySeeSwitches = can(session.capabilities, "toggle_kill_switch");
 
   const [healthRes, switchesRes] = await Promise.allSettled([
@@ -54,7 +57,9 @@ export default async function SystemPage() {
 
   const mocked: [string, string][] = health
     ? [
-        ...(health.checks.ai_posture !== "real" ? [["ai posture", health.checks.ai_posture] as [string, string]] : []),
+        ...(health.checks.ai_posture !== "real"
+          ? [["ai posture", health.checks.ai_posture] as [string, string]]
+          : []),
         ...health.checks.ai_tasks
           .filter((task) => task.breaching)
           .map((task) => [`${task.task_type} fallback`, "breaching"] as [string, string]),
@@ -79,8 +84,8 @@ export default async function SystemPage() {
           </span>
           <InfoPopover label="About simulated dependencies">
             <p>
-              A green overall status with a mocked dependency behind it is how a staging
-              environment looks healthy for weeks while proving nothing.
+              A green overall status with a mocked dependency behind it is how a staging environment
+              looks healthy for weeks while proving nothing.
             </p>
           </InfoPopover>
         </section>
@@ -95,8 +100,14 @@ export default async function SystemPage() {
             <p className="panel__sub">Live from the API health probe.</p>
           </div>
           {probe ? (
-            <span className={`pill pill--${probe.state === "ok" ? "ok" : probe.state === "degraded" ? "warn" : "bad"}`}>
-              {probe.state === "ok" ? "Healthy" : probe.state === "degraded" ? "Degraded" : "Unreachable"}
+            <span
+              className={`pill pill--${probe.state === "ok" ? "ok" : probe.state === "degraded" ? "warn" : "bad"}`}
+            >
+              {probe.state === "ok"
+                ? "Healthy"
+                : probe.state === "degraded"
+                  ? "Degraded"
+                  : "Unreachable"}
             </span>
           ) : null}
         </div>
@@ -105,9 +116,9 @@ export default async function SystemPage() {
           <div className="state state--error">
             <h3 className="state__title">The health probe is unreachable</h3>
             <p className="state__body">
-              No dependency status could be read at all. The API is down, this portal cannot
-              reach it, or its health response did not match the contract — the platform&apos;s
-              real health is unknown from here rather than fine.
+              No dependency status could be read at all. The API is down, this portal cannot reach
+              it, or its health response did not match the contract — the platform&apos;s real
+              health is unknown from here rather than fine.
             </p>
             <div className="state__actions">
               <Link className="btn btn--ghost" href="/system">
@@ -137,7 +148,9 @@ export default async function SystemPage() {
                         {row.label}
                         {row.note ? <span className="health__note">{row.note}</span> : null}
                       </span>
-                      <span className={`health__value health__value--${row.tone}`}>{row.value}</span>
+                      <span className={`health__value health__value--${row.tone}`}>
+                        {row.value}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -147,7 +160,8 @@ export default async function SystemPage() {
               Environment <strong>{health.environment}</strong>
               {health.build ? (
                 <>
-                  {" "}· build <code className="code">{health.build}</code>
+                  {" "}
+                  · build <code className="code">{health.build}</code>
                 </>
               ) : null}
               . A check reading <code>mock</code> is deliberately amber, never green.
@@ -162,8 +176,8 @@ export default async function SystemPage() {
             Provider switches
           </h2>
           <p className="panel__sub">
-            Read-only. Enabling a real provider is an env/deploy action and is never a portal
-            toggle — the lever is shown so you know what to pull, not so you can pull it here.
+            Read-only. Enabling a real provider is an env/deploy action and is never a portal toggle
+            — the lever is shown so you know what to pull, not so you can pull it here.
           </p>
         </div>
 
@@ -173,9 +187,8 @@ export default async function SystemPage() {
           <div className="state">
             <h3 className="state__title">Switch state is not available to your role</h3>
             <p className="state__body">
-              Reading it requires the <code>toggle_kill_switch</code> capability, which only
-              a super admin holds. Nothing failed, and dependency health above is available
-              to every admin.
+              Reading it requires the <code>toggle_kill_switch</code> capability, which only a super
+              admin holds. Nothing failed, and dependency health above is available to every admin.
             </p>
             <div className="state__actions">
               <Link className="btn btn--ghost" href="/roles">
@@ -188,9 +201,9 @@ export default async function SystemPage() {
           <div className="state state--error">
             <h3 className="state__title">Switch state could not be loaded</h3>
             <p className="state__body">
-              You hold the capability, but the read failed — so which providers are live is
-              unknown here, not off. Never treat a missing switch table as proof that real
-              spend is disabled; confirm from the environment before acting on it.
+              You hold the capability, but the read failed — so which providers are live is unknown
+              here, not off. Never treat a missing switch table as proof that real spend is
+              disabled; confirm from the environment before acting on it.
             </p>
             <div className="state__actions">
               <Link className="btn btn--ghost" href="/system">

@@ -41,6 +41,8 @@ export interface CompanyDetailViewProps {
   timelineFailed: boolean;
   activeTab: CompanyTab;
   basePath: string;
+  /** #3242 — an assigned Job Admin has no global event-timeline tab. */
+  hideTimelineTab?: boolean;
   mayReadEvents: boolean;
   mayManageCompanies: boolean;
   mayManagePostings: boolean;
@@ -86,6 +88,7 @@ export function CompanyDetailView(props: CompanyDetailViewProps) {
     timelineFailed,
     activeTab,
     basePath,
+    hideTimelineTab = false,
     mayReadEvents,
     mayManageCompanies,
     mayManagePostings,
@@ -106,6 +109,7 @@ export function CompanyDetailView(props: CompanyDetailViewProps) {
   const noun = kindLabel.toLowerCase();
   const balance = paymentHistory?.totals.balance ?? null;
   const timelineHref = mayReadEvents ? `${customerHref(company.id)}/timeline` : null;
+  const visibleTabs = hideTimelineTab ? TABS.filter((tab) => tab.value !== "timeline") : TABS;
   const companyApprovalNotice = companyPostingsBlockedReason(
     company.verification_status,
     company.kind === "employer" ? "company" : "agency",
@@ -155,8 +159,8 @@ export function CompanyDetailView(props: CompanyDetailViewProps) {
 
       {posture === "capped" && (
         <IdentityCapNotice>
-          Your role may see this {noun}&apos;s registered name, so this is a limit on the read:
-          this admin account has spent its hourly name budget.
+          Your role may see this {noun}&apos;s registered name, so this is a limit on the read: this
+          admin account has spent its hourly name budget.
         </IdentityCapNotice>
       )}
 
@@ -186,15 +190,15 @@ export function CompanyDetailView(props: CompanyDetailViewProps) {
 
       {company.status === "archived" && (
         <section className="notice notice--bad" role="status">
-          <strong>Archived.</strong> Every login is off the platform and its sessions ended.
-          Billing history is untouched. {noun === "company" ? "A company" : "An agency"} restores
-          to the status each login held before the archive.
+          <strong>Archived.</strong> Every login is off the platform and its sessions ended. Billing
+          history is untouched. {noun === "company" ? "A company" : "An agency"} restores to the
+          status each login held before the archive.
         </section>
       )}
       {company.status === "suspended" && (
         <section className="notice notice--bad" role="status">
-          <strong>Suspended.</strong> Its postings are hidden from the worker feed and its
-          sessions are revoked. Reinstate returns the login to{" "}
+          <strong>Suspended.</strong> Its postings are hidden from the worker feed and its sessions
+          are revoked. Reinstate returns the login to{" "}
           <strong>{company.previous_status ?? "its previous state"}</strong>.
         </section>
       )}
@@ -213,7 +217,7 @@ export function CompanyDetailView(props: CompanyDetailViewProps) {
         />
       ) : null}
 
-      <CompanyTabs tabs={TABS} active={activeTab} basePath={basePath} />
+      <CompanyTabs tabs={visibleTabs} active={activeTab} basePath={basePath} />
 
       <section
         className="panel company-tabpanel"
@@ -221,7 +225,9 @@ export function CompanyDetailView(props: CompanyDetailViewProps) {
         role="tabpanel"
         aria-label={TABS.find((t) => t.value === activeTab)?.label ?? "Overview"}
       >
-        {activeTab === "overview" && <CompanyOverview company={company} mayReadIdentity={mayReadIdentity} />}
+        {activeTab === "overview" && (
+          <CompanyOverview company={company} mayReadIdentity={mayReadIdentity} />
+        )}
         {activeTab === "postings" && (
           <CompanyPostingsTab
             companyId={company.id}
@@ -241,7 +247,11 @@ export function CompanyDetailView(props: CompanyDetailViewProps) {
           />
         )}
         {activeTab === "credits" && (
-          <CompanyCreditsTab credits={credits ?? null} cursor={cursors.ledger} basePath={basePath} />
+          <CompanyCreditsTab
+            credits={credits ?? null}
+            cursor={cursors.ledger}
+            basePath={basePath}
+          />
         )}
         {activeTab === "users" && (
           <CompanyUsersTab company={company} mayOpenAccounts={mayOpenAccounts} />
@@ -302,11 +312,11 @@ function CompanyOverview({
               {
                 label: "Registered name",
                 value: named ? (
-                  displayName(company.org_name) ?? (
+                  (displayName(company.org_name) ?? (
                     <span className="table__meta" title={NAME_UNREADABLE}>
                       —
                     </span>
-                  )
+                  ))
                 ) : (
                   <span className="table__meta">Not disclosed to your role</span>
                 ),
@@ -327,10 +337,23 @@ function CompanyOverview({
               { label: "Website", value: company.website ?? "Not recorded" },
               company.kind === "employer"
                 ? { label: "Industry", value: company.industry ?? "Not recorded" }
-                : { label: "Agency type", value: company.agency_type ? COMPANY_AGENCY_TYPE_LABELS[company.agency_type as keyof typeof COMPANY_AGENCY_TYPE_LABELS] ?? company.agency_type : "Not recorded" },
+                : {
+                    label: "Agency type",
+                    value: company.agency_type
+                      ? (COMPANY_AGENCY_TYPE_LABELS[
+                          company.agency_type as keyof typeof COMPANY_AGENCY_TYPE_LABELS
+                        ] ?? company.agency_type)
+                      : "Not recorded",
+                  },
               company.kind === "employer"
                 ? { label: "Company size", value: company.company_size ?? "Not recorded" }
-                : { label: "Recruiters", value: company.recruiter_count === null ? "Not recorded" : formatCount(company.recruiter_count) },
+                : {
+                    label: "Recruiters",
+                    value:
+                      company.recruiter_count === null
+                        ? "Not recorded"
+                        : formatCount(company.recruiter_count),
+                  },
               company.kind === "employer"
                 ? { label: "Hiring locations", value: cities(company.hiring_locations) }
                 : { label: "Operating cities", value: cities(company.operating_cities) },
@@ -348,9 +371,19 @@ function CompanyOverview({
               { label: "Phone", value: contactValue(contact?.phone) },
               { label: "Email", value: contactValue(contact?.email) },
               { label: "Company id", value: <span className="mono">{company.id}</span> },
-              { label: "Organisation id", value: company.org_id ? <span className="mono">{company.org_id}</span> : "No organisation record yet" },
+              {
+                label: "Organisation id",
+                value: company.org_id ? (
+                  <span className="mono">{company.org_id}</span>
+                ) : (
+                  "No organisation record yet"
+                ),
+              },
               { label: "Team logins", value: formatCount(company.member_count) },
-              { label: "Last login", value: company.last_login_at ? isoDate(company.last_login_at) : "Never" },
+              {
+                label: "Last login",
+                value: company.last_login_at ? isoDate(company.last_login_at) : "Never",
+              },
             ]}
           />
           {!contact && (

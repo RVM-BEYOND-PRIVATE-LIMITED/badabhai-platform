@@ -93,6 +93,14 @@ describe("who may jump to what — each record page's own gate", () => {
     expect(allowedJumpKinds(grants())).toEqual([]);
   });
 
+  it("an assigned admin only jumps to scoped company and posting records", () => {
+    expect(allowedJumpKinds(grants("read_entities"), true)).toEqual(["company", "posting"]);
+    expect(allowedJumpKinds(grants("read_entities", "manage_agency_match_skills"), true)).toEqual([
+      "company",
+      "posting",
+    ]);
+  });
+
   /** Read off each page's source: the gate it calls first. */
   it.each([
     ["candidate", "(portal)/candidates/[id]/page.tsx"],
@@ -103,7 +111,7 @@ describe("who may jump to what — each record page's own gate", () => {
       join(dirname(fileURLToPath(import.meta.url)), "..", "app", page),
       "utf8",
     );
-    const gate = /requireCapability\(\s*"([a-z_]+)"\s*\)/.exec(src)?.[1];
+    const gate = /requireCapability\(\s*"([a-z_]+)"(?:\s*,\s*"[a-z_]+")?\s*\)/.exec(src)?.[1];
     expect(JUMP_KINDS.find((k) => k.id === kind)?.capability).toBe(gate);
   });
 
@@ -112,7 +120,7 @@ describe("who may jump to what — each record page's own gate", () => {
       join(dirname(fileURLToPath(import.meta.url)), "payer-detail-route.tsx"),
       "utf8",
     );
-    const gate = /requireCapability\(\s*"([a-z_]+)"\s*\)/.exec(src)?.[1];
+    const gate = /requireCapability\(\s*"([a-z_]+)"(?:\s*,\s*"[a-z_]+")?\s*\)/.exec(src)?.[1];
     expect(JUMP_KINDS.find((k) => k.id === "company")?.capability).toBe(gate);
   });
 });

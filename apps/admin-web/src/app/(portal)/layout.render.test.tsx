@@ -10,6 +10,7 @@ import type { NavSection } from "../../components/nav-model";
  */
 const stub = vi.hoisted(() => ({
   capabilities: [] as string[],
+  scope: undefined as { mode: "all" | "assigned" } | undefined,
   environment: "production" as string | null,
   shell: null as null | {
     sections: NavSection[];
@@ -29,6 +30,7 @@ vi.mock("../../lib/auth", () => ({
     adminId: "a1b2c3d4-0000-4000-8000-000000000001",
     role: "analyst",
     capabilities: stub.capabilities,
+    ...(stub.scope ? { scope: stub.scope } : {}),
   }),
 }));
 vi.mock("../../lib/environment", () => ({ getApiEnvironment: async () => stub.environment }));
@@ -54,10 +56,41 @@ const labels = () => stub.shell!.sections.flatMap((s) => s.items.map((i) => i.la
 
 beforeEach(() => {
   stub.shell = null;
+  stub.scope = undefined;
   stub.environment = "production";
   narrow.count = 0;
   narrow.calls = 0;
   narrow.fail = false;
+});
+
+describe("an assigned Campus Job Admin (#3242 / ADR-0075)", () => {
+  it("sees only the row-scoped sections and links", async () => {
+    stub.capabilities = [
+      "read_entities",
+      "read_candidates",
+      "read_events",
+      "read_business_numbers",
+    ];
+    stub.scope = { mode: "assigned" };
+    await render();
+    expect(stub.shell!.sections.map((s) => s.title)).toEqual(["Directory", "Finance"]);
+    expect(labels()).toEqual(["Companies", "Postings", "Credits", "Payment orders"]);
+  });
+
+  it("never offers the global candidate quick-jump kind", async () => {
+    stub.capabilities = ["read_entities"];
+    stub.scope = { mode: "assigned" };
+    await render();
+    expect(stub.shell!.jumpKinds).toEqual(["company", "posting"]);
+  });
+
+  it("skips global layout reads even if a capability would allow them", async () => {
+    stub.capabilities = ["read_entities", "manage_postings"];
+    stub.scope = { mode: "assigned" };
+    await render();
+    expect(narrow.calls).toBe(0);
+    expect(labels()).toEqual(["Companies", "Postings", "Credits", "Payment orders"]);
+  });
 });
 
 describe("the sidebar it hands the shell", () => {
@@ -139,9 +172,7 @@ describe("the sidebar it hands the shell", () => {
 
 describe("the Campus narrow queue's count (#3050)", () => {
   const postingsItem = () =>
-    stub.shell!.sections
-      .flatMap((s) => s.items)
-      .find((i) => i.label === "Postings")!;
+    stub.shell!.sections.flatMap((s) => s.items).find((i) => i.label === "Postings")!;
 
   it("rides on Postings for a session holding manage_postings", async () => {
     stub.capabilities = ["read_entities", "manage_postings"];

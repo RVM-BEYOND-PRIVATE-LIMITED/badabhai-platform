@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireCapability } from "../../../lib/auth";
+import { isAssignedScope } from "../../../lib/auth/scope";
 import {
   getFinanceSummary,
   listLedger,
@@ -25,11 +26,7 @@ import { Stat } from "../../../components/stat";
 import { PageHeader } from "../../../components/page-header";
 import { DataGrid, type GridColumn } from "../../../components/data-grid";
 import { NavPendingCue } from "../../../components/nav-pending";
-import {
-  CURSOR_REFUSAL,
-  FirstPageAction,
-  RetryActions,
-} from "../../../components/retry-actions";
+import { CURSOR_REFUSAL, FirstPageAction, RetryActions } from "../../../components/retry-actions";
 import { isUnknownValue, readRefusal } from "../../../lib/read-refusal";
 import { LEDGER_REASONS } from "../../../lib/list-filter-values";
 import { FilterChip } from "../../../components/filter-chip-link";
@@ -56,7 +53,8 @@ export default async function CreditsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireCapability("read_entities");
+  const session = await requireCapability("read_entities", "finance");
+  const assigned = isAssignedScope(session);
 
   const sp = await searchParams;
   const one = (v: string | string[] | undefined) =>
@@ -195,16 +193,18 @@ export default async function CreditsPage({
               </div>
               {summary.by_reason.length === 0 ? (
                 <div className="state">
-                  <h3 className="state__title">No credit movement in this window</h3>
+                  <h3 className="state__title">
+                    {assigned
+                      ? "No credit movement in your assigned scope in this window"
+                      : "No credit movement in this window"}
+                  </h3>
                   {/* No "Widen to 90 days" button: it linked the same address as the 90d chip in
                       the reporting window above (and dropped the ledger's reason) — one target,
                       one link (final re-sweep O-2). The copy points at the chips instead. */}
                   <p className="state__body">
-                    Nothing was granted, purchased, spent on an unlock or refunded in the
-                    last {summary.window_days} days. A quiet window is a real answer
-                    {windowDays !== 90
-                      ? " — pick a longer reporting window above before treating it as a fault."
-                      : "."}
+                    {assigned
+                      ? `Nothing was granted, purchased, spent on an unlock or refunded for your assigned companies in the last ${summary.window_days} days. A quiet window is a real answer${windowDays !== 90 ? " — pick a longer reporting window above before treating it as a fault." : "."}`
+                      : `Nothing was granted, purchased, spent on an unlock or refunded in the last ${summary.window_days} days. A quiet window is a real answer${windowDays !== 90 ? " — pick a longer reporting window above before treating it as a fault." : "."}`}
                   </p>
                 </div>
               ) : (
@@ -228,10 +228,15 @@ export default async function CreditsPage({
               </div>
               {summary.top_balances.length === 0 ? (
                 <div className="state">
-                  <h3 className="state__title">No customer holds a credit balance yet</h3>
+                  <h3 className="state__title">
+                    {assigned
+                      ? "No assigned customer holds a credit balance yet"
+                      : "No customer holds a credit balance yet"}
+                  </h3>
                   <p className="state__body">
-                    Nothing has been granted or purchased, so no customer has credits to
-                    spend on an unlock. The ledger below is the place to confirm that.
+                    {assigned
+                      ? "Nothing has been granted or purchased for the companies and jobs in your assigned scope, so none of them holds credits to spend on an unlock. The ledger below is the place to confirm that."
+                      : "Nothing has been granted or purchased, so no customer has credits to spend on an unlock. The ledger below is the place to confirm that."}
                   </p>
                   {ledgerOffersOrders ? null : (
                     <div className="state__actions">
@@ -302,7 +307,12 @@ export default async function CreditsPage({
 
         <div className="filters filters--inline">
           {LEDGER_REASONS.map((r) => (
-            <FilterChip key={r} selected={r === reason} href={`/credits?windowDays=${windowDays}&reason=${r}`} cursor={cursor}>
+            <FilterChip
+              key={r}
+              selected={r === reason}
+              href={`/credits?windowDays=${windowDays}&reason=${r}`}
+              cursor={cursor}
+            >
               {creditReasonLabel(r)}
             </FilterChip>
           ))}
@@ -347,16 +357,21 @@ export default async function CreditsPage({
                   from the query string, and the highlighted chip above already says which
                   one is active. */}
               <p className="state__body">
-                Nothing has been recorded under the selected reason. Clear it to see every
-                movement, newest first.
+                Nothing has been recorded under the selected reason. Clear it to see every movement,
+                newest first.
               </p>
             </div>
           ) : (
             <div className="state">
-              <h3 className="state__title">No credit movements recorded yet</h3>
+              <h3 className="state__title">
+                {assigned
+                  ? "No credit movements in your assigned scope yet"
+                  : "No credit movements recorded yet"}
+              </h3>
               <p className="state__body">
-                The ledger is append-only and still empty: no pack has been purchased, no
-                grant issued and no contact unlocked. It fills from the first purchase.
+                {assigned
+                  ? "Credits for the companies and jobs assigned to you appear here. If Campus has not sent your first assignment snapshot yet, there is nothing to show until it arrives."
+                  : "The ledger is append-only and still empty: no pack has been purchased, no grant issued and no contact unlocked. It fills from the first purchase."}
               </p>
               <div className="state__actions">
                 <Link className="btn btn--ghost" href="/transactions">

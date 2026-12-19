@@ -1,6 +1,7 @@
 import { displayThemeToPreference } from "@badabhai/theme-web";
 import { requireSession } from "../../lib/auth";
 import { ROLE_LABELS, can } from "../../lib/auth/capabilities";
+import { isAssignedScope } from "../../lib/auth/scope";
 import { getApiEnvironment } from "../../lib/environment";
 import { getDisplayPrefsCached } from "../../lib/display-prefs";
 import { saveAdminTheme } from "./display-prefs-actions";
@@ -44,9 +45,7 @@ export default async function PortalLayout({ children }: { children: React.React
   // closed read is `theme_open: false` → the shell renders no toggle and stays Light.
   const displayPrefs = await getDisplayPrefsCached();
   const themeOpen = displayPrefs?.theme_open === true;
-  const themePreference = themeOpen
-    ? displayThemeToPreference(displayPrefs.theme)
-    : undefined;
+  const themePreference = themeOpen ? displayThemeToPreference(displayPrefs.theme) : undefined;
   // The AI banner read (A10, #2580): one `GET /admin/ai-alerts` beside the session
   // read, degraded to nothing when the operator lacks `read_entities` or the read fails —
   // a banner that cannot load is absent, never an error state on every page. A second
@@ -54,11 +53,14 @@ export default async function PortalLayout({ children }: { children: React.React
   // every other admin read.
   const mayReadEntities = can(session.capabilities, "read_entities");
   const mayManagePostings = can(session.capabilities, "manage_postings");
+  // #3242 / ADR-0075 — a scoped Job Admin sees only the row-scoped sections; global surfaces
+  // (dashboard, metrics, candidates, events, admin/system) are hidden and denied server-side.
+  const assigned = isAssignedScope(session);
   // The Campus narrow queue's count (#3050), read beside the AI alert: a failed count hides the
   // badge and never takes a page down, and an operator without `manage_postings` never asks.
   const [alerts, narrowCount] = await Promise.all([
-    mayReadEntities ? getAiAlertsStatus().catch(() => null) : null,
-    mayManagePostings ? countNarrowQueue().catch(() => null) : null,
+    !assigned && mayReadEntities ? getAiAlertsStatus().catch(() => null) : null,
+    !assigned && mayManagePostings ? countNarrowQueue().catch(() => null) : null,
   ]);
 
   const may = (capability: Parameters<typeof can>[1]) => can(session.capabilities, capability);
@@ -70,7 +72,7 @@ export default async function PortalLayout({ children }: { children: React.React
   const sections = NAV.map((section) => ({
     ...section,
     items: section.items
-      .filter((i) => !i.capability || may(i.capability))
+      .filter((i) => (!i.capability || may(i.capability)) && (!assigned || i.scope !== undefined))
       .map(withCount),
     // A section whose every item was filtered out is dropped below, rather than rendering
     // an empty heading that reads like a broken menu.
@@ -86,9 +88,13 @@ export default async function PortalLayout({ children }: { children: React.React
         roleLabel={ROLE_LABELS[session.role]}
         adminId={session.adminId}
         environment={environment}
-        jumpKinds={allowedJumpKinds(may)}
-        onSignOut={<SignOutButton campusLogoutUrl={campus.enabled ? campus.campus_logout_url : undefined} />}
-        siteSwitch={campus.enabled ? <SiteSwitch campusAdminUrl={campus.campus_admin_url} /> : undefined}
+        jumpKinds={allowedJumpKinds(may, assigned)}
+        onSignOut={
+          <SignOutButton campusLogoutUrl={campus.enabled ? campus.campus_logout_url : undefined} />
+        }
+        siteSwitch={
+          campus.enabled ? <SiteSwitch campusAdminUrl={campus.campus_admin_url} /> : undefined
+        }
         theme={{
           open: themeOpen,
           initialPreference: themePreference,

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireCapability } from "../../../lib/auth";
 import { can } from "../../../lib/auth/capabilities";
+import { isAssignedScope } from "../../../lib/auth/scope";
 import { listJobPostings } from "../../../lib/entities";
 import {
   isMalformedUuid,
@@ -19,15 +20,10 @@ import { NavPendingCue } from "../../../components/nav-pending";
 import { JobFilterBar } from "./filter-bar";
 import { FilterPanel } from "../../../components/filter-panel";
 import { ACTION_ICON, Icon } from "@badabhai/icons";
-import {
-  CURSOR_REFUSAL,
-  FirstPageAction,
-  RetryActions,
-} from "../../../components/retry-actions";
+import { CURSOR_REFUSAL, FirstPageAction, RetryActions } from "../../../components/retry-actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Postings" };
-
 
 /**
  * Postings — and, in practice, the entry point for most operational work.
@@ -43,11 +39,13 @@ export default async function JobsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const session = await requireCapability("read_entities");
-  const mayReadEvents = can(session.capabilities, "read_events");
+  const session = await requireCapability("read_entities", "job");
+  const assigned = isAssignedScope(session);
+  const mayReadEvents = !assigned && can(session.capabilities, "read_events");
   // Agency postings (A6, #2576 — the old "Agency match skills" section) are a view of this one,
   // offered only where it opens: every agency-job read sits on `manage_agency_match_skills`.
-  const mayOpenAgencyPostings = can(session.capabilities, "manage_agency_match_skills");
+  const mayOpenAgencyPostings =
+    !assigned && can(session.capabilities, "manage_agency_match_skills");
 
   const sp = await searchParams;
   const one = (v: string | string[] | undefined) =>
@@ -105,19 +103,19 @@ export default async function JobsPage({
       <PageHeader
         title="Postings"
         description="Every posting on the platform, as workers see it in the feed."
-        info={
-          <p>Company and role text are shown exactly as the poster typed them.</p>
-        }
+        info={<p>Company and role text are shown exactly as the poster typed them.</p>}
         secondaryActions={
           <>
             {/* #3155 — the dead-letter view and replay for outbound RVM signals. Every admin
                 role holds `read_entities` (the list's gate), so the door is shown to all four;
                 the replay control inside checks its own capability. Linked from this header
                 rather than given a sidebar row, like the pay-on-joining view (nav budget). */}
-            <Link className="btn btn--ghost" href="/operations/failed-signals">
-              <Icon name="warning-circle" />
-              Failed RVM signals
-            </Link>
+            {!assigned ? (
+              <Link className="btn btn--ghost" href="/operations/failed-signals">
+                <Icon name="warning-circle" />
+                Failed RVM signals
+              </Link>
+            ) : null}
             {/* #2958 — where each job shows (Campus only, both, BadaBhai only). */}
             {can(session.capabilities, "manage_postings") ? (
               <>
@@ -226,8 +224,16 @@ export default async function JobsPage({
           <div className="state">
             <h3 className="state__title">No postings match these filters</h3>
             <p className="state__body">
-              Nothing matches the filters currently applied. Widen them, or clear them to
-              see every posting on the platform.
+              Nothing matches the filters currently applied. Widen them, or clear them to see every
+              posting on the platform.
+            </p>
+          </div>
+        ) : assigned ? (
+          <div className="state">
+            <h3 className="state__title">No postings in your assigned scope yet</h3>
+            <p className="state__body">
+              Campus assigns the companies and jobs you can see. Until your Campus administrator
+              sends your first assignment snapshot, there is nothing to show here.
             </p>
           </div>
         ) : (
