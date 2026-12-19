@@ -52,8 +52,9 @@ export interface InterviewWrite {
 
 /**
  * #3227 — data access for online interviews and the Campus student email (migration 0207). The
- * ONLY reader and writer of `online_interviews` and `worker_institute_emails`. Writes that belong
- * with an event take the caller's transaction.
+ * ONLY reader and writer of `online_interviews` and the intake/read side of `worker_institute_emails`
+ * (the unlink erase lives with the institute link, `InstituteLinkRepository.withdrawAndErase`).
+ * Writes that belong with an event take the caller's transaction.
  *
  * NOTHING HERE MAY RUN WHILE `ONLINE_INTERVIEWS_ROLLOUT` IS OFF: 0207 is apply-before-switch, and
  * every caller checks the switch first.

@@ -10,6 +10,7 @@ import {
   workerConsents,
   workerCredentials,
   workerDevices,
+  workerInstituteEmails,
   workerInstituteLinks,
   workerOrigins,
   workers,
@@ -385,6 +386,10 @@ export class InstituteLinkRepository {
   /**
    * Withdraws the link and erases everything copied from the institute. The reference stays, so a
    * repeated unlink finds the link already withdrawn and a re-link (he consents again) reuses it.
+   *
+   * #3227 (ADR-0073): the Campus email kept for online interviews is institute data too, so it goes
+   * with the link. Migration 0207 is apply-before-switch, and an unlink runs whatever the switch
+   * says: the table may not exist yet, so ask the catalogue before naming it.
    */
   async withdrawAndErase(tx: Database, workerId: string, now: Date): Promise<void> {
     await tx
@@ -400,6 +405,9 @@ export class InstituteLinkRepository {
         consentAt: null,
       })
       .where(eq(workerInstituteLinks.workerId, workerId));
+    if (await workerInstituteEmailsPresent(tx)) {
+      await tx.delete(workerInstituteEmails).where(eq(workerInstituteEmails.workerId, workerId));
+    }
   }
 
   /**
@@ -499,4 +507,15 @@ export class InstituteLinkRepository {
       metadata,
     });
   }
+}
+
+/**
+ * #3227 — is `worker_institute_emails` there? Migration 0207 is apply-before-switch and the unlink
+ * runs with the switch off; naming a missing table would fail the unlink's transaction (42P01).
+ */
+async function workerInstituteEmailsPresent(executor: Pick<Database, "execute">): Promise<boolean> {
+  const rows = (await executor.execute(
+    sql`SELECT to_regclass('public.worker_institute_emails') IS NOT NULL AS present`,
+  )) as unknown as { present?: unknown }[];
+  return rows[0]?.present === true;
 }

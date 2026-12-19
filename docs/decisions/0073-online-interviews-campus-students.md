@@ -26,7 +26,7 @@
   - **Recording:** yes, as on Campus. The invites and the calendar event say so.
   - **Google account:** the same service account and organizer as Campus. Its keys move to BadaBhai's production secrets.
 - **The student's email moves to BadaBhai (this amends the 3 Dec ruling for that one field):**
-  - It lives in a side table, `worker_institute_emails` (AES + HMAC, cascades with the worker).
+  - It lives in a side table, `worker_institute_emails` (AES + HMAC, cascades with the worker, and is erased when his Campus link is unlinked).
   - It comes from two places:
     1. the Campus application push (`POST applications`, new optional `student_email`);
     2. the student move file (`email`).

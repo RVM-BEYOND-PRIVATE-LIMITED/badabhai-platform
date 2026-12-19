@@ -452,6 +452,26 @@ describe.skipIf(!RUN)("#2752 tag rules — against Postgres", () => {
       expect(await accountDeletedEvents(own.id)).toHaveLength(0);
     });
 
+    it("erases the Campus email kept for online interviews with the link, on both unlink reasons", async () => {
+      for (const reason of ["campus_request", "consent_not_confirmed"] as const) {
+        const s = student();
+        const own = await ownWorker(s.phone);
+        const { ref } = await linkedStudent(s);
+        const email = `student-${ref}@fake.test`;
+        await client.sql`
+          INSERT INTO worker_institute_emails (worker_id, email_enc, email_hash, source)
+          VALUES (${own.id}::uuid, ${pii.encrypt(email)}, ${pii.hmac(email)}, 'student_import')`;
+        const emailRows = () =>
+          client.sql<{ n: number }[]>`
+            SELECT count(*)::int AS n FROM worker_institute_emails WHERE worker_id = ${own.id}::uuid`;
+
+        expect((await emailRows())[0]!.n).toBe(1);
+        await links.unlinkStudent(ref, reason, CTX);
+        expect((await emailRows())[0]!.n).toBe(0);
+        expect(await workerOf(own.id)).toBeDefined();
+      }
+    });
+
     it("keeps a worker with his own BadaBhai account and erases only what came from RVM", async () => {
       const s = student();
       const own = await ownWorker(s.phone);
