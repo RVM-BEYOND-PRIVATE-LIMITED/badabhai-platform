@@ -1075,6 +1075,9 @@ export const FORM_KIND_PACK: Readonly<Record<TradeFormKindName, string>> = {
   crane_operator: "qp_crane_rigging",
   cae_analyst: "qp_cae_fea",
   piping_designer: "qp_piping_design",
+  // #3278 - the two Wave 4 design trades.
+  civil_structural_designer: "qp_civil_structural_design",
+  architectural_designer: "qp_architectural_design",
 };
 
 /**

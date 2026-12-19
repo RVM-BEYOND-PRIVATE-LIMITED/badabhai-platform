@@ -68,6 +68,8 @@ import { MATERIAL_LAB_TECHNICIAN } from "./material-lab-technician.role";
 import { NDT_TECHNICIAN } from "./ndt-technician.role";
 import { NPD_ENGINEER } from "./npd-engineer.role";
 import { PIPING_DESIGNER } from "./piping-designer.role";
+import { CIVIL_STRUCTURAL_DESIGNER } from "./civil-structural-designer.role";
+import { ARCHITECTURAL_DESIGNER } from "./architectural-designer.role";
 import { PLASTIC_EXTRUSION_OPERATOR } from "./plastic-extrusion-operator.role";
 import { PLATING_OPERATOR } from "./plating-operator.role";
 import { PPC_ENGINEER } from "./ppc-engineer.role";
@@ -113,6 +115,9 @@ const DECLARED = [
   CAM_PROGRAMMER,
   CAD_DRAUGHTSMAN,
   CAD_DESIGN_3D,
+  // #3278 — the civil/structural and architecture design trades, formless like 3D.
+  CIVIL_STRUCTURAL_DESIGNER,
+  ARCHITECTURAL_DESIGNER,
   // ── fabrication ──────────────────────────────────────────────────────────────────────────────
   WELDER,
   SHEET_METAL_WORKER,

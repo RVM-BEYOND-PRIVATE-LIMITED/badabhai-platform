@@ -21,6 +21,7 @@
 # overwriting the first, which is the mistake this whole file exists to make loud.
 qp_ac_refrigeration@1
 qp_animal_rearing@1
+qp_architectural_design@1
 qp_assemblers_other@1
 qp_assemblers_other@2
 qp_assembly@1
@@ -57,6 +58,7 @@ qp_chemical_plant@1
 qp_chemical_plant@2
 qp_child_care@1
 qp_child_care@2
+qp_civil_structural_design@1
 qp_cleaning@1
 qp_cleaning_helpers@1
 qp_cleaning_helpers@2

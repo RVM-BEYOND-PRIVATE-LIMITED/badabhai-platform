@@ -78,16 +78,19 @@ describe("roles through the Campus table (pack 7.2)", () => {
     ["Machine Operator", "mskill_cnc_operator_general"],
     ["Piping Designer", "mskill_piping_designer"],
     ["CMM Operator / Programmer", "mskill_cmm_operator"],
+    // #3278: the seven design roles now map to the two new trades.
+    ["Structural Design Engineer", "mskill_civil_structural_designer"],
+    ["Bridge Design Engineer", "mskill_civil_structural_designer"],
+    ["BIM Modeller", "mskill_civil_structural_designer"],
+    ["CAD Drafter (Civil)", "mskill_civil_structural_designer"],
+    ["Architectural Designer", "mskill_architectural_designer"],
+    ["3D Architectural Visualizer", "mskill_architectural_designer"],
+    ["Interior Designer", "mskill_interior_designer"],
   ])("role %s → %s", (role, skill) => {
     expect(roleSkill(role)).toBe(skill);
   });
 
-  it.each([
-    "Interior Designer",
-    "HVAC Design Engineer",
-    "Structural Design Engineer",
-    "3D Architectural Visualizer",
-  ])("role %s is label only", (role) => {
+  it.each(["HVAC Design Engineer"])("role %s is label only", (role) => {
     expect(roleSkill(role)).toBe("label_only");
   });
 
@@ -198,7 +201,7 @@ describe("mapCampusStudentProfile", () => {
     expect(out.unmapped).toEqual([]);
   });
 
-  it("a civil student: no skill; label-only values listed, the unknown ones held", () => {
+  it("a civil student: the new design trade maps, the unknown role stays held", () => {
     const out = mapCampusStudentProfile(
       {
         rvm: { course: "Revit Architecture", trade: null },
@@ -209,33 +212,42 @@ describe("mapCampusStudentProfile", () => {
         },
         experience: [{ job_role: "Architectural Designer" }],
       },
-      LIVE,
+      ALL,
     );
-    expect(out.skills).toEqual([]);
-    // D5: the course is not read, so it is neither a label nor reported.
-    expect(out.labelOnly).toEqual([{ field: "job_role", value: "Architectural Designer" }]);
+    expect(out.skills.map((s) => s.skillId)).toEqual(["mskill_architectural_designer"]);
+    expect(out.labelOnly).toEqual([]);
     expect(out.unmapped).toEqual([
       { field: "cad_software", value: "Revit", reason: "no_certain_skill" },
-      { field: "job_domain", value: "Design Civil", reason: "no_certain_skill" },
       { field: "job_role", value: "BIM Modeller (Civil)", reason: "not_in_table" },
     ]);
   });
 
-  it("#3033 a student whose only role is BIM Modeller: the label, no skills", () => {
-    // The issue's case: "BIM Modeller" is "none, label only", so the profile carries it as a
-    // display label and no worker_skill row may ever be written for it (proved against
-    // Postgres in `candidates/campus-label-only.db.test.ts`).
+  it("the civil/architecture roles are held while their new trades are switched off", () => {
+    const out = mapCampusStudentProfile(
+      { profile: { job_domain: "Design Architecture", job_role: "BIM Modeller" } },
+      LIVE,
+    );
+    expect(out.skills).toEqual([]);
+    expect(out.unmapped).toEqual([
+      { field: "job_domain", value: "Design Architecture", reason: "no_certain_skill" },
+      { field: "job_role", value: "BIM Modeller", reason: "trade_switched_off" },
+    ]);
+  });
+
+  it("#3033 a student whose only role is HVAC Design Engineer: the label, no skills", () => {
+    // The #3033 case that stays label-only (owner ruling 17 Dec 2026 kept HVAC out of scope):
+    // the profile carries it as a display label and no worker_skill row may ever be written.
     const out = mapCampusStudentProfile(
       {
         rvm: { course: null, trade: null },
-        profile: { job_domain: "Design Architecture", job_role: "BIM Modeller" },
+        profile: { job_domain: "Design Mechanical", job_role: "HVAC Design Engineer" },
       },
       LIVE,
     );
     expect(out.skills).toEqual([]);
-    expect(out.labelOnly).toEqual([{ field: "job_role", value: "BIM Modeller" }]);
+    expect(out.labelOnly).toEqual([{ field: "job_role", value: "HVAC Design Engineer" }]);
     expect(out.unmapped).toEqual([
-      { field: "job_domain", value: "Design Architecture", reason: "no_certain_skill" },
+      { field: "job_domain", value: "Design Mechanical", reason: "no_certain_skill" },
     ]);
     expect(out.hints).toEqual([]);
   });

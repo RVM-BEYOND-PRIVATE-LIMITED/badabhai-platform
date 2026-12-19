@@ -253,11 +253,14 @@ export const CAMPUS_ROLE_ROWS: readonly RoleRow[] = [
       "Bridge Design Engineer",
       "BIM Modeller",
       "CAD Drafter (Civil)",
-      "Architectural Designer",
-      "Interior Designer",
-      "3D Architectural Visualizer",
     ],
-    target: { kind: "label_only" },
+    target: { kind: "trade", code: "T61" },
+  },
+  { roles: ["Architectural Designer", "3D Architectural Visualizer"], target: { kind: "trade", code: "T62" } },
+  // #3278: Interior Designer rides T62's role kind but keeps the live interior-designer skill.
+  {
+    roles: ["Interior Designer"],
+    target: { kind: "trade", code: "T62", skillId: "mskill_interior_designer" },
   },
 ];
 
@@ -474,7 +477,12 @@ export const RVM_COURSE_ROWS: readonly CourseRow[] = [
     target: { kind: "trade", code: "T38" },
   },
   { courses: ["Robotics"], target: { kind: "trade", code: "T39" } },
-  { courses: [], families: ["revit", "staad"], target: { kind: "label_only" } },
+  // #3278: Revit and Staad courses lead to the civil/structural design trade.
+  {
+    courses: ["Revit", "Staad Pro"],
+    families: ["revit", "staad"],
+    target: { kind: "trade", code: "T61" },
+  },
 ];
 
 const COURSE_EXACT: ReadonlyMap<string, CourseTarget> = (() => {
@@ -625,7 +633,10 @@ export const CAMPUS_DOMAIN_ROWS: readonly { domains: readonly string[]; target: 
   },
   { domains: ["HSE / Safety"], target: { kind: "department", department: P_AND_E } },
   { domains: ["Technical Sales & Marketing"], target: { kind: "department", department: P_AND_E } },
-  { domains: ["Design Civil", "Design Architecture"], target: { kind: "none" } },
+  {
+    domains: ["Design Civil", "Design Architecture"],
+    target: { kind: "department", department: "Design" },
+  },
 ];
 
 export const CAMPUS_DOMAIN_TO_DEPARTMENT: ReadonlyMap<string, DomainTarget> = new Map(

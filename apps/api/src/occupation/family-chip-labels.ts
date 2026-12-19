@@ -254,6 +254,9 @@ export const FAMILY_CHIP_LABELS: Readonly<Record<string, string>> = Object.freez
   fam_dispatch_logistics: "dispatch executive",
   fam_cae_fea: "CAE analyst",
   fam_piping_design: "piping designer",
+  // #3278 — the civil/structural and architecture design trades.
+  fam_civil_structural_design: "civil aur structural design",
+  fam_architectural_design: "architecture aur interior design",
 });
 
 /**

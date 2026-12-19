@@ -48,11 +48,11 @@ function pairKey(a: string, b: string): string {
 }
 
 describe("trade catalogue", () => {
-  it("holds 60 trades, T01..T60, with waves 0..3", () => {
-    expect(TRADE_CATALOGUE).toHaveLength(60);
-    expect(new Set(TRADE_CATALOGUE.map((e) => e.code))).toHaveLength(60);
+  it("holds 62 trades, T01..T62, with waves 0..4", () => {
+    expect(TRADE_CATALOGUE).toHaveLength(62);
+    expect(new Set(TRADE_CATALOGUE.map((e) => e.code))).toHaveLength(62);
     expect([...TRADE_CATALOGUE.map((e) => e.code)].sort()).toEqual(
-      Array.from({ length: 60 }, (_, i) => `T${String(i + 1).padStart(2, "0")}`),
+      Array.from({ length: 62 }, (_, i) => `T${String(i + 1).padStart(2, "0")}`),
     );
     expect(LOADED_WAVE).toBeGreaterThanOrEqual(0);
   });
@@ -185,6 +185,12 @@ describe("claim question per trade (#3011)", () => {
 
   it("every Wave 3 trade records its claim question", () => {
     for (const e of TRADE_CATALOGUE.filter((t) => t.wave === 3)) {
+      expect(e.claimQuestionKey, `${e.code} claim question`).toBeDefined();
+    }
+  });
+
+  it("every Wave 4 trade records its claim question (#3278)", () => {
+    for (const e of TRADE_CATALOGUE.filter((t) => t.wave === 4)) {
       expect(e.claimQuestionKey, `${e.code} claim question`).toBeDefined();
     }
   });

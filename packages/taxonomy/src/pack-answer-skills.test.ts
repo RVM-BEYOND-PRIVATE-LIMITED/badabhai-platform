@@ -64,6 +64,8 @@ describe("pack-answer bridge — every id rides an existing bridge or is a pack-
 
   it("names exactly the pack-only skills: #2022, Phase 2 trades, Wave 1-3 new and foundry-split trades", () => {
     expect(packAnswerIdsEmitted().filter((id) => id.startsWith("mskill_"))).toEqual([
+      // #3278: architectural / interior design (T62), pack-only.
+      "mskill_architectural_designer",
       "mskill_assembly_line_worker",
       // #3016: the eighteen Wave 2 trades of CEO pack v2 (minted by #3001), each pack-only.
       "mskill_blow_moulding_operator",
@@ -71,6 +73,8 @@ describe("pack-answer bridge — every id rides an existing bridge or is a pack-
       // #3017: CAE / FEA (T59), pack-only.
       "mskill_cae_analyst",
       "mskill_calibration_technician",
+      // #3278: civil / structural design (T61), pack-only.
+      "mskill_civil_structural_designer",
       // #3011: the nine new Wave 1 trades of CEO pack v2 (minted by #3001), each pack-only.
       "mskill_cmm_operator",
       "mskill_cnc_router_operator",
@@ -279,6 +283,9 @@ describe("the reachable set per pack — pinned exactly", () => {
     qp_dispatch_logistics: ["mskill_dispatch_logistics_executive"],
     qp_cae_fea: ["mskill_cae_analyst"],
     qp_piping_design: ["mskill_piping_designer"],
+    // #3278: the two Wave 4 design trades.
+    qp_civil_structural_design: ["mskill_civil_structural_designer"],
+    qp_architectural_design: ["mskill_architectural_designer"],
   };
 
   it("pins every mapped pack", () => {

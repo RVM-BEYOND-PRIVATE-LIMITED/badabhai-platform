@@ -80,8 +80,8 @@ describe("trade-level crosswalk", () => {
         unconfirmedRungs: ["senior"],
       },
     });
-    // 23 live/deepened entries + the 38 new forms; the old foundry form stays too.
-    expect(Object.keys(TRADE_LEVEL_PACKS)).toHaveLength(61);
+    // 23 live/deepened entries + the 38 new forms + #3278's 2; the old foundry form stays too.
+    expect(Object.keys(TRADE_LEVEL_PACKS)).toHaveLength(63);
   });
 
   it("normalises every canonical key to itself", () => {

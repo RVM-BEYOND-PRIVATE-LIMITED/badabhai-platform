@@ -62,6 +62,8 @@ export const VOICE_READY_THROUGH_VERSION: Readonly<Record<string, number>> = {
   qp_dispatch_logistics: 0, // T55 new
   qp_cae_fea: 0, // T59 new
   qp_piping_design: 0, // T60 new
+  qp_civil_structural_design: 0, // T61 new (#3278)
+  qp_architectural_design: 0, // T62 new (#3278)
 };
 
 /** Whether `packId@version` may be read aloud: true unless the table holds that version back. */

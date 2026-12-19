@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "pack_count": 247,
+  "pack_count": 249,
   "packs": {
     "qp_ac_refrigeration@1": {
       "served_text_sha256": "d06b4ae6ca7502d3f991cdb96b4b53c04208085afa9450799c453967ac6f6b7e",
@@ -9,6 +9,10 @@
     "qp_animal_rearing@1": {
       "served_text_sha256": "b0cad98ec0b0f12590196e301d67c113fc8209b9a398d80079422d50da1e3259",
       "served_text_count": 12
+    },
+    "qp_architectural_design@1": {
+      "served_text_sha256": "904984bd7797a84c6e9a4c37e5f08ba3b80450998fac57ae7bbab2959bfa8db7",
+      "served_text_count": 63
     },
     "qp_assemblers_other@1": {
       "served_text_sha256": "7b8019db9ec2e177b2a9ced79bee63011fddf396ea182cdd0d5cc547ccee5575",
@@ -157,6 +161,10 @@
     "qp_child_care@2": {
       "served_text_sha256": "1da8114154227582e684bb00d895317cbe3968e6433a6f3d6f3b74b2c3185369",
       "served_text_count": 9
+    },
+    "qp_civil_structural_design@1": {
+      "served_text_sha256": "9351069d6c15c8cc8413d21d11b65e3f63a37a90ffabac446db97570ff3b1559",
+      "served_text_count": 63
     },
     "qp_cleaning@1": {
       "served_text_sha256": "5cbe5ad8628b18ebb0aef7294c1aa980af22a38bcf7417cb684f813a99fd4186",

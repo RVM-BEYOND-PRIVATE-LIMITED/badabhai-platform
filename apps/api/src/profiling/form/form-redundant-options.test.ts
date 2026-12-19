@@ -114,6 +114,9 @@ describe("the shipped corpus, as the trade form serves it", () => {
     // Every list that carried a duplicate escape on 2026-10-22. Listed so a change to the set
     // shows up as a reviewed diff here rather than as a chip quietly appearing or vanishing.
     expect(dropped.sort()).toEqual([
+      // #3278 — the two Wave 4 design forms' "Koi aur ..." escape chips.
+      "qp_architectural_design:architectural_employer_type",
+      "qp_architectural_design:architectural_software",
       "qp_blow_moulding:blow_machine_brand",
       "qp_blow_moulding:blow_product",
       "qp_boring_machine:boring_machine_make",
@@ -136,6 +139,8 @@ describe("the shipped corpus, as the trade form serves it", () => {
       "qp_cam_programming@3:machine_programmed",
       "qp_cam_programming@4:cam_software",
       "qp_cam_programming@4:machine_programmed",
+      "qp_civil_structural_design:civil_employer_type",
+      "qp_civil_structural_design:civil_software",
       "qp_cmm:cmm_machine_type",
       "qp_cmm:cmm_software",
       "qp_cnc_grinding:grinding_machine",

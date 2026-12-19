@@ -23,7 +23,7 @@ import {
 describe("JOB_ROLE_LABELS covers exactly the declared kinds", () => {
   it("has one entry per TRADE_FORM_KINDS_ALL kind — and no other key", () => {
     expect(Object.keys(JOB_ROLE_LABELS).sort()).toEqual([...TRADE_FORM_KINDS_ALL].sort());
-    expect(Object.keys(JOB_ROLE_LABELS)).toHaveLength(63);
+    expect(Object.keys(JOB_ROLE_LABELS)).toHaveLength(65);
   });
 
   it("gives every kind a distinct, non-blank label", () => {

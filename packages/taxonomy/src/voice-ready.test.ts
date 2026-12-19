@@ -10,7 +10,7 @@ import { isPackVersionVoiceReady, VOICE_READY_THROUGH_VERSION } from "./voice-re
 describe("VOICE_READY_THROUGH_VERSION", () => {
   it("has exactly one row per non-live catalogue form, and none for a live trade", () => {
     const nonLive = TRADE_CATALOGUE.filter((e) => e.status !== "live").map((e) => e.packId);
-    expect(nonLive).toHaveLength(44);
+    expect(nonLive).toHaveLength(46);
     expect(Object.keys(VOICE_READY_THROUGH_VERSION).sort()).toEqual([...nonLive].sort());
     for (const e of TRADE_CATALOGUE.filter((t) => t.status === "live")) {
       expect(VOICE_READY_THROUGH_VERSION[e.packId], e.code).toBeUndefined();

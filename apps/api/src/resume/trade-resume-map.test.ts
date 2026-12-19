@@ -251,6 +251,8 @@ describe("trade resume map — qp_cnc_turning", () => {
       "qp_dispatch_logistics",
       "qp_cae_fea",
       "qp_piping_design",
+      "qp_civil_structural_design",
+      "qp_architectural_design",
     ]);
     // `qp_welding` IS THE GENERIC ISCO-UNIT PACK AND STILL HAS NO MAP — and this row is now doing
     // real work rather than naming an arbitrary absent pack. Batch 2 added `qp_welding_trade`

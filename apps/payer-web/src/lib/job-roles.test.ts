@@ -18,7 +18,7 @@ import {
 describe("job-roles — re-exports the shared 63-role vocabulary without drift", () => {
   it("the 63 kinds ARE TRADE_FORM_KINDS_ALL (same values, same order)", () => {
     expect([...TRADE_FORM_KINDS_ALL]).toEqual([...SHARED]);
-    expect(TRADE_FORM_KINDS_ALL.length).toBe(63);
+    expect(TRADE_FORM_KINDS_ALL.length).toBe(65);
   });
 
   it("every kind has a label + a family, and jobRoleLabel returns the shared label", () => {
@@ -50,7 +50,7 @@ describe("roleOptionGroups — groups all 63 kinds by family exactly once", () =
       }
     }
     expect(seen.sort()).toEqual([...TRADE_FORM_KINDS_ALL].sort());
-    expect(seen.length).toBe(63);
+    expect(seen.length).toBe(65);
   });
 });
 

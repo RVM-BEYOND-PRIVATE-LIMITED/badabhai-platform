@@ -59,6 +59,9 @@ const PENDING_ROLE_ART_KINDS: ReadonlySet<string> = new Set([
   "crane_operator",
   "cae_analyst",
   "piping_designer",
+  // #3278 — the two design trades await their art (#3026).
+  "civil_structural_designer",
+  "architectural_designer",
 ]);
 
 const ART_KINDS_WITH_PENDING = [

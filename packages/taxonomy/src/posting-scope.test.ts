@@ -101,6 +101,7 @@ describe("16-trade matching scope", () => {
         "mskill_boring_machine_operator",
         "mskill_cad_designer_3d",
         "mskill_calibration_technician",
+        "mskill_civil_structural_designer",
         "mskill_cmm_operator",
         "mskill_cnc_router_operator",
         "mskill_edm_wirecut_operator",

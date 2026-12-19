@@ -136,12 +136,13 @@ describe("toProfileSummary — the raw_profile blob is read, never spread", () =
 
 describe("toProfileSummary — #3033 the Campus label-only role", () => {
   it("prints a label-only Campus role as stated text, never as a trade", () => {
-    // A moved student whose only role is "BIM Modeller": the profile carries the label,
-    // no canonical ids, and the headline states it — nothing here can match on it.
+    // A moved student whose only role is "HVAC Design Engineer" (label-only, #3278): the
+    // profile carries the label, no canonical ids, and the headline states it — nothing here
+    // can match on it. (BIM Modeller mapped to T61 under #3278, so it is no longer label-only.)
     const s = from({
-      rawProfile: { import_source: "campus", role_label: "BIM Modeller" },
+      rawProfile: { import_source: "campus", role_label: "HVAC Design Engineer" },
     });
-    expect(s.trade.display_name).toBe("Campus role: BIM Modeller");
+    expect(s.trade.display_name).toBe("Campus role: HVAC Design Engineer");
     expect(s.trade.canonical_role_id).toBeNull();
     expect(s.trade.canonical_trade_id).toBeNull();
     // A label is presentation, like every other label: it moves no business number.

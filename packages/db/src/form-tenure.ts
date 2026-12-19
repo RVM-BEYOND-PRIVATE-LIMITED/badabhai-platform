@@ -53,6 +53,7 @@ import { typedTenureYears, TENURE_YEARS_RANGE } from "./typed-tenure";
  * chat on a role pack stores the same answer under the same key.
  */
 export const FORM_TENURE_QUESTION_KEYS: Readonly<Record<string, string>> = {
+  qp_architectural_design: "architectural_experience",
   qp_assembly_line: "assembly_experience",
   qp_blow_moulding: "blow_experience",
   qp_boring_machine: "boring_experience",
@@ -61,6 +62,7 @@ export const FORM_TENURE_QUESTION_KEYS: Readonly<Record<string, string>> = {
   qp_cae_fea: "cae_experience",
   qp_calibration: "calib_experience",
   qp_cam_programming: "programming_experience",
+  qp_civil_structural_design: "civil_experience",
   qp_cmm: "cmm_experience",
   qp_cnc_grinding: "grinding_experience",
   qp_cnc_router: "router_experience",

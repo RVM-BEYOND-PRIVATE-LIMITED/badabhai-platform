@@ -82,7 +82,7 @@ describe("Matching V1 — the mskill_* vocabulary", () => {
   });
 
   it("#3001: 38 new trades appended, first 35 ids unchanged in place", () => {
-    expect(MATCH_SKILLS).toHaveLength(73);
+    expect(MATCH_SKILLS).toHaveLength(75);
     expect(MATCH_SKILLS.slice(0, 35).map((s) => s.skillId)).toEqual([
       "mskill_cnc_turner",
       "mskill_vmc_operator",
@@ -159,6 +159,9 @@ describe("Matching V1 — the mskill_* vocabulary", () => {
       "mskill_crane_operator",
       "mskill_cae_analyst",
       "mskill_piping_designer",
+      // #3278
+      "mskill_civil_structural_designer",
+      "mskill_architectural_designer",
     ]);
     for (const s of MATCH_SKILLS.slice(35)) {
       expect(s.industryId, s.skillId).toBe("ind_industrial_manufacturing");
@@ -287,7 +290,7 @@ describe("MATCH_SKILL_RELATION_PAIRS — the authored source of truth", () => {
     // Middle Way E0 (Q3) added the 2D/3D designer pair; the CEO-pack reconcile (2026-11-02)
     // added the old/new-3D pair plus the three welder-umbrella edges; the CEO pack v2 ruling
     // (section 5, #3001) added 58 pairs and completed the list.
-    expect(MATCH_SKILL_RELATION_PAIRS).toHaveLength(85);
+    expect(MATCH_SKILL_RELATION_PAIRS).toHaveLength(88);
   });
 
   it("is a TUPLE list, not an object list — the db seeder destructures [a, b]", () => {
@@ -445,6 +448,7 @@ describe("RELATED_MATCH_SKILLS — DERIVED from the pair list", () => {
     expect(RELATED_MATCH_SKILLS.mskill_cad_designer_3d).toEqual([
       "mskill_3d_designer",
       "mskill_cae_analyst",
+      "mskill_civil_structural_designer",
       "mskill_designer",
       "mskill_npd_engineer",
     ]);
@@ -458,6 +462,7 @@ describe("RELATED_MATCH_SKILLS — DERIVED from the pair list", () => {
       "mskill_3d_designer",
       "mskill_cad_designer_3d",
       "mskill_cam_programmer",
+      "mskill_civil_structural_designer",
       "mskill_interior_designer",
       "mskill_piping_designer",
     ]);
@@ -678,7 +683,8 @@ describe("bridge — ATTRIBUTE_TO_MATCH_SKILLS", () => {
     // the EDM trade and Phase 2 #9 (sheet 22) the injection-moulding trade the same way, then
     // Phase 2 #8 (sheet 17) the heat-treatment trade and Phase 2 #10 (sheet 23) the production
     // supervisor. CEO pack v2 (#3001) minted one per NEW trade the same way: 38 more.
-    expect(MATCH_SKILLS).toHaveLength(18 + MINTED_FOR_2022.length + 9 + 38);
+    // #3278 added the civil/structural and architecture design trades: 2 more.
+    expect(MATCH_SKILLS).toHaveLength(18 + MINTED_FOR_2022.length + 9 + 38 + 2);
     for (const id of PROMOTABLE_SKILL_IDS) {
       for (const m of ATTRIBUTE_TO_MATCH_SKILLS[id] ?? []) {
         expect(MINTED_FOR_2022 as readonly string[], `${id} -> ${m}`).not.toContain(m);

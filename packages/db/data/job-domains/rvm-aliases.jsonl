@@ -2819,3 +2819,64 @@
 {"kind":"alias","job_domain_id":"jd_rvm_piping_designer","text":"पाइपिंग लेआउट","lang":"hi"}
 {"kind":"alias","job_domain_id":"jd_rvm_piping_designer","text":"स्पूल ड्राइंग","lang":"hi"}
 {"kind":"alias","job_domain_id":"jd_rvm_piping_designer","text":"प्लांट डिज़ाइन","lang":"hi"}
+
+# Issue #3278 (owner approved 19 Dec 2026): Wave 4 design trades — civil/structural and architecture.
+# T61 Civil / Structural Designer: bound NCO 2142.0200 (building), 2142.0300 (structural),
+# 3118.0200 (civil draughting) and 3118.0500 (structural draughting).
+{"kind":"alias","job_domain_id":"jd_nco_2142_0200","text":"civil engineer","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0200","text":"civil design","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0200","text":"civil design engineer","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0200","text":"civil designer","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0200","text":"building design","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0200","text":"rcc design","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0200","text":"etabs","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0200","text":"bim modeller","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0200","text":"bim modeler","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0200","text":"bim designer","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0200","text":"revit modeller","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0200","text":"revit modeler","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0200","text":"सिविल इंजीनियर","lang":"hi"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0300","text":"structural engineer","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0300","text":"structural design","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0300","text":"structural design engineer","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0300","text":"structural designer","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0300","text":"bridge design","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0300","text":"bridge design engineer","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0300","text":"bridge designer","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0300","text":"steel structure design","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0300","text":"staad","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0300","text":"staad pro","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0300","text":"tekla","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0300","text":"tekla structures","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2142_0300","text":"स्ट्रक्चरल इंजीनियर","lang":"hi"}
+{"kind":"alias","job_domain_id":"jd_nco_3118_0200","text":"civil draughtsman","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_3118_0200","text":"civil draftsman","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_3118_0200","text":"civil drafter","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_3118_0200","text":"cad drafter civil","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_3118_0200","text":"cad draftsman civil","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_3118_0500","text":"structural draughtsman","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_3118_0500","text":"structural draftsman","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_3118_0500","text":"structural drafter","lang":"en"}
+# T62 Architectural / Interior Designer: bound NCO 2161.0100 (architect), 2161.9900 (building
+# architects), 3118.0100 (architectural draughting) and 3432.0100 (interior designer).
+{"kind":"alias","job_domain_id":"jd_nco_2161_0100","text":"architectural designer","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2161_0100","text":"architectural design","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2161_0100","text":"architecture design","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2161_0100","text":"facade design","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2161_0100","text":"architectural visualizer","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2161_0100","text":"3d architectural visualizer","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2161_0100","text":"3d visualizer","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2161_0100","text":"working drawing","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2161_0100","text":"वास्तुकार","lang":"hi"}
+{"kind":"alias","job_domain_id":"jd_nco_3432_0100","text":"interior design","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_3432_0100","text":"space planning","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_3432_0100","text":"interior layout","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_3432_0100","text":"इंटीरियर डिज़ाइनर","lang":"hi"}
+{"kind":"alias","job_domain_id":"jd_nco_3118_0100","text":"architectural draughtsman","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_3118_0100","text":"architectural draftsman","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_3118_0100","text":"architectural drafter","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_3118_0100","text":"revit designer","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_3118_0100","text":"sketchup designer","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_3118_0100","text":"archicad designer","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2161_0100","text":"vaastu","lang":"en"}
+{"kind":"alias","job_domain_id":"jd_nco_2161_0100","text":"vastu","lang":"en"}

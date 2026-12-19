@@ -460,6 +460,30 @@ export const TRADE_LEVEL_PACKS: Readonly<Record<string, TradeLevelPack>> = {
     labels: { supervisor: "Head" },
     tierOverrides: { designer: "higher" },
   }, // T60
+  // Wave 4 - the civil/structural and architecture design trades (#3278).
+  qp_civil_structural_design: {
+    skillId: "mskill_civil_structural_designer",
+    levelKey: "civil_level",
+    labels: {
+      trainee: "Trainee",
+      engineer: "Design Engineer",
+      senior_engineer: "Senior Design Engineer",
+      lead: "Lead / Project Engineer",
+      supervisor: "Design Head / Manager",
+    },
+  }, // T61
+  qp_architectural_design: {
+    skillId: "mskill_architectural_designer",
+    levelKey: "architectural_level",
+    labels: {
+      trainee: "Trainee",
+      designer: "Designer",
+      senior_designer: "Senior Designer",
+      lead: "Lead / Project Architect",
+      supervisor: "Studio Head / Manager",
+    },
+    tierOverrides: { designer: "higher" },
+  }, // T62
 };
 
 /** Legacy/alias spellings that name a `TradeLevel` without being one. */
@@ -1072,6 +1096,16 @@ export const TRADE_LEVEL_CONFIRM_ITEMS: Readonly<Record<string, Readonly<Record<
       senior_designer: "piping_senior_designer_confirm",
       lead: "piping_lead_confirm",
       supervisor: "piping_team_confirm",
+    },
+    qp_civil_structural_design: {
+      senior_engineer: "civil_senior_engineer_confirm",
+      lead: "civil_lead_confirm",
+      supervisor: "civil_team_confirm",
+    },
+    qp_architectural_design: {
+      senior_designer: "architectural_senior_designer_confirm",
+      lead: "architectural_lead_confirm",
+      supervisor: "architectural_team_confirm",
     },
     // ══ The six deepened forms' v2 maps (#3000) ═══════════════════════════════
     // VERSIONED ON PURPOSE. The live v1 entries above stay authoritative for v1; a

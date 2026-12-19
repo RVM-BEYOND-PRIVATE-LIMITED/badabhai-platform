@@ -156,6 +156,8 @@ const STORE_KEEPER = ["mskill_store_keeper"] as const;
 const DISPATCH_LOGISTICS_EXECUTIVE = ["mskill_dispatch_logistics_executive"] as const;
 const CAE_ANALYST = ["mskill_cae_analyst"] as const;
 const PIPING_DESIGNER = ["mskill_piping_designer"] as const;
+const CIVIL_STRUCTURAL_DESIGNER = ["mskill_civil_structural_designer"] as const;
+const ARCHITECTURAL_DESIGNER = ["mskill_architectural_designer"] as const;
 
 /**
  * `pack_id` → `attribute_key` (= the pack item's `question_key`) → `option_key` → taxonomy ids.
@@ -1140,6 +1142,33 @@ export const PACK_ANSWER_SKILLS: Readonly<Record<string, PackMap>> = {
       autocad: PIPING_DESIGNER,
       navisworks: PIPING_DESIGNER,
       microstation: PIPING_DESIGNER,
+    },
+  },
+
+  // T61 (#3278) "Aap kis structure ka design karte hain?" - every work area is the
+  // civil/structural claim. `unknown` is the none-of-above escape and claims nothing.
+  qp_civil_structural_design: {
+    civil_work_area: {
+      building_rcc: CIVIL_STRUCTURAL_DESIGNER,
+      steel_structure: CIVIL_STRUCTURAL_DESIGNER,
+      bridge: CIVIL_STRUCTURAL_DESIGNER,
+      industrial_structure: CIVIL_STRUCTURAL_DESIGNER,
+      site_infra: CIVIL_STRUCTURAL_DESIGNER,
+      bim_modelling: CIVIL_STRUCTURAL_DESIGNER,
+    },
+  },
+
+  // T62 (#3278) "Aap kis tarah ke project ka design karte hain?" - every project area
+  // is the architecture/interior claim. `unknown` is the none-of-above escape.
+  qp_architectural_design: {
+    architectural_work_area: {
+      residential: ARCHITECTURAL_DESIGNER,
+      commercial: ARCHITECTURAL_DESIGNER,
+      interior_design: ARCHITECTURAL_DESIGNER,
+      hospitality: ARCHITECTURAL_DESIGNER,
+      healthcare: ARCHITECTURAL_DESIGNER,
+      industrial: ARCHITECTURAL_DESIGNER,
+      visualisation: ARCHITECTURAL_DESIGNER,
     },
   },
 
