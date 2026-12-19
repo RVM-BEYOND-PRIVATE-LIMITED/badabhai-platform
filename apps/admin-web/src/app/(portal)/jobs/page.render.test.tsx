@@ -18,6 +18,7 @@ const stub = vi.hoisted(() => {
   return {
     RequestError,
     capabilities: ["read_entities", "read_events"] as string[],
+    scope: null as { mode: string } | null,
     page: null as { items: unknown[]; nextCursor: string | null } | null,
     failure: null as unknown,
     gates: [] as string[],
@@ -27,7 +28,12 @@ const stub = vi.hoisted(() => {
 vi.mock("../../../lib/auth", () => ({
   requireCapability: async (capability: string) => {
     stub.gates.push(capability);
-    return { adminId: "a-1", role: "ops_admin", capabilities: stub.capabilities };
+    return {
+      adminId: "a-1",
+      role: "ops_admin",
+      capabilities: stub.capabilities,
+      ...(stub.scope ? { scope: stub.scope } : {}),
+    };
   },
 }));
 
@@ -67,6 +73,7 @@ const PAYER = POSTING.payer_id;
 
 beforeEach(() => {
   stub.capabilities = ["read_entities", "read_events"];
+  stub.scope = null;
   stub.page = { items: [POSTING], nextCursor: null };
   stub.failure = null;
   stub.gates.length = 0;
@@ -89,7 +96,8 @@ describe("the gate", () => {
  * moved by it.
  */
 describe("the way to Agency postings", () => {
-  const link = '<a class="btn btn--ghost" href="/jobs/agency"><i class="ph-fill ph-tag" aria-hidden="true"></i>Agency postings</a>';
+  const link =
+    '<a class="btn btn--ghost" href="/jobs/agency"><i class="ph-fill ph-tag" aria-hidden="true"></i>Agency postings</a>';
 
   it("is a header action for a session that may open it", async () => {
     stub.capabilities = ["read_entities", "manage_agency_match_skills"];
@@ -149,7 +157,9 @@ describe("the empty list", () => {
     const out = await render({ status: "closed" });
     expect(out).toContain("No postings match these filters");
     expect(out.split(">Clear filters<").length - 1).toBe(1);
-    expect(out).toMatch(/href="\/jobs">(<i [^>]*><\/i>)?Clear filters(?:<span class="nav-pending" aria-hidden="true"><\/span>)?<\/a>/);
+    expect(out).toMatch(
+      /href="\/jobs">(<i [^>]*><\/i>)?Clear filters(?:<span class="nav-pending" aria-hidden="true"><\/span>)?<\/a>/,
+    );
   });
 });
 
@@ -214,7 +224,9 @@ describe("a failed read is told apart by its cause", () => {
     expect(out.split(">Clear filters<").length - 1).toBe(1);
     // …and that one Clear filters is IN the refusal, where the way out belongs.
     const state = out.slice(out.indexOf('class="state state--error"'));
-    expect(state).toMatch(/href="\/jobs">(<i [^>]*><\/i>)?Clear filters(?:<span class="nav-pending" aria-hidden="true"><\/span>)?<\/a>/);
+    expect(state).toMatch(
+      /href="\/jobs">(<i [^>]*><\/i>)?Clear filters(?:<span class="nav-pending" aria-hidden="true"><\/span>)?<\/a>/,
+    );
   });
 
   it("a 400 with filters past page one: Clear filters — not a first page that keeps the refused filters", async () => {
@@ -300,6 +312,20 @@ describe("the customer cell links the customer's own section", () => {
     expect(out).toContain('<span class="table__meta">ops-created</span>');
     expect(out).not.toContain(`href="/companies/`);
     expect(out).not.toContain(`href="/agencies/`);
+  });
+});
+
+describe("an assigned Campus Job Admin (#3242 / ADR-0075)", () => {
+  it("shows the clear no-assignments state and hides global links", async () => {
+    stub.scope = { mode: "assigned" };
+    stub.capabilities = ["read_entities", "read_events", "manage_postings"];
+    stub.page = { items: [], nextCursor: null };
+    const out = await render();
+    expect(out).toContain("No postings in your assigned scope yet");
+    expect(out).toContain("Campus");
+    expect(out).not.toContain("No postings created yet");
+    expect(out).not.toContain("View events");
+    expect(out).not.toContain("Failed RVM signals");
   });
 });
 

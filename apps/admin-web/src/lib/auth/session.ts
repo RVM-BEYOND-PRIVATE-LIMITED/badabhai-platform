@@ -8,6 +8,7 @@ import {
   type AdminCapability,
   type AdminRole,
 } from "./capabilities";
+import { ADMIN_SCOPE_ALL, isAssignedScope, isAssignedScopeMode, type AdminScope } from "./scope";
 
 /**
  * The authenticated admin, as the SERVER describes them (`GET /admin/me`).
@@ -20,7 +21,16 @@ export interface AdminSession {
   adminId: string;
   role: AdminRole;
   capabilities: AdminCapability[];
+  /** #3242 / ADR-0075 — `all` unless the server reports an `assigned` row scope. */
+  scope: AdminScope;
 }
+
+const scopeSchema = z
+  .object({
+    mode: z.enum(["all", "assigned"]).catch("all"),
+  })
+  .catch(ADMIN_SCOPE_ALL)
+  .default(ADMIN_SCOPE_ALL);
 
 const meSchema = z.object({
   admin_id: z.string().min(1),
@@ -28,6 +38,9 @@ const meSchema = z.object({
   // Unknown capability strings are DROPPED rather than trusted: a future server may add
   // one this build has never heard of, and rendering a control for it would be guessing.
   capabilities: z.array(z.string()).default([]),
+  // #3242 / ADR-0075 — additive. Absent or malformed is `all` here (an older server keeps the
+  // existing portal); the API still enforces the live scope on every read.
+  scope: scopeSchema,
 });
 
 /**
@@ -49,6 +62,7 @@ export async function currentSession(): Promise<AdminSession | null> {
       // missing, null, or wrongly-typed list yields NO capabilities rather than throwing
       // — fail closed, and the operator sees a portal with no privileged controls.
       capabilities: (me.capabilities ?? []).filter(isAdminCapability),
+      scope: isAssignedScopeMode(me.scope?.mode) ? { mode: "assigned" } : ADMIN_SCOPE_ALL,
     };
   } catch (err) {
     if (isAdminUnauthorized(err)) {
@@ -82,14 +96,23 @@ export async function requireSession(): Promise<AdminSession> {
   return session;
 }
 
+export type AdminRouteScope = "company" | "job" | "finance" | "applications";
+
 /**
  * Require a specific capability, else send the operator somewhere they can actually be.
  *
  * Used to gate a whole PAGE. In-page controls should instead render conditionally on
  * `can(...)`, so an operator sees a coherent screen rather than a wall.
+ *
+ * `scope` opts the route in to the assigned row-scope class (ADR-0075). An assigned admin on a
+ * route that did not declare one is sent to their scoped home rather than shown a global page
+ * whose API read would 403 into an outage.
  */
-export async function requireCapability(capability: AdminCapability): Promise<AdminSession> {
-  return requireCapabilities([capability]);
+export async function requireCapability(
+  capability: AdminCapability,
+  scope?: AdminRouteScope,
+): Promise<AdminSession> {
+  return requireCapabilities([capability], scope);
 }
 
 /**
@@ -102,9 +125,11 @@ export async function requireCapability(capability: AdminCapability): Promise<Ad
  */
 export async function requireCapabilities(
   capabilities: readonly [AdminCapability, ...AdminCapability[]],
+  scope?: AdminRouteScope,
 ): Promise<AdminSession> {
   const session = await requireSession();
+  if (isAssignedScope(session) && scope === undefined) redirect("/companies");
   const missing = capabilities.find((c) => !session.capabilities.includes(c));
-  if (missing) redirect("/?denied=" + missing);
+  if (missing) redirect(isAssignedScope(session) ? "/account" : "/?denied=" + missing);
   return session;
 }

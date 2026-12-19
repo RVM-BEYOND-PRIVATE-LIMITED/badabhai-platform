@@ -61,6 +61,14 @@ describe("the error boundary", () => {
     expect(out).not.toContain("boom");
   });
 
+  it("renders a neutral assigned-access refusal for a 403, not an outage", () => {
+    const error = Object.assign(new Error("forbidden"), { name: "AdminForbiddenError" });
+    const out = renderToStaticMarkup(<PortalError error={error} reset={() => {}} />);
+    expect(out).toContain("Not available to your assigned access");
+    expect(out).toContain('href="/companies"');
+    expect(out).not.toContain("Something went wrong");
+  });
+
   it("directly below a section, links back to its list", () => {
     nav.pathname = `/candidates/${WORKER}`;
     expect(renderError()).toContain(

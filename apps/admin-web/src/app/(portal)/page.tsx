@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { requireSession } from "../../lib/auth";
+import { isAssignedScope } from "../../lib/auth/scope";
 import { ROLE_LABELS, can } from "../../lib/auth/capabilities";
 import { getHealth, getMetrics } from "../../lib/events";
 import type { HealthResult } from "../../lib/health";
@@ -45,6 +47,9 @@ export default async function DashboardPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await requireSession();
+  // #3242 / ADR-0075 — an assigned Campus Job Admin has no global dashboard. Their scoped home
+  // is the Companies list (or its clear no-assignments state until Campus sends a snapshot).
+  if (isAssignedScope(session)) redirect("/companies");
   const caps = {
     readEvents: can(session.capabilities, "read_events"),
     readEntities: can(session.capabilities, "read_entities"),
@@ -70,18 +75,26 @@ export default async function DashboardPage({
     await Promise.allSettled([
       caps.readEvents ? getMetrics(windowDays) : Promise.reject(new Error("no capability")),
       getHealth(),
-      caps.readEntities ? getDashboardSummary(windowDays) : Promise.reject(new Error("no capability")),
+      caps.readEntities
+        ? getDashboardSummary(windowDays)
+        : Promise.reject(new Error("no capability")),
       caps.readEntities
         ? Promise.resolve().then(() => getDashboardOverview(windowDays))
         : Promise.reject(new Error("no capability")),
       caps.readEntities
-        ? Promise.resolve().then(getCompaniesSummary).catch(() => null)
+        ? Promise.resolve()
+            .then(getCompaniesSummary)
+            .catch(() => null)
         : Promise.reject(new Error("no capability")),
       caps.readCandidates
-        ? Promise.resolve().then(getCandidatesSummary).catch(() => null)
+        ? Promise.resolve()
+            .then(getCandidatesSummary)
+            .catch(() => null)
         : Promise.reject(new Error("no capability")),
       caps.manageStudents
-        ? Promise.resolve().then(getStudentsSummary).catch(() => null)
+        ? Promise.resolve()
+            .then(getStudentsSummary)
+            .catch(() => null)
         : Promise.reject(new Error("no capability")),
     ]);
 
@@ -89,9 +102,12 @@ export default async function DashboardPage({
   const health: HealthResult | null = healthRes.status === "fulfilled" ? healthRes.value : null;
   const summary = summaryRes.status === "fulfilled" ? summaryRes.value : null;
   const overview = overviewRes.status === "fulfilled" ? overviewRes.value : null;
-  const companies = companiesRes.status === "fulfilled" ? (companiesRes.value as CompaniesSummary | null) : null;
-  const candidates = candidatesRes.status === "fulfilled" ? (candidatesRes.value as CandidatesSummary | null) : null;
-  const students = studentsRes.status === "fulfilled" ? (studentsRes.value as StudentsSummary | null) : null;
+  const companies =
+    companiesRes.status === "fulfilled" ? (companiesRes.value as CompaniesSummary | null) : null;
+  const candidates =
+    candidatesRes.status === "fulfilled" ? (candidatesRes.value as CandidatesSummary | null) : null;
+  const students =
+    studentsRes.status === "fulfilled" ? (studentsRes.value as StudentsSummary | null) : null;
 
   return (
     <DashboardView

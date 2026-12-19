@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { jobRoleLabel } from "@badabhai/types";
 import { requireCapability } from "../../../../lib/auth";
 import { can } from "../../../../lib/auth/capabilities";
+import { isAssignedScope } from "../../../../lib/auth/scope";
 import { getJobPosting, listApplications } from "../../../../lib/entities";
 import { isAdminRequestError } from "../../../../lib/admin-http";
 import { getWaivers } from "../../../../lib/waivers";
@@ -73,7 +74,10 @@ export const metadata = { title: "Posting details" };
  * row is not one link; the worker keeps theirs, and an applied worker keeps the online-interview
  * control in its own cell.
  */
-function jobDecisionColumns(jobId: string): GridColumn<ApplicationListItem>[] {
+function jobDecisionColumns(
+  jobId: string,
+  opts: { workerLinks: boolean; onlineInterviews: boolean },
+): GridColumn<ApplicationListItem>[] {
   return [
     {
       id: "when",
@@ -89,16 +93,27 @@ function jobDecisionColumns(jobId: string): GridColumn<ApplicationListItem>[] {
       id: "worker",
       header: "Worker",
       width: "id",
-      cell: (a) => (
-        <>
-          <Link className="link mono" href={`/candidates/${a.worker_id}`}>
-            {shortId(a.worker_id)}
-          </Link>
-          <CopyId id={a.worker_id} label="worker id" />
-        </>
-      ),
+      cell: (a) =>
+        opts.workerLinks ? (
+          <>
+            <Link className="link mono" href={`/candidates/${a.worker_id}`}>
+              {shortId(a.worker_id)}
+            </Link>
+            <CopyId id={a.worker_id} label="worker id" />
+          </>
+        ) : (
+          <>
+            <span className="mono">{shortId(a.worker_id)}</span>
+            <CopyId id={a.worker_id} label="worker id" />
+          </>
+        ),
     },
-    { id: "decision", header: "Decision", width: "status", cell: (a) => <StatusPill value={a.action} /> },
+    {
+      id: "decision",
+      header: "Decision",
+      width: "status",
+      cell: (a) => <StatusPill value={a.action} />,
+    },
     {
       id: "reason",
       header: "Skip reason",
@@ -111,24 +126,35 @@ function jobDecisionColumns(jobId: string): GridColumn<ApplicationListItem>[] {
       className: "table__meta",
       cell: (a) => matchTierLabel(a.match_tier),
     },
-    { id: "surface", header: "Surface", width: "tag", className: "table__meta", cell: (a) => a.source_surface },
     {
-      id: "interview",
-      header: "Online interview",
-      width: "short",
-      text: "wrap",
-      cell: (a) =>
-        a.action === "applied" ? (
-          <AdminOnlineInterview jobId={jobId} workerId={a.worker_id} />
-        ) : (
-          <span className="table__meta">—</span>
-        ),
+      id: "surface",
+      header: "Surface",
+      width: "tag",
+      className: "table__meta",
+      cell: (a) => a.source_surface,
     },
+    ...(opts.onlineInterviews
+      ? [
+          {
+            id: "interview",
+            header: "Online interview",
+            width: "short",
+            text: "wrap",
+            cell: (a) =>
+              a.action === "applied" ? (
+                <AdminOnlineInterview jobId={jobId} workerId={a.worker_id} />
+              ) : (
+                <span className="table__meta">—</span>
+              ),
+          } satisfies GridColumn<ApplicationListItem>,
+        ]
+      : []),
   ];
 }
 
 export default async function JobDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const session = await requireCapability("read_entities");
+  const session = await requireCapability("read_entities", "job");
+  const assigned = isAssignedScope(session);
   const { id } = await params;
 
   let job: Awaited<ReturnType<typeof getJobPosting>>;
@@ -140,11 +166,13 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
   }
 
   let jobWaiver: { active: boolean; setBy: string | null } | undefined;
-  const mayManageWaivers = can(session.capabilities, "manage_waivers");
+  const mayManageWaivers = !assigned && can(session.capabilities, "manage_waivers");
   if (mayManageWaivers && job.payer_id) {
     try {
       const waivers = await getWaivers({ companyId: job.payer_id });
-      const waiver = waivers.waivers.find((w) => w.scope === "job" && w.posting_id === job.id && w.active);
+      const waiver = waivers.waivers.find(
+        (w) => w.scope === "job" && w.posting_id === job.id && w.active,
+      );
       jobWaiver = { active: Boolean(waiver), setBy: waiver?.set_by_label ?? null };
     } catch {
       jobWaiver = undefined;
@@ -157,9 +185,8 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
   const applyRate = total > 0 ? Math.round((job.applied_count / total) * 100) : null;
 
   // Offered only to a reader who may open it: the timeline route is `read_events`.
-  const timelineHref = can(session.capabilities, "read_events")
-    ? `/jobs/${job.id}/timeline`
-    : null;
+  const timelineHref =
+    !assigned && can(session.capabilities, "read_events") ? `/jobs/${job.id}/timeline` : null;
 
   // The display role the payer picked (migration 0131). Labelled for a human; an unknown or
   // absent value never renders raw as a friendly label. `null` means no role was picked; a
@@ -197,12 +224,13 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
         header={header}
         jobId={job.id}
         status={job.status}
-        canForceClose={can(session.capabilities, "force_close_posting")}
+        canForceClose={!assigned && can(session.capabilities, "force_close_posting")}
         timelineHref={timelineHref}
       />
 
       {/* #3274 — a job staff drafted for the company: publish it for them, or leave it to them. */}
-      {can(session.capabilities, "manage_postings") &&
+      {!assigned &&
+      can(session.capabilities, "manage_postings") &&
       job.posted_by === "staff" &&
       job.status === "draft" ? (
         <StaffDraftPanel
@@ -223,7 +251,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
         />
       ) : null}
 
-      {can(session.capabilities, "manage_postings") && job.audience !== undefined ? (
+      {!assigned && can(session.capabilities, "manage_postings") && job.audience !== undefined ? (
         <AudiencePanel
           postingId={job.id}
           audience={job.audience}
@@ -233,7 +261,7 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
 
       {/* #3114 — the admin-only fields (interview, employment type, work location). The
           company's form never shows them. */}
-      {can(session.capabilities, "manage_postings") && job.status !== "closed" ? (
+      {!assigned && can(session.capabilities, "manage_postings") && job.status !== "closed" ? (
         <JobAdminFields postingId={job.id} job={job} />
       ) : null}
 
@@ -245,8 +273,8 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
           </span>
           <InfoPopover label="About this suspension">
             <p>
-              Its customer is suspended, so this posting is out of the worker feed. Reinstating
-              does not force it open — a posting the customer had paused stays paused.
+              Its customer is suspended, so this posting is out of the worker feed. Reinstating does
+              not force it open — a posting the customer had paused stays paused.
             </p>
           </InfoPopover>
         </section>
@@ -254,8 +282,8 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
 
       {job.verification_status === "unverified" && job.status === "open" && (
         <section className="notice notice--warn" role="status">
-          <strong>Live but unreviewed.</strong> This posting is visible to workers and has
-          not passed trust review, so it carries no verified badge.
+          <strong>Live but unreviewed.</strong> This posting is visible to workers and has not
+          passed trust review, so it carries no verified badge.
         </section>
       )}
 
@@ -266,8 +294,8 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
               Posting content
             </h2>
             <p className="panel__sub">
-              What the poster set for this posting. The role classification is internal and is
-              not shown to workers.
+              What the poster set for this posting. The role classification is internal and is not
+              shown to workers.
             </p>
           </div>
           <DetailList
@@ -455,8 +483,8 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
             <h3 className="state__title">Posting decisions could not be loaded</h3>
             <p className="state__body">
               The posting above loaded, but the posting-decisions read failed — so this table is
-              missing, not empty. The Applied and Skipped tiles come from the posting record
-              and are still the true totals.
+              missing, not empty. The Applied and Skipped tiles come from the posting record and are
+              still the true totals.
             </p>
             <div className="state__actions">
               <Link className="btn btn--ghost" href={`/jobs/${job.id}`}>
@@ -479,7 +507,10 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
           <DataGrid
             id="posting-decisions"
             caption="Recent decisions on this posting"
-            columns={jobDecisionColumns(job.id)}
+            columns={jobDecisionColumns(job.id, {
+              workerLinks: !assigned,
+              onlineInterviews: !assigned,
+            })}
             rows={decisions.items}
             rowKey={(a) => a.id}
             viewControls={false}

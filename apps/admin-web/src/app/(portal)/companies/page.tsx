@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireCapability } from "../../../lib/auth";
 import { can } from "../../../lib/auth/capabilities";
+import { isAssignedScope } from "../../../lib/auth/scope";
 import {
   COMPANY_KIND_FILTER_ROLES,
   COMPANY_KIND_LABELS,
@@ -67,10 +68,11 @@ export default async function CompaniesPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const session = await requireCapability("read_entities");
-  const mayReadEvents = can(session.capabilities, "read_events");
-  const mayManage = can(session.capabilities, "manage_companies");
-  const mayTestCompany = can(session.capabilities, "read_business_numbers");
+  const session = await requireCapability("read_entities", "company");
+  const assigned = isAssignedScope(session);
+  const mayReadEvents = !assigned && can(session.capabilities, "read_events");
+  const mayManage = !assigned && can(session.capabilities, "manage_companies");
+  const mayTestCompany = !assigned && can(session.capabilities, "read_business_numbers");
 
   const sp = await searchParams;
   const one = (value: string | string[] | undefined) =>
@@ -130,7 +132,9 @@ export default async function CompaniesPage({
         page,
         pageSize: size,
       }),
-      Promise.resolve().then(getCompaniesSummary).catch(() => null),
+      Promise.resolve()
+        .then(getCompaniesSummary)
+        .catch(() => null),
     ]);
     data = pageData;
     summary = summaryData;
@@ -155,13 +159,20 @@ export default async function CompaniesPage({
     </Link>
   ) : null;
   const clearName = name ? (
-    <Link className="btn btn--ghost" href={queryHref("/companies", { ...filters, name: undefined })}>
+    <Link
+      className="btn btn--ghost"
+      href={queryHref("/companies", { ...filters, name: undefined })}
+    >
       <Icon name={ACTION_ICON.clearFilters} />
       Clear the name filter
     </Link>
   ) : null;
 
-  const posture = identityPosture(data?.items ?? [], "org_name", can(session.capabilities, "read_identity"));
+  const posture = identityPosture(
+    data?.items ?? [],
+    "org_name",
+    can(session.capabilities, "read_identity"),
+  );
 
   const columns: GridColumn<CompanyListItem>[] = [
     {
@@ -336,7 +347,9 @@ export default async function CompaniesPage({
               />
               <SummaryCard
                 label="Verified"
-                value={summary ? formatCount(bucketCount(summary.by_verification, "verified")) : "—"}
+                value={
+                  summary ? formatCount(bucketCount(summary.by_verification, "verified")) : "—"
+                }
                 countUpTo={summary ? bucketCount(summary.by_verification, "verified") : undefined}
                 hint="Profile verification passed"
                 href={summaryHref({ verification: "verified" })}
@@ -349,7 +362,11 @@ export default async function CompaniesPage({
                 hint="Verification pending"
                 href={summaryHref({ verification: "pending" })}
                 active={verification === "pending"}
-                tone={summary && bucketCount(summary.by_verification, "pending") > 0 ? "warn" : undefined}
+                tone={
+                  summary && bucketCount(summary.by_verification, "pending") > 0
+                    ? "warn"
+                    : undefined
+                }
               />
               <SummaryCard
                 label="Suspended or archived"
@@ -361,7 +378,9 @@ export default async function CompaniesPage({
                 hint="Suspended / archived"
                 href={summaryHref({ status: "suspended" })}
                 active={status === "suspended" || status === "archived"}
-                tone={summary && bucketCount(summary.by_status, "suspended") > 0 ? "bad" : undefined}
+                tone={
+                  summary && bucketCount(summary.by_status, "suspended") > 0 ? "bad" : undefined
+                }
               />
               <SummaryCard
                 label="New in 30 days"
@@ -381,10 +400,14 @@ export default async function CompaniesPage({
                 href={kindHref("company")}
                 cursor={undefined}
               >
-                {summary ? `Companies · ${formatCount(bucketCount(summary.by_kind, "employer"))}` : "Companies"}
+                {summary
+                  ? `Companies · ${formatCount(bucketCount(summary.by_kind, "employer"))}`
+                  : "Companies"}
               </FilterChip>
               <FilterChip selected={kind === "agency"} href={kindHref("agency")} cursor={undefined}>
-                {summary ? `Agencies · ${formatCount(bucketCount(summary.by_kind, "agent"))}` : "Agencies"}
+                {summary
+                  ? `Agencies · ${formatCount(bucketCount(summary.by_kind, "agent"))}`
+                  : "Agencies"}
               </FilterChip>
             </div>
             <FilterPanel
@@ -422,120 +445,128 @@ export default async function CompaniesPage({
 
       {posture === "capped" && (
         <IdentityCapNotice>
-          Your role may see the registered name, so this is a limit on the read: this admin
-          account has spent its hourly name budget.
+          Your role may see the registered name, so this is a limit on the read: this admin account
+          has spent its hourly name budget.
         </IdentityCapNotice>
       )}
 
       <CompanyMetricsProvider ids={data?.items.map((item) => item.id) ?? []}>
-      <section className="panel" aria-labelledby="company-results" aria-live="polite">
-        <div className="panel__head panel__head--row">
-          <div>
-            <h2 className="panel__title" id="company-results">
-              Results
-            </h2>
-            <p className="panel__sub">
-              {failed
-                ? filtersRefused
-                  ? "That filter combination was rejected."
-                  : "Nothing was fetched."
-                : data
-                  ? `Showing ${formatCount(Math.min((page - 1) * size + 1, data.total))}–${formatCount(
-                      Math.min(page * size, data.total),
-                    )} of ${formatCount(data.total)}${filtered ? ` · ${formatCount(data.items.length)} on this page` : ""}.`
-                  : "Nothing was fetched."}
-            </p>
+        <section className="panel" aria-labelledby="company-results" aria-live="polite">
+          <div className="panel__head panel__head--row">
+            <div>
+              <h2 className="panel__title" id="company-results">
+                Results
+              </h2>
+              <p className="panel__sub">
+                {failed
+                  ? filtersRefused
+                    ? "That filter combination was rejected."
+                    : "Nothing was fetched."
+                  : data
+                    ? `Showing ${formatCount(Math.min((page - 1) * size + 1, data.total))}–${formatCount(
+                        Math.min(page * size, data.total),
+                      )} of ${formatCount(data.total)}${filtered ? ` · ${formatCount(data.items.length)} on this page` : ""}.`
+                    : "Nothing was fetched."}
+              </p>
+            </div>
+            {filtersRefused ? null : clearFilters}
           </div>
-          {filtersRefused ? null : clearFilters}
-        </div>
 
-        {notAllowed ? (
-          <div className="state state--error">
-            <h3 className="state__title">Your role cannot read companies</h3>
-            <p className="state__body">
-              The admin API refused the read. That is a capability decision, not a fault in the
-              filter.
-            </p>
-          </div>
-        ) : nameSearchUnavailable ? (
-          <div className="state state--error">
-            <h3 className="state__title">Name search is unavailable</h3>
-            <p className="state__body">
-              The name index is not configured on this deployment, so nothing was fetched. Every
-              other filter still works.
-            </p>
-            <div className="state__actions">{clearName}</div>
-          </div>
-        ) : refused ? (
-          <div className="state state--error">
-            <h3 className="state__title">The server rejected that filter</h3>
-            <p className="state__body">
-              One of the values is not one this portal recognises — most often a GSTIN or a
-              status. Nothing was fetched. Correct the value above, or clear the filters.
-            </p>
-            <div className="state__actions">{clearFilters}</div>
-          </div>
-        ) : failed ? (
-          <div className="state state--error">
-            <h3 className="state__title">Companies are unavailable</h3>
-            <p className="state__body">
-              The list did not load, and that is a fault on our side rather than anything in the
-              filters.
-            </p>
-            <RetryActions href={listHref} cursor={undefined} />
-          </div>
-        ) : data && data.items.length > 0 ? (
-          <DataGrid
-            id="companies"
-            caption="Companies and agencies, newest first"
-            columns={columns}
-            rows={data.items}
-            rowKey={(row) => row.id}
-            rowLink={{
-              column: "name",
-              href: (row) => customerHref(row.id),
-              name: (row) => displayName(row.org_name) ?? `company ${shortId(row.id)}`,
-              label: (row) => `Company ${shortId(row.id)}`,
-            }}
-            pager={
-              <NumberedPager
-                basePath="/companies"
-                params={{
-                  kind,
-                  status,
-                  verification,
-                  name,
-                  city,
-                  gst,
-                  registered_from: registeredFrom,
-                  registered_to: registeredTo,
-                  sort: sort === "oldest" ? "oldest" : undefined,
-                  size: size === 25 ? undefined : String(size),
-                }}
-                page={page}
-                pageSize={size}
-                total={data.total}
-              />
-            }
-          />
-        ) : filtered ? (
-          <div className="state">
-            <h3 className="state__title">No companies match these filters</h3>
-            <p className="state__body">
-              Nothing matches the filters currently applied. Widen them, or clear them to see
-              every company and agency.
-            </p>
-          </div>
-        ) : (
-          <div className="state">
-            <h3 className="state__title">No companies registered yet</h3>
-            <p className="state__body">
-              Companies and agencies appear here when they sign up, or when an admin creates one
-              with “Add company”.
-            </p>
-          </div>
-        )}
-      </section>
+          {notAllowed ? (
+            <div className="state state--error">
+              <h3 className="state__title">Your role cannot read companies</h3>
+              <p className="state__body">
+                The admin API refused the read. That is a capability decision, not a fault in the
+                filter.
+              </p>
+            </div>
+          ) : nameSearchUnavailable ? (
+            <div className="state state--error">
+              <h3 className="state__title">Name search is unavailable</h3>
+              <p className="state__body">
+                The name index is not configured on this deployment, so nothing was fetched. Every
+                other filter still works.
+              </p>
+              <div className="state__actions">{clearName}</div>
+            </div>
+          ) : refused ? (
+            <div className="state state--error">
+              <h3 className="state__title">The server rejected that filter</h3>
+              <p className="state__body">
+                One of the values is not one this portal recognises — most often a GSTIN or a
+                status. Nothing was fetched. Correct the value above, or clear the filters.
+              </p>
+              <div className="state__actions">{clearFilters}</div>
+            </div>
+          ) : failed ? (
+            <div className="state state--error">
+              <h3 className="state__title">Companies are unavailable</h3>
+              <p className="state__body">
+                The list did not load, and that is a fault on our side rather than anything in the
+                filters.
+              </p>
+              <RetryActions href={listHref} cursor={undefined} />
+            </div>
+          ) : data && data.items.length > 0 ? (
+            <DataGrid
+              id="companies"
+              caption="Companies and agencies, newest first"
+              columns={columns}
+              rows={data.items}
+              rowKey={(row) => row.id}
+              rowLink={{
+                column: "name",
+                href: (row) => customerHref(row.id),
+                name: (row) => displayName(row.org_name) ?? `company ${shortId(row.id)}`,
+                label: (row) => `Company ${shortId(row.id)}`,
+              }}
+              pager={
+                <NumberedPager
+                  basePath="/companies"
+                  params={{
+                    kind,
+                    status,
+                    verification,
+                    name,
+                    city,
+                    gst,
+                    registered_from: registeredFrom,
+                    registered_to: registeredTo,
+                    sort: sort === "oldest" ? "oldest" : undefined,
+                    size: size === 25 ? undefined : String(size),
+                  }}
+                  page={page}
+                  pageSize={size}
+                  total={data.total}
+                />
+              }
+            />
+          ) : filtered ? (
+            <div className="state">
+              <h3 className="state__title">No companies match these filters</h3>
+              <p className="state__body">
+                Nothing matches the filters currently applied. Widen them, or clear them to see
+                every company and agency.
+              </p>
+            </div>
+          ) : assigned ? (
+            <div className="state">
+              <h3 className="state__title">No companies in your assigned scope yet</h3>
+              <p className="state__body">
+                Campus assigns the companies and jobs you can see. Until your Campus administrator
+                sends your first assignment snapshot, there is nothing to show here.
+              </p>
+            </div>
+          ) : (
+            <div className="state">
+              <h3 className="state__title">No companies registered yet</h3>
+              <p className="state__body">
+                Companies and agencies appear here when they sign up, or when an admin creates one
+                with “Add company”.
+              </p>
+            </div>
+          )}
+        </section>
       </CompanyMetricsProvider>
     </div>
   );
@@ -547,7 +578,10 @@ export default async function CompaniesPage({
     });
   }
 
-  function summaryHref(patch: { status?: CompanyStatus; verification?: CompanyVerificationStatus }) {
+  function summaryHref(patch: {
+    status?: CompanyStatus;
+    verification?: CompanyVerificationStatus;
+  }) {
     return queryHref("/companies", {
       kind,
       verification: patch.status ? undefined : (patch.verification ?? verification),
@@ -562,5 +596,3 @@ export default async function CompaniesPage({
     });
   }
 }
-
-

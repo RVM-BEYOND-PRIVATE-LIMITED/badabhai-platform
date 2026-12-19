@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ACTION_ICON, Icon } from "@badabhai/icons";
 import { FallbackHeader } from "../../components/fallback-header";
 
@@ -27,6 +28,31 @@ export default function PortalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  // #3242 / ADR-0075 — a 403 from a global route is an access boundary for an assigned Campus
+  // Job Admin, not an outage. Show a neutral refusal and a way back to their scoped records.
+  if (error.name === "AdminForbiddenError") {
+    return (
+      <div className="page">
+        <FallbackHeader
+          title="Not available to your assigned access"
+          description="Your session is valid, but this screen is outside the records assigned to you."
+        />
+        <div className="state" role="status">
+          <p className="state__body">
+            Your Campus Job Admin access is limited to the companies, postings, applications and
+            payments assigned to you. Nothing failed.
+          </p>
+          <div className="state__actions">
+            <Link className="btn btn--primary" href="/companies">
+              <Icon name={ACTION_ICON.back} />
+              Open assigned companies
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="page">
       <FallbackHeader

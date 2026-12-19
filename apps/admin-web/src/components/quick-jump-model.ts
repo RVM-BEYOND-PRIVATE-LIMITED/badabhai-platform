@@ -29,6 +29,8 @@ interface JumpKind {
   icon: CanonicalIconName;
   /** The record page's own gate — the kind is offered only to a reader who may open it. */
   capability: AdminCapability;
+  /** #3242 / ADR-0075 — whether an `assigned` admin may open this record kind. */
+  scoped: boolean;
   href: (id: string) => string;
 }
 
@@ -38,6 +40,7 @@ export const JUMP_KINDS: readonly JumpKind[] = [
     label: "Candidate",
     icon: ACTION_ICON.users,
     capability: "read_entities",
+    scoped: false,
     href: (id) => `/candidates/${encodeURIComponent(id)}`,
   },
   {
@@ -46,6 +49,7 @@ export const JUMP_KINDS: readonly JumpKind[] = [
     label: "Company or agency",
     icon: "buildings",
     capability: "read_entities",
+    scoped: true,
     href: (id) => customerHref(id),
   },
   {
@@ -53,6 +57,7 @@ export const JUMP_KINDS: readonly JumpKind[] = [
     label: "Posting",
     icon: ACTION_ICON.posting,
     capability: "read_entities",
+    scoped: true,
     href: (id) => `/jobs/${encodeURIComponent(id)}`,
   },
   {
@@ -61,13 +66,17 @@ export const JUMP_KINDS: readonly JumpKind[] = [
     label: "Agency posting",
     icon: "tag",
     capability: "manage_agency_match_skills",
+    scoped: false,
     href: (id) => agencyPostingHref(id),
   },
 ];
 
 /** The kinds a session may jump to — each record page's own gate, read off the session's grants. */
-export function allowedJumpKinds(may: (capability: AdminCapability) => boolean): JumpKindId[] {
-  return JUMP_KINDS.filter((k) => may(k.capability)).map((k) => k.id);
+export function allowedJumpKinds(
+  may: (capability: AdminCapability) => boolean,
+  assigned = false,
+): JumpKindId[] {
+  return JUMP_KINDS.filter((k) => may(k.capability) && (!assigned || k.scoped)).map((k) => k.id);
 }
 
 /** What the reader typed, as the palette reads it. */

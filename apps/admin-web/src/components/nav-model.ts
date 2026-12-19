@@ -25,6 +25,11 @@ export interface NavItem {
   icon: CanonicalIconName;
   /** Omit for items every authenticated admin may see. */
   capability?: AdminCapability;
+  /**
+   * #3242 / ADR-0075 — the scoped data class this screen reads. Omitted means global-only: an
+   * `assigned` Campus Job Admin never sees this item (the server also denies the route).
+   */
+  scope?: "company" | "job" | "finance" | "applications";
   /** Sections landing in ADMIN-6..8 render disabled, so the IA is honest about scope. */
   upcoming?: boolean;
   /**
@@ -84,10 +89,22 @@ export const NAV: NavSection[] = [
       },
       //
       // Companies AND Agencies: one list with a Kind filter since A6 — one table, one API.
-      { href: "/companies", label: "Companies", icon: "buildings", capability: "read_entities" },
+      {
+        href: "/companies",
+        label: "Companies",
+        icon: "buildings",
+        capability: "read_entities",
+        scope: "company",
+      },
       // The route stays /jobs (owner ruling 2026-10-01: labels change, routes do not); /postings
       // redirects here. Agency postings and their match skills are a view of this section.
-      { href: "/jobs", label: "Postings", icon: "briefcase", capability: "read_entities" },
+      {
+        href: "/jobs",
+        label: "Postings",
+        icon: "briefcase",
+        capability: "read_entities",
+        scope: "job",
+      },
       // #2753 item 9 — the read-only hire records list. `manage_companies` mirrors
       // `GET /admin/hires`, the same capability the company record and the pay-on-joining
       // pilot use. The pilot's own page is a related view from this page's header, not a
@@ -106,12 +123,19 @@ export const NAV: NavSection[] = [
       // `read_entities`, NOT `grant_credits`. Seeing the credit position and changing it are
       // different privileges — an analyst investigating a billing complaint should be able to
       // read the ledger without gaining the ability to alter a balance.
-      { href: "/credits", label: "Credits", icon: "wallet", capability: "read_entities" },
+      {
+        href: "/credits",
+        label: "Credits",
+        icon: "wallet",
+        capability: "read_entities",
+        scope: "finance",
+      },
       {
         href: "/transactions",
         label: "Payment orders",
         icon: "receipt",
         capability: "read_entities",
+        scope: "finance",
       },
       // #2878 — the brief's credit numbers as settings. `manage_credit_rules` mirrors both
       // `/admin/credit-rules` routes: super_admin only, because one edit changes every

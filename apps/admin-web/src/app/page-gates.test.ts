@@ -263,8 +263,9 @@ function analysePage(pageFile: string, lib: Map<string, Map<string, Read[]>>): P
     const src = read(file);
     if (!isServerRender(src)) return;
 
-    for (const m of src.matchAll(/requireCapability\(\s*"([a-z_]+)"\s*\)/g)) out.gates.add(m[1]!);
-    for (const m of src.matchAll(/requireCapabilities\(\s*\[([^\]]*)\]/g)) {
+    for (const m of src.matchAll(/requireCapability\(\s*"([a-z_]+)"(?:\s*,\s*"[a-z_]+")?\s*\)/g))
+      out.gates.add(m[1]!);
+    for (const m of src.matchAll(/requireCapabilities\(\s*\[([^\]]*)\](?:\s*,\s*"[a-z_]+")?/g)) {
       for (const c of m[1]!.matchAll(/"([a-z_]+)"/g)) out.gates.add(c[1]!);
     }
     if (/\badminFetch\(/.test(src)) out.directFetches.push(relative(SRC, file));

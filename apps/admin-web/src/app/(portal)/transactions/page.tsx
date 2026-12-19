@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireCapability } from "../../../lib/auth";
+import { isAssignedScope } from "../../../lib/auth/scope";
 import { getFinanceSummary, listOrders, type OrderRow } from "../../../lib/entities";
 import {
   formatCount,
@@ -16,11 +17,7 @@ import { Stat } from "../../../components/stat";
 import { PageHeader } from "../../../components/page-header";
 import { DataGrid, type GridColumn } from "../../../components/data-grid";
 import { NavPendingCue } from "../../../components/nav-pending";
-import {
-  CURSOR_REFUSAL,
-  FirstPageAction,
-  RetryActions,
-} from "../../../components/retry-actions";
+import { CURSOR_REFUSAL, FirstPageAction, RetryActions } from "../../../components/retry-actions";
 import { isUnknownValue, readRefusal } from "../../../lib/read-refusal";
 import { ORDER_STATUSES } from "../../../lib/list-filter-values";
 import { uuidSchema } from "@badabhai/validators";
@@ -50,7 +47,8 @@ export default async function TransactionsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireCapability("read_entities");
+  const session = await requireCapability("read_entities", "finance");
+  const assigned = isAssignedScope(session);
 
   const sp = await searchParams;
   const one = (v: string | string[] | undefined) =>
@@ -117,7 +115,11 @@ export default async function TransactionsPage({
       <PageHeader
         title="Payment orders"
         description="Credit-pack checkouts, with the amount and credits stamped on each order."
-        info={<p>Both are stamped at order creation, so a later price change never rewrites a past order.</p>}
+        info={
+          <p>
+            Both are stamped at order creation, so a later price change never rewrites a past order.
+          </p>
+        }
       />
 
       {posture && <PaymentsPostureBanner posture={posture} />}
@@ -184,7 +186,9 @@ export default async function TransactionsPage({
               Orders
             </h2>
             <p className="panel__sub">
-              {orders ? `${orders.items.length} order${orders.items.length === 1 ? "" : "s"} on this page.` : "—"}
+              {orders
+                ? `${orders.items.length} order${orders.items.length === 1 ? "" : "s"} on this page.`
+                : "—"}
             </p>
           </div>
           {refusal === "filters" ? null : clearFilters}
@@ -226,8 +230,7 @@ export default async function TransactionsPage({
           <div className="state state--error">
             <h3 className="state__title">Payment orders are unavailable</h3>
             <p className="state__body">
-              The order list did not load. The figures above are a separate read and are
-              unaffected.
+              The order list did not load. The figures above are a separate read and are unaffected.
             </p>
             {/* Repeat the SAME query. Pointing this at the bare route (which is what "Clear
                 filters" does) silently dropped status / payerId / cursor, so a transient failure
@@ -239,9 +242,24 @@ export default async function TransactionsPage({
             <div className="state">
               <h3 className="state__title">No orders match these filters</h3>
               <p className="state__body">
-                Nothing matches the filters currently applied. Clear them to see every
-                order, newest first.
+                Nothing matches the filters currently applied. Clear them to see every order, newest
+                first.
               </p>
+            </div>
+          ) : assigned ? (
+            <div className="state">
+              <h3 className="state__title">No payment orders in your assigned scope yet</h3>
+              <p className="state__body">
+                Payment orders for the companies and jobs assigned to you appear here. If Campus has
+                not sent your first assignment snapshot yet, there is nothing to show until it
+                arrives.
+              </p>
+              <div className="state__actions">
+                <Link className="btn btn--ghost" href="/credits">
+                  <Icon name={ACTION_ICON.credits} />
+                  Open the credit ledger
+                </Link>
+              </div>
             </div>
           ) : posture?.mode === "mock" ? (
             // The honest empty state. "No payment orders recorded yet" is TRUE and
@@ -253,9 +271,8 @@ export default async function TransactionsPage({
                 No payment orders exist — and none can, while real payments are switched off
               </h3>
               <p className="state__body">
-                Order rows are created only by the payment provider&apos;s checkout. Pack
-                purchases made through the mock path are recorded in the credit ledger
-                instead
+                Order rows are created only by the payment provider&apos;s checkout. Pack purchases
+                made through the mock path are recorded in the credit ledger instead
                 {mockPurchases && mockPurchases.movements > 0
                   ? ` — ${formatCount(mockPurchases.movements)} of them in the last ${summary?.window_days ?? 30} days.`
                   : "."}
@@ -273,8 +290,8 @@ export default async function TransactionsPage({
               {/* Deliberately not "real payments are on": this branch is also reached when
                   the posture itself is unknown, and asserting the mode would be a guess. */}
               <p className="state__body">
-                No checkout has been started. An order row appears the moment a customer opens
-                the pack checkout with the payment provider.
+                No checkout has been started. An order row appears the moment a customer opens the
+                pack checkout with the payment provider.
               </p>
               <div className="state__actions">
                 <Link className="btn btn--ghost" href="/credits">

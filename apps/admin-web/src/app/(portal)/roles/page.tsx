@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { requireSession } from "../../../lib/auth";
+import { isAssignedScope } from "../../../lib/auth/scope";
 import { getCapabilityMatrix } from "../../../lib/entities";
 import {
   CAPABILITY_LABELS,
@@ -32,6 +34,7 @@ export default async function RolesPage() {
   // published in ADR-0025 §3.1, and hiding it would only make the portal's own limits opaque
   // to the people working inside them.
   const session = await requireSession();
+  if (isAssignedScope(session)) redirect("/companies");
 
   // The matrix itself is served on `read_entities` (`GET /admin/capabilities`). The page stays
   // open to every session — "Your access" comes from the session, not from that read — so a
@@ -83,8 +86,8 @@ export default async function RolesPage() {
           <div className="alert__text">
             <p className="alert__title">This list is not the enforcement</p>
             <p className="alert__body">
-              Hiding a control you cannot use is a convenience, not a security boundary —
-              every request is re-checked server-side regardless of what this list says.
+              Hiding a control you cannot use is a convenience, not a security boundary — every
+              request is re-checked server-side regardless of what this list says.
             </p>
           </div>
         </div>
@@ -96,8 +99,8 @@ export default async function RolesPage() {
             Full matrix
           </h2>
           <p className="panel__sub">
-            Deny-by-default: a cell is permitted only where it is marked. An unlisted
-            capability, or an unknown role, is denied — never defaulted to a privileged one.
+            Deny-by-default: a cell is permitted only where it is marked. An unlisted capability, or
+            an unknown role, is denied — never defaulted to a privileged one.
           </p>
         </div>
 
@@ -107,18 +110,18 @@ export default async function RolesPage() {
           <div className="state">
             <h3 className="state__title">The full matrix is not available to your role</h3>
             <p className="state__body">
-              Reading it requires the <code>read_entities</code> capability. Nothing failed,
-              and your own capabilities are listed above from your session.
+              Reading it requires the <code>read_entities</code> capability. Nothing failed, and
+              your own capabilities are listed above from your session.
             </p>
           </div>
         ) : matrix === null ? (
           <div className="state state--error">
             <h3 className="state__title">The capability matrix could not be loaded</h3>
             <p className="state__body">
-              This table is served by the API from the same matrix the guards enforce, and
-              that read failed — so the model is unknown here, not empty. Nothing about what
-              is permitted has changed; only this view of it is missing. Your own
-              capabilities are listed above and came from your session, not from this read.
+              This table is served by the API from the same matrix the guards enforce, and that read
+              failed — so the model is unknown here, not empty. Nothing about what is permitted has
+              changed; only this view of it is missing. Your own capabilities are listed above and
+              came from your session, not from this read.
             </p>
             <div className="state__actions">
               <Link className="btn btn--ghost" href="/roles">
@@ -186,8 +189,8 @@ export default async function RolesPage() {
           <div className="alert__text">
             <p className="alert__title">Your column is highlighted</p>
             <p className="alert__body">
-              Changing an admin&apos;s role is a governed action (<code>manage_admins</code>,
-              super admin only) that emits an audited event. It is done with Change role on{" "}
+              Changing an admin&apos;s role is a governed action (<code>manage_admins</code>, super
+              admin only) that emits an audited event. It is done with Change role on{" "}
               {can(session.capabilities, "manage_admins") ? (
                 <Link className="link" href="/admins">
                   Admin users
