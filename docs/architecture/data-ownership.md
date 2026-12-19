@@ -1,6 +1,7 @@
 # Who owns which data: BadaBhai and BadaBhai Campus
 
 - **Date:** 3 Dec 2026
+- **Amended:** 14 Dec 2026 (#3227, ADR-0073): the Campus student's email for online interviews
 - **Issue:** #3115 item 1 (switch-over phase 2b); tracking #3130
 - **Source of truth:** Akshit's answer files 01–04 of 2 Dec 2026, and the owner's rulings of 3 Dec 2026
 - **Keep this current.** Any PR that adds a table or a storage bucket on either side updates this page.
@@ -11,7 +12,8 @@
    third "core" project, no shared login system and no shared storage bucket.
 2. **Each app touches only its own database.** Each app holds only its own database credentials.
    No service-role key is ever in a frontend (browser or mobile app).
-3. **Data both apps need lives on BadaBhai.** Student-only data stays on Campus.
+3. **Data both apps need lives on BadaBhai.** Student-only data stays on Campus, with one
+   exception recorded in ADR-0073: the student's email, kept for online interviews (see §2, §3).
 4. **The apps reach each other only through the Campus link API** (`/internal/campus/v1/*`, a
    service token plus an IP allow-list, `CAMPUS_LINK_ENABLED` as the kill switch;
    `docs/api/campus-link-v1-api-reference.md`).
@@ -29,7 +31,8 @@
 | Credits, payments, invoices | `credit_lots`, `credit_ledger`, `payment_orders`, `invoices`, `credit_notes`, `seller_tax_config`, bucket `payer-invoices` |
 | Direct-apply jobs and the admin's decisions on them | `job_postings` (ADR-0071 design), `job_posting_institute_reviews`, `job_posting_audience_decisions`, `job_posting_worker_visibility`, `campus_trades` |
 | The master record of every application | `applications`, `institute_applications`, `payer_applicant_stages`, `unlocks` |
-| Workers and moved students | `workers`, profiles, attributes, `worker_institute_links`, `student_import_*`, `worker_field_sources`, `student_visibility` |
+| Workers and moved students | `workers`, profiles, attributes, `worker_institute_links`, `worker_institute_emails`, `student_import_*`, `worker_field_sources`, `student_visibility` |
+| Online interviews for Campus students | `online_interviews` (#3227, ADR-0073) |
 | AI profiles and AI résumés | profile tables, buckets `worker-resumes`, `interview-kits` |
 | Worker files | buckets `worker-conversations`, `worker-voice-notes`, `worker-profile-photos`, `worker-portfolio`, `worker-feedback-attachments`, `worker-resume-uploads` |
 | The trade list and matching | trades v2 catalogue, `match_*`, `rvm_targeting_options` (branches and courses, sent by Campus) |
@@ -48,6 +51,14 @@
 | The student's view of their applications | Campus `applications`, `application_status_history`. For a BadaBhai job, BadaBhai's application is the master. |
 | The callers' company leads | `company_data_bank*`, `data_bank_number_reveals` (internal sales, never exported: RVMBeyond_jobportal#231) |
 | Link plumbing | `integration_outbox`, `service_call_log`, `idempotency_keys`, `campus_handoff_*` |
+
+**Exception - the student's email (ADR-0073, 14 Dec 2026):** one student field now lives on
+BadaBhai, in `worker_institute_emails` (encrypted at rest + a hash, keyed by worker id). It is the
+email needed to invite a Campus student to an online interview and add him to the Meet space. It
+comes from the student move file (`email`) and from Campus's application push (`student_email` on
+`POST applications`), only while `ONLINE_INTERVIEWS_ROLLOUT` is not `off`. It is used for nothing
+else, never appears in a log, event or response, and is erased with the worker or when his Campus
+link is unlinked. Everything else student-only stays on Campus.
 
 ## 4. Campus data that moves to BadaBhai and is then archived
 
@@ -80,6 +91,7 @@ Answer file 02, Rule 1 says:
 | Companies downloading résumés they unlocked | The product itself; within the ecosystem by the data-sharing agreement | Yes |
 | Firebase Analytics (worker app) | Funnel and screen events only. No user id, screen names without ids, the advertising ID switched off (`AndroidManifest.xml`). | Yes |
 | Firebase Crashlytics (worker app) | Crash reports with the worker's internal id (a UUID), never a name or phone number | Yes (used to run the app) |
+| Google Workspace (Meet, Calendar, Drive) for online interviews (#3227, ADR-0073) | The Campus job portal's own service account (domain-wide delegation), reused by BadaBhai under the owner's ruling of 14 Dec 2026. It receives the student's and company's email addresses (Meet members, invite calendars) and the job title and company name; auto-recorded meetings and transcripts stay in the organizer's Drive, and BadaBhai keeps only their links. Used solely to run the interview. | Yes (same Google account as Campus; owner decision 14 Dec 2026) |
 | Langfuse (AI-service traces) | **Langfuse's own cloud** (`LANGFUSE_BASE_URL`). Worker text is masked before it is sent, but masked chat still leaves BadaBhai's servers when the keys are set. | **Kept, owner decision 3 Dec 2026:** recorded as an outside service used to run the app (AI quality and cost monitoring). **Still to do (owner):** write down Langfuse's no-training and retention terms, and note that the deletion sweeps do not reach its trace store. |
 | Web apps (payer-web, admin-web, marketing-web) | No outside analytics or tracking scripts found | Yes |
 
