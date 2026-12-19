@@ -1,7 +1,8 @@
 import { Controller, Get, Query, UseGuards } from "@nestjs/common";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
-import { AdminAuthGuard } from "./admin-auth.guard";
+import { AdminAuthGuard, CurrentAdmin, type AuthenticatedAdmin } from "./admin-auth.guard";
 import { AdminRolesGuard, RequireAdminRole } from "./admin-roles.guard";
+import { AdminScoped } from "./admin-scope.decorator";
 import { AdminFinanceService } from "./admin-finance.service";
 import {
   AdminFinanceSummaryQuerySchema,
@@ -39,24 +40,34 @@ export class AdminFinanceController {
   /** Credit position + windowed movement + order outcomes. Carries the payments posture. */
   @Get("summary")
   @RequireAdminRole("read_entities")
+  @AdminScoped("finance")
   summary(
+    @CurrentAdmin() admin: AuthenticatedAdmin,
     @Query(new ZodValidationPipe(AdminFinanceSummaryQuerySchema))
     query: AdminFinanceSummaryQueryDto,
   ) {
-    return this.service.summary(query);
+    return this.service.summary(query, admin);
   }
 
-  /** The append-only credit ledger, platform-wide, keyset-paginated. */
+  /** The append-only credit ledger, scoped by the caller's assigned companies, keyset-paginated. */
   @Get("ledger")
   @RequireAdminRole("read_entities")
-  ledger(@Query(new ZodValidationPipe(AdminLedgerQuerySchema)) query: AdminLedgerQueryDto) {
-    return this.service.ledger(query);
+  @AdminScoped("finance")
+  ledger(
+    @CurrentAdmin() admin: AuthenticatedAdmin,
+    @Query(new ZodValidationPipe(AdminLedgerQuerySchema)) query: AdminLedgerQueryDto,
+  ) {
+    return this.service.ledger(query, admin);
   }
 
-  /** Payment orders (credit-pack purchases), keyset-paginated. */
+  /** Payment orders (credit-pack purchases), scoped by assigned companies, keyset-paginated. */
   @Get("orders")
   @RequireAdminRole("read_entities")
-  orders(@Query(new ZodValidationPipe(AdminOrdersQuerySchema)) query: AdminOrdersQueryDto) {
-    return this.service.orders(query);
+  @AdminScoped("finance")
+  orders(
+    @CurrentAdmin() admin: AuthenticatedAdmin,
+    @Query(new ZodValidationPipe(AdminOrdersQuerySchema)) query: AdminOrdersQueryDto,
+  ) {
+    return this.service.orders(query, admin);
   }
 }

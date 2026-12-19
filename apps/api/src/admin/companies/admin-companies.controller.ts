@@ -14,6 +14,7 @@ import { Ctx, type RequestContext } from "../../common/request-context";
 import { ZodValidationPipe } from "../../common/pipes/zod-validation.pipe";
 import { AdminAuthGuard, CurrentAdmin, type AuthenticatedAdmin } from "../admin-auth.guard";
 import { AdminRolesGuard, RequireAdminRole } from "../admin-roles.guard";
+import { AdminScoped } from "../admin-scope.decorator";
 import {
   AdminCompaniesQuerySchema,
   AdminCompanyParamsSchema,
@@ -55,6 +56,7 @@ export class AdminCompaniesController {
   @Get()
   @Header("Cache-Control", "no-store")
   @RequireAdminRole("read_entities")
+  @AdminScoped("company")
   listCompanies(
     @CurrentAdmin() admin: AuthenticatedAdmin,
     @Query(new ZodValidationPipe(AdminCompaniesQuerySchema)) query: AdminCompaniesQueryDto,
@@ -66,6 +68,7 @@ export class AdminCompaniesController {
   @Get(":id")
   @Header("Cache-Control", "no-store")
   @RequireAdminRole("read_entities")
+  @AdminScoped("company")
   getCompany(
     @CurrentAdmin() admin: AuthenticatedAdmin,
     @Param(new ZodValidationPipe(AdminCompanyParamsSchema)) params: AdminCompanyParamsDto,

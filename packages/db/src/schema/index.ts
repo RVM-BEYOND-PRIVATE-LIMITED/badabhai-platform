@@ -75,6 +75,7 @@ import {
 import { paymentReceipts, receiptNumberSeries, sellerReceiptConfig } from "./receipts";
 import { onlineInterviews, workerInstituteEmails } from "./online-interviews";
 import { adminCampusLinks } from "./admin-campus-link";
+import { adminAccessScopes, adminScopeGrants } from "./admin-scope";
 import {
   managedHiringCallbackRequests,
   managedHiringInterest,
@@ -264,6 +265,7 @@ export * from "./receipts";
 export * from "./online-interviews";
 // #3240 - Campus admin single sign-on links (ADR-0074).
 export * from "./admin-campus-link";
+export * from "./admin-scope";
 
 // ---------------------------------------------------------------------------
 // Inferred row types (select / insert) for use across services.
@@ -658,6 +660,9 @@ export const schema = {
   onlineInterviews,
   // #3240 - Campus admin SSO links (every reader treats a missing table as no links).
   adminCampusLinks,
+  // #3242 - per-admin row scopes for Campus Job Admins (missing tables read as no grants).
+  adminAccessScopes,
+  adminScopeGrants,
   // #3115 - a company's logo key in the private COMPANY_LOGOS_BUCKET (written only while the bucket is set).
   payerLogos,
 };

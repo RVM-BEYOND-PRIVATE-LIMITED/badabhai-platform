@@ -1,6 +1,7 @@
 import { Controller, Get, Header, UseGuards } from "@nestjs/common";
-import { AdminAuthGuard } from "../admin-auth.guard";
+import { AdminAuthGuard, CurrentAdmin, type AuthenticatedAdmin } from "../admin-auth.guard";
 import { AdminRolesGuard, RequireAdminRole } from "../admin-roles.guard";
+import { AdminScoped } from "../admin-scope.decorator";
 import type {
   AdminCandidatesSummary,
   AdminCompaniesSummary,
@@ -20,8 +21,9 @@ export class AdminDirectorySummaryController {
   @Get("companies/summary")
   @Header("Cache-Control", "no-store")
   @RequireAdminRole("read_entities")
-  companies(): Promise<AdminCompaniesSummary> {
-    return this.service.companies();
+  @AdminScoped("directory")
+  companies(@CurrentAdmin() admin: AuthenticatedAdmin): Promise<AdminCompaniesSummary> {
+    return this.service.companies(admin);
   }
 
   @Get("candidates/summary")

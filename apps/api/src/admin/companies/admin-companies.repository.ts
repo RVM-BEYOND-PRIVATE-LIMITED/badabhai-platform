@@ -34,6 +34,7 @@ import {
 } from "@badabhai/db";
 import { restampCompanyDriveRequests } from "../../campus-drives/campus-drive-feed-stamp";
 import { DATABASE } from "../../database/database.module";
+import { ADMIN_DATA_SCOPE_ALL, companyScopeSql, type AdminDataScope } from "../admin-data-scope";
 
 /** The list/detail filter, already resolved to keyed lookups (no plaintext reaches SQL). */
 export interface CompanyFilter {
@@ -156,8 +157,9 @@ export class AdminCompaniesRepository {
     );
   }
 
-  private where(filter: CompanyFilter): SQL {
+  private where(filter: CompanyFilter, scope: AdminDataScope = ADMIN_DATA_SCOPE_ALL): SQL {
     const clauses: SQL[] = [this.notTeamMember()];
+    if (scope.mode === "assigned") clauses.push(companyScopeSql(scope, payers.id));
     if (filter.kind) clauses.push(eq(payers.role, filter.kind));
     if (filter.status) clauses.push(eq(payers.status, filter.status));
     if (filter.verification) {
@@ -215,8 +217,9 @@ export class AdminCompaniesRepository {
     sort: "newest" | "oldest",
     offset: number,
     limit: number,
+    scope: AdminDataScope = ADMIN_DATA_SCOPE_ALL,
   ): Promise<{ rows: CompanyRow[]; total: number }> {
-    const where = this.where(filter);
+    const where = this.where(filter, scope);
     const order =
       sort === "oldest"
         ? [asc(payers.createdAt), asc(payers.id)]
@@ -243,14 +246,24 @@ export class AdminCompaniesRepository {
   }
 
   /** One company by its ROOT payer id; undefined when absent OR when the id is a team login. */
-  async findCompany(id: string, tx: Database = this.db): Promise<CompanyRow | undefined> {
+  async findCompany(
+    id: string,
+    tx: Database = this.db,
+    scope: AdminDataScope = ADMIN_DATA_SCOPE_ALL,
+  ): Promise<CompanyRow | undefined> {
     const [row] = await tx
       .select(AdminCompaniesRepository.projection)
       .from(payers)
       .leftJoin(companyOrg, eq(companyOrg.rootPayerId, payers.id))
       .leftJoin(employerProfiles, eq(employerProfiles.payerId, payers.id))
       .leftJoin(agencyProfiles, eq(agencyProfiles.payerId, payers.id))
-      .where(and(eq(payers.id, id), this.notTeamMember()))
+      .where(
+        and(
+          eq(payers.id, id),
+          this.notTeamMember(),
+          ...(scope.mode === "assigned" ? [companyScopeSql(scope, payers.id)] : []),
+        ),
+      )
       .limit(1);
     return row;
   }

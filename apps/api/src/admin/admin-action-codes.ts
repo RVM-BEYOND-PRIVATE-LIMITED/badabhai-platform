@@ -200,6 +200,11 @@ export const ADMIN_ACTION_CODES = {
   // reason lives on `audit_logs`; the erased name and email go nowhere: not the event, not the
   // audit row, not a log line.
   admin_details_erased: "admin_details_erased",
+  // #3242 / ADR-0075 — one Campus assignment snapshot applied to a Job Admin's scope (created or
+  // replaced). Actor = `{system, null}`, target = the admin (`target_type: "admin_session"`, as
+  // every admin-account action). The counts and ignored ids live on `audit_logs`; the spine
+  // carries the CODE only (no PII).
+  admin_scope_synced: "admin_scope_synced",
 } as const;
 
 export type AdminActionCode = (typeof ADMIN_ACTION_CODES)[keyof typeof ADMIN_ACTION_CODES];

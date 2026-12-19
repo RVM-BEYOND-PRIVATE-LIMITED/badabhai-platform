@@ -1,6 +1,8 @@
 import { Injectable, ServiceUnavailableException } from "@nestjs/common";
 import { sqlStateOf } from "../../common/db-error";
 import { StudentVisibilityService } from "../../student-move/student-visibility.service";
+import type { AuthenticatedAdmin } from "../admin-auth.guard";
+import { adminDataScopeOf } from "../admin-data-scope";
 import type {
   AdminCandidatesSummary,
   AdminCompaniesSummary,
@@ -18,8 +20,11 @@ export class AdminDirectorySummaryService {
     private readonly studentVisibility: StudentVisibilityService,
   ) {}
 
-  companies(): Promise<AdminCompaniesSummary> {
-    return this.repo.companiesSummary();
+  companies(admin?: AuthenticatedAdmin): Promise<AdminCompaniesSummary> {
+    const scope = adminDataScopeOf(admin);
+    return scope.mode === "assigned"
+      ? this.repo.companiesSummary(scope)
+      : this.repo.companiesSummary();
   }
 
   candidates(): Promise<AdminCandidatesSummary> {

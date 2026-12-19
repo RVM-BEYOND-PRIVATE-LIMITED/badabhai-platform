@@ -2668,6 +2668,33 @@ export const SCHEMA_REQUIREMENTS: readonly SchemaRequirement[] = [
       "SILENT. The table maps every BadaBhai admin to a Campus admin and says who owns each role; " +
       "a write grant lets any PostgREST role link itself to an admin account or revive a session",
   },
+  // #3242 / ADR-0075 - per-admin row scopes for Campus Job Admins. Every reader treats a missing
+  // table as no scope rows (fail closed for Job Admins: assigned with zero grants). APPLY BEFORE
+  // the placement team's Job Admins work on BadaBhai; code deployed first cannot open data.
+  ...(
+    [
+      [
+        "admin_access_scopes",
+        "every scoped admin's mode and sync clock; a write grant lets any PostgREST role widen a scope to all",
+      ],
+      [
+        "admin_scope_grants",
+        "every admin's assigned company and job ids; a write grant lets any PostgREST role grant itself any company or job",
+      ],
+    ] as const
+  ).map(
+    ([table, holds]): SchemaRequirement => ({
+      id: `0210-${table.replace(/_/g, "-")}-rls`,
+      migration: "0210_admin_scope",
+      kind: "rls",
+      table,
+      requiredBy:
+        "no code path - the FORCE + four REVOKEs are HAND-APPENDED to the migration (drizzle-kit " +
+        "models ENABLE and nothing else), so they are exactly the part a hand-run apply or a " +
+        "regenerate drops, and nothing in ordinary CI notices",
+      failureMode: `SILENT. The table holds ${holds}`,
+    }),
+  ),
   // #3180 (P-09) - payer self-serve account deletion grace marker. Every bare
   // `select().from(payers)` / findById names every schema column, so the payer self-view and the
   // schedule/cancel/erasure paths fail on an unmigrated database. APPLY-BEFORE-DEPLOY.

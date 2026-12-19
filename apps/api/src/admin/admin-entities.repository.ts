@@ -20,6 +20,13 @@ import {
 } from "@badabhai/db";
 import { DATABASE } from "../database/database.module";
 import { rvmReviewView } from "../job-postings/rvm-review-view";
+import {
+  ADMIN_DATA_SCOPE_ALL,
+  applicationScopeSql,
+  companyScopeSql,
+  jobScopeSql,
+  type AdminDataScope,
+} from "./admin-data-scope";
 import type { EntityCursor } from "./admin-entities.cursor";
 import type {
   AdminApplicationListItem,
@@ -204,8 +211,10 @@ export class AdminEntitiesRepository {
     filter: { role?: string; status?: string },
     cursor: EntityCursor | null,
     limit: number,
+    scope: AdminDataScope = ADMIN_DATA_SCOPE_ALL,
   ): Promise<AdminPayerListItem[]> {
     const clauses: SQL[] = [];
+    if (scope.mode === "assigned") clauses.push(companyScopeSql(scope, payers.id));
     if (filter.role) clauses.push(eq(payers.role, filter.role as never));
     if (filter.status) clauses.push(eq(payers.status, filter.status as never));
     if (cursor) clauses.push(AdminEntitiesRepository.before(payers.createdAt, payers.id, cursor));
@@ -234,7 +243,10 @@ export class AdminEntitiesRepository {
     }));
   }
 
-  async findPayer(id: string): Promise<AdminPayerDetail | undefined> {
+  async findPayer(
+    id: string,
+    scope: AdminDataScope = ADMIN_DATA_SCOPE_ALL,
+  ): Promise<AdminPayerDetail | undefined> {
     const rows = await this.db
       .select({
         id: payers.id,
@@ -245,7 +257,11 @@ export class AdminEntitiesRepository {
         updatedAt: payers.updatedAt,
       })
       .from(payers)
-      .where(eq(payers.id, id))
+      .where(
+        scope.mode === "assigned"
+          ? and(eq(payers.id, id), companyScopeSql(scope, payers.id))
+          : eq(payers.id, id),
+      )
       .limit(1);
 
     const p = rows[0];
@@ -292,8 +308,12 @@ export class AdminEntitiesRepository {
     },
     cursor: EntityCursor | null,
     limit: number,
+    scope: AdminDataScope = ADMIN_DATA_SCOPE_ALL,
   ): Promise<AdminJobPostingListItem[]> {
     const clauses: SQL[] = [];
+    if (scope.mode === "assigned") {
+      clauses.push(jobScopeSql(scope, jobPostings.id, jobPostings.payerId));
+    }
     if (filter.status) clauses.push(eq(jobPostings.status, filter.status as never));
     if (filter.verificationStatus) {
       clauses.push(eq(jobPostings.verificationStatus, filter.verificationStatus as never));
@@ -365,7 +385,10 @@ export class AdminEntitiesRepository {
     }));
   }
 
-  async findJobPosting(id: string): Promise<AdminJobPostingDetail | undefined> {
+  async findJobPosting(
+    id: string,
+    scope: AdminDataScope = ADMIN_DATA_SCOPE_ALL,
+  ): Promise<AdminJobPostingDetail | undefined> {
     const rows = await this.db
       .select({
         id: jobPostings.id,
@@ -417,7 +440,11 @@ export class AdminEntitiesRepository {
       .from(jobPostings)
       .leftJoin(payers, eq(payers.id, jobPostings.payerId))
       .leftJoin(jobPostingInstituteReviews, rvmReviewJoin())
-      .where(eq(jobPostings.id, id))
+      .where(
+        scope.mode === "assigned"
+          ? and(eq(jobPostings.id, id), jobScopeSql(scope, jobPostings.id, jobPostings.payerId))
+          : eq(jobPostings.id, id),
+      )
       .limit(1);
 
     const j = rows[0];
@@ -486,15 +513,17 @@ export class AdminEntitiesRepository {
     filter: { workerId?: string; jobPostingId?: string; action?: string },
     cursor: EntityCursor | null,
     limit: number,
+    scope: AdminDataScope = ADMIN_DATA_SCOPE_ALL,
   ): Promise<AdminApplicationListItem[]> {
     const clauses: SQL[] = [];
+    if (scope.mode === "assigned") {
+      clauses.push(applicationScopeSql(scope, applications.jobPostingId));
+    }
     if (filter.workerId) clauses.push(eq(applications.workerId, filter.workerId));
     if (filter.jobPostingId) clauses.push(eq(applications.jobPostingId, filter.jobPostingId));
     if (filter.action) clauses.push(eq(applications.action, filter.action as never));
     if (cursor) {
-      clauses.push(
-        AdminEntitiesRepository.before(applications.createdAt, applications.id, cursor),
-      );
+      clauses.push(AdminEntitiesRepository.before(applications.createdAt, applications.id, cursor));
     }
 
     const rows = await this.db

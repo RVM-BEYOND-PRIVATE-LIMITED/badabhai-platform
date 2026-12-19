@@ -3,6 +3,7 @@ import {
   type ExecutionContext,
   Inject,
   Injectable,
+  ServiceUnavailableException,
   UnauthorizedException,
   createParamDecorator,
 } from "@nestjs/common";
@@ -10,6 +11,8 @@ import type { Request, Response } from "express";
 import type { ServerConfig } from "@badabhai/config";
 import type { AdminRole } from "@badabhai/db";
 import { SERVER_CONFIG } from "../config/config.module";
+import type { AdminDataScope } from "./admin-data-scope";
+import { AdminScopeService } from "./admin-scope.service";
 import { AdminSessionService, type CampusSessionOrigin } from "./admin-session.service";
 
 /**
@@ -20,6 +23,8 @@ export interface AuthenticatedAdmin {
   id: string;
   role: AdminRole;
   sid: string;
+  /** #3242 — live row scope attached by AdminAuthGuard (`all` for unscoped admins). */
+  scope?: AdminDataScope;
 }
 
 /**
@@ -64,6 +69,7 @@ export class AdminAuthGuard implements CanActivate {
   constructor(
     private readonly session: AdminSessionService,
     @Inject(SERVER_CONFIG) private readonly config: ServerConfig,
+    private readonly scopes: AdminScopeService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -76,11 +82,21 @@ export class AdminAuthGuard implements CanActivate {
     const validated = await this.session.validateAndTouch(token);
     if (!validated) throw new UnauthorizedException("Invalid or expired admin session");
 
+    // #3242 / ADR-0075 — resolve the live row scope on EVERY admin request (same posture as
+    // the admin row/link re-read). A lookup failure is fail-closed (503), never `all`.
+    let scope: AdminDataScope;
+    try {
+      scope = await this.scopes.resolve(validated.adminId);
+    } catch {
+      throw new ServiceUnavailableException("Admin scope is unavailable");
+    }
+
     req.admin = {
       id: validated.adminId,
       role: validated.role,
       sid: validated.sid,
       passwordEpoch: validated.passwordEpoch,
+      scope,
       ...(validated.campus ? { campus: validated.campus } : {}),
     };
 

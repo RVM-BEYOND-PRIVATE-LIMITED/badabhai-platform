@@ -5,6 +5,8 @@ import {
   type ServerConfig,
 } from "@badabhai/config";
 import { SERVER_CONFIG } from "../config/config.module";
+import type { AuthenticatedAdmin } from "./admin-auth.guard";
+import { adminDataScopeOf } from "./admin-data-scope";
 import { AdminFinanceRepository } from "./admin-finance.repository";
 import { decodeEntityCursor, encodeEntityCursor } from "./admin-entities.cursor";
 import { ADMIN_TOP_BALANCES } from "./admin-finance.dto";
@@ -66,16 +68,23 @@ export class AdminFinanceService {
     };
   }
 
-  async summary(dto: AdminFinanceSummaryQueryDto): Promise<AdminFinanceSummary> {
+  async summary(
+    dto: AdminFinanceSummaryQueryDto,
+    admin?: AuthenticatedAdmin,
+  ): Promise<AdminFinanceSummary> {
     const since = new Date(Date.now() - dto.windowDays * 24 * 60 * 60 * 1000);
+    const maybeScope = admin ? adminDataScopeOf(admin) : undefined;
+    const scope = maybeScope?.mode === "assigned" ? maybeScope : undefined;
 
     // Four independent aggregates — run them concurrently rather than making the slowest
     // one the page's latency floor.
     const [outstanding, byReason, byStatus, topBalances] = await Promise.all([
-      this.repo.outstandingCredits(),
-      this.repo.ledgerByReason(since),
-      this.repo.ordersByStatus(since),
-      this.repo.topBalances(ADMIN_TOP_BALANCES),
+      scope ? this.repo.outstandingCredits(scope) : this.repo.outstandingCredits(),
+      scope ? this.repo.ledgerByReason(since, scope) : this.repo.ledgerByReason(since),
+      scope ? this.repo.ordersByStatus(since, scope) : this.repo.ordersByStatus(since),
+      scope
+        ? this.repo.topBalances(ADMIN_TOP_BALANCES, scope)
+        : this.repo.topBalances(ADMIN_TOP_BALANCES),
     ]);
 
     const forStatus = (s: string) => byStatus.find((b) => b.status === s);
@@ -105,21 +114,29 @@ export class AdminFinanceService {
     };
   }
 
-  async ledger(dto: AdminLedgerQueryDto): Promise<AdminFinancePage<AdminLedgerRow>> {
-    const rows = await this.repo.listLedger(
-      { payerId: dto.payerId, reason: dto.reason },
-      decodeEntityCursor(dto.cursor),
-      dto.limit + 1,
-    );
+  async ledger(
+    dto: AdminLedgerQueryDto,
+    admin?: AuthenticatedAdmin,
+  ): Promise<AdminFinancePage<AdminLedgerRow>> {
+    const scope = admin ? adminDataScopeOf(admin) : undefined;
+    const filter = { payerId: dto.payerId, reason: dto.reason };
+    const rows =
+      scope?.mode === "assigned"
+        ? await this.repo.listLedger(filter, decodeEntityCursor(dto.cursor), dto.limit + 1, scope)
+        : await this.repo.listLedger(filter, decodeEntityCursor(dto.cursor), dto.limit + 1);
     return this.page(rows, dto.limit);
   }
 
-  async orders(dto: AdminOrdersQueryDto): Promise<AdminFinancePage<AdminOrderRow>> {
-    const rows = await this.repo.listOrders(
-      { payerId: dto.payerId, status: dto.status },
-      decodeEntityCursor(dto.cursor),
-      dto.limit + 1,
-    );
+  async orders(
+    dto: AdminOrdersQueryDto,
+    admin?: AuthenticatedAdmin,
+  ): Promise<AdminFinancePage<AdminOrderRow>> {
+    const scope = admin ? adminDataScopeOf(admin) : undefined;
+    const filter = { payerId: dto.payerId, status: dto.status };
+    const rows =
+      scope?.mode === "assigned"
+        ? await this.repo.listOrders(filter, decodeEntityCursor(dto.cursor), dto.limit + 1, scope)
+        : await this.repo.listOrders(filter, decodeEntityCursor(dto.cursor), dto.limit + 1);
     return this.page(rows, dto.limit);
   }
 }

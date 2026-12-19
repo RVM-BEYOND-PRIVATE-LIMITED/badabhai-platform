@@ -9,6 +9,8 @@ import {
 import { Reflector } from "@nestjs/core";
 import type { Request } from "express";
 import { type AdminCapability, can } from "./admin-capabilities";
+import { ADMIN_DATA_SCOPE_ALL } from "./admin-data-scope";
+import { ADMIN_SCOPE_KEY, type AdminScopeRouteMetadata } from "./admin-scope.decorator";
 
 /** Reflector metadata key for the capability declared by {@link RequireAdminRole}. */
 export const ADMIN_CAPABILITY_KEY = "admin_capability";
@@ -78,6 +80,21 @@ export class AdminRolesGuard implements CanActivate {
 
     if (!can(admin.role, capability)) {
       throw new ForbiddenException("Admin role is not permitted for this capability");
+    }
+
+    // #3242 / ADR-0075 — horizontal row-scope gate. A Campus Job Admin (assigned) may reach a
+    // route ONLY when it explicitly declares a scoped data class; a global route, or one with
+    // no declaration at all, is denied (fail closed). The route's service/repository enforces
+    // the actual row predicate; this guard closes every global surface by default.
+    const scope = admin.scope ?? ADMIN_DATA_SCOPE_ALL;
+    if (scope.mode === "assigned") {
+      const scopeRoute = this.reflector.getAllAndOverride<AdminScopeRouteMetadata | undefined>(
+        ADMIN_SCOPE_KEY,
+        [context.getHandler(), context.getClass()],
+      );
+      if (!scopeRoute || scopeRoute.kind === "global") {
+        throw new ForbiddenException("Admin scope is not permitted for this route");
+      }
     }
     return true;
   }

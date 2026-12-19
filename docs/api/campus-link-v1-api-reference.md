@@ -929,6 +929,31 @@ fact for that admin already landed (a deactivation also wins a tie). `unknown_ad
 BadaBhai is linked to that `sub`; nothing to do. `400 VALIDATION_FAILED`: do not retry. `503` or
 `429`: retry with backoff.
 
+### PUT admin-scopes
+
+**New (#3242, ADR-0075).** A Campus Job Admin's full company/job assignment snapshot, pushed
+through Campus's integration outbox with the SAME `X-Service-Token` and address as every route
+here. The route answers even while `CAMPUS_LINK_ENABLED` is off (a scope revocation must land).
+Full replacement, newest `occurred_at` wins; a repeat or older snapshot is `stale`. No
+`Idempotency-Key` needed.
+
+Body (strict JSON, ≤ 1000 ids per list):
+
+| field | type | |
+|---|---|---|
+| `event_id` | uuid | Campus's outbox id (echoed back) |
+| `sub` | uuid | Campus `admins.id` (the id_token `sub`) |
+| `company_ids` | uuid[] | BadaBhai company ROOT payer ids (whole-company grant) |
+| `job_posting_ids` | uuid[] | BadaBhai `job_postings.id` values (single-job grant) |
+| `occurred_at` | ISO-8601 with offset | when the assignment set changed on Campus |
+
+Answer `200 {"event_id": "…", "result": "applied" | "stale" | "unknown_admin"}`.
+`unknown_admin`: nobody at BadaBhai is linked to that `sub`, or the linked admin is
+BadaBhai-owned (Campus does not scope BadaBhai-owned admins). Unknown/deleted target ids are
+ignored and counted in the audit row. `400 VALIDATION_FAILED`: do not retry. `503` or `429`:
+retry with backoff. A Campus Job Admin with no applied snapshot sees no companies/jobs (fail
+closed).
+
 ### GET job-postings/:id/group-1-students
 
 **New (#3204 B5).** Owner rulings of 11 Dec 2026 (Q1, Q2) and 12 Dec 2026 (which consent counts),

@@ -4,6 +4,7 @@ import type { AdminCampusLink, Database } from "@badabhai/db";
 import type { RequestContext } from "../../common/request-context";
 import { EventsService } from "../../events/events.service";
 import { AdminRepository } from "../admin.repository";
+import { AdminScopeRepository } from "../admin-scope.repository";
 import { ADMIN_ACTION_CODES, type AdminActionCode } from "../admin-action-codes";
 import { emitCampusDrivenAdminAction } from "../admin-account-event";
 import { AdminCampusLinkRepository } from "./admin-campus-link.repository";
@@ -60,6 +61,7 @@ export class CampusAdminEventsService {
     private readonly admins: AdminRepository,
     private readonly links: AdminCampusLinkRepository,
     private readonly events: EventsService,
+    private readonly scopes: AdminScopeRepository,
   ) {}
 
   async apply(event: CampusAdminEvent, ctx: RequestContext): Promise<CampusAdminEventResult> {
@@ -90,7 +92,12 @@ export class CampusAdminEventsService {
   ): Promise<boolean> {
     const campusOwned = link.roleSource === "campus";
     const emit = (actionCode: AdminActionCode) =>
-      emitCampusDrivenAdminAction(this.events, { targetAdminId: link.adminId, actionCode, ctx, tx });
+      emitCampusDrivenAdminAction(this.events, {
+        targetAdminId: link.adminId,
+        actionCode,
+        ctx,
+        tx,
+      });
 
     switch (event.event_name) {
       case "admin.deactivated": {
@@ -102,7 +109,10 @@ export class CampusAdminEventsService {
         if (!updated) return false;
         // N4: a pending admin stays pending (the flag blocks it), so a later reactivation can still
         // reach the approval step; an active one is suspended.
-        if (campusOwned && (await this.admins.transitionStatus(link.adminId, "active", "suspended", tx))) {
+        if (
+          campusOwned &&
+          (await this.admins.transitionStatus(link.adminId, "active", "suspended", tx))
+        ) {
           await emit(ADMIN_ACTION_CODES.admin_suspended_by_campus);
         } else {
           await emit(ADMIN_ACTION_CODES.admin_campus_sessions_ended);
@@ -122,6 +132,11 @@ export class CampusAdminEventsService {
           // The epoch bump above means the admin signs in again and passes two-step for the new
           // role (B6).
           await this.admins.updateRole(link.adminId, CAMPUS_ROLE_TO_ADMIN_ROLE[campusRole], tx);
+          // #3242 — leaving Job Admin drops the row scope (an old assignment list never revives
+          // when the person becomes a Job Admin again; a new snapshot is needed).
+          if (campusRole !== "admin") {
+            await this.scopes.clearScopeInTx(link.adminId, tx);
+          }
           await emit(ADMIN_ACTION_CODES.admin_role_synced_from_campus);
         } else {
           await emit(ADMIN_ACTION_CODES.admin_campus_sessions_ended);

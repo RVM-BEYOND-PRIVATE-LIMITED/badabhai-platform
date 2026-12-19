@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import type { RequestContext } from "../common/request-context";
 import type { AuthenticatedAdmin } from "./admin-auth.guard";
+import { adminDataScopeOf } from "./admin-data-scope";
 import { AdminEntitiesRepository } from "./admin-entities.repository";
 import { AdminIdentityService } from "./admin-identity.service";
 import { decodeEntityCursor, encodeEntityCursor } from "./admin-entities.cursor";
@@ -152,11 +153,20 @@ export class AdminEntitiesService {
     ctx: RequestContext,
   ): Promise<AdminPage<AdminPayerListItem>> {
     const limit = this.effectiveLimit(admin, dto.limit);
-    const rows = await this.repo.listPayers(
-      { role: dto.role, status: dto.status },
-      decodeEntityCursor(dto.cursor),
-      limit + 1,
-    );
+    const scope = adminDataScopeOf(admin);
+    const rows =
+      scope.mode === "assigned"
+        ? await this.repo.listPayers(
+            { role: dto.role, status: dto.status },
+            decodeEntityCursor(dto.cursor),
+            limit + 1,
+            scope,
+          )
+        : await this.repo.listPayers(
+            { role: dto.role, status: dto.status },
+            decodeEntityCursor(dto.cursor),
+            limit + 1,
+          );
     const page = AdminEntitiesService.page(rows, limit);
     const names = await this.identity.resolve(
       admin,
@@ -178,7 +188,11 @@ export class AdminEntitiesService {
     ctx: RequestContext,
     opts: { faceless?: boolean } = {},
   ): Promise<AdminPayerDetail> {
-    const payer = await this.repo.findPayer(id);
+    const scope = adminDataScopeOf(admin);
+    const payer =
+      scope.mode === "assigned"
+        ? await this.repo.findPayer(id, scope)
+        : await this.repo.findPayer(id);
     if (!payer) throw new NotFoundException("Payer not found");
     // The caller said it does not want the name (the timeline page — see the DTO). Return
     // BEFORE `resolve`, so nothing is charged and nothing is audited: an identity read that
@@ -193,34 +207,52 @@ export class AdminEntitiesService {
 
   async listJobPostings(
     dto: AdminJobPostingsQueryDto,
+    admin?: AuthenticatedAdmin,
   ): Promise<AdminPage<AdminJobPostingListItem>> {
-    const rows = await this.repo.listJobPostings(
-      {
-        status: dto.status,
-        verificationStatus: dto.verificationStatus,
-        payerId: dto.payerId,
-        hidden: dto.hidden,
-      },
-      decodeEntityCursor(dto.cursor),
-      dto.limit + 1,
-    );
+    const scope = adminDataScopeOf(admin);
+    const filter = {
+      status: dto.status,
+      verificationStatus: dto.verificationStatus,
+      payerId: dto.payerId,
+      hidden: dto.hidden,
+    };
+    const rows =
+      scope.mode === "assigned"
+        ? await this.repo.listJobPostings(
+            filter,
+            decodeEntityCursor(dto.cursor),
+            dto.limit + 1,
+            scope,
+          )
+        : await this.repo.listJobPostings(filter, decodeEntityCursor(dto.cursor), dto.limit + 1);
     return AdminEntitiesService.page(rows, dto.limit);
   }
 
-  async getJobPosting(id: string): Promise<AdminJobPostingDetail> {
-    const posting = await this.repo.findJobPosting(id);
+  async getJobPosting(id: string, admin?: AuthenticatedAdmin): Promise<AdminJobPostingDetail> {
+    const scope = adminDataScopeOf(admin);
+    const posting =
+      scope.mode === "assigned"
+        ? await this.repo.findJobPosting(id, scope)
+        : await this.repo.findJobPosting(id);
     if (!posting) throw new NotFoundException("Job posting not found");
     return posting;
   }
 
   async listApplications(
     dto: AdminApplicationsQueryDto,
+    admin?: AuthenticatedAdmin,
   ): Promise<AdminPage<AdminApplicationListItem>> {
-    const rows = await this.repo.listApplications(
-      { workerId: dto.workerId, jobPostingId: dto.jobPostingId, action: dto.action },
-      decodeEntityCursor(dto.cursor),
-      dto.limit + 1,
-    );
+    const scope = adminDataScopeOf(admin);
+    const filter = { workerId: dto.workerId, jobPostingId: dto.jobPostingId, action: dto.action };
+    const rows =
+      scope.mode === "assigned"
+        ? await this.repo.listApplications(
+            filter,
+            decodeEntityCursor(dto.cursor),
+            dto.limit + 1,
+            scope,
+          )
+        : await this.repo.listApplications(filter, decodeEntityCursor(dto.cursor), dto.limit + 1);
     return AdminEntitiesService.page(rows, dto.limit);
   }
 
@@ -231,7 +263,17 @@ export class AdminEntitiesService {
    * operator investigating "why is this number wrong" needs both sides in one response to
    * see a divergence at all. Fetched in parallel — they are independent reads.
    */
-  async getCredits(payerId: string, dto: AdminCreditLedgerQueryDto): Promise<AdminCreditsView> {
+  async getCredits(
+    payerId: string,
+    dto: AdminCreditLedgerQueryDto,
+    admin?: AuthenticatedAdmin,
+  ): Promise<AdminCreditsView> {
+    const scope = adminDataScopeOf(admin);
+    // Scoped admins must not use a foreign payer id as an oracle; an out-of-scope id reads as
+    // absent (404), exactly like an unknown id.
+    if (scope.mode === "assigned" && !(await this.repo.findPayer(payerId, scope))) {
+      throw new NotFoundException("Payer not found");
+    }
     const [balance, rows] = await Promise.all([
       this.repo.getCreditBalance(payerId),
       this.repo.listCreditLedger(payerId, decodeEntityCursor(dto.cursor), dto.limit + 1),

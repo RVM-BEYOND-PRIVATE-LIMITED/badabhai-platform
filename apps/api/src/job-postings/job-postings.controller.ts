@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   Param,
@@ -14,6 +15,7 @@ import { Ctx, type RequestContext } from "../common/request-context";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import { InternalServiceGuard } from "../common/guards/internal-service.guard";
 import { AdminAuthGuard, CurrentAdmin, type AuthenticatedAdmin } from "../admin/admin-auth.guard";
+import { adminDataScopeOf } from "../admin/admin-data-scope";
 import { ReachWidenSchema, type ReachWidenDto } from "../match/match.dto";
 import { JobPostingsService } from "./job-postings.service";
 import {
@@ -130,6 +132,12 @@ export class JobPostingsController {
     @CurrentAdmin() admin: AuthenticatedAdmin,
     @Ctx() ctx: RequestContext,
   ) {
+    // #3242 / ADR-0075: this route does not mount AdminRolesGuard (it also needs the internal
+    // service secret), so it applies the same fail-closed scope default here: an assigned
+    // (Campus Job Admin) session cannot use this global ops action.
+    if (adminDataScopeOf(admin).mode === "assigned") {
+      throw new ForbiddenException("Admin scope is not permitted for this route");
+    }
     return this.jobPostings.opsWidenReach(id, dto.add_skill_ids, admin.id, ctx);
   }
 }

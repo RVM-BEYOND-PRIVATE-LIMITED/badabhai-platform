@@ -36,7 +36,12 @@ const SID = "sid-a";
 const ROLE: AdminRole = "ops_admin";
 // B2 — what the guard attaches: the identity PLUS the credential epoch it validated against.
 const EPOCH = 1_793_700_000_500;
-const ADMIN: AuthenticatedAdminSession = { id: ADMIN_ID, role: ROLE, sid: SID, passwordEpoch: EPOCH };
+const ADMIN: AuthenticatedAdminSession = {
+  id: ADMIN_ID,
+  role: ROLE,
+  sid: SID,
+  passwordEpoch: EPOCH,
+};
 
 // The login identifier (ADMIN-class PII) + the secret material that must NEVER round-trip.
 const EMAIL = "ops.admin@badabhai.in";
@@ -60,7 +65,11 @@ function makeCtrl() {
     requestLogin: vi.fn(async () => ({ status: "code_sent", resend_in_seconds: 30 })),
     verifyLogin: vi.fn(async () => ({ status: "mfa_required", needs_enrollment: false })),
     verifyMfa: vi.fn(async () => sessionResponse),
-    refresh: vi.fn(async () => ({ access_token: "fresh-admin-jwt", token_type: "Bearer" as const, expires_in_seconds: 2592000 })),
+    refresh: vi.fn(async () => ({
+      access_token: "fresh-admin-jwt",
+      token_type: "Bearer" as const,
+      expires_in_seconds: 2592000,
+    })),
     logout: vi.fn(async () => undefined),
     // 0144 — the three account booleans GET /admin/me adds, read from the live row.
     accountFlags: vi.fn(async () => ({
@@ -78,7 +87,9 @@ function makeCtrl() {
     changeOwnPassword: vi.fn(async () => sessionResponse),
   };
   const mfaSelf = {
-    enable: vi.fn(async () => ({ enrollment: { secret: MFA_SECRET, otpauth_uri: "otpauth://totp/x" } })),
+    enable: vi.fn(async () => ({
+      enrollment: { secret: MFA_SECRET, otpauth_uri: "otpauth://totp/x" },
+    })),
     confirm: vi.fn(async () => ({ mfa_enabled: true })),
     disable: vi.fn(async () => ({ mfa_enabled: false })),
   };
@@ -119,17 +130,28 @@ describe("AdminAuthController — per-IP cap on the public auth routes (XB-H)", 
 
     expect(d.ipRateLimit.assertWithinHourlyIpCap).toHaveBeenCalledTimes(3);
     // The admin auth routes use their OWN scope + the admin per-IP cap from config.
-    expect(d.ipRateLimit.assertWithinHourlyIpCap).toHaveBeenCalledWith("admin_auth", CLIENT_IP, IP_CAP);
+    expect(d.ipRateLimit.assertWithinHourlyIpCap).toHaveBeenCalledWith(
+      "admin_auth",
+      CLIENT_IP,
+      IP_CAP,
+    );
   });
 
   it("falls back to 'unknown' when req.ip is absent (the cap still applies — never skipped)", async () => {
     await d.ctrl.requestLogin({ email: EMAIL }, { ip: undefined } as unknown as Request);
-    expect(d.ipRateLimit.assertWithinHourlyIpCap).toHaveBeenCalledWith("admin_auth", "unknown", IP_CAP);
+    expect(d.ipRateLimit.assertWithinHourlyIpCap).toHaveBeenCalledWith(
+      "admin_auth",
+      "unknown",
+      IP_CAP,
+    );
   });
 
   it("a tripped IP cap (429) blocks requestLogin BEFORE the service — no OTP is reserved", async () => {
     d.ipRateLimit.assertWithinHourlyIpCap.mockRejectedValueOnce(
-      new HttpException("Too many requests from this network; please try again later", HttpStatus.TOO_MANY_REQUESTS),
+      new HttpException(
+        "Too many requests from this network; please try again later",
+        HttpStatus.TOO_MANY_REQUESTS,
+      ),
     );
     await expect(d.ctrl.requestLogin({ email: EMAIL }, req)).rejects.toBeInstanceOf(HttpException);
     expect(d.auth.requestLogin).not.toHaveBeenCalled();
@@ -139,17 +161,27 @@ describe("AdminAuthController — per-IP cap on the public auth routes (XB-H)", 
     // IpRateLimit fails CLOSED (throws 429) when Redis is unreachable; the controller must
     // propagate that and NOT reach the verify path (no session, no oracle from an outage).
     d.ipRateLimit.assertWithinHourlyIpCap.mockRejectedValueOnce(
-      new HttpException("This is temporarily unavailable; please retry shortly", HttpStatus.TOO_MANY_REQUESTS),
+      new HttpException(
+        "This is temporarily unavailable; please retry shortly",
+        HttpStatus.TOO_MANY_REQUESTS,
+      ),
     );
-    await expect(d.ctrl.verifyLogin({ email: EMAIL, code: OTP_CODE }, req, CTX)).rejects.toBeInstanceOf(HttpException);
+    await expect(
+      d.ctrl.verifyLogin({ email: EMAIL, code: OTP_CODE }, req, CTX),
+    ).rejects.toBeInstanceOf(HttpException);
     expect(d.auth.verifyLogin).not.toHaveBeenCalled();
   });
 
   it("a tripped IP cap blocks verifyMfa BEFORE the service — a leaked TOTP can't bypass the cap", async () => {
     d.ipRateLimit.assertWithinHourlyIpCap.mockRejectedValueOnce(
-      new HttpException("Too many requests from this network; please try again later", HttpStatus.TOO_MANY_REQUESTS),
+      new HttpException(
+        "Too many requests from this network; please try again later",
+        HttpStatus.TOO_MANY_REQUESTS,
+      ),
     );
-    await expect(d.ctrl.verifyMfa({ email: EMAIL, code: OTP_CODE }, req, CTX)).rejects.toBeInstanceOf(HttpException);
+    await expect(
+      d.ctrl.verifyMfa({ email: EMAIL, code: OTP_CODE }, req, CTX),
+    ).rejects.toBeInstanceOf(HttpException);
     expect(d.auth.verifyMfa).not.toHaveBeenCalled();
   });
 
@@ -218,6 +250,7 @@ describe("AdminAuthController — delegation to AdminAuthService", () => {
     expect(res).toEqual({
       admin_id: ADMIN_ID,
       role: ROLE,
+      scope: { mode: "all" },
       has_password: true,
       must_change_password: false,
       mfa_enabled: false,
@@ -318,7 +351,10 @@ describe("AdminAuthController — PII-free response bodies (invariant #2)", () =
     d.auth.verifyLogin.mockResolvedValueOnce({
       status: "mfa_required",
       needs_enrollment: true,
-      enrollment: { secret: MFA_SECRET, otpauth_uri: `otpauth://totp/BadaBhai:${ADMIN_ID}?secret=${MFA_SECRET}` },
+      enrollment: {
+        secret: MFA_SECRET,
+        otpauth_uri: `otpauth://totp/BadaBhai:${ADMIN_ID}?secret=${MFA_SECRET}`,
+      },
     } as never);
     const res = await d.ctrl.verifyLogin({ email: EMAIL, code: OTP_CODE }, req, CTX);
     const blob = JSON.stringify(res);
@@ -340,7 +376,9 @@ describe("AdminAuthController — PII-free response bodies (invariant #2)", () =
   it("refresh's body is token material only — never PII", async () => {
     const res = await d.ctrl.refresh(ADMIN);
     assertPiiFree(res);
-    expect(Object.keys(res).sort()).toEqual(["access_token", "expires_in_seconds", "token_type"].sort());
+    expect(Object.keys(res).sort()).toEqual(
+      ["access_token", "expires_in_seconds", "token_type"].sort(),
+    );
   });
 
   it("me's body is the opaque id + RBAC role + capabilities + four booleans — no email, no sid, no token", async () => {
@@ -357,6 +395,7 @@ describe("AdminAuthController — PII-free response bodies (invariant #2)", () =
       "mfa_required",
       "must_change_password",
       "role",
+      "scope",
     ]);
     // The session id is identity-internal; it must not leak into the public identity view.
     expect(JSON.stringify(res)).not.toContain(SID);
@@ -387,12 +426,16 @@ describe("AdminAuthController — neutral error mapping (no enumeration oracle)"
   it("verifyMfa relays the same neutral 401 for a bad TOTP / inactive account (no oracle)", async () => {
     const neutral = new UnauthorizedException("Incorrect or expired code");
     d.auth.verifyMfa.mockRejectedValueOnce(neutral);
-    await expect(d.ctrl.verifyMfa({ email: EMAIL, code: "000000" }, req, CTX)).rejects.toBe(neutral);
+    await expect(d.ctrl.verifyMfa({ email: EMAIL, code: "000000" }, req, CTX)).rejects.toBe(
+      neutral,
+    );
   });
 
   it("the neutral 401 message carries no email/code — the error itself leaks no PII", async () => {
     d.auth.verifyMfa.mockRejectedValueOnce(new UnauthorizedException("Incorrect or expired code"));
-    await expect(d.ctrl.verifyMfa({ email: EMAIL, code: OTP_CODE }, req, CTX)).rejects.toMatchObject({
+    await expect(
+      d.ctrl.verifyMfa({ email: EMAIL, code: OTP_CODE }, req, CTX),
+    ).rejects.toMatchObject({
       message: expect.not.stringContaining("@"),
     });
   });
@@ -413,18 +456,23 @@ describe("AdminAuthController — guard placement (must-fix #4)", () => {
 
   it("refresh, logout, and me are each behind AdminAuthGuard (the session is required)", () => {
     for (const method of ["refresh", "logout", "me"]) {
-      expect(methodGuardNames(method), `${method} must be behind AdminAuthGuard`).toContain(AdminAuthGuard.name);
+      expect(methodGuardNames(method), `${method} must be behind AdminAuthGuard`).toContain(
+        AdminAuthGuard.name,
+      );
     }
   });
 
   it("the three public routes carry NO AdminAuthGuard (the pre-session boundary)", () => {
     for (const method of ["requestLogin", "verifyLogin", "verifyMfa"]) {
-      expect(methodGuardNames(method), `${method} must stay public`).not.toContain(AdminAuthGuard.name);
+      expect(methodGuardNames(method), `${method} must stay public`).not.toContain(
+        AdminAuthGuard.name,
+      );
     }
   });
 
   it("the controller has NO class-level guard (auth is applied per-method, not blanket)", () => {
-    const classGuards = (Reflect.getMetadata(GUARDS_METADATA, AdminAuthController) as unknown[] | undefined) ?? [];
+    const classGuards =
+      (Reflect.getMetadata(GUARDS_METADATA, AdminAuthController) as unknown[] | undefined) ?? [];
     expect(classGuards).toHaveLength(0);
   });
 });
@@ -475,7 +523,11 @@ describe("AdminAuthController — 0144 public password routes (IP-capped, then d
   it("login/password, password/forgot and password/reset each run the admin per-IP cap", async () => {
     await d.ctrl.loginWithPassword({ email: EMAIL, password: PASSWORD }, req, CTX);
     await d.ctrl.forgotPassword({ email: EMAIL }, req);
-    await d.ctrl.resetPassword({ email: EMAIL, code: OTP_CODE, new_password: "N3w-password" }, req, CTX);
+    await d.ctrl.resetPassword(
+      { email: EMAIL, code: OTP_CODE, new_password: "N3w-password" },
+      req,
+      CTX,
+    );
     expect(d.ipRateLimit.assertWithinHourlyIpCap).toHaveBeenCalledTimes(3);
     for (const call of d.ipRateLimit.assertWithinHourlyIpCap.mock.calls) {
       expect(call).toEqual(["admin_auth", CLIENT_IP, IP_CAP]);
@@ -488,12 +540,20 @@ describe("AdminAuthController — 0144 public password routes (IP-capped, then d
         new HttpException("Too many requests", HttpStatus.TOO_MANY_REQUESTS),
       );
     tripped();
-    await expect(d.ctrl.loginWithPassword({ email: EMAIL, password: PASSWORD }, req, CTX)).rejects.toBeInstanceOf(HttpException);
+    await expect(
+      d.ctrl.loginWithPassword({ email: EMAIL, password: PASSWORD }, req, CTX),
+    ).rejects.toBeInstanceOf(HttpException);
     tripped();
-    await expect(d.ctrl.forgotPassword({ email: EMAIL }, req)).rejects.toBeInstanceOf(HttpException);
+    await expect(d.ctrl.forgotPassword({ email: EMAIL }, req)).rejects.toBeInstanceOf(
+      HttpException,
+    );
     tripped();
     await expect(
-      d.ctrl.resetPassword({ email: EMAIL, code: OTP_CODE, new_password: "N3w-password" }, req, CTX),
+      d.ctrl.resetPassword(
+        { email: EMAIL, code: OTP_CODE, new_password: "N3w-password" },
+        req,
+        CTX,
+      ),
     ).rejects.toBeInstanceOf(HttpException);
     expect(d.passwords.loginWithPassword).not.toHaveBeenCalled();
     expect(d.passwords.requestReset).not.toHaveBeenCalled();
@@ -509,7 +569,11 @@ describe("AdminAuthController — 0144 public password routes (IP-capped, then d
       resend_in_seconds: 30,
     });
     expect(
-      await d.ctrl.resetPassword({ email: EMAIL, code: OTP_CODE, new_password: "N3w-password" }, req, CTX),
+      await d.ctrl.resetPassword(
+        { email: EMAIL, code: OTP_CODE, new_password: "N3w-password" },
+        req,
+        CTX,
+      ),
     ).toEqual({ status: "password_reset", next: "sign_in" });
   });
 });
@@ -522,7 +586,11 @@ describe("AdminAuthController — 0144 self routes take identity from the GUARD 
 
   it("me/password passes the guard admin (id + sid) and returns the fresh session", async () => {
     const res = await d.ctrl.changeOwnPassword(ADMIN, { new_password: "N3w-password" }, CTX);
-    expect(d.passwords.changeOwnPassword).toHaveBeenCalledWith(ADMIN, { new_password: "N3w-password" }, CTX);
+    expect(d.passwords.changeOwnPassword).toHaveBeenCalledWith(
+      ADMIN,
+      { new_password: "N3w-password" },
+      CTX,
+    );
     expect(res).toBe(d.sessionResponse);
   });
 
@@ -537,14 +605,18 @@ describe("AdminAuthController — 0144 self routes take identity from the GUARD 
 
   it("me/mfa/enable (which returns a TOTP secret) is marked Cache-Control: no-store", () => {
     const handler = (AdminAuthController.prototype as unknown as Record<string, object>).enableMfa!;
-    const headers = (Reflect.getMetadata("__headers__", handler) as { name: string; value: string }[]) ?? [];
+    const headers =
+      (Reflect.getMetadata("__headers__", handler) as { name: string; value: string }[]) ?? [];
     expect(headers).toContainEqual({ name: "Cache-Control", value: "no-store" });
   });
 
   it("the 0144 self routes are behind AdminAuthGuard; the 0144 public routes are not", () => {
     const guardsOf = (method: string): string[] => {
       const target = (AdminAuthController.prototype as unknown as Record<string, object>)[method];
-      const g = (Reflect.getMetadata("__guards__", target as object) as Array<{ name?: string }> | undefined) ?? [];
+      const g =
+        (Reflect.getMetadata("__guards__", target as object) as
+          | Array<{ name?: string }>
+          | undefined) ?? [];
       return g.map((x) => x.name ?? "anonymous");
     };
     for (const m of ["changeOwnPassword", "enableMfa", "confirmMfa", "disableMfa"]) {
